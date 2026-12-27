@@ -12,6 +12,9 @@
 #include "base/strings/string_number_conversions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/opaque_range.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
@@ -465,12 +468,13 @@ TEST(TextControlBoxesTest, Hits) {
 TEST(TextControlBoxesTest, ResolveValueOffset) {
   const TextControlDocument document(
       u"<body><textarea id=a>ab&#10;&#10;c</textarea><textarea id=b>"
-      u"</textarea><input id=c value=abc>");
+      u"</textarea><input id=c value=abc><textarea id=d></textarea>");
   const auto offset = [&document](std::u16string_view id, uint32_t target) {
     const auto [text, local] = document.Control(id).ResolveValueOffset(target);
-    return text ? base::StrCat({base::NumberToString(text->Length()), ":",
-                                base::NumberToString(local)})
-                : "none";
+    return text
+               ? base::StrCat({base::NumberToString(text->Length()), ":",
+                               local ? base::NumberToString(*local) : "before"})
+               : "none";
   };
   EXPECT_EQ(offset(u"a", 0), "2:0");
   EXPECT_EQ(offset(u"a", 2), "2:2");
@@ -481,6 +485,45 @@ TEST(TextControlBoxesTest, ResolveValueOffset) {
   EXPECT_EQ(offset(u"a", 9), "1:1");
   EXPECT_EQ(offset(u"b", 0), "none");
   EXPECT_EQ(offset(u"c", 3), "3:3");
+  // The first text is behind the newlines that a value starts with.
+  SetValue(document.Control(u"d"), u"\n\nabc");
+  EXPECT_EQ(offset(u"d", 0), "3:before");
+  EXPECT_EQ(offset(u"d", 1), "3:before");
+  EXPECT_EQ(offset(u"d", 2), "3:0");
+  EXPECT_EQ(offset(u"d", 5), "3:3");
+  SetValue(document.Control(u"d"), u"\n\n");
+  EXPECT_EQ(offset(u"d", 1), "none");
+}
+
+// What is before the first text is at that text's end, or at the end of the
+// range if it comes first.
+TEST(TextControlBoxesTest, RangeFromBeforeTheFirstText) {
+  const TextControlDocument document(u"<body><textarea id=a></textarea>");
+  TextControlElement& control = document.Control(u"a");
+  const auto range = [&](uint32_t start, uint32_t end) -> std::string {
+    document.Place(u"a");
+    const EphemeralRange text =
+        OpaqueRange::Create(control.GetDocument(), &control, start, end)
+            ->GetRangeForValueInLayout();
+    if (text.IsNull()) {
+      return "none";
+    }
+    const Position& from = text.StartPosition();
+    const Position& to = text.EndPosition();
+    return base::StrCat(
+        {base::NumberToString(from.OffsetInContainerNode()), "-",
+         base::NumberToString(to.OffsetInContainerNode()),
+         from.AnchorNode() == to.AnchorNode() ? "" : " of another text"});
+  };
+  SetValue(control, u"\n\nabc\nde");
+  EXPECT_EQ(range(0, 0), "3-3");
+  EXPECT_EQ(range(0, 1), "3-3");
+  EXPECT_EQ(range(1, 2), "0-0");
+  EXPECT_EQ(range(0, 4), "2-2");
+  EXPECT_EQ(range(0, 7), "3-1 of another text");
+  EXPECT_EQ(range(2, 5), "0-3");
+  SetValue(control, u"\n");
+  EXPECT_EQ(range(0, 1), "none");
 }
 
 // Blink's HTMLTextAreaElementTest.ValueWithHardLineBreaks and ...Rtl.

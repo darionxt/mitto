@@ -70,7 +70,9 @@ class OpaqueRange final : public AbstractRange {
   // The range in the text of the control's inner editor, whose style and layout
   // it brings up to date, or a null one while the control has no box.
   EphemeralRange GetRangeForValue() const;
-  // The same in a document whose layout is up to date.
+  // The same in a document whose layout is up to date. A start before a newline
+  // that the value starts with is at the end of the first text, as in Chrome,
+  // or at the end of the range if that comes first.
   EphemeralRange GetRangeForValueInLayout() const;
 
   // Returns the associated text control element, or nullptr if disconnected.
@@ -78,6 +80,11 @@ class OpaqueRange final : public AbstractRange {
   Document& OwnerDocument() const { return *owner_document_; }
 
  private:
+  // Whether both ends are the same in the text, for `range`, the one in it,
+  // which is not null. A start before the first text is never the same as an
+  // end in it, whatever place it has.
+  bool IsCollapsedInText(const EphemeralRange& range) const;
+
   cppgc::Member<Document> owner_document_;
 
   // The observed text-control element.
