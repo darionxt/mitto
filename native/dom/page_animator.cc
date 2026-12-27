@@ -161,6 +161,8 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->ApplyCompositorScrolls();
     }
   }
+  // The scripts of the steps may end this as well.
+  const base::WeakPtr<PageAnimator> weak_this = weak_factory_.GetWeakPtr();
   // Each step for each document, which one's script may end the context of
   // another's, before the next step. 6: pagereveal.
   for (const base::WeakPtr<AnimationFrameController>& controller :
@@ -231,7 +233,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       next_frame_has_callback = true;
     }
   }
-  if (!self) {
+  if (!weak_this) {
     return;
   }
   // 16 and on: the lifecycle of the documents that there are now, a frame that
