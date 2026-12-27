@@ -261,7 +261,8 @@ void IntersectionObserverController::ComputeIntersections(
 
 void IntersectionObserverController::AddTrackedObserver(
     IntersectionObserver& observer) {
-  if (!observer.HasObservations() || observer.Tracker() == this) {
+  // Each observe() comes here, so the list is only walked the first time.
+  if (observer.Tracker() == this || !observer.HasObservations()) {
     return;
   }
   observer.SetTracker(this);

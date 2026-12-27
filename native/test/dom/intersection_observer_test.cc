@@ -558,6 +558,50 @@ TEST(IntersectionObserverTest, RootIsCollected) {
   EXPECT_TRUE(observer.Calls() == std::vector<int>({1}));
 }
 
+// An observer whose root goes before the task has nothing to tell any more.
+TEST(IntersectionObserverTest, RootIsCollectedBeforeDelivery) {
+  constexpr size_t kCount = 40;
+  std::u16string markup = u"<p id=target>target</p>";
+  for (size_t i = 0; i < kCount; ++i) {
+    markup += u"<div>root</div>";
+  }
+  ObservedDocument document(markup);
+  Element& target = document.ById(u"target");
+  Element& body = *(**document).Body();
+  std::vector<std::unique_ptr<TestObserver>> observers;
+  std::vector<cppgc::WeakPersistent<Element>> roots;
+  // Its observer hears of the target, as all would.
+  const cppgc::Persistent<Node> kept_root = target.NextSibling();
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  // Their boxes, which would hold them, go with the frame.
+  while (Node* const node = target.NextSibling()) {
+    body.RemoveChild(node, exception_state);
+    Element& root = *static_cast<Element*>(node);
+    observers.push_back(
+        std::make_unique<TestObserver>(document, WithRoot(root)));
+    observers.back()->Observe(target);
+    roots.emplace_back(&root);
+  }
+  document.RunFrame();
+  v8::Isolate::GetCurrent()->LowMemoryNotification();
+
+  std::vector<bool> has_root;
+  for (const cppgc::WeakPersistent<Element>& root : roots) {
+    has_root.push_back(!!root);
+  }
+  // The stack may still refer to a few.
+  EXPECT_TRUE(std::ranges::count(has_root, false) >
+              static_cast<ptrdiff_t>(kCount / 2));
+  document.RunTasks();
+  EXPECT_TRUE(observers[0]->Calls() == std::vector<int>({1}));
+  for (size_t i = 1; i < kCount; ++i) {
+    if (!has_root[i]) {
+      EXPECT_TRUE(observers[i]->Calls().empty());
+      EXPECT_FALSE(observers[i]->TakeEntry());
+    }
+  }
+}
+
 TEST(IntersectionObserverTest, RootMarginDevicePixelRatio) {
   ObservedDocument document(
       u"<!doctype html><style>body { margin: 0; } #target { height: 30px; }"

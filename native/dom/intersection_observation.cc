@@ -8,16 +8,39 @@
 
 #include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/element_geometry.h"
 #include "mitto/dom/element_intersection_observer_data.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/intersection_geometry.h"
 #include "mitto/dom/intersection_observer.h"
 #include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/intersection_observer_entry.h"
+#include "mitto/dom/window.h"
 #include "mitto/style/length.h"
 
 namespace mitto {
+
+namespace {
+
+// The rects of an entry for the implicit root also go by the boxes of the
+// frames that `target` is in.
+void ReportKnownGapsOfRects(const IntersectionObserver& observer,
+                            const Element& target) {
+  const Element* element = &target;
+  while (element) {
+    ReportIfKnownGapOfRects(*element, "IntersectionObserver.prototype.observe");
+    const Window* const window = element->GetDocument().DefaultView();
+    const Frame* const frame =
+        observer.RootIsImplicit() && window ? window->GetFrame() : nullptr;
+    element = frame ? frame->Owner() : nullptr;
+  }
+}
+
+}  // namespace
 
 IntersectionObservation::IntersectionObservation(IntersectionObserver& observer,
                                                  const Node& root_or_target,
@@ -115,6 +138,7 @@ void IntersectionObservation::ProcessIntersectionGeometry(
   const bool had_entries = !entries_.empty();
   entries_.push_back(bindings::MakeGarbageCollected<IntersectionObserverEntry>(
       geometry, context.GetTimeStamp(observer), reports_root_bounds, *target_));
+  ReportKnownGapsOfRects(observer, *target_);
   if (!had_entries) {
     observer.ReportUpdates(*this);
   }

@@ -34,7 +34,7 @@ gfx::SizeF SnappedDevicePixelContentBox(const PhysicalSize& size,
                                         const ComputedStyle& style) {
   // FirstFragment().PaintOffset().
   const PhysicalOffset paint_offset =
-      PaintProperties().LocalBorderBox(layout_box).paint_offset;
+      PaintProperties::PaintOffsetOf(layout_box);
   const int width = SnapSizeToPixel(size.width, paint_offset.left);
   const int height = SnapSizeToPixel(size.height, paint_offset.top);
   return style.IsHorizontalWritingMode() ? gfx::SizeF(width, height)

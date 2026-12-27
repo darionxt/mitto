@@ -56,6 +56,40 @@ def test_a_case_gives_what_chrome_gives(compared: tuple[dict[str, Any], dict[str
     assert page.get(name) == chrome[name]
 
 
+@pytest.mark.parametrize(
+    ("frame_style", "options", "reports"),
+    [
+        ("", "{}", False),
+        ("offset-path: path('M0 0H5')", "{}", False),
+        ("offset-path: ray(0deg)", "{}", True),
+        # The rects are those in the frame's viewport, and no box around it has a part in them.
+        ("offset-path: ray(0deg)", "{ root: inner.body }", False),
+    ],
+)
+def test_an_entry_reports_the_known_gaps_of_the_frames_around_its_target(
+    frame_style: str, options: str, reports: bool
+) -> None:
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no native library with a Page program beside it")
+    script = f"""new Promise((resolve) => {{
+      const around = document.createElement("div");
+      around.style = {json.dumps(frame_style)};
+      const iframe = document.createElement("iframe");
+      around.append(iframe);
+      document.body.append(around);
+      const inner = iframe.contentDocument;
+      const target = inner.createElement("p");
+      inner.body.append(target);
+      new IntersectionObserver((entries) => resolve(entries.length), {options}).observe(target);
+    }})"""
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"]) as session:
+        url = server.page("/", _PAGE)
+        with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == 1
+            assert page.known_gaps == (["IntersectionObserver.prototype.observe"] if reports else [])
+
+
 def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any], dict[str, Any]]) -> None:
     page, chrome = compared
     assert list(page) == list(chrome)

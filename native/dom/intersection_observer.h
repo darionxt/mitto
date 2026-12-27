@@ -124,6 +124,7 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   }
 
  private:
+  void EndObservations();
   // Moves the entries of all observations to `taken_entries_`, those of each in
   // the order of observe().
   void TakeEntries();

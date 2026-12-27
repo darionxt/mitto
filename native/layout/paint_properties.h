@@ -98,6 +98,10 @@ class PaintProperties {
   PaintProperties& operator=(const PaintProperties&) = delete;
   ~PaintProperties();
 
+  // FragmentData::PaintOffset() alone, without the clips, which it does not go
+  // by and which can cost much more.
+  static PhysicalOffset PaintOffsetOf(const LayoutObject& object);
+
   // FragmentData::LocalBorderBoxProperties() and PaintOffset(): what `object`
   // itself is painted in.
   const State& LocalBorderBox(const LayoutObject& object);
@@ -177,6 +181,7 @@ class PaintProperties {
                                  gfx::RectF& rect,
                                  VisualRectFlags visual_rect_flags) const;
 
+  bool makes_clips_ = true;
   // Nodes stay where they are while others are added.
   std::deque<TransformNode> transforms_;
   std::deque<ClipNode> clips_;

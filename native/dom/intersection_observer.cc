@@ -323,6 +323,10 @@ void IntersectionObserver::Unobserve(
 
 void IntersectionObserver::Disconnect(
     bindings::ExceptionState& exception_state) {
+  EndObservations();
+}
+
+void IntersectionObserver::EndObservations() {
   for (size_t i = 0; i < observations_.size(); ++i) {
     IntersectionObservation* const observation = observations_[i];
     if (observation && observation->Observer()) {
@@ -393,6 +397,11 @@ void IntersectionObserver::TakeEntries() {
   // The bindings make the wrappers of what takeRecords() gives once it returns,
   // which can run the collector.
   taken_entries_.clear();
+  // ProcessCustomWeakness(): what an observer has yet to tell goes with its
+  // root.
+  if (!RootIsValid()) {
+    EndObservations();
+  }
   for (size_t i = 0; i < observations_.size(); ++i) {
     if (IntersectionObservation* const observation = observations_[i]) {
       observation->TakeRecords(taken_entries_);

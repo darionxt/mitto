@@ -385,6 +385,16 @@
           height: 10px"></span></span></div>`,
         no_box: `<div id=r style="display: contents">${at(0, 0, 50, 50)}</div>`,
         svg: `<svg id=r width=100 height=100 viewBox="0 0 50 50"><rect id=t x=40 y=40 width=20 height=20 /></svg>`,
+        svg_away: `<svg id=r style="position: absolute; left: 40px; top: 30px" width=100 height=100 viewBox="0 0 50 50"><rect
+          id=t x=10 y=5 width=20 height=10 /></svg>`,
+        svg_between: `<svg id=r style="position: absolute; left: 40.4px; top: 30.6px" width=100 height=100
+          viewBox="0 0 50 50"><rect id=t x=40 y=45 width=20 height=10 /></svg>`,
+        svg_with_edges: `<svg id=r style="position: absolute; left: 40px; top: 30px; border: 3px solid; padding: 5px"
+          width=100 height=100 viewBox="0 0 50 50"><rect id=t x=10 y=5 width=20 height=10 /></svg>`,
+        svg_turned: `<svg id=r style="position: absolute; left: 40px; top: 30px; transform: rotate(90deg)" width=100
+          height=100 viewBox="0 0 50 50"><rect id=t x=10 y=5 width=20 height=10 /></svg>`,
+        svg_not_scaled: `<svg id=r style="position: absolute; left: 40.4px; top: 30.6px" width=100 height=100><rect id=t x=10
+          y=5 width=20 height=10 /></svg>`,
         group: `<svg width=100 height=100><g id=r><rect id=t x=40 y=40 width=20 height=20 /></g></svg>`,
         columns: `<div id=r style="columns: 2; width: 200px; column-gap: 0; height: 50px"><div id=t style="height: 80px"></div></div>`,
       }),

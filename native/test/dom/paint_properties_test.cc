@@ -82,6 +82,7 @@ class MappedDocument {
     PaintProperties properties;
     const PhysicalOffset& offset =
         properties.LocalBorderBox(object).paint_offset;
+    EXPECT_TRUE(PaintProperties::PaintOffsetOf(object) == offset);
     return base::StrCat({base::NumberToString(offset.left.ToDouble()), ",",
                          base::NumberToString(offset.top.ToDouble())});
   }
@@ -480,6 +481,25 @@ TEST(PaintPropertiesTest, SVGTransforms) {
   // is clipped away.
   EXPECT_EQ(ToText(document.Map(u"green_box", u"", gfx::RectF(0, 0, 20, 20))),
             "10,0 20x5");
+}
+
+// What is in an outermost svg is in the units of its viewBox, wherever the svg
+// is in the page.
+TEST(PaintPropertiesTest, OutermostSvgAsAncestor) {
+  const MappedDocument document(
+      uR"HTML(
+    <style>body { margin: 0; }</style>
+    <div style="height: 30px"></div>
+    <svg id="svg" style="display: block; margin-left: 40px" width="100"
+        height="100" viewBox="0 0 50 50">
+      <rect id="rect" x="10" y="5" width="20" height="10"/>
+    </svg>
+  )HTML");
+  EXPECT_EQ(ToText(document.Map(u"rect", u"svg", gfx::RectF(10, 5, 20, 10))),
+            "10,5 20x10");
+  EXPECT_EQ(ToText(document.Map(u"rect", u"", gfx::RectF(10, 5, 20, 10))),
+            "60,40 40x20");
+  EXPECT_EQ(document.PaintOffsetOf(u"svg"), "0,0");
 }
 
 TEST(PaintPropertiesTest, FractionalSnapping) {

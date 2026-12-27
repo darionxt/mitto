@@ -250,6 +250,13 @@ PaintProperties::PaintProperties() {
 
 PaintProperties::~PaintProperties() = default;
 
+// static
+PhysicalOffset PaintProperties::PaintOffsetOf(const LayoutObject& object) {
+  PaintProperties properties;
+  properties.makes_clips_ = false;
+  return properties.LocalBorderBox(object).paint_offset;
+}
+
 const PaintProperties::State& PaintProperties::LocalBorderBox(
     const LayoutObject& object) {
   return BoxOf(object).local_border_box;
@@ -390,13 +397,14 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
 
   // UpdateForPaintOffsetTranslation(), UpdatePaintOffsetTranslation() and
   // UpdateStickyTranslation(). Blink also starts a space for a scroller and
-  // others, whose offset goes on as a whole, so that it changes nothing.
+  // others, whose offset goes on as a whole, so that it changes nothing. That
+  // of an outermost svg must not get into the units of its viewBox.
   const PhysicalOffset sticky_offset = StickyPositionOffset(object);
   const std::optional<gfx::Transform> layer_transform = LayerTransform(object);
   const bool isolates = NeedsIsolationNodes(object);
   const bool prevents_accumulation = PreventsSubpixelAccumulation(object);
-  if (object.IsLayoutView() || layer_transform || isolates ||
-      prevents_accumulation) {
+  if (object.IsLayoutView() || IsA<LayoutSVGRoot>(object) || layer_transform ||
+      isolates || prevents_accumulation) {
     gfx::Vector2d translation = ToRoundedVector2d(current.paint_offset);
     current.paint_offset -= PhysicalOffset(translation);
     // Don't propagate subpixel accumulation through paint isolation.
@@ -452,7 +460,8 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   };
 
   // UpdateClipPathClip().
-  if (std::optional<gfx::RectF> clip_path = LocalClipPathBoundingBox(object)) {
+  if (std::optional<gfx::RectF> clip_path =
+          makes_clips_ ? LocalClipPathBoundingBox(object) : std::nullopt) {
     // What is in an svg has no paint offset, but that of a foreignObject can
     // still be there, as it contains the `x` and `y` of the geometry.
     if (!object.IsSVGChild()) {
@@ -462,7 +471,7 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   }
 
   // UpdateEffect().
-  if (HasMaskClip(object)) {
+  if (makes_clips_ && HasMaskClip(object)) {
     if (const std::optional<gfx::RectF> mask =
             MaskClip(object, current.paint_offset)) {
       clip_everything(*mask);
@@ -475,7 +484,7 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
 
   // UpdateCssClip().
   const ClipNode* css_clip = nullptr;
-  if (box && HasCSSClip(object)) {
+  if (makes_clips_ && box && HasCSSClip(object)) {
     PhysicalRect clip_rect = CSSClipRect(*box);
     clip_rect.Move(current.paint_offset);
     css_clip = AddClip(current, gfx::RectF(clip_rect));
@@ -486,7 +495,8 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
 
   // UpdateOverflowClip().
   if (const std::optional<gfx::RectF> clip_rect =
-          OverflowClip(object, current.paint_offset)) {
+          makes_clips_ ? OverflowClip(object, current.paint_offset)
+                       : std::nullopt) {
     current.clip = AddClip(current, *clip_rect);
   }
 
