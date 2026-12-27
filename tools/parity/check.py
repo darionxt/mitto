@@ -44,6 +44,16 @@ _PAGES_AT_ONCE = 8
 """How many Baselines are replayed through a Page at a time. Such a replay takes about three seconds and spends nearly all
 of them waiting to see that the Page navigates no further, and each has a server, a Session and a Page of its own."""
 
+_FIELDS_OF_A_RAISED_IMAGE = frozenset({
+    "order", "request.later_frames", "request.headers.priority", "request.priority_updates",
+})  # fmt: skip
+"""Where it shows that a layout has raised an image, which it does only while the image's request is on its way."""
+
+_LOADS = 5
+"""How often a Page loads a page anew while only the fields of a raised image differ. A frame comes at a vsync, wherever
+that falls among the page's requests, in Chrome too. In the Baselines the server's answers, or the headers of a request
+that it held, were there before it, and in a load of ours they now and then are not."""
+
 type Recorder = Callable[[Baseline], dict[str, Json]]
 """What makes the request of a Baseline, and returns the fingerprint of what it sent."""
 
@@ -231,15 +241,19 @@ def find_gaps(baselines: Iterable[Baseline], recorder: Recorder = record) -> lis
     replayed = [baseline for baseline in baselines if made_by_a_page(baseline.case) is None]
 
     def gaps_of(baseline: Baseline) -> list[Gap]:
-        try:
-            recorded = recorder(baseline)
-        except RequestError as error:
-            found = [(_RESPONSE_FIELD, _A_RESPONSE, f"net error {error.net_error}")]
-        except RecordingError as error:
-            name = f"Chrome {baseline.release}, {baseline.case}, {baseline.protocol}"
-            raise RecordingError(f"{name}: {error}") from error
-        else:
-            found = differences(baseline.fingerprint, recorded)
+        found: list[tuple[str, Json, Json]] = []
+        for _ in range(_LOADS if through_page(baseline.case) else 1):
+            try:
+                recorded = recorder(baseline)
+            except RequestError as error:
+                found = [(_RESPONSE_FIELD, _A_RESPONSE, f"net error {error.net_error}")]
+            except RecordingError as error:
+                name = f"Chrome {baseline.release}, {baseline.case}, {baseline.protocol}"
+                raise RecordingError(f"{name}: {error}") from error
+            else:
+                found = list(differences(baseline.fingerprint, recorded))
+            if not found or any(field not in _FIELDS_OF_A_RAISED_IMAGE for field, *_ in found):
+                break
         return [Gap(baseline.release, baseline.case, baseline.protocol, *difference) for difference in found]
 
     pool = ThreadPoolExecutor(_PAGES_AT_ONCE)

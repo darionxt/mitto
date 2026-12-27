@@ -258,6 +258,9 @@ enum class LayoutReason {
   kMediaQueriesOfFrames,
   // Styles that can start an animation, whose events and times scripts see.
   kAnimations,
+  // An image loads, whose request goes on with a higher priority once a layout
+  // finds it in the view.
+  kLoadingImages,
   // A <use> of an element in another file, which came, and which loads the
   // images of its copy.
   kUseShadowTrees,
@@ -2193,6 +2196,8 @@ class Document : public Node {
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
+  // Whether something was laid out since the last DidLayout().
+  bool did_lay_out_ = false;
   AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
   bool did_first_layout_with_body_ = false;

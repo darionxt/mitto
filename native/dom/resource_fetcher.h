@@ -240,6 +240,17 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // the preload scanner found.
   FetchPriority ComputeLoadPriority(const FetchParameters& params);
 
+  // UpdateImagePrioritiesAndSpeculativeDecodes(), after each layout: an image
+  // that loads goes on with a higher priority once a box of it is in the view
+  // of its frame, and never with a lower one.
+  void UpdateImagePriorities();
+  // Whether a layout may raise an image that loads, which something may show,
+  // such that MayShowNewPriority().
+  bool NeedsLayoutForImages() const;
+  // After a frame that images asked for: whether they need another after the
+  // next change. An image whose new priority would not show misses the layout.
+  bool DidUpdateImagesInFrame();
+
   // LoosenLoadThrottlingPolicy(): the parser inserts the body, so no fetch
   // waits for its turn any more.
   void LoosenLoadThrottlingPolicy() { scheduler_.LoosenThrottlingPolicy(); }
@@ -291,6 +302,12 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
                std::optional<BlobUrlRegistry::Entry> blob,
                std::unique_ptr<ResourceLoader> loader,
                bool queued);
+  // Before the request of `resource` follows a redirect to `url`: a layout that
+  // an image has missed comes now, if its next server may see the priority.
+  void DidRedirect(Resource& resource, const GURL& url);
+  // Whether a new priority of `resource`, which loads, would show: to its
+  // server, or as it goes sooner.
+  bool MayShowNewPriority(const Resource& resource) const;
   // The fetch of `resource` has ended, and lets the load event go if it held
   // it back.
   void LoadFinished(Resource& resource);
@@ -316,6 +333,9 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   HeapVector<Resource> resources_;
   // The resources whose fetch holds the document's load event back.
   HeapVector<Resource> blocking_;
+  // The images that the Session loads, or will once they stop waiting, until
+  // the first look at them after they have ended.
+  HeapVector<Resource> not_loaded_images_;
   // Whether the preload scanner has asked for an image, after which it
   // lowers late scripts and style sheets.
   bool image_fetched_ = false;

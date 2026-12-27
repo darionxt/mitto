@@ -457,10 +457,10 @@ void BoxTree::InvalidatePositionTry() {
   }
 }
 
-void BoxTree::Layout(const PhysicalSize& size) {
+bool BoxTree::Layout(const PhysicalSize& size) {
   view_->SetInitialContainingBlockSize(size);
   if (!view_->NeedsLayout()) {
-    return;
+    return false;
   }
   are_fonts_marked_ = false;
   view_->DropHitTestLayers();
@@ -501,6 +501,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   view_->UpdateStickyPositions(*view_);
   // LocalFrameView::PerformPostLayoutTasks().
   document_->MarkHoverStateDirty();
+  return true;
 }
 
 void BoxTree::UpdateForSizeContainer(Element& container,

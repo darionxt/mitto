@@ -20,12 +20,14 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from mitto._persona import ENGINE_RELEASE_PERSONA, load_persona
+from tests import image_priorities
 from tests.page_protocol import NATIVE, hashed_files, protocol_version
 from tools.parity import BASELINES_DIRECTORY
 
@@ -851,6 +853,7 @@ _PERMISSIONS_POLICY = 251
 _ISOLATION = 300
 _AGENT_CLUSTER_REQUEST = 301
 _REDIRECT = 320
+_FOLLOW_REDIRECT = 321
 _BODY_WINDOW = 64 * 1024
 _SCRIPT_KIND = 1
 _FAVICON_KIND = 12
@@ -992,9 +995,11 @@ def _respond(
     sniffed_mime_type: str = "",
     navigation: bool | None = None,
     agent_cluster: int = 0,
+    protocol: str = "http/1.1",
 ) -> None:
     """Send the start of a response: for the navigation, `connection` is the rtt and downlink of its document, and
-    `referrer` the Referer that its last hop sent; `sniffed_mime_type` the type that the Session sniffed, if any.
+    `referrer` the Referer that its last hop sent; `sniffed_mime_type` the type that the Session sniffed, if any;
+    `protocol` what the connection spoke.
 
     A navigation's response, which request 0 is unless `navigation` says otherwise, comes after its agent cluster
     request, whose byte is `agent_cluster`."""
@@ -1007,7 +1012,7 @@ def _respond(
         + (_timing() if timing is None else timing)
         + _sized(url.encode())
         + _sized(status_text.encode("latin-1"))
-        + _sized(b"http/1.1")
+        + _sized(protocol.encode())
         + _sized(b"unknown")
         + _sized(referrer.encode())
         + _sized(sniffed_mime_type.encode())
@@ -1916,6 +1921,162 @@ def test_a_requests_integrity_carries_its_public_keys_to_the_session(session: _S
     assert session.evaluated() == (1, False, "null")
     for number in (1, 2):
         _end(session, number, -2)
+    assert session.close() == 0
+
+
+# The Kinds of an image's request, of an object's and of an embed's.
+_IMAGE_KINDS = frozenset({4, 22, 23})
+_REQUEST_PRIORITY = 620
+# What a priority's byte says: the Kind's own, which is LOWEST for an image, or one more than the net::RequestPriority.
+_PRIORITIES = {0: "LOWEST", 2: "IDLE", 3: "LOWEST", 4: "LOW", 5: "MEDIUM", 6: "HIGHEST"}
+
+
+# The Performance Timeline's part of an answer that came over the network.
+_FROM_NETWORK = _timing(received_bytes=100)
+
+
+def _image_priorities(
+    session: _Session, page: str, *, protocol: str = "h2", timing: bytes = _FROM_NETWORK
+) -> tuple[dict[str, list[str]], dict[str, int]]:
+    """Load `page`, which came over `protocol`, until its promise `done` settles, and return the priorities that each
+    image's request had, by the name of the image, and the request's number."""
+    numbers: dict[str, int] = {}
+    images: dict[int, str] = {}
+    priorities: dict[str, list[str]] = {}
+    script = None
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html", protocol=protocol, timing=timing)
+    _body(session, 0, page.encode())
+    _end(session, 0)
+
+    while (message := session.receive())[0] != _EVALUATED:
+        message_type, payload = message
+        if message_type == _REQUEST:
+            ((number, kind),) = struct.iter_unpack("<QB", payload[8:17])
+            (size,) = struct.unpack("<I", payload[34:38])
+            path = payload[38 : 38 + size].decode().rpartition("/")[2]
+            if path == image_priorities.BLOCKING_SCRIPT:
+                script = number
+            if kind in _IMAGE_KINDS:
+                assert path not in priorities
+                numbers[path] = number
+                images[number] = path
+                priorities[path] = [_PRIORITIES[payload[21]]]
+                if len(images) == 1:
+                    # The document is there, whose script defines `done`.
+                    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"done")
+            if script is not None and len(images) == 2:
+                _respond(
+                    session, script, f"http://www.example.test/{image_priorities.BLOCKING_SCRIPT}", "text/javascript"
+                )
+                _end(session, script)
+                script = None
+        elif message_type == _REQUEST_PRIORITY:
+            number, priority = struct.unpack("<QB", payload)
+            priorities[images[number]].append(_PRIORITIES[priority])
+        else:
+            assert message_type not in {_CONSOLE, _UNCAUGHT_ERROR, _KNOWN_GAP, _REFUSED}, payload
+
+    assert message[1] == struct.pack("<QB", 1, 0) + b"null"
+    return priorities, numbers
+
+
+@pytest.mark.parametrize("name", list(image_priorities.CASES))
+def test_an_images_request_gets_chromes_priorities(session: _Session, name: str) -> None:
+    priorities, _ = _image_priorities(session, image_priorities.CASES[name].page())
+
+    assert priorities == image_priorities.CHROME[name]
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize("name", ["img", "img_moved_into_view", "img_inserted_later", "input"])
+def test_a_page_lays_out_nothing_for_an_image_of_a_server_that_speaks_http1(session: _Session, name: str) -> None:
+    # Any layout would raise the image, as the new priority would show over HTTP/2.
+    [(image, (first, *raised))] = image_priorities.CHROME[name].items()
+    assert raised
+
+    priorities, _ = _image_priorities(session, image_priorities.CASES[name].page(), protocol="http/1.1")
+
+    assert priorities == {image: [first]}
+    assert session.close() == 0
+
+
+def test_a_layout_of_the_pages_own_raises_an_image_over_any_protocol(session: _Session) -> None:
+    case = replace(image_priorities.CASES["img"], script="document.body.offsetHeight;")
+
+    priorities, _ = _image_priorities(session, case.page(), protocol="http/1.1")
+
+    assert priorities == image_priorities.CHROME["img"]
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(
+    ("protocol", "timing"),
+    [
+        pytest.param("h3", _FROM_NETWORK, id="http3"),
+        # What the server spoke when the cache took it may be long ago.
+        pytest.param("http/1.1", _timing(), id="from-the-cache"),
+        pytest.param("http/1.1", _timing(flags=(0, 0, 1, 0, 0, 0), received_bytes=100), id="validated"),
+    ],
+)
+def test_an_image_is_raised_where_its_server_may_see_it(session: _Session, protocol: str, timing: bytes) -> None:
+    priorities, _ = _image_priorities(session, image_priorities.CASES["img"].page(), protocol=protocol, timing=timing)
+
+    assert priorities == image_priorities.CHROME["img"]
+    assert session.close() == 0
+
+
+def test_an_image_of_another_server_than_the_documents_is_raised(session: _Session) -> None:
+    case = image_priorities.CASES["img"]
+    case = replace(case, markup=case.markup.replace("src=", "src=http://images.example.test/"))
+
+    priorities, _ = _image_priorities(session, case.page(), protocol="http/1.1")
+
+    assert priorities == image_priorities.CHROME["img"]
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(
+    ("url", "raised"),
+    [
+        pytest.param("http://images.example.test/seen", True, id="to-another-server"),
+        pytest.param("http://www.example.test/other", False, id="to-the-same-server"),
+    ],
+)
+def test_an_image_is_raised_before_it_follows_a_redirect_to_a_server_that_may_see_it(
+    session: _Session, url: str, raised: bool
+) -> None:
+    # Chrome has raised it in the frames before, and its next request goes with that.
+    page = image_priorities.CASES["img"].page()
+    priorities, numbers = _image_priorities(session, page, protocol="http/1.1")
+    [(first, *_)] = priorities.values()
+    [(_, in_view)] = image_priorities.CHROME["img"].values()
+    assert first != in_view
+
+    session.send(_REDIRECT, struct.pack("<QB", numbers["seen"], 0) + url.encode())
+
+    if raised:
+        message_type, payload = session.receive()
+        number, priority = struct.unpack("<QB", payload)
+        assert (message_type, number, _PRIORITIES[priority]) == (_REQUEST_PRIORITY, numbers["seen"], in_view)
+    assert session.receive() == (_FOLLOW_REDIRECT, struct.pack("<Q", numbers["seen"]))
+    assert session.close() == 0
+
+
+def test_an_image_that_comes_into_view_after_a_redirect_is_raised(session: _Session) -> None:
+    page = image_priorities.CASES["img_below"].page()
+    _, numbers = _image_priorities(session, page, protocol="http/1.1")
+    [number] = numbers.values()
+
+    session.send(_REDIRECT, struct.pack("<QB", number, 0) + b"http://images.example.test/below")
+    assert session.receive() == (_FOLLOW_REDIRECT, struct.pack("<Q", number))
+    session.send(
+        _EVALUATE, struct.pack("<QQ", 2, 0) + b"document.querySelector('img').className = 'in'; frames(3).then(() => 1)"
+    )
+
+    message_type, payload = session.receive()
+    assert (message_type, payload[:8]) == (_REQUEST_PRIORITY, struct.pack("<Q", number))
+    assert session.evaluated() == (2, False, "1")
     assert session.close() == 0
 
 

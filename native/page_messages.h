@@ -406,6 +406,11 @@ enum class PageMessage : uint32_t {
   // To the Session: how a kInput went, once the page has run the events and
   // the default actions of its last sample, as input_messages.h says.
   kInputPlayed = 441,
+  // To the Session: an image's request that goes on with a higher priority, as
+  // PageRequestPriority says, once a layout has found the image in the
+  // viewport, as Blink's
+  // ResourceFetcher::UpdateImagePrioritiesAndSpeculativeDecodes() raises it.
+  kRequestPriority = 620,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -975,6 +980,13 @@ struct PageRequest {
 struct PageCredit {
   uint64_t number = 0;
   uint32_t bytes = 0;
+};
+
+// The new priority of an image's request.
+struct PageRequestPriority {
+  uint64_t number = 0;
+  // As PageRequest's, from 3 for LOWEST, since the Page only ever raises one.
+  uint8_t priority = 0;
 };
 
 // How far the body of an XMLHttpRequest's request has gone, of which the Page
@@ -1833,6 +1845,8 @@ struct FrameFromPage {
   uint64_t cancelled = 0;
   // kSendDeferredRequest.
   uint64_t deferred_to_send = 0;
+  // kRequestPriority.
+  PageRequestPriority request_priority;
   // kFollowRedirect.
   uint64_t redirect_followed = 0;
   // kPolicyAdded: the meta element's content.
@@ -2026,6 +2040,7 @@ std::string EncodeKnownGap(std::string_view name);
 std::string EncodeRequest(uint64_t document, const PageRequest& request);
 std::string EncodeCancel(uint64_t number);
 std::string EncodeSendDeferredRequest(uint64_t number);
+std::string EncodeRequestPriority(const PageRequestPriority& priority);
 std::string EncodeCredit(const PageCredit& credit);
 // `part`'s bytes are at most kBodyWindow bytes.
 std::string EncodeRequestBodyPart(const PageRequestBodyPart& part);

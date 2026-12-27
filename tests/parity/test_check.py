@@ -103,6 +103,32 @@ def test_a_request_without_a_response_is_one_gap() -> None:
     assert find_gaps([baseline], refused) == [Gap("157", "fetch", "h3", "response", "a response", "net error -102")]
 
 
+@pytest.mark.parametrize(
+    ("case", "field", "raised_in", "loads", "gaps"),
+    [
+        pytest.param("document_style", "later_frames", 0, 1, 0, id="never"),
+        pytest.param("document_style", "later_frames", 2, 3, 0, id="in-two-loads"),
+        pytest.param("document_style", "later_frames", 9, 5, 1, id="in-each-load"),
+        # What no frame of the page decides is a gap at once, and so is any of a case that no Page makes.
+        pytest.param("document_style", "flags", 9, 1, 1, id="another-field"),
+        pytest.param("fetch", "later_frames", 9, 1, 1, id="not-through-a-page"),
+    ],
+)
+def test_a_page_whose_frame_raised_an_image_is_loaded_again(
+    case: str, field: str, raised_in: int, loads: int, gaps: int
+) -> None:
+    baseline = Baseline("157", case, "h2", {"request": {field: None}})
+    seen: list[str] = []
+
+    def recorder(asked: Baseline) -> dict[str, Json]:
+        seen.append(asked.case)
+        return {"request": {field: "raised" if len(seen) <= raised_in else None}}
+
+    found = find_gaps([baseline], recorder)
+
+    assert (len(seen), len(found)) == (loads, gaps)
+
+
 def test_a_recording_with_no_single_normal_form_names_its_baseline() -> None:
     def unlike(_baseline: Baseline) -> dict[str, Json]:
         raise RecordingError("connections 1 and 2 carried requests but look different: http3.streams [] and []")

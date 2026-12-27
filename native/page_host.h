@@ -612,6 +612,7 @@ class PageHost final : public PageChannel::Delegate {
   void OnSetCookie(const std::string& line, const CookieContext& context);
   void OnCancel(uint64_t number);
   void OnSendDeferredRequest(uint64_t number);
+  void OnRequestPriority(const PageRequestPriority& raised);
   // A redirect of request `number`, and whether //net upgraded it, which the
   // Page answers with kFollowRedirect, or kCancel to refuse it
   // (Request::HoldsRedirect()).
@@ -945,6 +946,8 @@ class PageHost final : public PageChannel::Delegate {
     bool top_level = false;
     // Whether its response is sniffed, as a navigation's is.
     bool sniffs = false;
+    // An image, the only request whose priority the Page may raise.
+    bool is_image = false;
     // Whether its destination is the empty string, as a fetch()'s, a beacon's,
     // a hyperlink's ping's and a prefetch's are, of which Opaque Response
     // Blocking makes an empty response where it fails any other with
