@@ -713,7 +713,9 @@ void PageRequests::DeliverHeld(uint64_t number) {
     if (auto* const started = std::get_if<PageResponseStarted>(&message)) {
       ProcessResponseStarted(*started);
     } else if (auto* const body = std::get_if<PageResponseBody>(&message)) {
-      held_bytes_ -= body->bytes.size();
+      if (found == open_.end() || !found->second.navigation) {
+        held_bytes_ -= body->bytes.size();
+      }
       ProcessResponseBody(std::move(*body), /*held=*/true);
     } else if (auto* const ended = std::get_if<PageResponseEnded>(&message)) {
       ProcessResponseEnded(*ended);
@@ -811,6 +813,14 @@ void PageRequests::HoldBody(PageResponseBody body) {
     if (open->timed) {
       open->timed->decoded_body_size += size;
     }
+    return;
+  }
+  if (open->navigation) {
+    // A navigation's waits for the browser, and for no longer than what came
+    // to it before: its connection waits with it, and the frozen pages' limit
+    // does not count it.
+    open->untaken += size;
+    HoldMessage(number, std::move(body));
     return;
   }
   // ResponseBodyLoader reads on while its page is frozen, so that the
@@ -919,13 +929,20 @@ void PageRequests::OnAgentClusterRequest(
   if (agent_cluster_recorder_) {
     agent_cluster_recorder_.Run(open->window, url, request.requested);
   }
-  if (request.refused_after_frame_host_picked &&
-      open->frame_browsing_instance && agent_cluster_registrar_) {
-    agent_cluster_registrar_.Run(url, request.requested,
-                                 *open->frame_browsing_instance);
+  if (request.refused_after_frame_host_picked) {
+    RegisterAgentCluster(*open);
   }
   if (open->client) {
     open->client->OnAgentClusterRequest(url, request.requested);
+  }
+}
+
+void PageRequests::RegisterAgentCluster(const Open& open) {
+  if (open.agent_cluster_said && open.frame_browsing_instance &&
+      agent_cluster_registrar_) {
+    agent_cluster_registrar_.Run(GURL(open.agent_cluster_url),
+                                 open.agent_cluster_requested,
+                                 *open.frame_browsing_instance);
   }
 }
 
@@ -981,6 +998,10 @@ void PageRequests::OnPermissionsPolicy(PagePermissionsPolicy policy) {
 
 void PageRequests::OnResponseStarted(const PageResponseStarted& response) {
   if (ShouldHold(response.number)) {
+    // Chrome's browser picks the frame host of a frame's response as it comes,
+    // though its commit waits, so of two for an origin the one that came first
+    // registers, also where the other is refused.
+    RegisterAgentCluster(open_.at(response.number));
     HoldMessage(response.number, response);
     return;
   }
@@ -1018,12 +1039,7 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
   open->started = true;
   // SelectFrameHostForOnResponseStarted() picked the frame host of a frame's
   // response that the Session passed, whatever became of the frame since.
-  if (open->navigation && open->frame_browsing_instance &&
-      agent_cluster_registrar_) {
-    agent_cluster_registrar_.Run(GURL(open->agent_cluster_url),
-                                 open->agent_cluster_requested,
-                                 *open->frame_browsing_instance);
-  }
+  RegisterAgentCluster(*open);
   // ThreadableLoader::ResponseReceived(): a script's request that gets a
   // response with Cache-Control: no-store keeps a no-store page of its
   // context out of the back/forward cache.

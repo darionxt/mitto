@@ -444,12 +444,17 @@ class PageRequests {
   bool ShouldHold(uint64_t number) const;
   void HoldMessage(uint64_t number, Held message);
   // Holds a part of a body, whose bytes give the Session credit now, while the
-  // bodies that wait are within the limit.
+  // bodies that wait are within the limit, but for a navigation's, which give
+  // it once the client takes them.
   void HoldBody(PageResponseBody body);
   void SendCredit(uint64_t number, size_t bytes);
   // Whether `open` is a request of a window that the back/forward cache keeps
   // frozen.
   static bool IsFrozen(const Open& open);
+  // Fixes what the final response of the frame's navigation `open` asks of its
+  // origin's agent cluster, if none did before, as SetAgentClusterRecorders()
+  // says. Nothing for a request that the Session said nothing of the kind of.
+  void RegisterAgentCluster(const Open& open);
   // What the On...() methods do with what they do not hold.
   void ProcessRestore(uint64_t number);
   void ProcessResponseStarted(const PageResponseStarted& response);

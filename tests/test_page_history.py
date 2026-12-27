@@ -1376,36 +1376,47 @@ _BUSY = """navigation.addEventListener('navigate', (event) => {
 })"""
 
 
-@pytest.mark.parametrize("headers", [[], _NO_STORE], ids=["restored", "loaded"])
 @pytest.mark.parametrize(
-    "second",
+    ("second", "body", "restored"),
     [
-        "history.back()",
-        "history.forward()",
-        "history.go(-2)",
-        "document.querySelector('iframe').src = 'about:blank'; history.back()",
+        ("history.back()", "", True),
+        ("history.forward()", "", True),
+        ("history.go(-2)", "", True),
+        ("history.back()", "", False),
+        ("history.forward()", "", False),
+        ("history.go(-2)", "", False),
+        # The back/forward cache keeps no document with a frame.
+        ("document.querySelector('iframe').src = 'about:blank'; history.back()", "<iframe src=/s></iframe>", False),
     ],
-    ids=["back", "forward", "go", "back-behind-a-frame-s-navigation"],
+    ids=[
+        "back-restored",
+        "forward-restored",
+        "go-restored",
+        "back",
+        "forward",
+        "go",
+        "back-behind-a-frame-s-navigation",
+    ],
 )
 def test_a_traversal_goes_nowhere_while_one_waits_whose_response_is_quick(
-    session: mitto.Session, server: RecordingServer, second: str, headers: list[tuple[str, str]]
+    session: mitto.Session, server: RecordingServer, second: str, body: str, restored: bool
 ) -> None:
     server.page("/s", "<title>S</title>")
-    a, b, c, d = (
-        server.page(path, f"<title>{path}</title><iframe src=/s></iframe>", headers)
-        for path in ("/a", "/b", "/c", "/d")
-    )
+    headers = [] if restored else _NO_STORE
+    a, b, c, d = (server.page(path, f"<title>{path}</title>{body}", headers) for path in ("/a", "/b", "/c", "/d"))
 
     with _open_page(session, a) as page:
         for url in (b, c, d):
             page.evaluate(f"location.href = '{url}'; 0")
             assert _next_document(page).url == url
         page.evaluate("history.back(); 0")
-        assert _next_document(page).url == c
-        # The response of the first back() is there before the task of the second ask runs. Chrome's browser took both
-        # before it, and ignores the second, five times of five in Chrome for Testing 157.
+        navigation = _next_document(page)
+        assert (navigation.url, navigation.restored) == (c, restored)
+        # The response of the first back(), or its restore, is there before the task of the second ask runs. Chrome's
+        # browser took both asks before it, and ignores the second, five times of five in Chrome for Testing 157.
         page.evaluate(f"{_BUSY}; history.back(); {second}; 0")
-        assert _next_document(page).url == b
+        navigation = _next_document(page)
+        assert (navigation.url, navigation.restored) == (b, restored)
         assert page.evaluate(
             "new Promise(r => setTimeout(() => r([location.pathname, history.length, navigation.currentEntry.index]),"
             " 300))"
