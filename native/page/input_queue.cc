@@ -9,7 +9,6 @@
 
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
@@ -22,23 +21,24 @@ InputQueue::~InputQueue() = default;
 
 void InputQueue::Push(InputStep step) {
   const base::AutoLock lock(lock_);
-  steps_.push_back(std::move(step));
+  pushed_.push_back(std::move(step));
 }
 
 InputStep InputQueue::Pop() {
-  const base::AutoLock lock(lock_);
+  if (steps_.empty()) {
+    TakePushed();
+  }
   InputStep step = std::move(steps_.front());
   steps_.pop_front();
   return step;
 }
 
-std::vector<WebMouseEvent> InputQueue::TakeMovesThatJoin(
+void InputQueue::JoinMoves(
     uint64_t window,
-    const WebMouseEvent& last) {
-  std::vector<WebMouseEvent> moves;
-  // Of the events for `window` that PendingUserInput counts.
+    base::FunctionRef<bool(const WebMouseEvent&)> join) {
+  TakePushed();
+  // Of the events for `window` that PendingUserInput has.
   size_t index = 0;
-  const base::AutoLock lock(lock_);
   for (InputStep& step : steps_) {
     if (step.window != window) {
       continue;
@@ -47,15 +47,24 @@ std::vector<WebMouseEvent> InputQueue::TakeMovesThatJoin(
       ++index;
     } else if (const auto* const mouse =
                    std::get_if<InputStep::Mouse>(&step.what)) {
-      if (!last.CanCoalesce(mouse->event)) {
-        break;
+      if (!join(mouse->event)) {
+        return;
       }
-      moves.push_back(mouse->event);
       PendingUserInput::OnDequeue(window, index);
       step.what = InputStep::Joined();
     }
   }
-  return moves;
+}
+
+void InputQueue::TakePushed() {
+  base::circular_deque<InputStep> pushed;
+  {
+    const base::AutoLock lock(lock_);
+    pushed.swap(pushed_);
+  }
+  for (InputStep& step : pushed) {
+    steps_.push_back(std::move(step));
+  }
 }
 
 }  // namespace mitto
