@@ -549,10 +549,10 @@ HTMLBRElement* TextControlElement::CreatePlaceholderBreakElement() const {
   return element;
 }
 
-std::pair<Text*, uint32_t> TextControlElement::ResolveValueOffset(
-    uint32_t target) const {
+std::pair<Text*, std::optional<uint32_t>>
+TextControlElement::ResolveValueOffset(uint32_t target) const {
   if (!inner_editor_) {
-    return {nullptr, 0};
+    return {nullptr, std::nullopt};
   }
 
   uint32_t offset = 0;
@@ -560,6 +560,11 @@ std::pair<Text*, uint32_t> TextControlElement::ResolveValueOffset(
   for (Node* child = inner_editor_->FirstChild(); child;
        child = child->NextSibling()) {
     if (Text* const text = AsText(child)) {
+      if (target < offset) {
+        // Only breaks came so far. Blink's offset wraps around here, and its
+        // users take what is past the end of the text for that end.
+        return {text, std::nullopt};
+      }
       const uint32_t node_end = offset + text->Length();
       if (target <= node_end) {
         return {text, target - offset};
@@ -575,7 +580,10 @@ std::pair<Text*, uint32_t> TextControlElement::ResolveValueOffset(
       ++offset;
     }
   }
-  return {last_text, last_text ? last_text->Length() : 0};
+  if (last_text) {
+    return {last_text, last_text->Length()};
+  }
+  return {nullptr, std::nullopt};
 }
 
 std::u16string TextControlElement::ValueWithHardLineBreaks() const {

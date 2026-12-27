@@ -323,6 +323,19 @@
     build("<textarea id=a cols=5 rows=6>ab\n\ncdefg hi\nj</textarea>");
     return [[0, 2], [0, 3], [2, 4], [1, 7], [4, 12], [9, 11], [3, 3], [0, 14]].map(([start, end]) => text($("a"), start, end)).join("|");
   });
+  // What is before the first text goes to that text's end, or to the end of the range if it comes first.
+  run("text: from a newline that the value starts with", () => {
+    build("<textarea id=a cols=5 rows=6></textarea>");
+    const rects = (value, ranges) => {
+      $("a").value = value;
+      return ranges.map(([start, end]) => text($("a"), start, end)).join("|");
+    };
+    return [
+      rects("\nabc\nde", [[0, 0], [0, 1], [0, 2], [0, 4], [0, 5], [0, 7], [1, 1], [1, 2], [1, 7]]),
+      rects("\n\nabc", [[0, 0], [0, 1], [0, 2], [0, 5], [1, 2], [2, 5]]),
+      rects("\n", [[0, 1]]),
+    ].join(" / ");
+  });
   run("text: in a textarea with padding", () => {
     build('<textarea id=a cols=5 rows=2 style="padding: 4px 6px; border: 3px solid">ab\ncd</textarea>');
     return text($("a"), 1, 4);
