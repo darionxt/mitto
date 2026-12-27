@@ -262,6 +262,8 @@
   "first size while a load waits: an async script and a media query, and another size": "1 2 3 window visual 4 5 load 6 7 8",
   "first size while a load waits: a script, and another size": "1 2 3 4 5 load 6 7 8",
   "first size while a load waits: a style sheet, and another size": "1 2 3 4 5 load 6 7 8",
+  "first size while a load waits: a box from the load event": "window visual 1 2 3",
+  "first size while a load waits: another size from the load event": "window visual 1 2 3",
   "requests: a document that comes after frames": "img-300.png, preload-300.png, preload-wide.png, wide.css blocking, wide.png | img-300.png, wide.png",
   "requests: a document written after frames": "img-300.png, preload-300.png, preload-wide.png, wide.css blocking, wide.png | img-300.png, wide.png",
   "requests: a document that comes after frames, zoomed": "img-2000.png, preload-2000.png, preload-wide.png, wide.css blocking, wide.png | img-2000.png, wide.png",

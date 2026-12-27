@@ -1201,6 +1201,34 @@
     await hold(`a style sheet${words}`, (id) => ({ srcdoc: `${reporting}<link rel=stylesheet href="/held/style/${id}">` }), change);
   }
 
+  // The page hears of the load event, listens and gives the element another box. Frames have passed by then, which gave
+  // the document its first size, or found its element without a box.
+  for (const [name, attributes, change] of [
+    ["a box", { style: "display: none" }, (element) => (element.style.display = "")],
+    ["another size", {}, (element) => (element.width = 150)],
+  ]) {
+    await run(`first size while a load waits: ${name} from the load event`, async () => {
+      const id = ++held;
+      const log = [];
+      const element = appended({ srcdoc: `${head}<script async src="/held/script/${id}"></script>`, ...attributes });
+      const loaded = new Promise((resolve) => (element.onload = () => {
+        const w = element.contentWindow;
+        w.addEventListener("resize", () => log.push("window"));
+        w.visualViewport.addEventListener("resize", () => log.push("visual"));
+        change(element);
+        resolve();
+      }));
+      await frames(5);
+      fetch(`/release/${id}`);
+      await loaded;
+      for (let i = 1; i < 4; i++) {
+        await frame();
+        log.push(i);
+      }
+      return log.join(" ");
+    });
+  }
+
   // What goes by the viewport without a layout: the images, the preloads and the style sheet of "/images" that a frame of
   // that document asks for. `fill` starts it, in an element that may be there already. A preload holds no `load` back, so
   // `count` says how many files to wait for.
