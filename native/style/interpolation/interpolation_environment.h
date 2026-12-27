@@ -15,6 +15,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/style/css_property_ref.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -23,6 +24,7 @@ class ComputedStyle;
 class CssValue;
 class StyleCascade;
 class StyleResolverState;
+struct KeyframeValue;
 
 class InterpolationEnvironment {
   STACK_ALLOCATED();
@@ -45,10 +47,13 @@ class InterpolationEnvironment {
   // That of the element's parent, or null for the root element.
   const ComputedStyle* ParentStyle() const;
 
-  // What a keyframe's `value` comes to in the cascade, without references and
-  // the keywords that go back to a declaration: `unset` where that is no value
-  // of the property, or null for a custom property in a circle.
-  scoped_refptr<const CssValue> Resolve(const CssValue& value) const;
+  // What the value of `keyframe`, which is not neutral, comes to in the
+  // cascade, without references, the keywords that go back to a declaration and
+  // the functions that ask the tree of the sheet: `unset` where that is no
+  // value of the property, or null for a custom property in a circle.
+  scoped_refptr<const CssValue> Resolve(const KeyframeValue& keyframe) const;
+  // Gives the property the value, whose names are of `tree`.
+  void Apply(const CssValue& value, StyleTreeId tree) const;
 
  private:
   const CssPropertyRef property_;
