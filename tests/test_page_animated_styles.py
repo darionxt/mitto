@@ -639,6 +639,32 @@ def test_an_animated_row_opens_and_closes(program: Path) -> None:
     assert got == [[0, "0px"], [25, "6.25px"], [50, "25px"], [100, "100px"], [0, "0px"]]
 
 
+def test_an_animated_row_beyond_its_keyframes(program: Path) -> None:
+    """An easing can take a factor of `fr` below 0, which no declaration can have. As in Blink it stays so, and the row
+    has no height."""
+    got = _evaluate(
+        program,
+        """
+        const rows = (style, from, to, progress) => {
+          const element = add(style);
+          still(element, { gridTemplateRows: [from, to] }, progress, { easing: 'cubic-bezier(0.3, -1, 0.7, 2)' });
+          return read(element, 'grid-template-rows');
+        };
+        return {
+          factor: rows('display: none', '0fr 1fr', '1fr 1fr', 0.2),
+          minmax: rows('display: none', 'minmax(10px, 0fr) 1fr', 'minmax(10px, 1fr) 1fr', 0.2),
+          grid: [0.2, 0.5, 0.8].map((progress) =>
+              rows('display: grid; height: 100px', '0fr 1fr', '1fr 1fr', progress)),
+        };
+        """,
+    )
+    assert got == {
+        "factor": "-0.175258fr 1fr",
+        "minmax": "minmax(10px, -0.175258fr) 1fr",
+        "grid": ["0px 85.0781px", "33.3281px 66.6719px", "54.0156px 45.9688px"],
+    }
+
+
 def test_an_animation_changes_the_style_only_while_it_is_in_effect(program: Path) -> None:
     """Its fill mode says whether that goes on before it begins and after it ends."""
     got = _evaluate(
