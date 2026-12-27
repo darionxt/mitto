@@ -290,6 +290,11 @@ bool AnimationFrameController::HasHadFrameSince(
          now.time - moment.time >= AnimationClock::kApproximateFrameTime;
 }
 
+bool AnimationFrameController::HasBegunFrameSince(
+    const AnimationClock::Moment& moment) const {
+  return frame_begin_ > moment.time || HasHadFrameSince(moment);
+}
+
 void AnimationFrameController::BeginLifecycleUpdates() {
   if (!lifecycle_updates_deferred_) {
     return;
@@ -433,6 +438,7 @@ DocumentAnimations& AnimationFrameController::CurrentDocumentAnimations() {
 // takes the frame's time since its zero, the start of the navigation that
 // loaded it, coarsened. Each document has a clock of its own.
 void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
+  frame_begin_ = base::TimeTicks::Now();
   frame_time_ = frame_time;
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));

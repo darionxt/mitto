@@ -3774,9 +3774,12 @@ void Document::CheckCompleted() {
       !AllDescendantsAreComplete()) {
     return;
   }
-  SetReadiness(Readiness::kComplete);
   const bool load_event_runs =
       load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
+  if (load_event_runs) {
+    UpdateViewportBeforeLoadEvent();
+  }
+  SetReadiness(Readiness::kComplete);
   if (load_event_runs) {
     DispatchLoadEventAndFinalize();
   }
@@ -3831,6 +3834,33 @@ bool Document::AllDescendantsAreComplete() const {
     }
   }
   return true;
+}
+
+bool Document::HadViewportBeforeLoadEvent() {
+  if (initial_empty_ || readiness_ != Readiness::kComplete) {
+    return false;
+  }
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  UpdateRulesOfShadowTrees(engine);
+  return engine.MayHaveViewportDependentMediaQueries();
+}
+
+// Document::FinishedParsing() updates the styles, which lays out the document
+// around if a media query goes by the viewport. Otherwise the layout after the
+// load event is the first, whose new size fires `resize`.
+void Document::UpdateViewportBeforeLoadEvent() {
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  if (!owner || !(window_->AwaitsFirstLayoutSize() ||
+                  (IsSVGDocument() && DynamicTo<LayoutEmbeddedObject>(
+                                          owner->GetLayoutObject())))) {
+    return;
+  }
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  UpdateRulesOfShadowTrees(engine);
+  if (engine.MayHaveViewportDependentMediaQueries()) {
+    owner->GetDocument().UpdateStyleAndLayout();
+  }
 }
 
 void Document::DispatchLoadEventAndFinalize() {

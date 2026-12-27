@@ -1485,6 +1485,10 @@ class Document : public Node {
   bool LoadEventFinished() const {
     return load_event_progress_ >= LoadEventProgress::kLoadEventCompleted;
   }
+  // Whether Blink has laid out the document around a frame's before the frame's
+  // load event, as styles that go by the viewport ask for it, and that event
+  // has begun.
+  bool HadViewportBeforeLoadEvent();
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
@@ -1916,6 +1920,9 @@ class Document : public Node {
              bindings::ExceptionState& exception_state);
   // Document::DispatchLoadEventAndFinalize().
   void DispatchLoadEventAndFinalize();
+  // Lays out the document around a frame's before the frame's load event, where
+  // Blink has by then and a page can tell.
+  void UpdateViewportBeforeLoadEvent();
   // Blink's Document::UpdateBaseURL().
   void UpdateBaseUrl();
 

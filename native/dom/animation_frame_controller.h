@@ -182,6 +182,8 @@ class AnimationFrameController {
   // callbacks, has come since `moment`, or by now would have in Chrome, which
   // has one frame after the other.
   bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
+  // The same, but from the beginning of a frame on, before its callbacks.
+  bool HasBegunFrameSince(const AnimationClock::Moment& moment) const;
 
   bool AnimationsNeedFrame() const { return animations_need_frame_; }
 
@@ -326,7 +328,9 @@ class AnimationFrameController {
   bool frozen_ = false;
   // When the window's document could first have a frame.
   AnimationClock::Moment rendering_begin_;
-  // When the lifecycle of its last frame was done, or null before the first.
+  // When its last frame began and when the lifecycle of one was last done, or
+  // null before the first.
+  base::TimeTicks frame_begin_;
   base::TimeTicks lifecycle_end_;
   // FrameTime().
   base::TimeTicks frame_time_;

@@ -738,6 +738,21 @@
     requestAnimationFrame(() => tell(w));
   });
 
+  const asking = `${head}<style>@media (min-width: 1px) { p { color: red } }</style>`;
+  for (const [name, build] of Object.entries({
+    "from its script": () => appended({ srcdoc: `${asking}<script>parent.report(window)</script>` }),
+    "from its load on": (tell) => {
+      const element = appended({ srcdoc: asking });
+      element.onload = () => tell(element.contentWindow);
+    },
+  })) {
+    await first(`srcdoc with a media query, between two frames, and a listener ${name}`, async (tell) => {
+      await message();
+      await message();
+      return build(tell);
+    });
+  }
+
   // The window of the initial empty document is that of the first document of its origin too, with its listeners.
   for (const [name, attributes] of Object.entries({
     "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": { src: "/held/document/listeners" },
@@ -842,6 +857,18 @@
     await frames();
     return write(element);
   });
+  // The load event is followed by a layout.
+  await asksFor("an image after the load event", { srcdoc: head }, 1, async (append) => {
+    await message();
+    await message();
+    const element = append();
+    await new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+    await message();
+    const image = element.contentDocument.createElement("img");
+    image.srcset = "/img-100.png 100w, /img-300.png 300w, /img-2000.png 2000w";
+    element.contentDocument.body.append(image);
+    return element;
+  });
   // The layout comes after the callbacks of the same frame, and the document later.
   await asksFor("a srcdoc document of an animation frame", { srcdoc: images }, 5, async (append) => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -859,7 +886,6 @@
       await loaded;
       const w = element.getSVGDocument().defaultView;
       const log = [];
-      w.addEventListener("resize", () => log.push("resize"));
       const read = () => {
         const { fill, strokeWidth } = w.getComputedStyle(w.document.querySelector("rect"));
         log.push(`${fill} ${strokeWidth} ${view(w)}`);
@@ -869,6 +895,26 @@
       read();
       return log.join(", ");
     });
+  }
+  // That box has had a layout here, and the size that the document wants comes before its load event, without `resize`, only
+  // if its styles go by the viewport.
+  for (const [tag, attribute] of [["object", "data"], ["embed", "src"]]) {
+    for (const [name, source] of [["no size", "/no-size-svg"], ["a size", "/sized-svg"]]) {
+      await run(`resize: ${tag}, laid out, with an svg document that wants ${name}`, async () => {
+        const element = document.createElement(tag);
+        element.setAttribute(attribute, source);
+        const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+        work.append(element);
+        element.offsetWidth;
+        await loaded;
+        const w = element.getSVGDocument().defaultView;
+        const log = [];
+        w.addEventListener("resize", () => log.push(`resize ${view(w)}`));
+        await frames();
+        log.push(view(w));
+        return log.join(", ");
+      });
+    }
   }
   await run("units: after a change", async () => {
     const units = ["vw", "vh", "vi", "vb", "vmin", "vmax", "svw", "lvh", "dvw", "cqw"];

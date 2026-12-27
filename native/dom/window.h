@@ -702,6 +702,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   // AnimationFrameController's.
   bool HasHadTimeForFrame() const;
   bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
+  bool HasBegunFrameSince(const AnimationClock::Moment& moment) const;
   // The window's frames wait until its document is ready to render, as
   // LocalFrameView's lifecycle updates do, from a navigation's commit until
   // Document::BeginLifecycleUpdatesIfRenderingReady().

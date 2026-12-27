@@ -557,6 +557,10 @@ bool Window::HasHadFrameSince(const AnimationClock::Moment& moment) const {
   return animation_frames_ && animation_frames_->HasHadFrameSince(moment);
 }
 
+bool Window::HasBegunFrameSince(const AnimationClock::Moment& moment) const {
+  return animation_frames_ && animation_frames_->HasBegunFrameSince(moment);
+}
+
 bool Window::HadFrameSinceStyleChange() const {
   return animation_frames_ && animation_frames_->HadFrameSinceStyleChange();
 }
@@ -1183,7 +1187,9 @@ bool Window::IsViewportSizeOutdated() const {
   }
   return HasLayoutSize() ? parent_window->HasHadFrameSince(
                                owner->GetDocument().LastLayout())
-                         : HasHadFirstLayoutSizeInBlink();
+                         : HasHadFirstLayoutSizeInBlink() ||
+                               (GetDocument().LoadEventFinished() &&
+                                !GetDocument().IsInitialEmptyDocument());
 }
 
 void Window::UpdateViewportSize() {
@@ -1260,13 +1266,25 @@ void Window::TakeInitialLayoutSize(HTMLFrameOwnerElement& owner,
 bool Window::HasHadFirstLayoutSizeInBlink() const {
   const mitto::Frame* const parent = frame_ ? frame_->Parent() : nullptr;
   const Window* const parent_window = parent ? parent->DomWindow() : nullptr;
-  return is_first_layout_size_known_in_blink_ ||
-         (parent_window && parent_window->HasHadFrameSince(document_came_));
+  if (is_first_layout_size_known_in_blink_ || !parent_window) {
+    return is_first_layout_size_known_in_blink_;
+  }
+  // A document that has loaded is laid out by then, any other one only at the
+  // end of the frame.
+  return HasDocument() && !frame_->IsLoading() &&
+                 GetDocument().GetReadiness() ==
+                     mitto::Document::Readiness::kComplete
+             ? parent_window->HasBegunFrameSince(document_came_)
+             : parent_window->HasHadFrameSince(document_came_);
 }
 
 void Window::AwaitFirstLayoutSize() {
   if (!IsInFrame() || !HasDocument() || HasLayoutSize() ||
       awaits_first_layout_size_ || HasHadFirstLayoutSizeInBlink()) {
+    return;
+  }
+  if (GetDocument().HadViewportBeforeLoadEvent()) {
+    is_first_layout_size_known_in_blink_ = true;
     return;
   }
   awaits_first_layout_size_ = true;
