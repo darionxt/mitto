@@ -437,6 +437,10 @@ void StylePropertyMap::SetLonghand(const CssPropertyName& name,
   if (name.id() == CssPropertyId::kAnimationName) {
     ParserContext()->DidUseAnimation();
   }
+  if (name.id() == CssPropertyId::kScrollSnapType ||
+      name.id() == CssPropertyId::kScrollInitialTarget) {
+    ParserContext()->DidNameScrollSnapping();
+  }
   Change([&](MutableCssPropertyValueSet& declarations) {
     declarations.SetLonghandProperty(CssPropertyValue(name, value));
     return SetResult::kChangedPropertySet;

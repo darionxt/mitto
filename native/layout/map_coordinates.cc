@@ -208,14 +208,22 @@ namespace {
 
 // LayoutObject::OffsetFromScrollableContainer().
 PhysicalOffset OffsetFromScrollableContainer(const LayoutObject& object,
-                                             const LayoutObject& container) {
+                                             const LayoutObject& container,
+                                             MapCoordinatesFlags mode) {
   DCHECK(container.IsScrollContainer());
 
   if (object.IsFixedPositioned() && container.IsLayoutView()) {
     return PhysicalOffset();
   }
 
-  return -ScrolledContentOffset(To<LayoutBox>(container));
+  const auto& box = To<LayoutBox>(container);
+  if (!mode.Has(MapCoordinatesMode::kIgnoreScrollOffset)) {
+    return -ScrolledContentOffset(box);
+  }
+
+  // The scroll origin accounts for other writing modes whose content's origin
+  // is not at the top-left.
+  return PhysicalOffset(ScrollOrigin(box));
 }
 
 // LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
@@ -384,7 +392,8 @@ bool IsInChildRubyText(const LayoutInline& start_object,
 }
 
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,
-                                   const LayoutObject& container) {
+                                   const LayoutObject& container,
+                                   MapCoordinatesFlags mode) {
   DCHECK_EQ(&container, object.Container());
   // LayoutBoxModelObject::OffsetFromContainerInternal().
   PhysicalOffset offset = StickyPositionOffset(object);
@@ -395,7 +404,7 @@ PhysicalOffset OffsetFromContainer(const LayoutObject& object,
   }
   // LayoutObject::OffsetFromContainerInternal().
   if (container.IsScrollContainer()) {
-    offset += OffsetFromScrollableContainer(object, container);
+    offset += OffsetFromScrollableContainer(object, container, mode);
   }
   return offset;
 }
@@ -1000,7 +1009,8 @@ void MapLocalToAncestor(const LayoutObject& object,
   // in.
   CHECK(!skip_info.AncestorSkipped() || ancestor);
 
-  PhysicalOffset container_offset = OffsetFromContainer(object, *container);
+  PhysicalOffset container_offset =
+      OffsetFromContainer(object, *container, mode);
 
   bool use_transforms = !mode.Has(MapCoordinatesMode::kIgnoreTransforms);
 
@@ -1077,7 +1087,8 @@ void MapAncestorToLocal(const LayoutObject& object,
     MapAncestorToLocal(*container, ancestor, transform_state, mode);
   }
 
-  PhysicalOffset container_offset = OffsetFromContainer(object, *container);
+  PhysicalOffset container_offset =
+      OffsetFromContainer(object, *container, mode);
   bool use_transforms = !mode.Has(MapCoordinatesMode::kIgnoreTransforms);
 
   // Just because container and this have preserve-3d doesn't mean all

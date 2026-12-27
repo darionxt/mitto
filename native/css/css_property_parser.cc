@@ -218,12 +218,18 @@ bool CssPropertyParser::ParseValue(CssPropertyId unresolved_property,
   if (!property.IsProperty() || !IsPropertyAllowedIn(property, holder)) {
     return false;
   }
-  if (ParseByGrammar(unresolved_property, allow_important_annotation, stream,
-                     context, properties)) {
-    return true;
+  if (!ParseByGrammar(unresolved_property, allow_important_annotation, stream,
+                      context, properties)) {
+    stream.Restore(savepoint);
+    if (!ParseWithReferences(property_id, stream, context, properties)) {
+      return false;
+    }
   }
-  stream.Restore(savepoint);
-  return ParseWithReferences(property_id, stream, context, properties);
+  if (property_id == CssPropertyId::kScrollSnapType ||
+      property_id == CssPropertyId::kScrollInitialTarget) {
+    context.DidNameScrollSnapping();
+  }
+  return true;
 }
 
 // static

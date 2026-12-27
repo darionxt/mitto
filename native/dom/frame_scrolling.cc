@@ -57,12 +57,14 @@
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/snap_event.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -202,6 +204,13 @@ void FrameScrolling::ProcessDeferredScrollEvents() {
   }
 }
 
+void FrameScrolling::UpdateSnapContainers() {
+  LayoutView* const view = document_->GetLayoutView();
+  if (view && std::exchange(needs_snap_update_, false)) {
+    snap_coordinator::UpdateSnapContainers(*view);
+  }
+}
+
 void FrameScrolling::EnqueueScrollEvent(Node& target) {
   EnqueueEvent(target, u"scroll");
 }
@@ -222,6 +231,17 @@ void FrameScrolling::EnqueueEvent(Node& target, const char16_t* type) {
   Event* const event = Event::Create(type, init);
   event->SetTrusted(true);
   window->EnqueuePerFrameEvent(target, *event);
+}
+
+void FrameScrolling::EnqueueSnapEvent(Node& target,
+                                      const char16_t* type,
+                                      Element* block_target,
+                                      Element* inline_target) {
+  if (Window* const window = document_->DefaultView()) {
+    window->EnqueuePerFrameEvent(
+        target, *SnapEvent::CreateTrusted(type, target.IsDocumentNode(),
+                                          block_target, inline_target));
+  }
 }
 
 bool FrameScrolling::AddAnimatingScrollableArea(ScrollableArea& area) {

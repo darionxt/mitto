@@ -196,6 +196,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -474,6 +475,10 @@ void BoxTree::Layout(const PhysicalSize& size) {
           document_->ExistingFrameScrolling()) {
     frame_scrolling->RestoreHiddenViewport(*view_);
     frame_scrolling->ClampScrollOffsets();
+  }
+  if (document_->MayScrollSnap()) {
+    snap_coordinator::ApplyScrollInitialTargets(*view_);
+    document_->EnsureFrameScrolling().SetNeedsSnapUpdate();
   }
   view_->UpdateStickyPositions(*view_);
 }
@@ -1250,6 +1255,7 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
   // PropagateScrollSnapStyleToViewport().
+  builder.SetScrollSnapType(from_root.GetScrollSnapType());
   builder.SetScrollPaddingTop(from_root.ScrollPaddingTop());
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());

@@ -193,6 +193,7 @@
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -2083,6 +2084,9 @@ void Document::DidLayout() {
   if (navigation_scroll_) {
     navigation_scroll_->ApplyScrollRestorationLogic();
   }
+  if (frame_scrolling_) {
+    frame_scrolling_->UpdateSnapContainers();
+  }
 }
 
 namespace {
@@ -2186,6 +2190,9 @@ void Document::UpdateLayoutInFrame() {
       box_tree_->HasPositionTryFallbacks()) {
     RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
   }
+  if (reasons.Has(LayoutReason::kScrollSnapping)) {
+    RequestLayoutAtNextChange(LayoutReason::kScrollSnapping);
+  }
   if (reasons.Has(LayoutReason::kScrollOffsets) ||
       reasons.Has(LayoutReason::kVisualViewport)) {
     EnsureFrameScrolling().RequestLayouts();
@@ -2216,6 +2223,8 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
+    case LayoutReason::kScrollSnapping:
+      return HasScrollSnapping();
     case LayoutReason::kNavigationScroll:
       return navigation_scroll_ && navigation_scroll_->AwaitsLayout();
   }
@@ -2241,6 +2250,26 @@ base::RepeatingClosure Document::FontSourceCallback() {
         }
       },
       cppgc::WeakPersistent<Document>(this));
+}
+
+void Document::DidNameScrollSnapping() {
+  may_scroll_snap_ = true;
+  RequestLayoutInFrame(LayoutReason::kScrollSnapping);
+}
+
+base::RepeatingClosure Document::ScrollSnappingCallback() {
+  return base::BindRepeating(
+      [](const cppgc::WeakPersistent<Document>& document) {
+        if (document) {
+          document->DidNameScrollSnapping();
+        }
+      },
+      cppgc::WeakPersistent<Document>(this));
+}
+
+bool Document::HasScrollSnapping() const {
+  const LayoutView* const view = may_scroll_snap_ ? GetLayoutView() : nullptr;
+  return view && snap_coordinator::HasScrollSnapping(*view);
 }
 
 scoped_refptr<CssImageNames> Document::StyleImageNames() {
@@ -2620,6 +2649,10 @@ ElementFragmentAnchor* Document::TryCreateFragmentAnchor(const GURL& url,
   css_target_ = anchor && anchor->IsElementNode()
                     ? static_cast<Element*>(anchor)
                     : nullptr;
+  if (css_target_ && may_scroll_snap_) {
+    // SetTargetedSnapAreaIdsForSnapContainers().
+    EnsureFrameScrolling().SetNeedsSnapUpdate();
+  }
   IncrementStyleVersion();
   // The fragment of an SVG document in a frame, or one that indicates no
   // element of it, moves neither the scroll nor the focus.
@@ -3069,6 +3102,7 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.image_names = StyleImageNames();
     options.on_font_source = FontSourceCallback();
     options.animation_use = StyleAnimationUse();
+    options.on_scroll_snapping = ScrollSnappingCallback();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =

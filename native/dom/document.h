@@ -221,6 +221,9 @@ enum class LayoutReason {
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
+  // A document whose CSS has scroll containers snap to what is in them, or
+  // start at something, which each layout may do.
+  kScrollSnapping,
   // Something is scrolled, which goes back once its content reaches less far.
   kScrollOffsets,
   // Someone listens for the visual viewport's `resize`, which scrollbars that
@@ -710,6 +713,15 @@ class Document : public Node {
   base::RepeatingClosure FontSourceCallback();
   // Whether there was one yet.
   bool NamesFontSources() const { return names_font_sources_; }
+  // Some CSS has a `scroll-snap-type` or a `scroll-initial-target`. That may be
+  // while text is parsed.
+  void DidNameScrollSnapping();
+  // The same for a parser.
+  base::RepeatingClosure ScrollSnappingCallback();
+  // Whether there was some yet. Until then no layout snaps.
+  bool MayScrollSnap() const { return may_scroll_snap_; }
+  // Whether a box has one of the two as well, by the styles that are there.
+  bool HasScrollSnapping() const;
   // Whether a layout may begin the load of a font now, or give text one that
   // stands in for a font and stays.
   bool NeedsLayoutForFonts() const;
@@ -1975,6 +1987,7 @@ class Document : public Node {
   // since the boxes were last updated.
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
+  bool may_scroll_snap_ = false;
   bool rendering_has_begun_ = false;
   // Null until some CSS is parsed or a script starts an animation.
   scoped_refptr<CssAnimationUse> style_animation_use_;

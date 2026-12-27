@@ -123,9 +123,23 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void SetNeedsEnqueueDeferredScrollEvent(ScrollableArea& area);
   void ProcessDeferredScrollEvents();
 
+  // A layout, a style or the document's :target changed something that says
+  // where a scroll container snaps to, which UpdateSnapContainers() then looks
+  // at. Only for a document that MayScrollSnap().
+  void SetNeedsSnapUpdate() { needs_snap_update_ = true; }
+  // The end of a layout, once the viewport is where a navigation has it.
+  void UpdateSnapContainers();
+
   // Document::EnqueueScrollEventForNode() and EnqueueScrollEndEventForNode().
   void EnqueueScrollEvent(Node& target);
   void EnqueueScrollEndEvent(Node& target);
+  // EnqueueScrollSnapChangeEvent() and EnqueueScrollSnapChangingEvent(), as
+  // `type` says, with the elements that `target` snaps to along each axis, or
+  // null.
+  void EnqueueSnapEvent(Node& target,
+                        const char16_t* type,
+                        Element* block_target,
+                        Element* inline_target);
 
   // LocalFrameView::AddAnimatingScrollableArea(): a smooth scroll of `area`
   // needs the steps of the next frames, until ScrollableArea::NeedsFrames()
@@ -198,6 +212,7 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // the first, once a listener waits for that one.
   std::optional<gfx::Size> viewport_size_;
   bool has_scrolled_ = false;
+  bool needs_snap_update_ = false;
   bool has_requested_animation_steps_ = false;
 };
 
