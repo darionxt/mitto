@@ -496,6 +496,18 @@ PhysicalOffset PaintOffsetFromFirstFragment(const LayoutBox& box,
          box.GetPhysicalFragment(0)->PaintOffsetInFragmentationContext();
 }
 
+// Whether `object` or a box around it up to `container` has several fragments.
+bool IsFragmentedIn(const LayoutObject& object, const LayoutObject& container) {
+  for (const LayoutObject* current = &object; current;
+       current = current == &container ? nullptr : current->Container()) {
+    if (const auto* const box = DynamicTo<LayoutBox>(current);
+        box && box->PhysicalFragmentCount() > 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The innermost column around `column`, or null if none is. A container that
 // does not break lays its columns out by itself, so that they know of none
 // around them. Then it is the one that holds the container.
@@ -945,9 +957,11 @@ std::vector<PaintLayerFragment> PaintLayer::CollectFragments(
   const ShouldRespectOverflowClipType respect_overflow_clip =
       request.IgnoreClipping() ? kIgnoreOverflowClip : kRespectOverflowClip;
   // A clip-path cuts what paints by its bounds alone, and those of a mask count
-  // too. Other hit tests go by the path, and by no mask.
+  // too. Other hit tests go by the path, and by no mask. PaintProperties has
+  // the first fragment of each box alone, so that others go without.
   std::optional<ClipRect> painted_clip_rect;
-  if (request.IsHitTestVisualOverflow()) {
+  if (request.IsHitTestVisualOverflow() &&
+      !IsFragmentedIn(*layout_object_, root_layer.GetLayoutObject())) {
     DCHECK(request.IgnoreClipping());
     const std::optional<PhysicalRect> clip_rect =
         request.GetPaintProperties().ClipRectInContainer(
@@ -1621,8 +1635,11 @@ PaintLayer* PaintLayer::HitTestLayerByApplyingTransform(
   const gfx::PointF local_point = new_transform_state.MappedPoint();
   const PhysicalRect bounds_of_mapped_area =
       new_transform_state.BoundsOfMappedArea();
-  const HitTestLocation new_location(local_point,
-                                     new_transform_state.BoundsOfMappedQuad());
+  const HitTestLocation new_location =
+      recursion_data.location.IsRectBasedTest()
+          ? HitTestLocation(local_point, new_transform_state.MappedQuad())
+          : HitTestLocation(local_point,
+                            new_transform_state.BoundsOfMappedQuad());
   const HitTestRecursionData new_recursion_data(
       bounds_of_mapped_area, new_location, recursion_data.original_location);
 

@@ -19215,6 +19215,7 @@ Files:
   native/layout/map_coordinates.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/paint_properties.h
   native/layout/scroll_into_view_util.cc
   native/layout/scroll_into_view_util.h

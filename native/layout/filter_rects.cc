@@ -226,11 +226,16 @@ bool IsNameOfSource(const std::u16string& result) {
   return result == u"SourceGraphic" || result == u"SourceAlpha";
 }
 
+// Whether `length`, a side of a <filter>, is of any extent. One that depends on
+// the box is taken as if the box made it so.
+bool HasExtent(SVGAnimatedLength& length) {
+  return length.UserUnitsIn(0) > 0 || length.UserUnitsIn(1e6f) > 0;
+}
+
 // Whether the Filter that FilterEffectBuilder::BuildReferenceFilter() makes of
 // `element` has a last effect, for a box with a size.
 bool HasEffects(SVGFilterElement& element) {
-  if (element.Width()->UserUnitsIn(1) <= 0 ||
-      element.Height()->UserUnitsIn(1) <= 0) {
+  if (!HasExtent(*element.Width()) || !HasExtent(*element.Height())) {
     return false;
   }
   for (Element* child = element.FirstElementChild(); child;

@@ -48,6 +48,7 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
@@ -116,7 +117,9 @@ gfx::RectF InitializeTargetRect(const LayoutObject& target,
                                 IntersectionGeometry::Flags flags) {
   if (flags.Has(IntersectionGeometry::Flag::kForFrameViewportIntersection)) {
     // LayoutEmbeddedContent::ReplacedContentRect().
-    return gfx::RectF(PhysicalContentBoxRect(To<LayoutBox>(target)));
+    const auto& box = To<LayoutEmbeddedContent>(target);
+    return gfx::RectF(PhysicalRect(PhysicalContentBoxRect(box).offset,
+                                   PhysicalSize(box.FrameSize())));
   }
   if (target.IsSVGChild()) {
     return DecoratedBoundingBoxWithMarkers(target);
