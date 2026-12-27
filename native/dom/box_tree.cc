@@ -491,6 +491,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetIsFixedBlockSize(true);
   builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+  view_->RestoreScrollAnchorDisablingStyleChanges();
   // Those that still wait are in containers that layout gives no size.
   if (std::exchange(do_texts_wait_, false)) {
     LoadFontsIn(*view_);

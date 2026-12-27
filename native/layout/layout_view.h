@@ -29,6 +29,7 @@
 
 #include <optional>
 
+#include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/svg/svg_resource_targets.h"
@@ -90,6 +91,18 @@ class LayoutView final : public LayoutBlockFlow {
   // view or a scroll of another box.
   void UpdateStickyPositions(LayoutBox& container);
 
+  // A layout ends what a change of an object's style says of scroll anchoring,
+  // but only where Blink lays the object out too. That shows at the end, as a
+  // box may be laid out in several passes and get another size in the last. So
+  // each box that Blink has no other reason to lay out is told of before the
+  // first pass, and each object whose word such a layout ends.
+  void WillLayOutButNotInBlink(LayoutBox& box);
+  void KeepScrollAnchorDisablingStyleChange(LayoutObject& object) {
+    kept_scroll_anchor_disabling_.push_back(&object);
+  }
+  // Gives those of the objects their word back that Blink does not lay out.
+  void RestoreScrollAnchorDisablingStyleChanges();
+
   // True if the document contains any ruby annotations or emphasis marks, or
   // did. It enables annotation space computation for all inline formatting
   // contexts.
@@ -114,6 +127,10 @@ class LayoutView final : public LayoutBlockFlow {
  private:
   cppgc::Member<BoxTree> box_tree_;
   mutable cppgc::Member<PaintLayerTree> hit_test_layers_;
+  HeapVector<LayoutObject> kept_scroll_anchor_disabling_;
+  // Each box and the result that it had before, or null.
+  HeapVector<LayoutBox> laid_out_but_not_in_blink_;
+  HeapVector<const LayoutResult> last_results_;
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
   std::optional<int> columns_made_;

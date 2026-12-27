@@ -292,6 +292,14 @@ const LayoutResult* BlockNode::Layout(
                                              &fragment_geometry, &cache_status);
   }
 
+  // A change of style may have turned scroll anchoring off for it or in its
+  // lines.
+  if (box_->NeedsLayoutButNotInBlink() &&
+      (box_->ScrollAnchorDisablingStyleChanged() || box_->ChildrenInline()) &&
+      !DisableLayoutSideEffectsScope::IsDisabled()) {
+    box_->View()->WillLayOutButNotInBlink(*box_);
+  }
+
   // PrepareForLayout().
   if (ScrollableArea* const area = box_->GetScrollableArea()) {
     area->NotifyBeforeLayout();

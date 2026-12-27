@@ -75,6 +75,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/dom/document.h"
@@ -184,12 +185,17 @@ std::vector<const Element*> OtherSiblings(const Element& element) {
   return siblings;
 }
 
-std::vector<std::u16string_view> ClassNames(const Element& element) {
+std::vector<std::u16string> ClassNames(const Element& element) {
   const std::u16string* const classes = element.FindAttribute(u"class");
-  return classes ? base::SplitStringPiece(*classes, u"\t\n\f\r ",
-                                          base::KEEP_WHITESPACE,
-                                          base::SPLIT_WANT_NONEMPTY)
-                 : std::vector<std::u16string_view>();
+  if (!classes) {
+    return {};
+  }
+  // As a selector compares them.
+  return base::SplitString(element.GetDocument().InQuirksMode()
+                               ? base::ToLowerASCII(*classes)
+                               : *classes,
+                           u"\t\n\f\r ", base::KEEP_WHITESPACE,
+                           base::SPLIT_WANT_NONEMPTY);
 }
 
 bool HasUniqueId(const Element& element) {
@@ -226,12 +232,12 @@ std::u16string UniqueSimpleSelectorAmongSiblings(const Element& element) {
     return selector;
   }
 
-  std::set<std::u16string_view> names_of_siblings;
+  std::set<std::u16string> names_of_siblings;
   for (const Element* const sibling : siblings) {
-    const std::vector<std::u16string_view> names = ClassNames(*sibling);
+    const std::vector<std::u16string> names = ClassNames(*sibling);
     names_of_siblings.insert(names.begin(), names.end());
   }
-  for (const std::u16string_view name : ClassNames(element)) {
+  for (const std::u16string& name : ClassNames(element)) {
     if (!names_of_siblings.contains(name)) {
       // Blink does not escape it, so one that has to be is not found again.
       return base::StrCat({u".", name});

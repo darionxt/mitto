@@ -759,6 +759,18 @@ const LayoutResult* LayoutBox::GetCachedMeasureResult(
                               fragment_geometry);
 }
 
+bool LayoutBox::IsInAnotherSpaceSince(const LayoutResult& last_result) {
+  if (layout_results_.empty()) {
+    return true;
+  }
+  // As CachedLayoutResult() compares the two for a box that needs no layout.
+  std::optional<FragmentGeometry> fragment_geometry;
+  return CalculateSizeBasedLayoutCacheStatus(
+             BlockNode(this), /*break_token=*/nullptr, last_result,
+             layout_results_[0]->GetConstraintSpaceForCaching(),
+             &fragment_geometry) != LayoutCacheStatus::kHit;
+}
+
 const LayoutResult* LayoutBox::CachedLayoutResult(
     const ConstraintSpace& new_space,
     const BlockBreakToken* break_token,

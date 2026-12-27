@@ -86,6 +86,8 @@
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_property_equality.h"
+#include "mitto/style/gap_data_list.h"
+#include "mitto/style/style_paint_types.h"
 
 namespace mitto {
 
@@ -125,43 +127,68 @@ bool NeedsLayoutAfter(const ComputedStyle& old_style,
   return !(*builder.BuildStyle() == new_style);
 }
 
-// Whether that is so for more than the properties by which Blink lays no box
-// out: an inset at most has the containing block laid out, and `opacity` and
-// the properties of a transform matter to painting alone, unless a stacking
-// context starts or ends with them.
+bool HasCollapsedHiddenBorderChanged(EBorderStyle old_style,
+                                     EBorderStyle new_style) {
+  return (old_style == EBorderStyle::kHidden &&
+          new_style == EBorderStyle::kNone) ||
+         (old_style == EBorderStyle::kNone &&
+          new_style == EBorderStyle::kHidden);
+}
+
+// Whether Blink lays the box itself out after the change, by what
+// ComputedStyle::VisualInvalidationDiff() says of a full layout.
 bool NeedsLayoutInBlinkAfter(const ComputedStyle& old_style,
                              const ComputedStyle& new_style) {
-  if (old_style.IsStackingContextWithoutContainment() !=
-      new_style.IsStackingContextWithoutContainment()) {
+  if (!old_style.LayoutEqual(new_style) ||
+      old_style.IsStackingContextWithoutContainment() !=
+          new_style.IsStackingContextWithoutContainment()) {
     return true;
   }
-  ComputedStyleBuilder builder(old_style);
-  builder.SetTop(new_style.Top());
-  builder.SetRight(new_style.Right());
-  builder.SetBottom(new_style.Bottom());
-  builder.SetLeft(new_style.Left());
-  builder.SetOpacity(new_style.Opacity());
-  builder.SetTransform(new_style.Transform());
-  builder.SetTranslate(base::WrapRefCounted(new_style.Translate()));
-  builder.SetRotate(base::WrapRefCounted(new_style.Rotate()));
-  builder.SetScale(base::WrapRefCounted(new_style.Scale()));
-  builder.SetOffsetAnchor(new_style.OffsetAnchor());
-  builder.SetOffsetDistance(new_style.OffsetDistance());
-  builder.SetOffsetPath(base::WrapRefCounted(new_style.OffsetPath()));
-  builder.SetOffsetPosition(new_style.OffsetPosition());
-  builder.SetOffsetRotate(new_style.OffsetRotate());
-  builder.SetPerspective(new_style.Perspective());
-  builder.SetPerspectiveOrigin(new_style.PerspectiveOrigin());
-  builder.SetTransformBox(new_style.TransformBox());
-  builder.SetTransformOrigin(new_style.GetTransformOrigin());
-  builder.SetHasCurrentOpacityAnimation(new_style.HasCurrentOpacityAnimation());
-  builder.SetHasCurrentTransformAnimation(
-      new_style.HasCurrentTransformAnimation());
-  builder.SetHasCurrentTranslateAnimation(
-      new_style.HasCurrentTranslateAnimation());
-  builder.SetHasCurrentRotateAnimation(new_style.HasCurrentRotateAnimation());
-  builder.SetHasCurrentScaleAnimation(new_style.HasCurrentScaleAnimation());
-  return NeedsLayoutAfter(*builder.BuildStyle(), new_style);
+
+  // The borders.
+  if (old_style.BorderTopWidth() != new_style.BorderTopWidth() ||
+      old_style.BorderRightWidth() != new_style.BorderRightWidth() ||
+      old_style.BorderBottomWidth() != new_style.BorderBottomWidth() ||
+      old_style.BorderLeftWidth() != new_style.BorderLeftWidth()) {
+    return true;
+  }
+  // In the collapsing border model, 'hidden' suppresses other borders, while
+  // 'none' does not, so these style differences can be width differences.
+  if (old_style.IsDisplayTableType() &&
+      old_style.BorderCollapse() == EBorderCollapse::kCollapse &&
+      (HasCollapsedHiddenBorderChanged(old_style.BorderTopStyle(),
+                                       new_style.BorderTopStyle()) ||
+       HasCollapsedHiddenBorderChanged(old_style.BorderBottomStyle(),
+                                       new_style.BorderBottomStyle()) ||
+       HasCollapsedHiddenBorderChanged(old_style.BorderLeftStyle(),
+                                       new_style.BorderLeftStyle()) ||
+       HasCollapsedHiddenBorderChanged(old_style.BorderRightStyle(),
+                                       new_style.BorderRightStyle()))) {
+    return true;
+  }
+
+  // The lines between columns and rows, as they come but not as they go.
+  const GapDataList<EBorderStyle> no_rule(EBorderStyle::kNone);
+  if ((old_style.ColumnRuleStyle() == no_rule &&
+       new_style.ColumnRuleStyle() != no_rule) ||
+      (old_style.RowRuleStyle() == no_rule &&
+       new_style.RowRuleStyle() != no_rule)) {
+    return true;
+  }
+
+  // The scrollbars.
+  if (old_style.HasPseudoElementStyle(kPseudoIdScrollbar) !=
+          new_style.HasPseudoElementStyle(kPseudoIdScrollbar) ||
+      !old_style.ScrollbarColor() != !new_style.ScrollbarColor()) {
+    return true;
+  }
+
+  // The strokes of SVG.
+  return (old_style.StrokePaint().type == SvgPaint::Type::kNone) !=
+             (new_style.StrokePaint().type == SvgPaint::Type::kNone) ||
+         !old_style.StrokeDashArray() != !new_style.StrokeDashArray() ||
+         (old_style.Visibility() == EVisibility::kCollapse) !=
+             (new_style.Visibility() == EVisibility::kCollapse);
 }
 
 // StyleDifference::disable_scroll_anchoring: whether the change is one of those
@@ -813,9 +840,10 @@ void LayoutObject::SetScrollAnchorDisablingStyleChangedOnAncestor() {
 }
 
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
-  const bool already_needed_layout = self_needs_full_layout_;
+  const bool already_needed_layout =
+      self_needs_full_layout_ && needs_layout_in_blink_;
   self_needs_full_layout_ = true;
-  needs_layout_for_style_alone_ = false;
+  needs_layout_in_blink_ = true;
   is_subgrid_min_max_sizes_cache_dirty_ = true;
   is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
@@ -828,9 +856,21 @@ void LayoutObject::SetNeedsLayoutAndIntrinsicWidthsRecalc() {
   SetIntrinsicLogicalWidthsDirty();
 }
 
+void LayoutObject::SetNeedsLayoutButNotInBlink() {
+  if (!self_needs_full_layout_) {
+    self_needs_full_layout_ = true;
+    is_subgrid_min_max_sizes_cache_dirty_ = true;
+    is_table_column_constraints_dirty_ = true;
+    MarkContainerChain();
+  }
+  SetIntrinsicLogicalWidthsDirty();
+}
+
 void LayoutObject::SetChildNeedsLayout(MarkingBehavior mark_parents) {
-  const bool already_needed_layout = child_needs_full_layout_;
+  const bool already_needed_layout =
+      child_needs_full_layout_ && needs_layout_in_blink_;
   child_needs_full_layout_ = true;
+  needs_layout_in_blink_ = true;
   is_subgrid_min_max_sizes_cache_dirty_ = true;
   is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
@@ -839,20 +879,29 @@ void LayoutObject::SetChildNeedsLayout(MarkingBehavior mark_parents) {
 }
 
 void LayoutObject::SetNeedsSimplifiedLayout() {
-  const bool already_needed_layout = needs_simplified_layout_;
+  const bool already_needed_layout =
+      needs_simplified_layout_ && needs_layout_in_blink_;
   needs_simplified_layout_ = true;
+  needs_layout_in_blink_ = true;
   if (!already_needed_layout) {
     MarkContainerChainForLayout();
   }
 }
 
+LayoutObject* LayoutObject::LaidOutWith() {
+  return IsInline() && !IsFloatingOrOutOfFlowPositioned() ? ContainingBlock()
+                                                          : this;
+}
+
 void LayoutObject::ClearNeedsLayout() {
   ever_had_layout_ = true;
-  if (!needs_layout_for_style_alone_ || child_needs_full_layout_ ||
-      needs_simplified_layout_) {
+  if (scroll_anchor_disabling_style_changed_) {
+    if (LaidOutWith()->NeedsLayoutButNotInBlink()) {
+      View()->KeepScrollAnchorDisablingStyleChange(*this);
+    }
     scroll_anchor_disabling_style_changed_ = false;
   }
-  needs_layout_for_style_alone_ = false;
+  needs_layout_in_blink_ = false;
   self_needs_full_layout_ = false;
   child_needs_full_layout_ = false;
   needs_simplified_layout_ = false;
@@ -860,6 +909,26 @@ void LayoutObject::ClearNeedsLayout() {
 }
 
 void LayoutObject::MarkContainerChainForLayout() {
+  SetContainersNeedLayoutInBlink();
+  MarkContainerChain();
+}
+
+void LayoutObject::SetContainersNeedLayoutInBlink() {
+  const LayoutObject* last = this;
+  while (true) {
+    LayoutObject* const object =
+        !last->IsTextOrSVGChild() && last->Style().HasOutOfFlowPosition()
+            ? last->ContainingBlock()
+            : last->Container();
+    if (!object || object->needs_layout_in_blink_) {
+      return;
+    }
+    object->needs_layout_in_blink_ = true;
+    last = object;
+  }
+}
+
+void LayoutObject::MarkContainerChain() {
   LayoutObject* object = Container();
   const LayoutObject* last = this;
   bool simplified_normal_flow_layout = NeedsSimplifiedLayoutOnly();
@@ -1025,21 +1094,41 @@ void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
       old_style->GetPosition() != new_style.GetPosition()) {
     MarkContainerChainForLayout();
   }
-  if (DisablesScrollAnchoring(*old_style, new_style)) {
-    scroll_anchor_disabling_style_changed_ = true;
-  }
-  if (old_style->OverflowAnchor() != new_style.OverflowAnchor()) {
-    ClearAncestorScrollAnchors(*this);
+  // LayoutText::StyleDidChange() says nothing of either.
+  if (!IsText()) {
+    if (DisablesScrollAnchoring(*old_style, new_style)) {
+      scroll_anchor_disabling_style_changed_ = true;
+    }
+    if (old_style->OverflowAnchor() != new_style.OverflowAnchor()) {
+      ClearAncestorScrollAnchors(*this);
+    }
   }
   if (new_style.HasAnchorFunctionsWithoutEvaluator() ||
       NeedsLayoutAfter(*old_style, new_style)) {
-    // LayoutBox::TransformsChangeMayRequireLayout() asks for an anchor in it.
-    const bool is_for_style_alone =
-        (!self_needs_full_layout_ || needs_layout_for_style_alone_) &&
-        !new_style.HasAnchorFunctionsWithoutEvaluator() &&
-        !MayContainAnchor() && !NeedsLayoutInBlinkAfter(*old_style, new_style);
-    SetNeedsLayoutAndIntrinsicWidthsRecalc();
-    needs_layout_for_style_alone_ = is_for_style_alone;
+    // LayoutBox::TransformsChangeMayRequireLayout() asks for an anchor in it,
+    // and AdjustStyleDifference() for SVG.
+    if (new_style.HasAnchorFunctionsWithoutEvaluator() || MayContainAnchor() ||
+        IsSVGChild() || NeedsLayoutInBlinkAfter(*old_style, new_style)) {
+      SetNeedsLayoutAndIntrinsicWidthsRecalc();
+      return;
+    }
+    SetNeedsLayoutButNotInBlink();
+    // An inset of a box that is not static has its containing block laid out. A
+    // text has its element's style, which Blink gives it only as something that
+    // it inherits changes.
+    LayoutBox* const containing_block =
+        old_style->GetPosition() != EPosition::kStatic &&
+                (!IsText() || !old_style->InheritedEqual(new_style)) &&
+                (old_style->Top() != new_style.Top() ||
+                 old_style->Right() != new_style.Right() ||
+                 old_style->Bottom() != new_style.Bottom() ||
+                 old_style->Left() != new_style.Left())
+            ? ContainingBlock()
+            : nullptr;
+    if (containing_block && !containing_block->needs_layout_in_blink_) {
+      containing_block->needs_layout_in_blink_ = true;
+      containing_block->SetContainersNeedLayoutInBlink();
+    }
   }
 }
 

@@ -562,6 +562,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void ClearNeedsLayout();
   // Marks its containers up to the view for what it needs itself.
   void MarkContainerChainForLayout();
+  // Whether all that it needs a layout for is what Blink does not lay it out
+  // for, such as another transform.
+  bool NeedsLayoutButNotInBlink() const {
+    return NeedsLayout() && !needs_layout_in_blink_;
+  }
+  // The box that it is laid out with, which is the block for what is in a line.
+  LayoutObject* LaidOutWith();
   // Marks every box between a positioned one and its containing block, as
   // their last results may hold the place that it would have had in the flow.
   // The same for a column spanner, which their results hold as well.
@@ -589,6 +596,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // laid it out, so that no scroll makes up for that.
   bool ScrollAnchorDisablingStyleChanged() const {
     return scroll_anchor_disabling_style_changed_;
+  }
+  void SetScrollAnchorDisablingStyleChanged(bool changed) {
+    scroll_anchor_disabling_style_changed_ = changed;
   }
   // Says so of the scroller around it, as it goes into the flow or out of it.
   void SetScrollAnchorDisablingStyleChangedOnAncestor();
@@ -814,6 +824,14 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
   void InvalidateContainerIntrinsicLogicalWidths();
 
+  // SetNeedsLayoutAndIntrinsicWidthsRecalc() for a change of its style for
+  // which Blink lays out at most its containing block.
+  void SetNeedsLayoutButNotInBlink();
+  // The two parts of MarkContainerChainForLayout(): that Blink lays its
+  // containers out, and that mitto does.
+  void SetContainersNeedLayoutInBlink();
+  void MarkContainerChain();
+
   // The document for an anonymous one.
   cppgc::Member<Node> node_;
   cppgc::Member<LayoutObject> parent_;
@@ -853,9 +871,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
   bool is_table_column_constraints_dirty_ : 1 = false;
   bool scroll_anchor_disabling_style_changed_ : 1 = false;
-  // Whether it is laid out for a change of its style alone for which Blink does
-  // not, so that what the change says of scroll anchoring stays.
-  bool needs_layout_for_style_alone_ : 1 = false;
+  // Whether Blink lays it out too where it needs a layout, which ends what a
+  // change of its style says of scroll anchoring. If so, it does the same for
+  // each of its containers.
+  bool needs_layout_in_blink_ : 1 = false;
 
   bool may_contain_anchor_ : 1 = false;
   bool whitespace_children_may_change_ : 1 = false;

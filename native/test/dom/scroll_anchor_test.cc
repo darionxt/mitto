@@ -46,8 +46,9 @@ std::string ToText(const ScrollOffset& offset) {
 // A document in a viewport of 800 by 600.
 class AnchoredDocument : public BoxedDocument {
  public:
-  explicit AnchoredDocument(std::u16string_view markup)
-      : BoxedDocument(base::StrCat({u"<!doctype html>", markup})) {
+  explicit AnchoredDocument(std::u16string_view markup,
+                            std::u16string_view doctype = u"<!doctype html>")
+      : BoxedDocument(base::StrCat({doctype, markup})) {
     Layout();
   }
 
@@ -321,6 +322,69 @@ TEST(ScrollAnchorTest, StyleOfTheAnchor) {
   EXPECT_EQ(offset_after(u"opacity: 0.5",
                          u"opacity: 0.5; transform: translateX(1px)"),
             "0,130");
+  // What is only painted, and what has the box laid out.
+  constexpr std::u16string_view kPainted =
+      u"transform: translateX(1px); z-index: 1; border-top: 1px solid red";
+  EXPECT_EQ(offset_after(kPainted,
+                         u"transform: translateX(2px); z-index: 2;"
+                         u" border-top: 1px dashed blue; filter: blur(1px)"),
+            "0,130");
+  EXPECT_EQ(offset_after(kPainted,
+                         u"transform: translateX(2px); z-index: 1;"
+                         u" border-top: 2px solid red"),
+            "0,170");
+}
+
+// A style of the anchor that Blink lays nothing out for, with something else
+// that changes before the same layout.
+TEST(ScrollAnchorTest, StyleOfTheAnchorWithAnotherChange) {
+  constexpr std::u16string_view kLeft = u"left: 1px";
+  constexpr std::u16string_view kOrigin = u"transform-origin: 0 0";
+  // Where the viewport is once 40px more came before the anchor, from 0,130.
+  // `around` is the style of the box around it and #after, and `anchor` its own
+  // to which `to` comes as `id` gets `style`.
+  const auto offset_after = [](std::u16string_view around,
+                               std::u16string_view anchor,
+                               std::u16string_view to, std::u16string_view id,
+                               std::u16string_view style) {
+    const AnchoredDocument document(base::StrCat(
+        {u"<style>body { height: 3000px; margin: 0 }"
+         u"#before { height: 100px }"
+         u"#anchor { position: relative; height: 100px }"
+         u"#p, #after { height: 10px }</style>"
+         u"<div id=before></div><div id=around style='",
+         around, u"'><div id=anchor style='", anchor,
+         u"'><div id=p></div></div><div id=after></div></div>"}));
+    document.ScrollBy(0, 120);
+    document.OffsetWith(u"before", u"height: 110px");
+    if (!id.empty()) {
+      document.SetStyle(id, style);
+    }
+    document.OffsetWith(u"anchor", base::StrCat({anchor, u"; ", to}));
+    return document.OffsetWith(u"before", u"height: 150px");
+  };
+  for (const std::u16string_view to : {kLeft, kOrigin}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(to));
+    EXPECT_EQ(offset_after(u"", u"", to, u"", u""), "0,130");
+    EXPECT_EQ(offset_after(u"", u"", to, u"p", u"height: 5px"), "0,170");
+    EXPECT_EQ(offset_after(u"", u"", to, u"p", u"color: red"), "0,130");
+    EXPECT_EQ(offset_after(u"", u"", to, u"after", u"height: 5px"), "0,130");
+    // Another size of its own, by the box around it.
+    EXPECT_EQ(offset_after(u"", u"", to, u"around", u"width: 300px"), "0,170");
+    EXPECT_EQ(offset_after(u"", u"width: 90px", to, u"around", u"width: 300px"),
+              "0,130");
+    // An item of a column is measured before it is laid out.
+    constexpr std::u16string_view kColumn =
+        u"display: flex; flex-direction: column; height: 120px";
+    constexpr std::u16string_view kGrowing = u"height: auto; flex: 1";
+    EXPECT_EQ(offset_after(kColumn, u"", to, u"", u""), "0,130");
+    EXPECT_EQ(offset_after(kColumn, u"", to, u"p", u"height: 5px"), "0,170");
+    EXPECT_EQ(offset_after(kColumn, u"", to, u"after", u"height: 5px"),
+              "0,130");
+    EXPECT_EQ(offset_after(kColumn, kGrowing, to, u"", u""), "0,130");
+    EXPECT_EQ(offset_after(kColumn, kGrowing, to, u"after", u"height: 5px"),
+              "0,170");
+  }
 }
 
 TEST(ScrollAnchorTest, SerializeAnchorSimple) {
@@ -401,12 +465,34 @@ TEST(ScrollAnchorTest, SerializeAnchorUsesTheLeastSpecificSelector) {
                        u"<span class=barbaz>def</span></div>",
                        150),
             "html>body>:nth-child(2)>.barbaz at 0,-50");
+  // A class with another case is another one.
+  EXPECT_EQ(serialized(u"<div id=ancestor><span class=Item>abc</span>"
+                       u"<span class=item>def</span></div>",
+                       150),
+            "#ancestor>.item at 0,-50");
   // A name with a prefix, as the parser of HTML makes one.
   EXPECT_EQ(serialized(u"<div class=hundred>foobar</div>"
                        u"<ns:div style='height: 100px; display: block'>abc"
                        u"</ns:div>",
                        150),
             "html>body>ns\\:div at 0,-50");
+}
+
+// In quirks mode, classes are the same in any case.
+TEST(ScrollAnchorTest, SerializeAnchorInQuirksMode) {
+  const auto serialized = [](std::u16string_view class_name) {
+    const AnchoredDocument document(
+        base::StrCat({u"<style>body { height: 1000px; margin: 0 }"
+                      u"div { height: 100px }</style>"
+                      u"<div class=Item>abc</div><div class=",
+                      class_name, u">def</div>"}),
+        /*doctype=*/u"");
+    EXPECT_TRUE(document->InQuirksMode());
+    document.ScrollBy(0, 150);
+    return document.Serialized();
+  };
+  EXPECT_EQ(serialized(u"item"), "html>body>:nth-child(2) at 0,-50");
+  EXPECT_EQ(serialized(u"Other"), "html>body>.other at 0,-50");
 }
 
 TEST(ScrollAnchorTest, SerializeAnchorChangesWithScroll) {

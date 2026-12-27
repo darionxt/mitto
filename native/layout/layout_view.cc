@@ -20,6 +20,10 @@
 
 #include "mitto/layout/layout_view.h"
 
+#include <stddef.h>
+
+#include <set>
+
 #include "base/check.h"
 #include "base/dcheck_is_on.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -29,6 +33,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_result.h"
 #include "mitto/layout/paint_layer.h"
 
 namespace mitto {
@@ -42,8 +47,42 @@ LayoutView::LayoutView(Document& document) : LayoutBlockFlow(&document) {
 void LayoutView::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_tree_);
   visitor->Trace(hit_test_layers_);
+  visitor->Trace(kept_scroll_anchor_disabling_);
+  visitor->Trace(laid_out_but_not_in_blink_);
+  visitor->Trace(last_results_);
   visitor->Trace(svg_resource_targets_);
   LayoutBlockFlow::Trace(visitor);
+}
+
+void LayoutView::WillLayOutButNotInBlink(LayoutBox& box) {
+  laid_out_but_not_in_blink_.push_back(&box);
+  last_results_.push_back(
+      box.PhysicalFragmentCount() > 0 ? box.GetLayoutResult(0) : nullptr);
+}
+
+void LayoutView::RestoreScrollAnchorDisablingStyleChanges() {
+  if (!kept_scroll_anchor_disabling_.empty()) {
+    std::set<const LayoutObject*> laid_out_in_blink;
+    for (size_t i = 0; i < laid_out_but_not_in_blink_.size(); ++i) {
+      LayoutBox* const box = laid_out_but_not_in_blink_[i];
+      const LayoutResult* const last_result = last_results_[i];
+      // A container query may have taken it out of the tree since.
+      if (!box->View() || !last_result ||
+          box->IsInAnotherSpaceSince(*last_result)) {
+        laid_out_in_blink.insert(box);
+      }
+    }
+    for (size_t i = 0; i < kept_scroll_anchor_disabling_.size(); ++i) {
+      LayoutObject* const object = kept_scroll_anchor_disabling_[i];
+      if (object->View() &&
+          !laid_out_in_blink.contains(object->LaidOutWith())) {
+        object->SetScrollAnchorDisablingStyleChanged(true);
+      }
+    }
+  }
+  kept_scroll_anchor_disabling_.clear();
+  laid_out_but_not_in_blink_.clear();
+  last_results_.clear();
 }
 
 const char* LayoutView::GetName() const {
