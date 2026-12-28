@@ -16,7 +16,7 @@ import json
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Self
@@ -1302,7 +1302,7 @@ class Page:
                 answer = step_result(result_of(functools.partial(start_step, self._native, step, window)))
 
     @contextlib.contextmanager
-    def _using_hands(self, timeout: float | None) -> Iterator[Callable[[Callable[[], int]], CallResult]]:
+    def _using_hands(self, timeout: float | None) -> Generator[Callable[[Callable[[], int]], CallResult]]:
         """Have the mouse and the keyboard, once no other call does, and give what sends each step and returns its result.
 
         Raises:
