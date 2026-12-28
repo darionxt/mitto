@@ -457,7 +457,7 @@ def test_counts_go_by_directory_and_by_part() -> None:
     tests = [
         ListedTest(TEST, False, []),
         ListedTest("dom/nodes/Other.html", False, []),
-        ListedTest("dom/nodes/Driven.html", False, [TESTDRIVER]),
+        ListedTest("dom/nodes/Driven.html", False, [TESTDRIVER, "touch"]),
     ]
     recorded = {TEST: [chrome(*passing("a", "b"))], "dom/nodes/Other.html": [chrome(*passing("a"))]}
     found = [Difference(TEST, None, "OK", "TIMEOUT")]
@@ -498,11 +498,12 @@ def test_a_result_is_found_whether_or_not_its_url_is_percent_encoded() -> None:
 
 
 def test_the_list_of_tests_reads_back() -> None:
-    tests = [ListedTest(TEST, True, ["layout"]), ListedTest("a/b.html", False, [TESTDRIVER])]
+    tests = [ListedTest(TEST, True, ["layout"]), ListedTest("a/b.html", False, [TESTDRIVER, "touch"])]
 
     assert loads_tests(dumps_tests(tests)) == tests
     assert [test.timeout for test in tests] == [60.0, 10.0]
     assert [test.runs for test in tests] == [True, False]
+    assert ListedTest("a/c.html", False, [TESTDRIVER, "layout", "clipboard"]).runs
     with pytest.raises(ListedTestsError):
         loads_tests('[{"test": "x"}]')
 

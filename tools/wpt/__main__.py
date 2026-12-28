@@ -179,7 +179,9 @@ def _copy(checkout: Path) -> int:
     tests = copy_tests(checkout, WPT_ROOT)
     write_tests(TESTS_FILE, tests)
     not_run = sum(not test.runs for test in tests)
-    print(f"Copied {len(tests)} tests to {WPT_ROOT}, {not_run} of which need testdriver.js and do not run.")
+    print(
+        f"Copied {len(tests)} tests to {WPT_ROOT}, {not_run} of which ask the browser for what the runner does not do."
+    )
     print(f"Wrote {TESTS_FILE}. Name the build in ORIGIN.md beside it, and record Chrome's results again.")
     return 0
 

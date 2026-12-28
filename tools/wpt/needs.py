@@ -2,19 +2,18 @@
 
 This is darionxt/mitto#260's scan. It reads text, so it finds a need a little too often: a test that only mentions
 `getComputedStyle()` in a branch it never takes counts as needing layout. It only labels the differences that a test
-has, and decides nothing about whether the test runs, except for testdriver.js, which the manifest names, and for what a
-test asks of the browser through it.
+has, and decides nothing about whether the test runs, except for what a test asks of the browser through testdriver.js,
+which the manifest names.
 """
 
 import re
 from collections.abc import Iterable
 from pathlib import Path
 
-__all__ = ["CLIPBOARD", "TESTDRIVER", "needs_of"]
+__all__ = ["CLIPBOARD", "LEFT_OUT", "TESTDRIVER", "needs_of"]
 
 TESTDRIVER = "testdriver"
-"""What a test needs when it drives the browser through testdriver.js: input and other automation, which no recording
-of Chrome here gives either. Such a test does not run."""
+"""What a test needs when it drives the browser through testdriver.js: its input, which the runner performs."""
 
 CLIPBOARD = "clipboard"
 """What a test needs when it copies, cuts or pastes. Only a headless Chrome, which has a clipboard of its own, may run it:
@@ -42,6 +41,12 @@ _DRIVEN = {
 }
 """What a test asks of the browser through testdriver.js, as the test itself says, since the helpers of many tests hold
 more than each of them calls."""
+
+_TEXT_FRAGMENT = "text fragment"
+
+LEFT_OUT = frozenset({*_DRIVEN, _TEXT_FRAGMENT} - {CLIPBOARD})
+"""What the runner does not do for a test that drives the browser, or, for a text fragment, what no Page does. A test that
+needs any of it does not run."""
 
 _OPENS_TEXT_FRAGMENTS = frozenset(
     {
@@ -112,7 +117,7 @@ def needs_of(root: Path, source: str, scripts: Iterable[str], testdriver: bool, 
     if testdriver:
         found += _asked_of_the_browser(text, query)
         if source in _OPENS_TEXT_FRAGMENTS:
-            found.append("text fragment")
+            found.append(_TEXT_FRAGMENT)
     return found
 
 
