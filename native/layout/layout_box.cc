@@ -1454,6 +1454,10 @@ void LayoutBox::UpdateFromStyle() {
   if (!IsScrollContainer()) {
     scrollbars_.reset();
     DisposeScrollableArea();
+    if (FrameScrolling* const frame_scrolling =
+            GetNode() ? GetDocument().ExistingFrameScrolling() : nullptr) {
+      frame_scrolling->ForgetQueriedStateOf(*GetNode());
+    }
     return;
   }
   if (!scrollbars_) {

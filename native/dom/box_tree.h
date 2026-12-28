@@ -249,7 +249,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // The next Update() is only for what a frame's snapshots have changed, for
   // which Blink shuts nothing: what is open now is to open again after it.
   void KeepHiddenContentOpen() { kept_open_ = opened_.ToVector(); }
-  // Opens that, as OpenHiddenContentAround() does.
+  // Opens that, as OpenHiddenContentAround() does, but not what is in content
+  // that is hidden since.
   bool OpenKeptHiddenContent();
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels. Returns false if nothing had to be laid out.
@@ -390,6 +391,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // fieldset gets other boxes if a child does, as another legend may be the
   // rendered one then. Only what is in it does if it is `element_in_layout`.
   void ReattachFieldsets(const Element* element_in_layout);
+  // OpenHiddenContentAround() for what `element`, whose style is `style`,
+  // hides.
+  bool OpenContentOf(Element& element, const ComputedStyle& style);
   // `element_in_layout` is the one whose box is being laid out, if any.
   void Rebuild(const Element* element_in_layout = nullptr);
   // The texts that go by all of the document, after a Rebuild(): those of the
@@ -448,6 +452,7 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::WeakMember<const Element> innermost_hiding_element_;
   // Those that OpenHiddenContentAround() has opened since the last Update().
   HeapVector<Element> opened_;
+  // KeepHiddenContentOpen(), in the same order: what is around comes first.
   HeapValueVector<cppgc::Member<Element>> kept_open_;
   bool has_hidden_content_ = false;
   // Whether LoadFontsIn() left texts out, until the end of the layout.

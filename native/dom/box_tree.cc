@@ -574,20 +574,28 @@ bool BoxTree::OpenHiddenContentAround(const Node& node, bool includes_self) {
       // It is in `display: none`, or in a closed <details>.
       break;
     }
-    if (KeepsContentShut(*element, *style)) {
-      element->BoxState().is_hidden_content_open = true;
-      opened_.push_back(element);
-      style_engine_->UpdateStylesInHiddenContent(*element, *this);
-      did_open = true;
-    }
+    did_open |= OpenContentOf(*element, *style);
   }
   return did_open;
+}
+
+bool BoxTree::OpenContentOf(Element& element, const ComputedStyle& style) {
+  if (!KeepsContentShut(element, style)) {
+    return false;
+  }
+  element.BoxState().is_hidden_content_open = true;
+  opened_.push_back(&element);
+  style_engine_->UpdateStylesInHiddenContent(element, *this);
+  return true;
 }
 
 bool BoxTree::OpenKeptHiddenContent() {
   bool did_open = false;
   for (const cppgc::Member<Element>& element : std::exchange(kept_open_, {})) {
-    did_open |= OpenHiddenContentAround(*element, /*includes_self=*/true);
+    // One in content that is shut has none.
+    if (const ComputedStyle* const style = element->BoxStyle()) {
+      did_open |= OpenContentOf(*element, *style);
+    }
   }
   return did_open;
 }

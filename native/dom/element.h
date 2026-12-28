@@ -921,8 +921,8 @@ class Element : public Node {
   // Also what its scroller had for the queries, as both go in Blink where the
   // element loses its box for good.
   void ForgetScrollState();
-  // ContainerQueryEvaluator::DependsOnStyle(): a query for its style, or for no
-  // more than its name, has been asked of it.
+  // ContainerQueryEvaluator::DependsOnStyle(): a style() query has been asked
+  // of it. One for its name alone does not count.
   bool IsStyleContainer() const { return is_style_container_; }
   void SetIsStyleContainer() { is_style_container_ = true; }
   // The anchor that its box has without a name: the element that invoked a

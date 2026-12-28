@@ -263,14 +263,16 @@
     entriesOf({
       "another container-type": (s) => { s.style.containerType = "normal"; },
       "another container-type, with a style() query": (s) => { s.style.containerType = "normal"; },
+      "another container-type, with a query for the name": (s) => { s.style.containerType = "normal"; },
       "container-type: size": (s) => { s.style.containerType = "size"; },
       "display: none": (s) => { s.style.display = "none"; },
       "display: contents": (s) => { s.style.display = "contents"; },
       "overflow: visible": (s) => { s.style.overflow = "visible"; },
       "a move": (s) => s.parentNode.prepend(s),
     }, (change, name) =>
-      holding((name.endsWith("a style() query") ? "<style>@container style(--a) { em { --b: 1 } }</style>" : "") +
-        `<div></div>${scroller()}`, async ($, root) => {
+      holding(`<style>${name.endsWith("a style() query") ? "@container style(--a) { em { --b: 1 } }" : ""}
+        ${name.endsWith("the name") ? "#s { container-name: n } @container n { em { --b: 1 } }" : ""}</style>
+        <div></div>${scroller()}`, async ($, root) => {
         const now = () => ["scrollable", "scrolled"].map((feature) => read(root.querySelector("em"), feature))
           .join(", ");
         const s = $("s");
@@ -305,6 +307,9 @@
     end: ($) => $("s").scrollTo(0, 200),
     across: ($) => $("s").scrollBy(60, 0),
     drop: ($) => { $("c").style.scrollSnapAlign = "none"; },
+    ask: ($) => $("c").append(document.createElement("em")),
+    visible: ($) => { $("s").style.overflow = "visible"; },
+    clipped: ($) => { $("s").style.overflow = "hidden"; },
     change: ($) => { $("s").style.color = "red"; },
     hide: ($) => { $("h").style.cssText = HIDE; },
     show: ($) => { $("h").style.cssText = ""; },
@@ -324,15 +329,21 @@
         [`<div id=h>${scroller()}</div>`, "scrolled", "scroll frame hide frame change frame show frame"],
       "scrolled each way, and hidden in between":
         [`<div id=h>${scroller()}</div>`, "scrolled", "across frame hide frame show frame scroll frame"],
+      "that scrolls no more once it is shown":
+        [`<div id=h>${scroller()}</div>`, "scrolled", "scroll frame hide frame visible show frame clipped frame"],
       "stuck": [hidden(sticky("top: 0")), "stuck", "rect frame scroll frame change rect frame"],
       "snapped": [hidden(areas("y mandatory")), "snapped", "rect frame end frame change frame scroll frame"],
       "snapped, and hidden later":
         [`<div id=h>${areas("y mandatory")}</div>`, "snapped", "end frame hide frame change frame show frame"],
       "snapped to another while hidden":
         [`<div id=h>${areas("y mandatory")}</div>`, "snapped", "end frame hide frame drop frame show frame frame"],
+      "snapped, and asked only while hidden":
+        [`<div id=h>${areas("y mandatory").replace(/(id=c [^>]*>)<em><\/em>/, "$1")}</div>`, "snapped",
+          "end frame hide frame ask frame show frame"],
     }, ([markup, feature, steps]) =>
       holding(markup, async ($, root) => {
-        const now = () => feature === "snapped" ? snapped($, "ac") : read(root.querySelector("em"), feature);
+        const now = () => feature !== "snapped" ? read(root.querySelector("em"), feature) :
+          snapped($, $("c").firstChild ? "ac" : "a");
         const values = [now()];
         for (const step of steps.split(" ")) {
           await hiddenSteps[step]($);

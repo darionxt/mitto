@@ -3117,6 +3117,7 @@ void Element::ForgetScrollState() {
   if (FrameScrolling* const frame_scrolling =
           GetDocument().ExistingFrameScrolling()) {
     frame_scrolling->ForgetQueriedStateOf(*this);
+    frame_scrolling->ForgetSnappedTarget(*this);
   }
 }
 

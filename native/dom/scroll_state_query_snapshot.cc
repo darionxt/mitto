@@ -15,6 +15,7 @@
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/snapped_query_scroll_snapshot.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_invalidation.h"
@@ -67,6 +68,11 @@ ScrollStateQuerySnapshot::ScrollStateQuerySnapshot(Element& container)
   if (const SnappedQueryScrollSnapshot* const snapshot =
           scroller ? scroller->GetSnappedQueryScrollSnapshot() : nullptr) {
     state_.snapped = snapshot->SnappedEdgesOf(container);
+  } else if (const FrameScrolling* const frame_scrolling =
+                 container.GetDocument().ExistingFrameScrolling();
+             frame_scrolling && !container.GetLayoutObject()) {
+    // One in hidden content, where Blink still has both boxes.
+    state_.snapped = frame_scrolling->KeptSnappedEdgesOf(container);
   }
 }
 

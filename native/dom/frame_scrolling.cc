@@ -243,6 +243,31 @@ void FrameScrolling::ForgetQueriedStateOf(const Node& node) {
   }
 }
 
+void FrameScrolling::ForgetSnappedTarget(const Element& target) {
+  for (QueriedState& state : queried_states_) {
+    if (state.snapped_target_x == &target) {
+      state.snapped_target_x = nullptr;
+    }
+    if (state.snapped_target_y == &target) {
+      state.snapped_target_y = nullptr;
+    }
+  }
+}
+
+ContainerEdges FrameScrolling::KeptSnappedEdgesOf(
+    const Element& container) const {
+  ContainerEdges edges;
+  for (const QueriedState& state : queried_states_) {
+    if (state.snapped_target_x == &container) {
+      edges.horizontal = kContainerEdgeBoth;
+    }
+    if (state.snapped_target_y == &container) {
+      edges.vertical = kContainerEdgeBoth;
+    }
+  }
+  return edges;
+}
+
 void FrameScrolling::WillMoveInDocument(const Node& root) {
   for (size_t i = 0; i < hidden_scrollers_.size(); ++i) {
     if (root.IsShadowIncludingInclusiveAncestorOf(*hidden_scrollers_[i])) {

@@ -466,11 +466,11 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
   while (container && !selector.Matches(StyleOf(*container))) {
     container = container->FlatTreeParentElement();
   }
-  if (container && (!condition || selector.AsksForStyle())) {
-    container->SetIsStyleContainer();
-  }
   if (!container || !condition) {
     return container != nullptr;
+  }
+  if (selector.AsksForStyle()) {
+    container->SetIsStyleContainer();
   }
   ScrollStateQuerySnapshot* scroll_state = nullptr;
   if (selector.AsksForSnapped() || selector.AsksForStuckOrScroll()) {

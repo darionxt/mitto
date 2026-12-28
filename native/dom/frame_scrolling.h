@@ -120,6 +120,9 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void KeepQueriedStateOf(const ScrollableArea& area);
   void RestoreQueriedStateOf(ScrollableArea& area);
   void ForgetQueriedStateOf(const Node& node);
+  void ForgetSnappedTarget(const Element& target);
+  // SnappedQueryScrollSnapshot::SnappedEdgesOf() for a container in there.
+  ContainerEdges KeptSnappedEdgesOf(const Element& container) const;
   // Element::RemovedFrom() in a moveBefore() of `root`: an element in it keeps
   // the offset of its box, but loses one that it kept from an earlier box.
   void WillMoveInDocument(const Node& root);

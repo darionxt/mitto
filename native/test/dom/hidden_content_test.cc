@@ -128,6 +128,31 @@ TEST(HiddenContentTest, OnlyWhatIsAroundOpens) {
   EXPECT_FALSE(HasBox(document, u"m"));
 }
 
+TEST(HiddenContentTest, StaysOpenForWhatSnapshotsChange) {
+  const ShownDocument document(
+      u"<!doctype html><body style='margin: 0'><style>p { margin: 0; height: "
+      u"10px }</style><div id=o><div id=h style='content-visibility: hidden'>"
+      u"<p id=i></p></div></div><div id=b></div>");
+  EXPECT_EQ(RectOf(document, u"i"), "800x10 at 0");
+  BoxesOf(document).KeepHiddenContentOpen();
+  document.SetStyle(u"b", u"height: 5px");
+  (*document).UpdateStyleAndLayout();
+  EXPECT_TRUE(HasBox(document, u"i"));
+  EXPECT_TRUE(IsInOpenHiddenContent(document.ById(u"i")));
+  // For one update alone.
+  document.SetStyle(u"b", u"height: 6px");
+  (*document).UpdateStyleAndLayout();
+  EXPECT_FALSE(HasBox(document, u"i"));
+
+  // What is hidden only now does not open with it.
+  EXPECT_EQ(RectOf(document, u"i"), "800x10 at 0");
+  BoxesOf(document).KeepHiddenContentOpen();
+  document.SetStyle(u"o", kHides);
+  (*document).UpdateStyleAndLayout();
+  EXPECT_FALSE(HasBox(document, u"h"));
+  EXPECT_FALSE(BoxesOf(document).HasOpenHiddenContent());
+}
+
 TEST(HiddenContentTest, ReadOfRangeOpensAllInIt) {
   const ShownDocument document(
       u"<!doctype html><body id=body style='margin: 0'><style>p { margin: 0; "

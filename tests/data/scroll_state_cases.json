@@ -144,6 +144,12 @@
     "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
     "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
    ],
+   "another container-type, with a query for the name": [
+    ", ",
+    ", ",
+    "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
    "container-type: size": [
     ", ",
     ", ",
@@ -249,6 +255,18 @@
     "scroll: any right inline-end x inline",
     "frame: any bottom right block-end inline-end x y block inline"
    ],
+   "that scrolls no more once it is shown": [
+    "none",
+    "scroll: none",
+    "frame: any bottom block-end y block",
+    "hide: any bottom block-end y block",
+    "frame: any bottom block-end y block",
+    "visible: any bottom block-end y block",
+    "show: any bottom block-end y block",
+    "frame: any bottom block-end y block",
+    "clipped: any bottom block-end y block",
+    "frame: none"
+   ],
    "stuck": [
     "none",
     "rect: none",
@@ -292,6 +310,17 @@
     "show: a: none; c: any y block",
     "frame: a: any y block; c: none",
     "frame: a: any y block; c: none"
+   ],
+   "snapped, and asked only while hidden": [
+    "a: any y block",
+    "end: a: any y block",
+    "frame: a: none",
+    "hide: a: none",
+    "frame: a: none",
+    "ask: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "show: a: none; c: any y block",
+    "frame: a: none; c: any y block"
    ]
   },
   "in what gets display: none": {
