@@ -63,7 +63,9 @@ InputReceiver::~InputReceiver() = default;
 void InputReceiver::Take(InputStep step) {
   const uint64_t call = step.call;
   const std::optional<uint64_t> ends_in = step.ends_in;
-  const bool has_joined = std::holds_alternative<InputStep::Joined>(step.what);
+  const bool has_joined =
+      std::holds_alternative<InputStep::Joined>(step.what) &&
+      step.window == ends_in;
   Play(std::move(step));
   if (ends_in) {
     EndCall(call, *ends_in, has_joined);

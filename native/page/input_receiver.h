@@ -83,7 +83,7 @@ class InputReceiver {
   void DispatchRawUpdates(uint64_t window);
   // The end of a call for `window`. One that has not failed is played once the
   // moves of the mouse that wait for the next frame of the window have reached
-  // the page, or if its last event `has_joined` one that has.
+  // the page, or if its last event `has_joined` input there that has.
   void EndCall(uint64_t call, uint64_t window, bool has_joined);
   // The call has failed, so that nothing more of it reaches a page.
   void Fail(uint64_t call, Failure failure);

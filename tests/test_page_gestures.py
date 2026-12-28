@@ -5,12 +5,9 @@ page gets its events there. docs/runtime.md, "Input", says what a Page does.
 """
 
 import http.server
-import os
-import sys
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -407,21 +404,14 @@ _CLOSING: Mapping[str, tuple[str, Callable[[Any], None]]] = {
 @pytest.mark.parametrize("name", _CLOSING)
 def test_an_input_whose_last_event_closes_its_window_has_been_played(page: Any, url: str, name: str) -> None:
     event, play = _CLOSING[name]
-    # On one processor, the page's thread often runs the event, and the close, before the thread that plays the samples
-    # goes on. The end of the input has to have gone with the event.
-    if sys.platform == "linux":
-        for thread in Path(f"/proc/{page.process_id}/task").iterdir():
-            os.sched_setaffinity(int(thread.name), {min(os.sched_getaffinity(0))})
-    for _ in range(10):
-        page.evaluate(f"open({url!r}); 0", timeout=_TIMEOUT)
-        popup = page.wait_for_popup(timeout=_TIMEOUT)
-        popup.wait_for_load(timeout=_TIMEOUT)
-        popup.evaluate(f"addEventListener({event!r}, () => close()); 0", timeout=_TIMEOUT)
-        play(popup)
-        # The window goes a little later than its event.
-        page.evaluate("new Promise((resolve) => setTimeout(resolve))", timeout=_TIMEOUT)
-        with pytest.raises(PageError, match="destroyed"):
-            popup.hover("#b", timeout=_TIMEOUT)
+    page.evaluate(f"open({url!r}); 0", timeout=_TIMEOUT)
+    popup = page.wait_for_popup(timeout=_TIMEOUT)
+    popup.wait_for_load(timeout=_TIMEOUT)
+    popup.evaluate(f"addEventListener({event!r}, () => close()); 0", timeout=_TIMEOUT)
+    play(popup)
+    # native/test/page/input_player_test.cc checks the order that this needs, as a wrong one hardly ever shows here.
+    with pytest.raises(PageError, match="destroyed"):
+        popup.hover("#b", timeout=_TIMEOUT)
 
 
 def test_looking_for_an_element_runs_nothing_of_the_page(page: Any) -> None:
