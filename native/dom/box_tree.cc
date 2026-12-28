@@ -781,8 +781,7 @@ void BoxTree::SetChosenFallback(Element& element,
 void BoxTree::SetUsedScrollOffsets(
     Element& element,
     const OutOfFlowData::RememberedScrollOffsets* offsets) {
-  if ((offsets || element.GetOutOfFlowData()) &&
-      element.EnsureOutOfFlowData().SetPendingRememberedScrollOffsets(
+  if (element.EnsureOutOfFlowData().SetPendingRememberedScrollOffsets(
           offsets)) {
     has_new_scroll_offsets_ = true;
   }
