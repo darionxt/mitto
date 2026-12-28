@@ -5,8 +5,9 @@ each case's value is compared with what Chrome for Testing 157.0.8103.79 on macO
 tests/data/image_source_cases.json has. The cases are the images of a frame that grows or shrinks: by the widths of a
 `srcset`, the media queries of `sizes` and of a `picture`, in and out of the document, with other modes, priorities and
 referrer policies, and lazy images whose `sizes` is `auto`, which go by the width of their own box. A case has the
-order of `resize`, the `change` of a media query and the images' `load`, what `currentSrc` says at each, and the files
-that the server was asked for, in order, with the headers of the image's first request. No value depends on a font.
+order of `resize`, the `change` of a media query and a frame's callback, what `currentSrc` says at each while the server
+holds its answers back and once they have come, the images' `load` by then, and the files that the server was asked for,
+in order, with the headers of the image's first request. No value depends on a font or on when an image arrives.
 docs/runtime.md, "Images", says what a Page does.
 """
 
@@ -47,7 +48,8 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
     One whose name starts with "broken" is no image.
 
     "/asked/<key>" lists the images with that key that were asked for, in order, each with its request's headers.
-    "/hold/<key>/<count>" has those that come after it answered only once `count` of that key were asked for.
+    "/hold/<key>/<count>" has those that come after it answered only once `count` of that key were asked for, or
+    another such request asks for fewer.
     """
 
     _lock = threading.Condition()
@@ -65,6 +67,7 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         elif name == "hold":
             with self._lock:
                 self._held[rest[0]] = int(rest[1])
+                self._lock.notify_all()
         else:
             content_type, body = "image/png", b"-" if name.startswith("broken") else _IMAGE
             self._note_image(name)

@@ -1,15 +1,21 @@
 // Which source an image picks again as the viewport of its frame or its own box gets another size, and what it asks the
 // server for then. Each case has a frame of its own. It gives the events of the frame from the first move on, with the
 // sources and natural widths that its images have by then, and the files that the server was asked for from the start.
+// The server holds its answers back after each move until some frames have been, so that nothing goes by when an image
+// arrives, and a `load`, which a frame may overtake, stands beside the state at the end and not among the events.
 // KEY sets the files of one case apart from those of the others.
 (async () => {
   const cases = {};
   const work = document.body.appendChild(document.createElement("div"));
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  // Until a frame has asked for all it asks for after a change, and its images have come, but for one that waits.
-  const rest = async (inner, waits = false) => {
+  // Until a frame has asked for all it asks for after a change.
+  const ask = async () => {
     for (let i = 0; i < 4; i++) await frame();
-    while (!waits && inner.eval("images()").some((image) => !image.complete)) await frame();
+  };
+  // And until its images have come, with their events.
+  const rest = async (inner) => {
+    await ask();
+    while (inner.eval("images()").some((image) => !image.complete)) await frame();
     for (let i = 0; i < 2; i++) await frame();
   };
   const get = async (path) => (await fetch(path)).json();
@@ -32,12 +38,12 @@
     "no box": `<img id=d style="display: none" sizes=100vw srcset="${three("d")}">`,
     "no document": `<script>
       const o = new Image();
-      o.id = "o"; o.sizes = "100vw"; o.srcset = "${three("o")}"; o.onload = () => say("load o");
+      o.id = "o"; o.sizes = "100vw"; o.srcset = "${three("o")}"; o.onload = () => loads.push("load o");
       </script>`,
   };
   const head = `<!DOCTYPE html>
     <style>html, body { margin: 0; scrollbar-width: none } img { height: 10px }</style><script>
-    const log = [];
+    const log = [], loads = [];
     const say = (what) => log.push(what);
     const images = () => [...document.images, ...(typeof o === "undefined" ? [] : [o])];
     const now = () => images().map((image) => {
@@ -46,7 +52,7 @@
     }).join(" ");
     addEventListener("resize", () => say("resize " + now()));
     for (const type of ["load", "error"]) {
-      document.addEventListener(type, (event) => { if (event.target.id) say(type + " " + event.target.id); }, true);
+      document.addEventListener(type, ({ target }) => { if (target.id) loads.push(type + " " + target.id); }, true);
     }
     const query = matchMedia("(min-width: 250px)");
     query.onchange = () => say("change " + now());
@@ -64,7 +70,7 @@
     await loaded;
     const inner = element.contentWindow;
     await rest(inner);
-    inner.eval("log.length = 0");
+    inner.eval("log.length = loads.length = 0");
     return { element, name, inner };
   };
   // The files in the order in which the server was asked for them, and whether each came with the headers of the
@@ -83,11 +89,16 @@
     const at = (when) => inner.eval(`say(${JSON.stringify(when)} + " " + now())`);
     at("start");
     for (const move of moves) {
+      await get(`/hold/${files_of}/1000`);
       inner.requestAnimationFrame(() => at("frame"));
-      const waits = move(element, inner) === "waits";
+      move(element, inner);
       at("moved");
-      await rest(inner, waits);
+      await ask();
+      at("asked");
+      await get(`/hold/${files_of}/0`);
+      await rest(inner);
       at("settled");
+      inner.eval('if (loads.length) say(loads.splice(0).join(", "))');
     }
     cases[name] = `${inner.eval('log.join("; ")')}. Files: ${files(await get(`/asked/${files_of}`))}`;
     element.remove();
@@ -120,8 +131,9 @@
     `<img id=b sizes=100vw srcset="/b-100-KEY.png 100w, /broken-300-KEY.png 300w">`, [width(300), width(100)]);
   await play("a width, another source without srcset", byViewport["a width"], [
     (element, inner) => {
-      inner.document.images[0].src = "/w-src-k0x.png";
-      inner.document.images[0].removeAttribute("srcset");
+      const [image] = inner.document.images;
+      image.src = image.currentSrc.replace("-100-", "-src-");
+      image.removeAttribute("srcset");
     },
     width(300),
   ]);
@@ -166,7 +178,7 @@
     const picture = document.createElement("picture");
     picture.innerHTML = '<source media="(min-width: 250px)" srcset="/o-wide-KEY.png"><img src="/o-narrow-KEY.png">';
     const o = picture.lastChild;
-    o.id = "o"; o.onload = () => say("load o");
+    o.id = "o"; o.onload = () => loads.push("load o");
     </script>`, [width(300)]);
 
   // All at once. The server answers the files after the move once it has been asked for six, as many as Chrome has
@@ -245,7 +257,7 @@
   ], 900);
   await play("auto, hidden, with another srcset", auto(small), [
     image((a) => { a.style.display = "none"; }),
-    image((a) => { a.srcset = a.srcset.replaceAll("/a-", "/b-"); return "waits"; }),
+    image((a) => { a.srcset = a.srcset.replaceAll("/a-", "/b-"); }),
     image((a) => { a.style.display = ""; }),
   ], 900);
   await play("auto, taken out and put back larger", auto(small), [
