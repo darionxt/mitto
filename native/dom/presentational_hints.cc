@@ -1833,7 +1833,13 @@ bool MayStandForImage(const Element& element,
     return false;
   }
   if (name.local_name == u"background") {
-    return element.IsHTMLElement();
+    // HTMLBodyElement, HTMLTableElement and HTMLTablePartElement.
+    static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
+        {u"body", u"col", u"colgroup", u"table", u"tbody", u"td", u"tfoot",
+         u"th", u"thead", u"tr"});
+    return element.IsHTMLElement() &&
+           kNames.contains(element.TagQName().local_name) &&
+           !StripHTMLSpaces(value).empty();
   }
   return (name.local_name == u"cursor" || name.local_name == u"filter" ||
           name.local_name == u"mask") &&

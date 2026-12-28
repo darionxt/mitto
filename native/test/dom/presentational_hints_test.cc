@@ -561,6 +561,27 @@ TEST(PresentationalHintsTest, CountsWritesOfImages) {
   EXPECT_TRUE(is_as_before());
 }
 
+// Not every element has an image in its `background`.
+TEST(PresentationalHintsTest, NamesNoImage) {
+  const StyledDocument document(
+      PageOf(u"<div id=a align=center background=a.png></div>"
+             u"<table id=b width=1 background=' '></table>"));
+  const QualifiedName name{.local_name = u"background"};
+  for (const std::u16string_view id : {u"a", u"b"}) {
+    SCOPED_TRACE(id);
+    Element& element = document.ById(id);
+    const std::u16string value = *element.FindAttribute(u"background");
+    EXPECT_FALSE(MayStandForImage(element, name, value));
+    const scoped_refptr<const ComputedStyle> last(&document.StyleOf(element));
+    EXPECT_FALSE(element.HintsWithImage());
+    element.SetAttributeWithoutValidation(name, value);
+    const ComputedStyle& style = document.StyleOf(element);
+    EXPECT_FALSE(last.get() == &style);
+    EXPECT_TRUE(last->RulesHash() == style.RulesHash());
+  }
+  EXPECT_TRUE(MayStandForImage(document.ById(u"b"), name, u"a.png"));
+}
+
 TEST(PresentationalHintsTest, NoHints) {
   const StyledDocument document(
       PageOf(u"<div id=a></div><div id=b class=c width=1></div>"));
