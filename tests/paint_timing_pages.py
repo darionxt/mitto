@@ -17,11 +17,12 @@ _HTML = "text/html; charset=utf-8"
 # A's box is as wide as the font size and draws nothing outside, so that a text's size is known.
 _LETTER = font({"A": 1000}, side_bearing=100)
 _FONT = base64.b64encode(_LETTER).decode()
+_FONT_FACE = f"@font-face {{ font-family: T; src: url(data:font/ttf;base64,{_FONT}) }}"
 
 # What each document has: a font, and functions that say what its entries are. tell() waits until those of the changes
 # before it have come.
 _HEAD = """<!doctype html><meta charset=utf-8><title>t</title>
-<style>@font-face { font-family: T; src: url(data:font/ttf;base64,$FONT) }
+<style>$FONT_FACE
 body, p { margin: 0 } body { font: 20px/1 T } iframe { border: 0; width: 200px; height: 150px }</style>
 <script>
 const frames = async (count) => { for (let i = 0; i < count; ++i) await new Promise(requestAnimationFrame); };
@@ -66,13 +67,14 @@ class PaintedPage:
     tells: str = _TELL
     steps: tuple[str, ...] = ()
     is_observed: bool = True
+    has_font: bool = True
     # The body of the document at /frame.
     frame: str = ""
     routes: dict[str, Route] = field(default_factory=dict[str, Route])
 
     @property
     def case(self) -> Case:
-        head = _HEAD.replace("$FONT", _FONT)
+        head = _HEAD.replace("$FONT_FACE", _FONT_FACE if self.has_font else "")
         page = head + (_OBSERVED if self.is_observed else "") + "<body>" + self.body
         frame = head + _OBSERVED + _TELLS_PARENT + "<body>" + self.frame
         documents = {"/": Route(page, _HTML), "/frame": Route(frame, _HTML)}
@@ -99,19 +101,21 @@ _ASK_OTHER_ORIGIN = "await loaded; await pause(800);" + _ASK_FRAME + "return { p
 # Whether the frame after one that paints comes behind a task that was posted before anybody asked for the frame. The one
 # that paints takes longer than from one vsync to the next, so another that nobody asked for would come right behind it:
 # after the message that it posted itself, and before the task that this one posts. The change comes in a task of its own,
-# as settled() ends within a frame, which would lay it out itself. The text makes the page no longer, as one that gets
-# scrollbars has the next frame come in Chrome.
+# as settled() ends within a frame, which would lay it out itself, or in the frame's callback. The text makes the page no
+# longer, as one that gets scrollbars has the next frame come in Chrome.
 _NEXT_FRAME = """await settled();
 const post = (task) => {
   const { port1, port2 } = new MessageChannel();
   port1.onmessage = task;
   port2.postMessage(0);
 };
-const next = async (change, change_within = () => {}) => {
+const next = async (change, is_within = false) => {
+  const change_with_text = () => { add("n", "AAAA", "position: absolute; top: 0"); change(); };
   await pause(0);
-  add("n", "AAAA", "position: absolute; top: 0"); change();
+  if (!is_within) change_with_text();
   await new Promise((resolve) => requestAnimationFrame(() => {
-    change_within(); post(resolve);
+    if (is_within) change_with_text();
+    post(resolve);
     for (const end = performance.now() + 40; performance.now() < end;);
   }));
   const order = [];
@@ -522,14 +526,15 @@ for (const [name, markup] of Object.entries({json.dumps(_FIRST_LAYOUTS)}))
   orders[name] = await next(() => {{ box.innerHTML = markup; }});
 return orders;""",
     ),
+    # Without a font: in a document that names one, a Page asks for a frame at each change, also within a frame.
     "a_task_before_the_next_frame_after_changes_within_one": PaintedPage(
         _TEXT,
         _NEXT_FRAME
         + """const a = document.getElementById("a"); const orders = [];
-for (const change of [() => { a.style.color = a.style.color ? "" : "red"; }, () => add("b", "AAAA"),
-                      () => getSelection().selectAllChildren(a), () => document.body.append(document.createElement("input"))])
-  for (let i = 0; i < 2; ++i) orders.push(await next(() => {}, change));
+for (const change of [() => {}, () => { a.style.color = "red"; }, () => getSelection().selectAllChildren(a),
+                      () => document.body.append(document.createElement("input"))]) orders.push(await next(change, true));
 return [...orders, heard.element.length];""",
+        has_font=False,
     ),
     "a_white_page": PaintedPage("<style>body { background: white }</style>"),
     "a_half_white_page": PaintedPage("<style>body { background: rgb(255 255 255 / 0.5) }</style>"),
