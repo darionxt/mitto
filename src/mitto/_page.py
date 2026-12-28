@@ -56,6 +56,7 @@ __all__ = [
     "OPENING_PASSED",
     "CallResult",
     "ConsoleMessage",
+    "InputTurns",
     "Keyboard",
     "Page",
     "PageNavigation",
@@ -401,6 +402,47 @@ class PageRecord:
         if popup.blank:
             return self.ended or popup.closed or PageLoaded(window=popup.number)
         return popup.load_outcome() or self.ended or popup.closed
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class InputTurn:
+    """What stands for a call that uses the mouse or the keyboard.
+
+    Attributes:
+        alone: Whether the call has several steps, each of which counts on what the one before has seen.
+    """
+
+    alone: bool
+
+
+class InputTurns:
+    """The calls that use a Page's mouse and keyboard, of which it has one each for all its windows, in their order.
+
+    Those of one step share them, as the Page plays what comes to it in order, also while a script holds its main thread.
+    One of several steps has them alone. This neither waits nor locks.
+    """
+
+    def __init__(self) -> None:
+        self._turns: deque[InputTurn] = deque()
+
+    def enter(self, *, alone: bool) -> InputTurn:
+        """Return what stands for a new call, behind all the others."""
+        turn = InputTurn(alone)
+        self._turns.append(turn)
+        return turn
+
+    def leave(self, turn: InputTurn) -> None:
+        """Forget a call that has ended, or that waits no longer."""
+        self._turns.remove(turn)
+
+    def has_come(self, turn: InputTurn) -> bool:
+        """Return whether a call can begin."""
+        for other in self._turns:
+            if other is turn:
+                return True
+            if other.alone or turn.alone:
+                return False
+        return False
 
 
 def take_waiting_events(native: NativePage, record: PageRecord, limit: int = EVENTS_PER_TURN) -> bool:
@@ -922,8 +964,7 @@ class Page:
     """A Page on a Session, whose scripts run in a process of its own. Close it with close() or a with statement.
 
     Several threads may use one Page at once: one of them at a time waits in the native core for the Page's events, and
-    hands each the result it waits for. Calls that use the mouse or the keyboard, which the Page has one of for all its
-    windows, take turns: each has both from its first step to its last.
+    hands each the result it waits for. Calls that use the mouse or the keyboard take turns, as InputTurns says.
     """
 
     def __init__(self, native: NativePage, url: str, typist: Typist, hand: Hand, scale: float) -> None:
@@ -939,8 +980,7 @@ class Page:
         self._record = PageRecord()
         self._lock = threading.Lock()
         self._event_taken = threading.Condition(self._lock)
-        # What stands for each call that uses the mouse or the keyboard, the first of which has them.
-        self._turns: deque[object] = deque()
+        self._turns = InputTurns()
         # Whether a thread waits in the native core, which close() waits for.
         self._taking = False
         self._closed = False
@@ -1272,7 +1312,7 @@ class Page:
         """
         steps = self._typist.perform(sources, self._scale)
         answer: object = None
-        with self._using_hands(timeout, OWN_WINDOW) as result_of:
+        with self._using_hands(timeout, OWN_WINDOW, alone=True) as result_of:
             while True:
                 try:
                     step = steps.send(answer)
@@ -1291,13 +1331,13 @@ class Page:
 
     def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
         """Play the samples of an input in `window`, and block until it has ended."""
-        with self._using_hands(timeout, window) as result_of:
+        with self._using_hands(timeout, window, alone=False) as result_of:
             outcome_of(result_of(functools.partial(self._native.play_input, samples, window, after=after)))
 
     def _carry_out(self, gesture: Gesture, timeout: float | None, window: int = OWN_WINDOW) -> None:
         """Carry out the steps of `gesture` in `window`, one after the other, and block until the last has its result."""
         answer: PageLocated | PageInputPlayed | None = None
-        with self._using_hands(timeout, window) as result_of:
+        with self._using_hands(timeout, window, alone=True) as result_of:
             while True:
                 try:
                     step = next(gesture) if answer is None else gesture.send(answer)
@@ -1306,10 +1346,13 @@ class Page:
                 answer = step_result(result_of(functools.partial(start_step, self._native, step, window)))
 
     @contextlib.contextmanager
-    def _using_hands(self, timeout: float | None, window: int) -> Generator[Callable[[Callable[[], int]], CallResult]]:
-        """Have the mouse and the keyboard for a call for `window`, and give what sends each step and returns its result.
+    def _using_hands(
+        self, timeout: float | None, window: int, *, alone: bool
+    ) -> Generator[Callable[[Callable[[], int]], CallResult]]:
+        """Have the mouse and the keyboard for a call for `window`, `alone` or with others that share them, and give what
+        sends each step and returns its result.
 
-        The calls before it end first, unless the window closes, whose calls the Page ends at once.
+        A call whose window closes waits for no turn, since the Page ends it at once.
 
         Raises:
             ValueError: If this Page has been closed.
@@ -1328,22 +1371,21 @@ class Page:
                 raise timed_out()
             return result
 
-        turn = object()
         with self._lock:
-            self._turns.append(turn)
+            turn = self._turns.enter(alone=alone)
         try:
             with self._lock:
-                while self._turns[0] is not turn and not self._record.has_closed(window):
+                while not self._turns.has_come(turn) and not self._record.has_closed(window):
                     self._require_open()
                     remaining = None if deadline is None else deadline - time.monotonic()
                     if remaining is not None and remaining <= 0:
                         raise timed_out()
-                    # Some thread takes the Page's events as long as the first call waits for its result.
+                    # Some thread takes the Page's events as long as the calls before wait for their results.
                     self._event_taken.wait(remaining)
             yield result_of
         finally:
             with self._lock:
-                self._turns.remove(turn)
+                self._turns.leave(turn)
                 self._event_taken.notify_all()
 
     def _call(self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]) -> Any:

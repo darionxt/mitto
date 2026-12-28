@@ -14,7 +14,6 @@ import functools
 import os
 import sys
 import threading
-from collections import deque
 from collections.abc import (
     AsyncGenerator,
     AsyncIterable,
@@ -65,6 +64,7 @@ from mitto._page import (
     KEPT_REPORTS,
     OPENING_PASSED,
     CallResult,
+    InputTurns,
     PageNavigation,
     PageRecord,
     WindowRecord,
@@ -642,7 +642,7 @@ class AsyncPage:
     It stays on the event loop of its AsyncSession. The Session's event fd, or its waiting thread on Windows, tells it when
     its events arrive, and closing it waits for its process to end on a thread of its own. Private until the Runtime ships.
 
-    Calls that use the mouse or the keyboard take turns, as a Page's do, in the order that the tasks make them.
+    Calls that use the mouse or the keyboard take turns, as InputTurns says, in the order that the tasks make them.
     """
 
     def __init__(
@@ -668,8 +668,7 @@ class AsyncPage:
         self._loop = loop
         self._record = PageRecord()
         self._closing: asyncio.Future[None] | None = None
-        # What stands for each call that uses the mouse or the keyboard, the first of which has them.
-        self._turns: deque[object] = deque()
+        self._turns = InputTurns()
         # What stands for each Popup that a caller has had and that is open, and what each asks of this Page.
         self._popups: dict[int, AsyncPagePopup] = {}
         self._popup_calls = _AsyncPopupCalls(
@@ -908,7 +907,7 @@ class AsyncPage:
         """
         steps = self._typist.perform(sources, self._scale)
         answer: object = None
-        async with self._using_hands(timeout, OWN_WINDOW):
+        async with self._using_hands(timeout, OWN_WINDOW, alone=True):
             while True:
                 try:
                     step = steps.send(answer)
@@ -927,13 +926,13 @@ class AsyncPage:
 
     async def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
         """Play the samples of an input in `window`, and return once it has ended."""
-        async with self._using_hands(timeout, window):
+        async with self._using_hands(timeout, window, alone=False):
             outcome_of(await self._result(functools.partial(self._native.play_input, samples, window, after=after)))
 
     async def _carry_out(self, gesture: Gesture, timeout: float | None, window: int = OWN_WINDOW) -> None:
         """Carry out the steps of `gesture` in `window`, one after the other, and return once the last has its result."""
         answer: PageLocated | PageInputPlayed | None = None
-        async with self._using_hands(timeout, window):
+        async with self._using_hands(timeout, window, alone=True):
             while True:
                 try:
                     step = next(gesture) if answer is None else gesture.send(answer)
@@ -942,7 +941,7 @@ class AsyncPage:
                 answer = step_result(await self._result(functools.partial(start_step, self._native, step, window)))
 
     @asynccontextmanager
-    async def _using_hands(self, timeout: float | None, window: int) -> AsyncGenerator[None]:
+    async def _using_hands(self, timeout: float | None, window: int, *, alone: bool) -> AsyncGenerator[None]:
         """Have the mouse and the keyboard for a call for `window`, as Page._using_hands() does.
 
         Raises:
@@ -952,11 +951,10 @@ class AsyncPage:
         """
         seconds = to_seconds(timeout)
         self._require_open()
-        turn = object()
-        self._turns.append(turn)
+        turn = self._turns.enter(alone=alone)
 
         def has_come() -> bool | None:
-            return self._turns[0] is turn or self._record.has_closed(window) or None
+            return self._turns.has_come(turn) or self._record.has_closed(window) or None
 
         try:
             async with asyncio.timeout(seconds):
@@ -966,7 +964,7 @@ class AsyncPage:
             assert seconds is not None
             raise PageTimeoutError(seconds, what=INPUT_END) from None
         finally:
-            self._turns.remove(turn)
+            self._turns.leave(turn)
             self._events.wake(self._native.identity)
 
     async def _call(
