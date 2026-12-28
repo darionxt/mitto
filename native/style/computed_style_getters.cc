@@ -355,6 +355,11 @@ bool ComputedStyleGetters::HasBoxDecorationBackground() const {
          EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
 }
 
+bool ComputedStyleGetters::HasBackground() const {
+  return ResolvedColor(BackgroundColor()).Alpha() > 0 ||
+         BackgroundLayers().HasImage();
+}
+
 unsigned ComputedStyleGetters::EffectiveContainment() const {
   unsigned effective = Contain();
   if (ContainerType() & kContainerTypeInlineSize) {
@@ -857,6 +862,10 @@ mitto::Color ComputedStyleGetters::GetInternalVisitedCurrentColor() const {
 mitto::Color ComputedStyleGetters::GetInternalForcedCurrentColor() const {
   return Color().IsSystemColor() ? GetCurrentColor()
                                  : InternalForcedColor().GetColor();
+}
+
+bool ComputedStyleGetters::DependsOnFontMetrics() const {
+  return HasGlyphRelativeUnits() || GetFontDescription().size_adjust;
 }
 
 const CssVariableData* ComputedStyleGetters::GetVariableData(

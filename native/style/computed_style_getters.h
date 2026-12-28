@@ -136,6 +136,7 @@ class ComputedStyleGetters : public ComputedStyleBase {
 
   // Whether the box has something to paint under its content.
   bool HasBoxDecorationBackground() const;
+  bool HasBackground() const;
   // Whether its text has a decoration line. Blink also counts those that its
   // ancestors apply to it, which no style here carries yet.
   bool HasAppliedTextDecorations() const {
@@ -393,6 +394,14 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
 
   // Scrollbars.
+  bool UsesStandardScrollbarStyle() const {
+    return ScrollbarWidth() != EScrollbarWidth::kAuto || ScrollbarColor();
+  }
+  // Whether ::-webkit-scrollbar gives an element of the style its scrollbars.
+  bool HasCustomScrollbarStyle() const {
+    return HasPseudoElementStyle(kPseudoIdScrollbar) &&
+           !UsesStandardScrollbarStyle();
+  }
   bool IsScrollbarGutterAuto() const {
     return ScrollbarGutter() == kScrollbarGutterAuto;
   }
@@ -740,6 +749,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const GridPosition& TrackEnd(GridTrackSizingDirection track_direction) const {
     return track_direction == kForColumns ? GridColumnEnd() : GridRowEnd();
   }
+
+  // Whether something in the style goes by the metrics of a font, which may
+  // still load. Without the parts that no style here has.
+  bool DependsOnFontMetrics() const;
 
   // Whether some rule gives the pseudo-element a style, for those that
   // PseudoIdFlags tracks.

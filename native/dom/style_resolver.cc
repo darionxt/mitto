@@ -506,7 +506,8 @@ class RuleMatcher {
               const ComputedStyle* element_style,
               ElementRuleCollector::StartingStyle starting_style,
               StyleEngine& engine,
-              MatchResult& result)
+              MatchResult& result,
+              const ScrollbarState* scrollbar = nullptr)
       : element_(element),
         part_(part),
         engine_(engine),
@@ -524,7 +525,8 @@ class RuleMatcher {
                                        ? base::span<const PseudoId>()
                                        : base::span_from_ref(pseudo_id_),
                 .pseudo_argument = pseudo_argument,
-                .scroll_container_style = element_style},
+                .scroll_container_style = element_style,
+                .scrollbar = scrollbar},
         result_(result),
         containers_(element, part, pseudo_id, engine),
         collector_(target_, starting_style, result, &containers_) {}
@@ -1340,7 +1342,8 @@ scoped_refptr<const ComputedStyle> ResolveStyleFrom(
 
 // The style of `element`, or of its pseudo-element that is not kPseudoIdNone,
 // as the cascade leaves it, with `interpolations`, which may be null, in place
-// of its animations.
+// of its animations. `scrollbar` is what ::-webkit-scrollbar stands for, if
+// that is the pseudo-element.
 scoped_refptr<const ComputedStyle> ResolveStyleWith(
     Element& element,
     PseudoId pseudo_id,
@@ -1348,23 +1351,27 @@ scoped_refptr<const ComputedStyle> ResolveStyleWith(
     ElementRuleCollector::StartingStyle starting_style,
     const ActiveInterpolations* interpolations,
     StyleEngine& engine,
-    const PositioningContext* positioning) {
+    const PositioningContext* positioning,
+    const ScrollbarState* scrollbar = nullptr) {
   const bool is_element = pseudo_id == kPseudoIdNone;
+  // No box is generated for a scrollbar.
+  const bool is_generated = !is_element && !scrollbar;
   MatchResult match_result;
   if (is_element) {
     MatchRules(element, /*part=*/nullptr, starting_style, engine, match_result);
   } else {
     RuleMatcher(element, /*part=*/nullptr, pseudo_id, /*pseudo_argument=*/{},
-                &parents.parent, starting_style, engine, match_result)
+                &parents.parent, starting_style, engine, match_result,
+                scrollbar)
         .MatchAllRules();
   }
   MatchPositionTryRules(positioning, match_result);
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
-                               /*is_generated=*/!is_element);
+                               is_generated);
   StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
                                         pseudo_id, parents, engine, positioning,
-                                        /*is_generated=*/!is_element));
+                                        is_generated));
   if (is_element) {
     SetUpStyle(element, /*part=*/nullptr, parents, engine, state);
   } else {
@@ -1522,6 +1529,17 @@ scoped_refptr<const ComputedStyle> ResolveStyle(
       {.old_style = is_hidden ? nullptr : style, .is_starting_style = true},
       element, part, parents, /*is_in_display_none=*/is_hidden, engine,
       positioning, is_starting_style);
+}
+
+scoped_refptr<const ComputedStyle> ResolveScrollbarStyle(
+    Element& element,
+    const ScrollbarState& scrollbar,
+    const StyleParents& parents,
+    StyleEngine& engine) {
+  return ResolveStyleWith(element, kPseudoIdScrollbar, parents,
+                          ElementRuleCollector::StartingStyle::kIgnored,
+                          /*interpolations=*/nullptr, engine,
+                          /*positioning=*/nullptr, &scrollbar);
 }
 
 scoped_refptr<const ComputedStyle> StyleForInterpolations(

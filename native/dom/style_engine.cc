@@ -267,23 +267,17 @@ std::u16string NameOf(const CssRandomKey& key) {
   return key.ident() + u" " + key.ua_ident();
 }
 
-// ComputedStyle::DependsOnFontMetrics(), without the parts that no style here
-// has.
-bool DependsOnFontMetrics(const ComputedStyle& style) {
-  return style.HasGlyphRelativeUnits() ||
-         style.GetFontDescription().size_adjust;
-}
-
-// The same of the element's last style or that of a pseudo-element of it, which
-// is found again with the element's.
+// Whether the element's last style or that of a pseudo-element of it goes by
+// the metrics of a font. The latter is found again with the element's.
 bool DependsOnFontMetrics(const Element& element) {
-  if (DependsOnFontMetrics(*element.LastComputedStyle())) {
+  if (element.GetStyleMarks().do_scrollbars_depend_on_fonts ||
+      element.LastComputedStyle()->DependsOnFontMetrics()) {
     return true;
   }
   const Element::PseudoElementStyles* const styles =
       element.GetPseudoElementStyles();
   return styles && std::ranges::any_of(*styles, [](const auto& entry) {
-           return DependsOnFontMetrics(*entry.second);
+           return entry.second->DependsOnFontMetrics();
          });
 }
 
@@ -1824,6 +1818,18 @@ scoped_refptr<const ComputedStyle> StyleEngine::StyleForPseudoElement(
       {.parent = parent,
        .layout_parent = parent,
        .root = document_->DocumentElement()->ComputedStyleOf(version_)},
+      *this);
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::StyleForScrollbar(
+    Element& element,
+    const ScrollbarState& scrollbar,
+    const ComputedStyle& parent) {
+  return ResolveScrollbarStyle(
+      element, scrollbar,
+      {.parent = parent,
+       .layout_parent = parent,
+       .root = document_->DocumentElement()->LastComputedStyle().get()},
       *this);
 }
 
