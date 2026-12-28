@@ -97,6 +97,27 @@ def test_webdriver_s_own_keys_type_what_chromedriver_types() -> None:
     assert "".join(typed) == texts
 
 
+@pytest.mark.parametrize(
+    ("value", "name"),
+    [
+        ("\ue008", "Shift"),
+        ("\ue051", "Control"),
+        ("\ue00a", "Alt"),
+        ("\ue03d", "Meta"),
+        ("\ue012", "ArrowLeft"),
+        ("\ue013", "ArrowUp"),
+        ("\ue014", "ArrowRight"),
+        ("\ue015", "ArrowDown"),
+        ("\ue058", "ArrowLeft"),
+        ("\ue00c", "Escape"),
+    ],
+)
+def test_only_a_modifier_s_name_leaves_out_its_side(value: str, name: str) -> None:
+    events = [event for stroke in strokes(value) for event in stroke_events(stroke)]
+
+    assert {event["key"] for event in (*events, action_event(value, True, 0))} == {name}
+
+
 def test_a_key_action_names_the_code_and_the_side_of_its_key() -> None:
     equal, pause = action_event("\ue019", True, 0), action_event("\ue00b", True, 0)
     shift, right_shift = action_event("\ue008", True, SHIFT), action_event("\ue050", True, SHIFT)
