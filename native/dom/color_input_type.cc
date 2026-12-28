@@ -30,12 +30,17 @@
 
 #include "mitto/dom/color_input_type.h"
 
+#include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_parser.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/shadow_root.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -47,7 +52,7 @@ constexpr char16_t kFallbackColorValue[] = u"#000000";
 
 // The Page's features, or those of stable on an isolate without the bindings'
 // data, such as the tree builder's tests make.
-bindings::RuntimeFeatureSet PageFeatures() {
+bindings::RuntimeFeatureSet FeaturesOfPage() {
   v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
   const bindings::RuntimeFeatureSet* const features =
       isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
@@ -76,7 +81,7 @@ std::u16string ColorInputType::SanitizeValue(
   Color color;
   // Handle most color formats (hex, rgb, hsl, etc.) and System Colors (e.g.
   // "ActiveBorder").
-  if (ParseColor(color, proposed, PageFeatures()) ||
+  if (ParseColor(color, proposed, FeaturesOfPage()) ||
       ParseSystemColor(color, proposed)) {
     // If the input color has transparency, we drop the alpha channel (make
     // it opaque). Convert to sRGB and serialize as #rrggbb.
@@ -98,6 +103,23 @@ void ColorInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
       "The specified value {} does not conform to the required format.  The "
       "value must be a valid CSS color.",
       value);
+}
+
+void ColorInputType::CreateShadowSubtree(ShadowRoot& root) {
+  Document& document = GetElement().GetDocument();
+  HTMLDivElement* const wrapper = HTMLDivElement::Create(document);
+  wrapper->SetShadowPseudoId(u"-webkit-color-swatch-wrapper");
+  HTMLDivElement* const swatch = HTMLDivElement::Create(document);
+  swatch->SetShadowPseudoId(u"-webkit-color-swatch");
+  wrapper->ParserAppendChild(swatch);
+  root.ParserAppendChild(wrapper);
+}
+
+void ColorInputType::UpdateView() {
+  Element* const swatch = static_cast<Element*>(
+      GetElement().UserAgentShadowRoot()->FirstChild()->FirstChild());
+  swatch->SetInlineStyleProperties(
+      base::StrCat({u"background-color: ", GetElement().Value()}));
 }
 
 bool ColorInputType::SupportsRequired() const {

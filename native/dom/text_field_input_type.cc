@@ -167,7 +167,7 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
   if (value_changed ||
       (event_behavior == TextFieldEventBehavior::kDispatchNoEvent &&
        sanitized_value != GetElement().InnerEditorValue())) {
-    GetElement().UpdateInnerEditor();
+    GetElement().UpdateView();
   }
   // The following early-return can't be moved to the beginning of this
   // function. We need to update non-attribute value even if the value is not

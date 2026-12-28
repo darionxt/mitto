@@ -36,6 +36,9 @@
 #ifndef MITTO_DOM_RESET_INPUT_TYPE_H_
 #define MITTO_DOM_RESET_INPUT_TYPE_H_
 
+#include <optional>
+#include <string>
+
 #include "mitto/dom/base_button_input_type.h"
 
 namespace mitto {
@@ -46,6 +49,7 @@ class ResetInputType final : public BaseButtonInputType {
 
   // InputType: never a candidate for constraint validation.
   bool SupportsValidation() const override;
+  std::optional<std::u16string> DefaultLabel() const override;
   void HandleDOMActivateEvent(Event& event) override;
 };
 

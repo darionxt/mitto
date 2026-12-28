@@ -592,6 +592,10 @@ bool HTMLElement::Draggable() const {
   return value && base::EqualsCaseInsensitiveASCII(*value, u"true");
 }
 
+std::optional<std::u16string> HTMLElement::AltText() const {
+  return std::nullopt;
+}
+
 void HTMLElement::SetDraggable(bool value) {
   SetAttributeWithoutValidation(u"draggable", value ? u"true" : u"false");
 }

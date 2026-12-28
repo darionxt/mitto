@@ -39,6 +39,8 @@
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -203,6 +205,11 @@ void HTMLButtonElement::AppendToFormData(FormData& form_data) {
     const std::u16string* const value = FindAttribute(u"value");
     form_data.AppendFromElement(*name, value ? *value : std::u16string());
   }
+}
+
+void HTMLButtonElement::AdjustStyle(ComputedStyleBuilder& builder) const {
+  builder.SetShouldIgnoreOverflowPropertyForInlineBlockBaseline();
+  builder.SetInlineBlockBaselineEdge(EInlineBlockBaselineEdge::kContentBox);
 }
 
 int32_t HTMLButtonElement::DefaultTabIndex() const {

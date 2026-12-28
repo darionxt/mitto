@@ -52,10 +52,15 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/layout/layout_theme.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_theme_default.cc
 // Upstream: third_party/blink/renderer/core/html/forms/base_button_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
+// Upstream: ui/native_theme/native_theme_base.cc
 
 #include "mitto/dom/layout_theme.h"
 
@@ -130,11 +135,21 @@ AppearanceValue AutoAppearanceFor(const Element& element) {
   }
   if (element.IsInUserAgentShadowRoot()) {
     const std::u16string* const id = element.FindAttribute(u"id");
+    if (id && *id == kIdSliderThumb) {
+      return AppearanceValue::kSliderThumbHorizontal;
+    }
     if (id && *id == kIdSpinButton) {
       return AppearanceValue::kInnerSpinButton;
     }
     if (id && *id == kIdSearchClearButton) {
       return AppearanceValue::kSearchFieldCancelButton;
+    }
+    // These two have no id.
+    if (IsSliderContainer(element)) {
+      return AppearanceValue::kSliderHorizontal;
+    }
+    if (element.ShadowPseudoId() == kPseudoMeterInnerElement) {
+      return AppearanceValue::kMeter;
     }
   }
   return AppearanceValue::kNone;
@@ -319,6 +334,18 @@ void AdjustSearchFieldCancelButton(ComputedStyleBuilder& builder) {
 
 }  // namespace
 
+void AdjustSliderThumbSize(ComputedStyleBuilder& builder) {
+  // Both sides of the theme's kSliderThumb.
+  constexpr float kThickness = 16;
+  const AppearanceValue appearance = builder.EffectiveAppearance();
+  if (appearance == AppearanceValue::kSliderThumbHorizontal ||
+      appearance == AppearanceValue::kSliderThumbVertical) {
+    const Length size = Length::Fixed(kThickness * builder.EffectiveZoom());
+    builder.SetWidth(size);
+    builder.SetHeight(size);
+  }
+}
+
 void AdjustForTheme(const Element& element,
                     const StyleResolverState::ElementContext& context,
                     const bindings::RuntimeFeatureSet& features,
@@ -350,12 +377,19 @@ void AdjustForTheme(const Element& element,
     case AppearanceValue::kSearchFieldCancelButton:
       AdjustSearchFieldCancelButton(builder);
       break;
+    case AppearanceValue::kSliderThumbHorizontal:
+    case AppearanceValue::kSliderThumbVertical:
+      AdjustSliderThumbSize(builder);
+      break;
     case AppearanceValue::kMenulist:
     case AppearanceValue::kMenulistButton:
     case AppearanceValue::kPushButton:
       builder.ResetLineHeight();
       break;
     default:
+      if (IsSliderContainer(element)) {
+        builder.SetEffectiveAppearance(AppearanceValue::kNone);
+      }
       break;
   }
 }

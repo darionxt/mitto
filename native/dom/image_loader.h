@@ -140,6 +140,10 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // Drops the image, and the load or error event that waits.
   void ClearImage();
 
+  // HTMLImageLoader::NoImageResourceToLoad(): an img or an image button with
+  // no image to load shows its alternative text, unless that is empty.
+  void NoImageResourceToLoad();
+
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
   void DataReceived(Resource& resource) override;
@@ -217,9 +221,6 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool ShouldDeferImageLoad() const;
   void DispatchLoadEvent();
   void DispatchErrorEvent();
-  // HTMLImageLoader::NoImageResourceToLoad(): an image input with no image to
-  // load shows its alt text, which an input always has.
-  void NoImageResourceToLoad();
   // HasPendingActivity(): the element stays while its image loads, while
   // its update microtask, a load or error event or a decode waits, as
   // Blink's ActiveScriptWrappable keeps it, so that a detached image whose

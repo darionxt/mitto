@@ -68,7 +68,7 @@ _PAGE = """<!DOCTYPE html><title>t</title>
 
 _WORDS = "alpha beta gamma delta epsilon zeta eta theta"
 _TEXT = f"""<p id="p" style="margin: 0">{_WORDS}</p>
-<input id="field" style="position: absolute; top: 200px; width: 300px">
+<input id="field" style="position: absolute; top: 200px; left: 0; width: 300px">
 <div id="host" class="place" contenteditable style="top: 300px">one two</div>"""
 _URL = "https://example.com/x"
 _AREAS = """<textarea id="a" class="place" style="top: 0">Hello World</textarea>

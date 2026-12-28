@@ -154,6 +154,11 @@ class Locale {
   enum class StringId {
     kSubmitLabel,
     kInputAlt,
+    kResetLabel,
+    kFileButtonLabel,
+    kMultipleFilesButtonLabel,
+    kFileNoFileLabel,
+    kFileMultipleUpload,
     kInputWeekTemplate,
     kValueMissingMultipleFile,
     kTypeMismatch,

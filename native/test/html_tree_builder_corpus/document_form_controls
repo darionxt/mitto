@@ -1,0 +1,2 @@
+ÿ<form><fieldset disabled><legend>a<input type=file></legend><meter min=1 max=5 low=2 high=4 optimum=3 value=2.5>b</meter><progress value=.5 max=2>c</progress><progress></progress></fieldset><input placeholder=d value=e list=l><input type=search><input type=number><input type=range list=l><input type=color value=#010203><input type=date><textarea placeholder=f>
+g</textarea><datalist id=l><option value=1></datalist></form>
