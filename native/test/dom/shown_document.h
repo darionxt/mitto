@@ -32,6 +32,7 @@ class ShownDocument {
   // The steps of a frame from its style and layout on.
   void RunFrame();
   bool WaitsForFrame() const { return frames_.HasScheduledFrameTasks(); }
+  bool HasUnshownChange() const { return frames_.HasUnshownChange(); }
   bool IsLaidOut() const;
   void SetStyle(std::u16string_view id, std::u16string_view style) const;
   // What a script that reads it gets.

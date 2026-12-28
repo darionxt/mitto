@@ -621,6 +621,12 @@ bool AnimationFrameController::HasUnshownChange() const {
   return needs_commit_ || shown_style_change_count_ != StyleChangeCount();
 }
 
+bool AnimationFrameController::TakeUnshownChange() {
+  const bool has_change = HasUnshownChange();
+  AssumeChangesShown();
+  return has_change;
+}
+
 void AnimationFrameController::AssumeChangesShown() {
   needs_commit_ = false;
   shown_style_change_count_ = StyleChangeCount();

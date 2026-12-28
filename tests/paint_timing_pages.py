@@ -480,6 +480,14 @@ return [await next(() => {}), await next(() => { a.style.color = "red"; }), awai
 return [await next(() => {}), await next(() => { inside.style.color = "red"; }), heard.element.length];""",
         frame=_TEXT,
     ),
+    # A text field gets what is inside it with its first style, here within the frame.
+    "a_task_before_the_next_frame_after_text_fields": PaintedPage(
+        _TEXT,
+        _NEXT_FRAME
+        + """const orders = [];
+for (let i = 0; i < 4; ++i) orders.push(await next(() => document.body.append(document.createElement("input"))));
+return [...orders, heard.element.length];""",
+    ),
     "a_white_page": PaintedPage("<style>body { background: white }</style>"),
     "a_half_white_page": PaintedPage("<style>body { background: rgb(255 255 255 / 0.5) }</style>"),
     "a_red_page": PaintedPage("<style>body { background: red }</style>"),

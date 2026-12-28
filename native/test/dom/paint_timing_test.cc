@@ -9,7 +9,9 @@
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/contentful_paints.h"
@@ -164,6 +166,27 @@ TEST(PaintTimingTest, FrameOfTextThatGetsItsData) {
   text->SetData(u"C");
   EXPECT_EQ(text->FrameOfFirstPaint(), frame);
   EXPECT_FALSE(document.WaitsForFrame());
+}
+
+// A frame shows what its own layout changes too, which has no other one come.
+TEST(PaintTimingTest, FrameOfTextField) {
+  ShownDocument document(u"<body><p id=a>A</p><div id=b></div>");
+  const TestEventLoop loop;
+  // Those of the markup have their inner editors from the start in a test.
+  document.ById(u"b").ParserAppendChild(HTMLInputElement::Create(*document));
+  (*document).RenderBlockingResourceUnblocked();
+  EXPECT_FALSE(document.IsLaidOut());
+  EXPECT_TRUE(document.HasUnshownChange());
+  const uint64_t count = StyleChangeCount();
+  document.RunFrame();
+  EXPECT_TRUE(document.IsLaidOut());
+  EXPECT_NE(StyleChangeCount(), count);
+  EXPECT_FALSE(document.HasUnshownChange());
+
+  document.SetStyle(u"a", u"width: 100px");
+  EXPECT_TRUE(document.HasUnshownChange());
+  document.RunFrame();
+  EXPECT_FALSE(document.HasUnshownChange());
 }
 
 // Input before the first frame counts too.

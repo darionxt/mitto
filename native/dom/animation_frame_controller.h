@@ -103,7 +103,6 @@
 
 #include <memory>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -193,8 +192,10 @@ class AnimationFrameController {
   void SetNeedsCommit() { needs_commit_ = true; }
   // Whether anything changed since the last frame that the display would show.
   bool HasUnshownChange() const;
-  // The same at the end of a frame, which shows it.
-  bool TakeUnshownChange() { return std::exchange(needs_commit_, false); }
+  // The same at the end of a frame, which shows it, and also what its own
+  // layout changed, such as the inner editor that a text field gets with its
+  // style.
+  bool TakeUnshownChange();
   // PageAnimator::AssumeChangesShown().
   void AssumeChangesShown();
   // PaintTiming::NotifyPaintFinished(): a frame has painted the document.
