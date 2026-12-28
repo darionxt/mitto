@@ -252,6 +252,7 @@ Reasons that are no fault of the recorder:
 - ChromeDriver waits until a frame has loaded before it clicks in it, where the recorder clicks at once, as a person may. The tests of `replace-before-load/` with a click pass only so.
 - The copy's version of a test is older or newer than theirs, and has other subtests.
 - A machine whose system asks for reduced motion scrolls at once where a test waits for a smooth scroll. GitHub's runners do, and those of Edge's public runs.
+- A size decides. `root-scroll-marker-activation-and-scroll-tracking.html` wants its page to end at 400 pixels, as it does in a viewport 600 high. `draggable_select.html` and `select_inside_draggable_element.html` let go on the lower edge of a `<select>`, and its height in the machine's font decides whether that is still in the element that listens.
 
 On 2026-12-28 this found that the recorder had named the left and right arrow keys wrongly, for which 134 subtests of `html/interaction/focus/focusgroup` failed in both recordings. The runs' own results are not in the repository.
 
