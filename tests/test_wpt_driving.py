@@ -530,6 +530,8 @@ def test_chrome_takes_no_file_that_is_not_of_the_tests() -> None:
     for other in (str(WPT_ROOT.parent / "tests.json"), str(WPT_ROOT / ".." / "tests.json")):
         with pytest.raises(UnsupportedError, match="not of the tests"):
             window.set_files({"held": 0, "files": [ours, other]})
+    with pytest.raises(ActionError, match="invalid argument"):
+        window.set_files({"held": 0, "files": ["tests/wpt/wpt/IndexedDB/resources/file_to_save.txt"]})
 
     assert given == [[ours]]
 
