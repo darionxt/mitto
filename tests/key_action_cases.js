@@ -144,11 +144,11 @@ keyCases.add((() => {
       reached(IN_COLUMN(READING(GRID)), Array(7).fill("Tab"), wider),
     "Tab through a grid that gets narrower at a focus":
       as_second_gets_it(DENSE(), 5, () => { find("around").style.width = "100px"; }),
-    // A transform alone needs no layout, but a scrollbar does.
+    // Another transform alone needs no layout, but a first one does, and a scrollbar.
     "Tab through a grid that gets a scrollbar at a focus":
       as_second_gets_it(DENSE("position: relative; overflow: auto; height: 60px",
-        `<div id="far" style="position: absolute; top: 0; width: 10px; height: 10px"></div>`), 5,
-        () => { find("far").style.transform = "translateY(200px)"; }),
+        `<div id="far" style="position: absolute; top: 0; width: 1px; height: 1px; ` +
+        `transform: translateY(0)"></div>`), 5, () => { find("far").style.transform = "translateY(200px)"; }),
     "Tab through a grid that gets an item at a focus":
       as_second_gets_it(READING(GRID), 8, () => find("box").insertAdjacentHTML("beforeend", item("i4", 3))),
     "Tab through a grid that loses an item at a focus": as_second_gets_it(READING(GRID), 6, () => find("i3").remove()),
