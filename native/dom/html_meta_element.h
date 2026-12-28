@@ -62,6 +62,9 @@ class HTMLMetaElement final : public HTMLElement {
   // HTMLMetaElement::ProcessContent(): what a name and its content set, such
   // as a referrer policy.
   void ProcessContent();
+  // Whether the origins that its content allows have that of the document
+  // around the frame.
+  bool IsAllowOrigins() const;
 };
 
 }  // namespace mitto

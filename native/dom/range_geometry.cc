@@ -234,7 +234,7 @@ gfx::RectF BoundingRectOf(const std::vector<gfx::QuadF>& quads) {
 }  // namespace
 
 DOMRectList* Range::GetClientRects() const {
-  owner_document_->UpdateStyleAndLayout();
+  owner_document_->UpdateStyleAndLayoutForRange(*this);
   if (const LayoutView* const view = owner_document_->GetLayoutView()) {
     ReportIfStandInLayout(*view, "Range.prototype.getClientRects");
   }
@@ -252,7 +252,13 @@ DOMRect* Range::GetBoundingClientRect() const {
 }
 
 gfx::RectF Range::BoundingRect() const {
-  owner_document_->UpdateStyleAndLayout();
+  const Node* const first_node = FirstNode();
+  if (Collapsed() && first_node) {
+    // DisplayLockUtilities::ScopedForcedUpdate, for the node.
+    owner_document_->UpdateStyleAndLayoutForNode(*first_node);
+  } else {
+    owner_document_->UpdateStyleAndLayoutForRange(*this);
+  }
   return BoundingRectOf(GetBorderAndTextQuads(
       *owner_document_, *start_container_, start_offset_, *end_container_,
       end_offset_, FirstNode(), PastLastNode()));

@@ -162,6 +162,10 @@ class AnimationFrameController {
   // its events and before its callbacks, where script may run, as the focus
   // of a fragment's element does.
   void EnqueueTask(base::OnceClosure task);
+  // ScriptedAnimationController::EnqueueMediaQueryChangeListeners():
+  // `call_listeners` runs in the next frame, before the events of its media
+  // queries.
+  void EnqueueMediaQueryListeners(base::OnceClosure call_listeners);
 
   // `update` lays out the window's document where the next frame lays out
   // each, or the frame that runs now, if it has yet to do so once more.
@@ -241,8 +245,9 @@ class AnimationFrameController {
   // candidates wait for a frame.
   bool HasScheduledFrameTasks() const {
     return HasFrameCallback() || !events_.empty() || !tasks_.empty() ||
-           animations_need_frame_ || !layout_updates_.empty() ||
-           !post_lifecycle_steps_.empty() || has_autofocus_candidates_;
+           !media_query_listeners_.empty() || animations_need_frame_ ||
+           !layout_updates_.empty() || !post_lifecycle_steps_.empty() ||
+           has_autofocus_candidates_;
   }
   bool HasFrameCallback() const { return !callbacks_.empty(); }
   base::WeakPtr<AnimationFrameController> GetWeakPtr() {
@@ -342,6 +347,7 @@ class AnimationFrameController {
   std::vector<std::unique_ptr<FrameCallback>> callbacks_to_invoke_;
   std::vector<std::unique_ptr<QueuedEvent>> events_;
   std::vector<base::OnceClosure> tasks_;
+  std::vector<base::OnceClosure> media_query_listeners_;
   bool has_autofocus_candidates_ = false;
   std::vector<base::OnceClosure> layout_updates_;
   std::vector<base::OnceClosure> post_lifecycle_steps_;

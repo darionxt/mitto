@@ -1,8 +1,8 @@
 // The viewports of frames, which tests/test_page_frame_viewports.py runs in the Page program and compares with what
 // Chrome 157 gave for the same script on the same page, in tests/data/frame_viewport_cases.json: their sizes by the boxes
 // of their elements, what a frame reads before its element's document has laid out, and what a change of the size does
-// and in which order: `resize`, media queries and viewport units. No value depends on a font or a scrollbar. The value is
-// the record as JSON, each case's value or error by name.
+// and in which order: `resize`, media queries and viewport units, and who may call `requestResize()`. No value depends
+// on a font or a scrollbar. The value is the record as JSON, each case's value or error by name.
 
 (async () => {
   const cases = {};
@@ -331,6 +331,19 @@
       const w = element.contentWindow;
       w.document.body.innerHTML = body;
       return `${script}${w.eval(read)}`;
+    });
+  }
+  // Without a query, a style alone doesn't lay out the page around, so units go by a viewport of 0 until something does.
+  for (const [name, wait] of [["at once", 0], ["after a frame", 1]]) {
+    await run(`first read: computed letter-spacing without a query, ${name}`, async () => {
+      const element = document.createElement("iframe");
+      element.width = 200;
+      work.append(element);
+      const w = element.contentWindow;
+      w.document.body.innerHTML = "<p id=p style='letter-spacing: 10vw'>";
+      await frames(wait);
+      const read = () => w.eval(reads["computed letter-spacing"]);
+      return [read(), read(), w.innerWidth, read()].join(" ");
     });
   }
   await run("first read: after a change of the element's size", async () => {
@@ -1252,6 +1265,34 @@
     await hold(`a style sheet${words}`, (id) => ({ srcdoc: `${reporting}<link rel=stylesheet href="/held/style/${id}">` }), change);
   }
 
+  // The page hears of the load event, listens and gives the element another box. Frames have passed by then, which gave
+  // the document its first size, or found its element without a box.
+  for (const [name, attributes, change] of [
+    ["a box", { style: "display: none" }, (element) => (element.style.display = "")],
+    ["another size", {}, (element) => (element.width = 150)],
+  ]) {
+    await run(`first size while a load waits: ${name} from the load event`, async () => {
+      const id = ++held;
+      const log = [];
+      const element = appended({ srcdoc: `${head}<script async src="/held/script/${id}"></script>`, ...attributes });
+      const loaded = new Promise((resolve) => (element.onload = () => {
+        const w = element.contentWindow;
+        w.addEventListener("resize", () => log.push("window"));
+        w.visualViewport.addEventListener("resize", () => log.push("visual"));
+        change(element);
+        resolve();
+      }));
+      await frames(5);
+      fetch(`/release/${id}`);
+      await loaded;
+      for (let i = 1; i < 4; i++) {
+        await frame();
+        log.push(i);
+      }
+      return log.join(" ");
+    });
+  }
+
   // What goes by the viewport without a layout: the images, the preloads and the style sheet of "/images" that a frame of
   // that document asks for. `fill` starts it, in an element that may be there already. A preload holds no `load` back, so
   // `count` says how many files to wait for.
@@ -1444,6 +1485,57 @@
     const before = read();
     $("a").width = 120;
     return `${before}|${read()}|${w.getComputedStyle(w.document.getElementById("q")).color}`;
+  });
+
+  // Who may ask for the size of its document. The frames keep their sizes, as no style here lets them change.
+  const ask = (w) => {
+    try {
+      return String(w.requestResize());
+    } catch (e) {
+      return `${e.name} ${e instanceof w.DOMException}: ${e.message}`;
+    }
+  };
+  const permit = (content) => `<meta name=responsive-embedded-sizing content="${content}">`;
+  await run("requestResize: the page", () => ask(window));
+  await run("requestResize: a frame", async () => {
+    await build(`<iframe id=a ${srcdoc("")}></iframe>`);
+    return ask($("a").contentWindow);
+  });
+  const askAll = async (elements) => {
+    await build(elements.join(""));
+    return Array.from(work.querySelectorAll("iframe, object"), (element) => ask(element.contentWindow).split(" ")[0]).join(" ");
+  };
+  await run("requestResize: by the origins that a meta element allows", () =>
+    askAll(["allow-origins=*", "allow-origins='self'", "allow-origins='none'", "allow-origins=", "",
+      "allow-origins", "allow-origins=http:", "allow-origins=https:", `allow-origins=${location.origin}`,
+      "allow-origins=http://127.0.0.1:*", "allow-origins=http://127.0.0.1:1", "allow-origins=http://other.test",
+      "allow-origins=http://other.test 'self'", "Allow-Origins=*", " allow-origins=*", "allow-origins= *",
+    ].map((content) => `<iframe ${srcdoc(permit(content))}></iframe>`)));
+  await run("requestResize: by where and when the meta element comes", () => {
+    const later = (after = "") => `const meta = document.createElement("meta"); meta.name = "responsive-embedded-sizing";
+      document.head.append(meta); meta.content = "allow-origins=*"; ${after}`;
+    return askAll([permit("allow-origins=*") + "<body>", "<body>" + permit("allow-origins=*"), "text" + permit("allow-origins=*"),
+      permit("allow-origins=*").replace("responsive", "RESPONSIVE"), "<meta name=responsive-embedded-sizing>",
+      `<script>${later()}</script>`, `<script>${later("meta.remove()")}</script>`, `<script>${later("meta.content = ''")}</script>`,
+      `<body><script>${later()}</script>`, `<script>onload = () => { ${later()} }</script>`,
+      permit("allow-origins=*") + permit("allow-origins='none'"),
+    ].map((html) => `<iframe ${srcdoc(html)}></iframe>`));
+  });
+  await run("requestResize: other frames", () => {
+    const page = `/echo/${encodeURIComponent(permit("allow-origins=*"))}`;
+    return askAll([`<iframe src="${page}"></iframe>`, `<object data="${page}" type="text/html"></object>`,
+      '<iframe src="/svg"></iframe>', "<iframe></iframe>"]);
+  });
+  await run("requestResize: an opaque origin", async () => {
+    const said = [];
+    const listener = (event) => said.push(event.data);
+    addEventListener("message", listener);
+    for (const origins of ["*", "'self'"]) {
+      await build(`<iframe sandbox="allow-scripts" ${srcdoc(permit(`allow-origins=${origins}`) +
+        `<script>let r = "none"; try { requestResize() } catch (e) { r = e.name } parent.postMessage(r, "*")</script>`)}></iframe>`);
+    }
+    removeEventListener("message", listener);
+    return said.join(" ");
   });
 
   work.textContent = "";

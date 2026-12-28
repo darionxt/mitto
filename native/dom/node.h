@@ -110,6 +110,11 @@ struct NodeBoxState {
   bool child_needs_reattach = false;
   // The data of a text have changed, which its box still has as they were.
   bool text_changed = false;
+  // The element hides its content, which has styles and boxes even so, until
+  // the next change: BoxTree::OpenHiddenContentAround().
+  bool is_hidden_content_open : 1 = false;
+  // The last update took its box, as it is in hidden content. Blink keeps that.
+  bool is_box_hidden : 1 = false;
 };
 
 class Node : public EventTarget {

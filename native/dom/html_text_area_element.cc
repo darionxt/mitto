@@ -423,7 +423,7 @@ void HTMLTextAreaElement::AppendToFormData(FormData& form_data) {
   }
 
   // This may add a `style` attribute, which moves the others.
-  GetDocument().UpdateStyleAndLayout();
+  GetDocument().UpdateStyleAndLayoutForNode(*this);
 
   form_data.AppendFromElement(*FindAttribute(u"name"),
                               HasHardWrap(FindAttribute(u"wrap"))

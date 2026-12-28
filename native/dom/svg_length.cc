@@ -336,7 +336,7 @@ void UpdateFor(bool relative, bool percentage, const SVGElement* context) {
     return;
   }
   if (percentage) {
-    context->GetDocument().UpdateStyleAndLayout();
+    context->GetDocument().UpdateStyleAndLayoutForNode(*context);
   } else {
     context->GetDocument().UpdateStyleAndLayoutTree();
   }

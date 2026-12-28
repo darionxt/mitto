@@ -44,6 +44,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/style_property_shorthand.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -258,7 +259,11 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     is_known_gap = used_lengths.IsKnownGap(name.id());
   } else {
     value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
-    is_known_gap = has_box && IsLayoutDependent(name.id());
+    // Blink has no box either in a frame that has never had one, nor for an
+    // element of the top layer that hidden content has.
+    is_known_gap = has_box && IsLayoutDependent(name.id()) &&
+                   !WasHiddenByAncestor(*element_, pseudo_id) &&
+                   !element_->GetDocument().IsInFrameWithoutBox();
   }
   // Or a value that no style has yet.
   if (is_known_gap || (!value && !HoldsValueOf(name.id()))) {
@@ -282,6 +287,12 @@ const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
   Document& document = element_->GetDocument();
   document.UpdateStyleAndLayoutTree();
   const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
+  const bool is_pseudo_element = pseudo_id != kPseudoIdNone;
+  if (!goes_by_last_layout && (WasHiddenByAncestor(*element_, pseudo_id) ||
+                               document.IsInHiddenFrame())) {
+    // Only a read of its geometry gives it a box.
+    document.UpdateStyleAndLayoutForNode(*element_, is_pseudo_element);
+  }
   const Element* const styled_element =
       pseudo_id == kPseudoIdNone ? element_.Get()
                                  : element_->GetStyledPseudoElement(pseudo_id);
@@ -295,7 +306,7 @@ const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
       !(layout_object->IsBox() || layout_object->IsSVG())) {
     return layout_object;
   }
-  document.UpdateStyleAndLayout();
+  document.UpdateStyleAndLayoutForNode(*element_, is_pseudo_element);
   return styled_element->GetLayoutObject();
 }
 

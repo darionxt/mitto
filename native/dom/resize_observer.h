@@ -15,6 +15,7 @@
 
 #include <stddef.h>
 
+#include "base/functional/callback.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/heap_vector.h"
@@ -33,13 +34,20 @@ struct ResizeObserverOptions;
 
 class Element;
 class ResizeObservation;
+class Window;
 
 class ResizeObserver final : public bindings::ScriptWrappable {
  public:
   // An observer of the current context's window, whose callback a page gave.
   static ResizeObserver* Create(v8::Local<v8::Function> callback);
+  // One of `window` that no page made, as Blink's with a Delegate of
+  // DeliveryTime::kBeforeOthers: `on_resize` hears of each target before a page
+  // hears of any, and runs no script.
+  using OnResize = base::RepeatingCallback<void(Element& target)>;
+  static ResizeObserver* CreateBeforeOthers(Window& window, OnResize on_resize);
 
   explicit ResizeObserver(v8::Local<v8::Function> callback);
+  explicit ResizeObserver(OnResize on_resize);
   ~ResizeObserver() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -71,6 +79,8 @@ class ResizeObserver final : public bindings::ScriptWrappable {
  private:
   void ObserveInternal(Element& target, ResizeObserverBoxOptions box_option);
 
+  // Null for one that a page made.
+  const OnResize on_resize_;
   v8::TracedReference<v8::Function> callback_;
   // It runs only while the callback's realm and the one that gave it have
   // their contexts.

@@ -1073,6 +1073,11 @@ PositionWithAffinity PositionForPoint(const PhysicalBoxFragment& fragment,
     point_in_contents += ScrolledContentOffset(To<LayoutBox>(layout_object));
   }
 
+  if (layout_object.ChildPaintBlockedByDisplayLock()) {
+    return AdjustForEditingBoundary(
+        Position::FirstPositionInOrBeforeNode(*layout_object.GetNode()));
+  }
+
   if (const FragmentItems* items = fragment.Items()) {
     InlineCursor cursor(fragment, *items);
     if (const PositionWithAffinity position =

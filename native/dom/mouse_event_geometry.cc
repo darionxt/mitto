@@ -74,10 +74,7 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
     const gfx::PointF& absolute_location,
     float zoom_factor) {
   // Must have an updated layout tree for this math to work correctly.
-  // Document::UpdateStyleAndLayoutForNode() skips a node outside the document.
-  if (target.IsConnected()) {
-    target.GetDocument().UpdateStyleAndLayout();
-  }
+  target.GetDocument().UpdateStyleAndLayoutForNode(target);
 
   const LayoutObject* const layout_object = FindTargetLayoutObject(target);
   if (!layout_object) {

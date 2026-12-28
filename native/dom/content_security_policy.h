@@ -77,6 +77,14 @@ enum class ParserDisposition {
   kNotParserInserted,
 };
 
+// Whether `source_list` allows `url`, as Blink has it, `self_source` standing
+// for 'self'.
+network::CSPCheckResult CSPSourceListAllows(
+    const network::CSPSourceList& source_list,
+    const network::CSPSource& self_source,
+    const GURL& url,
+    bool followed_redirect);
+
 class ContentSecurityPolicy final
     : public cppgc::GarbageCollected<ContentSecurityPolicy> {
  public:

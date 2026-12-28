@@ -170,6 +170,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -188,6 +189,7 @@
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node_iterator.h"
 #include "mitto/dom/node_lists_node_data.h"
+#include "mitto/dom/node_traversal.h"
 #include "mitto/dom/page_dismissal_scope.h"
 #include "mitto/dom/page_transition_event.h"
 #include "mitto/dom/performance.h"
@@ -199,6 +201,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
+#include "mitto/dom/resize_observer.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/scoped_style_resolver.h"
@@ -447,6 +450,8 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
   visitor->Trace(box_tree_);
+  visitor->Trace(forced_node_);
+  visitor->Trace(forced_range_);
   visitor->Trace(document_animations_);
   visitor->Trace(adopted_style_sheets_);
   visitor->Trace(feature_policy_);
@@ -467,6 +472,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(frame_scrolling_);
   visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
+  visitor->Trace(lazy_loaded_auto_sized_img_observer_);
   visitor->Trace(navigation_scroll_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
@@ -880,6 +886,7 @@ HTMLAllCollection* Document::All() {
 // Blink's Document::cookie() and setCookie(), for a document that cookies are
 // enabled for, and whose origin can have cookies exactly when the Page
 // program has given it a jar.
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 std::u16string Document::Cookie(
     bindings::ExceptionState& exception_state) const {
@@ -2113,10 +2120,13 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
     if (box_tree_) {
+      const bool is_hidden =
+          IsCurrentDocumentOfItsWindow() && IsInHiddenFrame();
       if (frame_scrolling_ && IsCurrentDocumentOfItsWindow()) {
-        frame_scrolling_->WillHideViewport(box_tree_->View());
+        frame_scrolling_->WillHideViewport(box_tree_->View(), is_hidden);
       }
-      box_tree_->Detach();
+      box_tree_->Detach(is_hidden ? DetachKind::kHidden
+                                  : DetachKind::kForNewPlace);
       box_tree_ = nullptr;
     }
     // A frame without a box still answers its media queries, and makes the
@@ -2147,6 +2157,7 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
     // which may end an animation that has just begun.
     PostStyleUpdateScope animation_update(*style_engine_);
     bool did_update = box_tree_->Update();
+    did_update |= OpenHiddenContent();
     goes_by_layout = style_engine_->StyleAffectedByLayout() &&
                      (update != LayoutTreeUpdate::kForOneElement ||
                       MayAnimateStyles() || box_tree_->HasImagesThatWait());
@@ -2156,8 +2167,9 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
       if (update != LayoutTreeUpdate::kAfterDocumentsAround &&
           LayOutDocumentsAround()) {
         did_update |= box_tree_->Update();
+        did_update |= OpenHiddenContent();
       }
-      LayOutBoxTree();
+      LayOutBoxTreeAndHiddenContent();
       did_first_layout_ = true;
     }
     animation_update.Apply();
@@ -2191,8 +2203,54 @@ bool Document::LayOutDocumentsAround() {
   if (!owner || SizesElementOfFrame()) {
     return false;
   }
-  owner->GetDocument().UpdateStyleAndLayout();
+  UpdateDocumentOf(*owner);
   return true;
+}
+
+void Document::UpdateDocumentOf(HTMLFrameOwnerElement& owner) {
+  // DisplayLockUtilities' GetFrameOwnerNode() finds none that has never had a
+  // box, so a frame that was always hidden has no size for a read in it.
+  if ((forced_node_ || forced_range_) &&
+      (owner.GetLayoutObject() || owner.BoxState().is_box_hidden)) {
+    owner.GetDocument().UpdateStyleAndLayoutForNode(owner);
+  } else {
+    owner.GetDocument().UpdateStyleAndLayout();
+  }
+}
+
+bool Document::OpenHiddenContent() {
+  if (!box_tree_->HasHiddenContent()) {
+    return false;
+  }
+  bool did_open = false;
+  if (forced_node_) {
+    did_open = box_tree_->OpenHiddenContentAround(*forced_node_,
+                                                  forced_node_includes_self_);
+  }
+  if (forced_range_) {
+    // What hides its content opens if the range has it, and not only what is in
+    // there.
+    const Node* const past_last = forced_range_->PastLastNode();
+    for (const Node* node = forced_range_->FirstNode();
+         node && node != past_last; node = NodeTraversal::Next(*node)) {
+      did_open |=
+          box_tree_->OpenHiddenContentAround(*node, /*includes_self=*/true);
+    }
+  }
+  if (did_open) {
+    box_tree_->RebuildOpenHiddenContent();
+  }
+  return did_open;
+}
+
+void Document::LayOutBoxTreeAndHiddenContent() {
+  LayOutBoxTree();
+  while (OpenHiddenContent()) {
+    // Only the layout gave what hides it its style, in a container whose size
+    // counts. The next one may find another such container in there, but none
+    // outside, as what hides its content contains the size of it.
+    LayOutBoxTree();
+  }
 }
 
 void Document::UpdateSVGDocumentsInFrames() {
@@ -2268,17 +2326,38 @@ void Document::LayOutBoxTree() {
   }
 }
 
+void Document::UpdateStyleAndLayoutForNode(const Node& node,
+                                           bool includes_self) {
+  if (!node.IsConnected()) {
+    return;
+  }
+  const Node* const outer_node = forced_node_.Get();
+  const bool outer_includes_self = forced_node_includes_self_;
+  forced_node_ = &node;
+  forced_node_includes_self_ = includes_self;
+  UpdateStyleAndLayout();
+  forced_node_ = outer_node;
+  forced_node_includes_self_ = outer_includes_self;
+}
+
+void Document::UpdateStyleAndLayoutForRange(const Range& range) {
+  const Range* const outer_range = forced_range_.Get();
+  forced_range_ = &range;
+  UpdateStyleAndLayout();
+  forced_range_ = outer_range;
+}
+
 void Document::UpdateStyleAndLayout() {
   // The box of the element of the document's frame decides its viewport.
   if (const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
       frame && frame->Owner() && IsCurrentDocumentOfItsWindow()) {
-    frame->Owner()->GetDocument().UpdateStyleAndLayout();
+    UpdateDocumentOf(*frame->Owner());
   }
   // UpdateStyleAndLayoutTree(), whose style for that element is there.
   UpdateLayoutTreeAndImages(LayoutTreeUpdate::kAfterDocumentsAround);
   if (box_tree_) {
     PostStyleUpdateScope animation_update(*style_engine_);
-    LayOutBoxTree();
+    LayOutBoxTreeAndHiddenContent();
     animation_update.Apply();
   }
   // In a frame without a box, Blink lays out the view alone.
@@ -2295,6 +2374,15 @@ void Document::UpdateStyleAndLayout() {
       element->UpdateSelectionOnFocus(SelectionBehaviorOnFocus::kRestore,
                                       bindings::FocusOptions());
     }
+  }
+}
+
+void Document::UpdateStyleAndLayoutInAnyFrame() {
+  UpdateStyleAndLayout();
+  if (IsInHiddenFrame()) {
+    // Nothing in the document is around it, so this opens only what is around
+    // its frame.
+    UpdateStyleAndLayoutForNode(*this);
   }
 }
 
@@ -2327,6 +2415,9 @@ void Document::LayoutViewportWasResized(ViewportChange change) {
   } else if (media_query_matcher_) {
     media_query_matcher_->MediaFeaturesChanged();
   }
+  if (media_query_matcher_) {
+    media_query_matcher_->ViewportChanged();
+  }
   // `load_event_progress_` starts as completed, so it does not say whether the
   // document has loaded. Chrome's first frame lays the document out, after it
   // has given the viewport its first size.
@@ -2356,6 +2447,7 @@ void Document::DidLayout() {
     navigation_scroll_->ApplyScrollRestorationLogic();
   }
   if (frame_scrolling_) {
+    frame_scrolling_->RestoreStashedScrollOffsets();
     frame_scrolling_->PerformScrollAnchoringAdjustments();
     frame_scrolling_->UpdateSnapContainers();
   }
@@ -2437,20 +2529,24 @@ namespace {
 
 enum class FramesIn { kDocument, kDocumentAndFrames };
 
-// Whether someone in a frame of the document in `window` listens for `resize`.
+// Whether something in a frame of the document in `window` listens for `resize`
+// or goes by the viewport as an image does that picks its source by it.
 // Of the frames in that one too, and there a document counts as well whose
 // transitions a new size may start.
 bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
   const Frame* const frame = window.GetFrame();
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
     const Window* const child = frame->ChildAt(i)->DomWindow();
+    const Document* const document =
+        child && child->HasDocument() ? &child->GetDocument() : nullptr;
     const FrameScrolling* const scrolling =
-        child && child->HasDocument()
-            ? child->GetDocument().ExistingFrameScrolling()
-            : nullptr;
+        document ? document->ExistingFrameScrolling() : nullptr;
+    const MediaQueryMatcher* const matcher =
+        document ? document->GetMediaQueryMatcher() : nullptr;
     if ((scrolling && scrolling->AwaitsResize()) ||
+        (matcher && matcher->HasListenerOfViewport()) ||
         (child && which == FramesIn::kDocumentAndFrames &&
-         ((child->HasDocument() && child->GetDocument().MayAnimateStyles()) ||
+         ((document && document->MayAnimateStyles()) ||
           HasFrameThatAwaitsResize(*child, which)))) {
       return true;
     }
@@ -2918,6 +3014,27 @@ bool Document::IsInFrameWithoutBox() const {
   return false;
 }
 
+bool Document::IsInHiddenFrame() const {
+  bool is_hidden = false;
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    if (!owner->GetLayoutObject() && !owner->BoxState().is_box_hidden) {
+      return false;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone) {
+      return false;
+    }
+    is_hidden |= IsInHiddenContent(*owner);
+  }
+  return is_hidden;
+}
+
 bool Document::MayUpdateLayoutTreeAtLoad() const {
   const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
   if (!frame || !HaveRenderBlockingStylesheetsLoaded()) {
@@ -3142,7 +3259,9 @@ void Document::UpdateStyleAndLayoutTreeForElement(
         is_interleaving_root(ancestor->ComputedStyleOf(engine.Version()));
   }
   if (should_upgrade) {
-    UpdateStyleAndLayout();
+    // For what is hidden too: DisplayLockDocumentState::
+    // EnsureMinimumForcedPhase().
+    UpdateStyleAndLayoutForNode(element, pseudo_id != kPseudoIdNone);
     engine.EnsureComputedStyle(element);
   }
 }
@@ -3195,6 +3314,25 @@ bool Document::HasNewStyle(
   return false;
 }
 
+void Document::ObserveForLazyLoadedAutoSizedImg(HTMLImageElement& image) {
+  if (!window_) {
+    return;
+  }
+  if (!lazy_loaded_auto_sized_img_observer_) {
+    lazy_loaded_auto_sized_img_observer_ = ResizeObserver::CreateBeforeOthers(
+        *window_, base::BindRepeating([](Element& target) {
+          static_cast<HTMLImageElement&>(target).OnResize();
+        }));
+  }
+  lazy_loaded_auto_sized_img_observer_->Observe(&image);
+}
+
+void Document::UnobserveForLazyLoadedAutoSizedImg(HTMLImageElement& image) {
+  if (lazy_loaded_auto_sized_img_observer_) {
+    lazy_loaded_auto_sized_img_observer_->Unobserve(&image);
+  }
+}
+
 void Document::MediaQueryAffectingValueChanged() {
   if (media_query_matcher_) {
     evaluate_media_queries_on_style_recalc_ = true;
@@ -3216,6 +3354,21 @@ void Document::UpdateAnimationTimingIfNeeded() {
 
 void Document::SetMayHaveColorSchemeMeta() {
   may_have_color_scheme_meta_ = true;
+}
+
+void Document::RequestResizeResponsiveIframe(
+    bindings::ExceptionState& exception_state) {
+  if (!IsHTMLDocument() || !responsive_embedded_sizing_) {
+    exception_state.ThrowDOMException(
+        "NotAllowedError",
+        "Requesting resize is allowed only from HTML documents with "
+        "`responsive-embedded-sizing` meta tags.");
+    return;
+  }
+  // Blink throws another error in a frame that no element holds, whose
+  // document no meta element lets come this far.
+  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->ReportKnownGapOfBehaviour("Window.prototype.requestResize");
 }
 
 std::string Document::OutgoingReferrer() const {
@@ -4452,9 +4605,12 @@ void Document::DispatchLoadEventAndFinalize() {
     if (window->GetFrame()) {
       UpdateStylesForLoads();
       if (window->AwaitsFirstLayoutSize() ||
+          (frame_scrolling_ && frame_scrolling_->AwaitsResize()) ||
           (navigation_scroll_ && navigation_scroll_->AwaitsLayout() &&
            HaveRenderBlockingResourcesLoaded())) {
-        // What waits to scroll does so before the first frame then.
+        // What waits to scroll does so before the first frame then, and what
+        // listens for a new size hears of one that the load event's listeners
+        // gave.
         UpdateStyleAndLayout();
       }
     }

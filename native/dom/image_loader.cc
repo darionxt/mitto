@@ -39,9 +39,11 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/data_images.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_image_element.h"
@@ -63,6 +65,7 @@
 #include "mitto/layout/natural_sizing_info.h"
 #include "mitto/layout/svg/layout_svg_image.h"
 #include "ui/gfx/geometry/size_f.h"
+#include "url/url_constants.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -381,19 +384,33 @@ bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
     return false;
   }
   const Document& document = element_->GetDocument();
-  const ResourceFetcher* const fetcher = document.ExistingFetcher();
-  Resource* const resource = fetcher ? fetcher->CachedResource(url) : nullptr;
-  if (!resource || resource->ErrorOccurred()) {
+  const bool is_data_url = url.SchemeIs(url::kDataScheme);
+  DataImage image;
+  if (is_data_url) {
+    image = FindDataImage(document, url);
+  } else if (const ResourceFetcher* const fetcher =
+                 document.ExistingFetcher()) {
+    image.first = fetcher->CachedResource(url);
+  }
+  if (!image.first || image.first->ErrorOccurred()) {
+    return false;
+  }
+  // Blink's one resource has yet to load if it waits in another document, where
+  // a new one of this document's would be there at once.
+  if (is_data_url && !image.is_loaded && image.requestor != &document) {
     return false;
   }
   // The list of available images' tuple matching: an image fetched with
-  // credentials only for its own origin takes a crossorigin of anonymous.
+  // credentials only for its own origin takes a crossorigin of anonymous. That
+  // of a data: URL goes by the origin that asked for it first.
   const CrossOriginAttribute cross_origin = CrossOriginOf(*element_);
   if (cross_origin != CrossOriginAttribute::kNotSet &&
-      !document.GetOrigin().IsSameOriginWith(url)) {
+      !(is_data_url ? document.GetOrigin().IsSameOriginWith(
+                          image.requestor->GetOrigin())
+                    : document.GetOrigin().IsSameOriginWith(url))) {
     return false;
   }
-  return !(resource->Credentials() == FetchCredentialsMode::kSameOrigin &&
+  return !(image.first->Credentials() == FetchCredentialsMode::kSameOrigin &&
            cross_origin != CrossOriginAttribute::kAnonymous);
 }
 
@@ -582,7 +599,10 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
         lazy_image_load_state_ != LazyImageLoadState::kFullImage &&
         ShouldDeferImageLoad()) {
       lazy_image_load_state_ = LazyImageLoadState::kDeferred;
-      params.defer_image_load = true;
+      // One of a data: URL that a document of the process has loaded is there
+      // at once, as from Blink's memory cache.
+      params.defer_image_load = !url.SchemeIs(url::kDataScheme) ||
+                                !FindDataImage(document, url).is_loaded;
     }
     // A once-deferred lazy image does not hold the load event back, as
     // FetchParameters::SetLazyImageNonBlocking() lets it go.

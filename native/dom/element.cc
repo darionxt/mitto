@@ -88,6 +88,7 @@
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_input_element.h"
@@ -3396,6 +3397,9 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   }
   if (computed_style_maps_) {
     computed_style_maps_->DidMoveToNewDocument(old_document, GetDocument());
+  }
+  if (FrameScrolling* const scrolling = old_document.ExistingFrameScrolling()) {
+    scrolling->DidMoveToNewDocument(*this);
   }
   // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
   // adoptedCallback.

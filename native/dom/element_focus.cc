@@ -58,10 +58,8 @@
 // The focus of an element, as Blink's Element has it: whether it can have the
 // focus, focus() and blur(), and the focus events that it fires.
 //
-// A Page has no display locks, as it paints nothing: an element in a subtree
-// of `content-visibility: hidden` is as focusable as Blink makes it once the
-// lock is activated. An element of SVG inside an svg element has no box in a
-// Page (layout_object_factory.cc), so it can't have the focus, a Known Gap.
+// An element of SVG inside an svg element has no box in a Page
+// (layout_object_factory.cc), so it can't have the focus, a Known Gap.
 //
 // Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
@@ -75,6 +73,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
@@ -477,6 +476,10 @@ Element::FocusableState Element::SupportsFocus() const {
 bool Element::IsFocusableStyle() const {
   Document& document = GetDocument();
   document.UpdateStyleAndLayoutTree();
+  // DisplayLockUtilities::ShouldIgnoreNodeDueToDisplayLock()
+  if (IsInOpenHiddenContent(*this)) {
+    return false;
+  }
   if (const LayoutObject* const layout_object = GetLayoutObject()) {
     return layout_object->Style().IsFocusable();
   }
@@ -590,7 +593,7 @@ Element* Element::AdjustedFocusedElementInTreeScope() const {
 
 bool Element::CanBeKeyboardFocusableScroller() const {
   // A scroller depends on the sizes that a layout gives.
-  GetDocument().UpdateStyleAndLayout();
+  GetDocument().UpdateStyleAndLayoutForNode(*this);
   // IsScrollableNode() with no direction: LayoutBox::IsUserScrollable().
   const LayoutObject* const layout_object = GetLayoutObject();
   const LayoutBox* const box = DynamicTo<LayoutBox>(layout_object);

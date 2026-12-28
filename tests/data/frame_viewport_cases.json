@@ -60,6 +60,8 @@
   "first read: computed letter-spacing": "20px 20px",
   "first read: computed colour": "rgb(1, 2, 3) rgb(1, 2, 3)",
   "first read: offsetWidth": "100 100",
+  "first read: computed letter-spacing without a query, at once": "normal normal 200 20px",
+  "first read: computed letter-spacing without a query, after a frame": "20px 20px 200 20px",
   "first read: after a change of the element's size": "200 200 true 200 100px 7px 20px rgb(1, 2, 3) 100",
   "no box: from the start": "0x0 0x0 0x0 false true 200x100 200x100 200x100 true",
   "no box: hidden later": "200x100 200x100 200x100 true 200x100 200x100 200x100 150x100 150x100 150x100|window 150x100, visual 150, media false",
@@ -264,6 +266,8 @@
   "first size while a load waits: an async script and a media query, and another size": "1 2 3 window visual 4 5 load 6 7 8",
   "first size while a load waits: a script, and another size": "1 2 3 4 5 load 6 7 8",
   "first size while a load waits: a style sheet, and another size": "1 2 3 4 5 load 6 7 8",
+  "first size while a load waits: a box from the load event": "window visual 1 2 3",
+  "first size while a load waits: another size from the load event": "window visual 1 2 3",
   "requests: a document that comes after frames": "img-300.png, preload-300.png, preload-wide.png, wide.css blocking, wide.png | img-300.png, wide.png",
   "requests: a document written after frames": "img-300.png, preload-300.png, preload-wide.png, wide.css blocking, wide.png | img-300.png, wide.png",
   "requests: a document that comes after frames, zoomed": "img-2000.png, preload-2000.png, preload-wide.png, wide.css blocking, wide.png | img-2000.png, wide.png",
@@ -291,7 +295,13 @@
   "units: a new media rule in a shadow tree that has left": "20px 20px 100 10px",
   "units: a new rule of a registered property that goes by the viewport": "20px 10px 100 10px",
   "units: a new rule of a registered property": "20px 20px 100 10px",
-  "units: percentages and media rules": "100 7 100|60 120 60|rgb(0, 0, 0)"
+  "units: percentages and media rules": "100 7 100|60 120 60|rgb(0, 0, 0)",
+  "requestResize: the page": "NotAllowedError true: Failed to execute 'requestResize' on 'Window': Requesting resize is allowed only from HTML documents with `responsive-embedded-sizing` meta tags.",
+  "requestResize: a frame": "NotAllowedError true: Failed to execute 'requestResize' on 'Window': Requesting resize is allowed only from HTML documents with `responsive-embedded-sizing` meta tags.",
+  "requestResize: by the origins that a meta element allows": "undefined undefined NotAllowedError NotAllowedError NotAllowedError NotAllowedError undefined NotAllowedError undefined undefined NotAllowedError NotAllowedError undefined NotAllowedError NotAllowedError undefined",
+  "requestResize: by where and when the meta element comes": "undefined NotAllowedError NotAllowedError undefined NotAllowedError undefined undefined undefined NotAllowedError NotAllowedError undefined",
+  "requestResize: other frames": "undefined undefined NotAllowedError NotAllowedError",
+  "requestResize: an opaque origin": "none NotAllowedError"
  },
  "windows": "157.0.8103.39, headless on Windows, where these cases differ",
  "windows_cases": {

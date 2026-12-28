@@ -44,6 +44,8 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/media_query_list_listener.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/shadow_root.h"
@@ -126,6 +128,22 @@ HTMLImageElement* HTMLImageElement::CreateForJSConstructor(
   return image;
 }
 
+class HTMLImageElement::ViewportChangeListener final
+    : public MediaQueryListListener {
+ public:
+  explicit ViewportChangeListener(HTMLImageElement& element)
+      : element_(&element) {}
+
+  void NotifyMediaQueryChanged() override { element_->NotifyViewportChanged(); }
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(element_);
+    MediaQueryListListener::Trace(visitor);
+  }
+
+ private:
+  const cppgc::Member<HTMLImageElement> element_;
+};
+
 HTMLImageElement::HTMLImageElement(Document& document)
     : HTMLElement(document, u"img"),
       image_loader_(bindings::MakeGarbageCollected<ImageLoader>(*this)) {}
@@ -142,6 +160,7 @@ const bindings::WrapperTypeInfo* HTMLImageElement::GetWrapperTypeInfo() const {
 
 void HTMLImageElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(image_loader_);
+  visitor->Trace(listener_);
   visitor->Trace(source_);
   visitor->Trace(form_);
   HTMLElement::Trace(visitor);
@@ -333,6 +352,7 @@ void HTMLImageElement::ImageAttributeChanged(const QualifiedName& name,
   } else if (name.local_name == u"loading") {
     // An image that is no longer lazy loads now.
     if (!HasLazyLoadingAttribute()) {
+      GetDocument().UnobserveForLazyLoadedAutoSizedImg(*this);
       image_loader_->LoadDeferredImage();
     }
   } else if (name.local_name == u"crossorigin") {
@@ -413,10 +433,17 @@ Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
                                       &HighestAncestorOrSelf(*form_)) {
     ResetFormOwner();
   }
-  // An img that goes into a picture picks its source anew.
-  Node* const parent = ParentNode();
-  if (parent && parent == &insertion_point &&
-      AsHtmlElement<HTMLPictureElement>(parent, u"picture")) {
+  if (listener_) {
+    GetDocument().EnsureMediaQueryMatcher().AddViewportListener(*listener_);
+  }
+  bool was_added_to_picture_parent = false;
+  if (auto* const picture =
+          AsHtmlElement<HTMLPictureElement>(ParentNode(), u"picture")) {
+    picture->AddListenerToSourceChildren();
+    was_added_to_picture_parent = picture == &insertion_point;
+  }
+  if (was_added_to_picture_parent) {
+    // An img that goes into a picture picks its source anew.
     SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
   } else if (insertion_point.IsConnected() &&
              !image_loader_->ImageIsPotentiallyAvailable()) {
@@ -432,15 +459,27 @@ void HTMLImageElement::RemovedFrom(Node& insertion_point) {
       &HighestAncestorOrSelf(*form_) != &HighestAncestorOrSelf(*this)) {
     ResetFormOwner();
   }
-  // One that leaves its picture picks its source anew.
-  if (!ParentNode() &&
-      AsHtmlElement<HTMLPictureElement>(&insertion_point, u"picture")) {
-    SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
+  if (listener_) {
+    GetDocument().EnsureMediaQueryMatcher().RemoveViewportListener(*listener_);
+  }
+  Node* const parent = ParentNode();
+  if (auto* const picture = AsHtmlElement<HTMLPictureElement>(
+          parent ? parent : &insertion_point, u"picture")) {
+    picture->RemoveListenerFromSourceChildren();
+    // One that leaves its picture picks its source anew, still by its last
+    // auto-sizes width, as in Blink.
+    if (!parent) {
+      SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
+    }
   }
   HTMLElement::RemovedFrom(insertion_point);
+  if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
+    last_auto_sizes_width_.reset();
+  }
 }
 
 void HTMLImageElement::DidMoveToNewDocument(Document& old_document) {
+  old_document.UnobserveForLazyLoadedAutoSizedImg(*this);
   image_loader_->ElementDidMoveToNewDocument();
   HTMLElement::DidMoveToNewDocument(old_document);
   SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
@@ -496,7 +535,8 @@ ImageCandidate HTMLImageElement::FindBestFitImageFromPictureParent() {
 
 SrcsetImageAvailable HTMLImageElement::AvailableImages() {
   // AvoidDownloadIfHigherDensityResourceIsInCache(): a denser candidate that
-  // the document has loaded already, or a data: URL.
+  // the document has loaded already, or a data: URL. One that failed or is
+  // broken has left Blink's memory cache.
   return base::BindRepeating(
       [](Document* document, const std::u16string& url) {
         const GURL resolved = document->CompleteUrl(StripHTMLSpaces(url));
@@ -507,7 +547,7 @@ SrcsetImageAvailable HTMLImageElement::AvailableImages() {
             document->HasFetcher()
                 ? document->Fetcher().CachedResource(resolved)
                 : nullptr;
-        return resource && resource->IsLoaded();
+        return resource && resource->IsLoaded() && !resource->ErrorOccurred();
       },
       base::Unretained(&GetDocument()));
 }
@@ -532,7 +572,20 @@ float HTMLImageElement::SourceSize(Element& element) {
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   SizesAutoContext auto_context;
   auto_context.allows_auto_sizes = AllowAutoSizes();
+  if (auto_context.allows_auto_sizes) {
+    auto_context.rendered_width = RenderedWidth();
+    auto_context.last_auto_sizes_width = last_auto_sizes_width_;
+  }
   const SizesAttributeParser parser(values, features, sizes, auto_context);
+  is_auto_sized_ = parser.IsAuto();
+  if (is_auto_sized_ && auto_context.rendered_width) {
+    last_auto_sizes_width_ = auto_context.rendered_width;
+  }
+  if (is_auto_sized_ && HasLazyLoadingAttribute()) {
+    GetDocument().ObserveForLazyLoadedAutoSizedImg(*this);
+  } else {
+    GetDocument().UnobserveForLazyLoadedAutoSizedImg(*this);
+  }
   return parser.Size();
 }
 
@@ -550,6 +603,34 @@ void HTMLImageElement::SetBestFitURLAndDPRFromImageCandidate(
       RunStyleChangeCallbacks();
     }
   }
+  const bool goes_by_viewport =
+      candidate.GetResourceWidth() > 0 ||
+      (!candidate.SrcOrigin() &&
+       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+           ->features()
+           .IsEnabled(bindings::RuntimeFeature::kImageSrcsetReselection));
+  if (goes_by_viewport) {
+    if (!listener_) {
+      listener_ = bindings::MakeGarbageCollected<ViewportChangeListener>(*this);
+    }
+    GetDocument().EnsureMediaQueryMatcher().AddViewportListener(*listener_);
+  } else if (listener_) {
+    GetDocument().EnsureMediaQueryMatcher().RemoveViewportListener(*listener_);
+  }
+}
+
+void HTMLImageElement::OnResize() {
+  // Going without a box is no reason for another source:
+  // https://html.spec.whatwg.org/#relevant-mutations
+  if (is_auto_sized_ && HasLazyLoadingAttribute() && RenderedWidth()) {
+    SelectSourceURL(ImageLoader::kUpdateSizeChanged);
+  }
+}
+
+void HTMLImageElement::NotifyViewportChanged() {
+  // Another source may fit better, and another density gives the image another
+  // natural size.
+  SelectSourceURL(ImageLoader::kUpdateSizeChanged);
 }
 
 void HTMLImageElement::StartLoadingImageDocument(Resource& content) {

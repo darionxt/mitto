@@ -113,6 +113,7 @@
 #include <vector>
 
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
@@ -358,7 +359,7 @@ std::vector<gfx::QuadF> ClientQuads(const Element& element) {
 
 void UpdateStyleAndLayoutForNode(const Node& node) {
   if (node.IsConnected()) {
-    node.GetDocument().UpdateStyleAndLayout();
+    node.GetDocument().UpdateStyleAndLayoutForNode(node);
   }
 }
 
@@ -446,11 +447,11 @@ DOMRect* Element::GetBoundingClientRectForBinding() {
 
 bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
   // content-visibility: auto locks nothing here, as it is as visible, so the
-  // option asks for nothing more, and what an ancestor's hidden hides has no
-  // box.
+  // option asks for nothing more. What an ancestor's hidden hides has no box,
+  // or shows nothing of it.
   UpdateStyleAndLayoutTreeForNode(*this);
 
-  if (!GetLayoutObject()) {
+  if (!GetLayoutObject() || IsInOpenHiddenContent(*this)) {
     return false;
   }
 
@@ -674,6 +675,16 @@ uint32_t HTMLImageElement::Width() {
                    PhysicalContentBoxRect(*box).Width(), box->Style())
                    .Round()
              : 0;
+}
+
+std::optional<float> HTMLImageElement::RenderedWidth() const {
+  const LayoutBox* const box = GetLayoutBox(*this);
+  if (!box) {
+    return std::nullopt;
+  }
+  return AdjustForAbsoluteZoom::AdjustLayoutUnit(
+             PhysicalContentBoxRect(*box).Width(), box->Style())
+      .Round();
 }
 
 uint32_t HTMLImageElement::Height() {

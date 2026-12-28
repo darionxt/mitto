@@ -481,6 +481,11 @@ void StyleEngine::UpdateStylesIn(Element& container, BoxTree& box_tree) {
   UpdateStylesFrom(container, &box_tree);
 }
 
+void StyleEngine::UpdateStylesInHiddenContent(Element& hiding,
+                                              BoxTree& box_tree) {
+  UpdateStylesFrom(hiding, &box_tree);
+}
+
 void StyleEngine::UpdateStylesForOutOfFlow(
     Element& element,
     const PositioningContext& positioning,

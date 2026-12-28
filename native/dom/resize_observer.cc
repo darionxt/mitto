@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/check.h"
@@ -51,9 +52,21 @@ ResizeObserver* ResizeObserver::Create(v8::Local<v8::Function> callback) {
   return observer;
 }
 
+// static
+ResizeObserver* ResizeObserver::CreateBeforeOthers(Window& window,
+                                                   OnResize on_resize) {
+  auto* const observer =
+      bindings::MakeGarbageCollected<ResizeObserver>(std::move(on_resize));
+  window.EnsureResizeObserverController().AddObserverBeforeOthers(*observer);
+  return observer;
+}
+
 ResizeObserver::ResizeObserver(v8::Local<v8::Function> callback)
     : callback_(v8::Isolate::GetCurrent(), callback),
       realms_(v8::Isolate::GetCurrent(), callback) {}
+
+ResizeObserver::ResizeObserver(OnResize on_resize)
+    : on_resize_(std::move(on_resize)) {}
 
 ResizeObserver::~ResizeObserver() = default;
 
@@ -165,6 +178,10 @@ void ResizeObserver::DeliverObservations() {
       continue;
     }
     observation->SetObservationSize(observation->ComputeTargetSize());
+    if (on_resize_) {
+      on_resize_.Run(*target);
+      continue;
+    }
     entries.push_back(
         bindings::MakeGarbageCollected<ResizeObserverEntry>(*target));
   }

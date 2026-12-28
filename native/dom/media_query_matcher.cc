@@ -19,8 +19,10 @@
 
 #include <stddef.h>
 
+#include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
@@ -28,7 +30,9 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/media_query_list_event.h"
+#include "mitto/dom/media_query_list_listener.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -67,10 +71,17 @@ bool AnyListeningFrameOf(const Document& document,
   return false;
 }
 
+uint64_t NextNumber() {
+  static uint64_t last_number = 0;
+  return ++last_number;
+}
+
 }  // namespace
 
 MediaQueryMatcher::MediaQueryMatcher(Document& document)
-    : document_(&document) {}
+    : document_(&document),
+      number_(NextNumber()),
+      number_of_calls_(NextNumber()) {}
 
 MediaQueryMatcher::~MediaQueryMatcher() = default;
 
@@ -78,6 +89,8 @@ void MediaQueryMatcher::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   media_lists_.Trace(visitor);
   listened_to_.Trace(visitor);
+  viewport_listeners_.Trace(visitor);
+  changed_listeners_.Trace(visitor);
 }
 
 void MediaQueryMatcher::AddMediaQueryList(MediaQueryList& list) {
@@ -87,10 +100,14 @@ void MediaQueryMatcher::AddMediaQueryList(MediaQueryList& list) {
 void MediaQueryMatcher::ListenersChanged(MediaQueryList& list) {
   listened_to_.EraseIf(
       [&list](const MediaQueryList* each) { return each == &list; });
-  if (!list.HasEventListeners(u"change")) {
+  if (!list.HasEventListeners(u"change") && !list.HasListener()) {
     return;
   }
   listened_to_.push_back(&list);
+  if (list.HasListener()) {
+    // Which feature it goes by shows only once it answers.
+    AwaitNewSize();
+  }
   for (Document* around = DocumentAround(*document_); around;
        around = DocumentAround(*around)) {
     around->RequestLayoutInFrame(LayoutReason::kMediaQueriesOfFrames);
@@ -115,14 +132,96 @@ void MediaQueryMatcher::MediaFeaturesChanged() {
 void MediaQueryMatcher::UpdateAnswers() {
   for (MediaQueryList* const list : media_lists_.ToVector()) {
     if (list) {
-      list->MediaFeaturesChanged();
+      list->UpdateMatches();
     }
+  }
+}
+
+void MediaQueryMatcher::AddViewportListener(MediaQueryListListener& listener) {
+  const Window* const window = document_->DefaultView();
+  if (!window || !window->IsInFrame() ||
+      listener.matcher_of_viewport_ == number_) {
+    return;
+  }
+  listener.matcher_of_viewport_ = number_;
+  viewport_listeners_.push_back(&listener);
+  if (viewport_listeners_.size() == 1) {
+    AwaitNewSize();
+  }
+}
+
+void MediaQueryMatcher::RemoveViewportListener(
+    MediaQueryListListener& listener) {
+  if (listener.matcher_of_viewport_ == number_) {
+    listener.matcher_of_viewport_ = 0;
+  }
+  viewport_listeners_.EraseIf([&listener](const MediaQueryListListener* each) {
+    return each == &listener;
+  });
+}
+
+void MediaQueryMatcher::ViewportChanged() {
+  for (size_t i = 0; i < viewport_listeners_.size(); ++i) {
+    EnqueueListener(*viewport_listeners_[i]);
+  }
+}
+
+void MediaQueryMatcher::EnqueueListener(MediaQueryListListener& listener) {
+  const Window* const window = document_->DefaultView();
+  AnimationFrameController* const frames =
+      window ? window->GetAnimationFrames() : nullptr;
+  if (!frames || listener.calls_ == number_of_calls_) {
+    return;
+  }
+  listener.calls_ = number_of_calls_;
+  changed_listeners_.push_back(&listener);
+  if (changed_listeners_.size() == 1) {
+    frames->EnqueueMediaQueryListeners(base::BindOnce(
+        [](const cppgc::WeakPersistent<MediaQueryMatcher>& matcher) {
+          if (matcher) {
+            matcher->CallListeners();
+          }
+        },
+        cppgc::WeakPersistent<MediaQueryMatcher>(this)));
+  }
+}
+
+void MediaQueryMatcher::CallListeners() {
+  const auto listeners = changed_listeners_.ToVector();
+  changed_listeners_.clear();
+  number_of_calls_ = NextNumber();
+  for (MediaQueryListListener* const listener : listeners) {
+    listener->NotifyMediaQueryChanged();
+  }
+}
+
+void MediaQueryMatcher::AwaitNewSize() {
+  if (Window* const window = document_->DefaultView()) {
+    // Without it, the first size would count as one that it knew already.
+    window->AwaitFirstLayoutSize();
+  }
+  if (Document* const around = DocumentAround(*document_)) {
+    around->RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
   }
 }
 
 bool MediaQueryMatcher::AwaitsResize() const {
   for (size_t i = 0; i < listened_to_.size(); ++i) {
-    if (listened_to_[i]->IsViewportDependent()) {
+    if (listened_to_[i]->HasEventListeners(u"change") &&
+        listened_to_[i]->IsViewportDependent()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool MediaQueryMatcher::HasListenerOfViewport() const {
+  if (!viewport_listeners_.empty()) {
+    return true;
+  }
+  for (size_t i = 0; i < listened_to_.size(); ++i) {
+    if (listened_to_[i]->HasListener() &&
+        listened_to_[i]->IsViewportDependent()) {
       return true;
     }
   }

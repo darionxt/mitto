@@ -206,6 +206,11 @@ base::TimeDelta FreshnessLifetime(const FetchResponseHead& response,
   return base::TimeDelta();
 }
 
+uint64_t NextNumber() {
+  static uint64_t last_number = 0;
+  return ++last_number;
+}
+
 }  // namespace
 
 bool IntegritySetsEqual(const IntegrityMetadataSet& a,
@@ -229,7 +234,8 @@ Resource::Resource(ResourceType type,
     : type_(type),
       url_(std::move(url)),
       mode_(mode),
-      credentials_(credentials) {}
+      credentials_(credentials),
+      number_(NextNumber()) {}
 
 Resource::~Resource() = default;
 

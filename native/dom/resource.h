@@ -201,6 +201,8 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   const GURL& Url() const { return url_; }
   FetchMode Mode() const { return mode_; }
   FetchCredentialsMode Credentials() const { return credentials_; }
+  // Larger than that of each resource made before it, in any document.
+  uint64_t Number() const { return number_; }
   ResourceStatus GetStatus() const { return status_; }
   bool StillNeedsLoad() const { return status_ == ResourceStatus::kNotStarted; }
   bool IsLoading() const { return status_ == ResourceStatus::kPending; }
@@ -445,6 +447,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   const GURL url_;
   const FetchMode mode_;
   const FetchCredentialsMode credentials_;
+  const uint64_t number_;
   ResourceStatus status_ = ResourceStatus::kPending;
   int net_error_ = 0;
   bool passed_unencoded_digests_ = true;

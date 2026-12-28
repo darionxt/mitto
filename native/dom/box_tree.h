@@ -86,6 +86,8 @@
 // Copyright 2025 The Chromium Authors
 // Copyright 2023 The Chromium Authors
 // Copyright 2020 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -132,6 +134,8 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_context.cc
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
@@ -182,10 +186,13 @@ class StyleEngine;
 class StyleImages;
 class Text;
 
-// Whether `content-visibility: hidden` in `style` keeps the children of the
-// element from being laid out. Of the parts of a table, it does in a cell
-// alone.
-bool HidesContent(const ComputedStyle& style);
+// DisplayLockContext::ShouldForceUnlock(): whether `content-visibility: hidden`
+// in `style`, that of `element`, keeps its children from being laid out. Of the
+// parts of a table, it does in a cell alone.
+bool HidesContent(const Element& element, const ComputedStyle& style);
+// Element::ChildStyleRecalcBlockedByDisplayLock(): whether `element`, which has
+// `style`, hides its content and no read has opened it since the last change.
+bool KeepsContentShut(const Element& element, const ComputedStyle& style);
 // DisplayLockUtilities::LockedInclusiveAncestorPreventingPaint(), after an
 // update of the boxes: whether it hides the content of `element`, or of
 // something in the flat tree that `element` is in.
@@ -195,6 +202,15 @@ bool IsContentHidden(Element& element);
 // that its frame is in, hides its content. The element itself does not count,
 // but that of its frame does.
 bool IsInHiddenContentCrossingFrames(Element& element);
+// Whether something hides its content in the document of `node`, or in one
+// around its frame, as of the last update of their boxes. Without it nothing
+// need look for what hides `node`.
+bool MayBeInHiddenContent(const Node& node);
+// DisplayLockUtilities::LockedAncestorPreventingPaint(), as of the last update
+// of the boxes: whether `node` is in hidden content of its document that a read
+// has opened. It may have a box, but nothing of it shows. This costs next to
+// nothing while nothing is open.
+bool IsInOpenHiddenContent(const Node& node);
 // DisplayLockUtilities::LockedAncestorPreventingPaint(), as of the last update
 // of the boxes, which has left `element` out of any `display: none`: whether
 // something that it is in, or that its pseudo-element `pseudo_id` is in, hides
@@ -214,8 +230,21 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   LayoutView& View() const { return *view_; }
 
   // Document::UpdateStyleAndLayoutTree(): brings styles and boxes up to date.
-  // Returns false if they were.
+  // Returns false if they were. What `content-visibility` hides gets none, and
+  // loses those that OpenHiddenContentAround() gave it.
   bool Update();
+  // Whether something hides its content, as of the last Update().
+  bool HasHiddenContent() const { return has_hidden_content_; }
+  // Whether a read has opened some of it since then.
+  bool HasOpenHiddenContent() const { return !opened_.empty(); }
+  // DisplayLockUtilities::ScopedForcedUpdate, after Update(): gives styles to
+  // all hidden content that `node` is in, or that it hides itself if
+  // `includes_self`. What else is hidden in there stays without. Nothing of it
+  // shows for that: see IsContentHidden(). Returns false if there is nothing to
+  // do, else RebuildOpenHiddenContent() is to follow, once for all that opens.
+  bool OpenHiddenContentAround(const Node& node, bool includes_self = false);
+  // Gives that content its boxes, which need a layout then.
+  void RebuildOpenHiddenContent();
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels. Returns false if nothing had to be laid out.
   bool Layout(const PhysicalSize& size);
@@ -266,8 +295,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void StyleImageFailed();
   bool HasFailedImage() const { return has_failed_image_; }
   // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
-  // the document needs another tree.
-  void Detach();
+  // the document needs another tree. `kind` is kHidden for one that
+  // IsInHiddenFrame(), else kForNewPlace.
+  void Detach(DetachKind kind);
 
   // For StyleEngine::UpdateStyles(). `element` has `style` now, and `children`
   // in the flat tree, out of which this takes those that are not to get a
@@ -356,6 +386,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void ReattachFieldsets(const Element* element_in_layout);
   // `element_in_layout` is the one whose box is being laid out, if any.
   void Rebuild(const Element* element_in_layout = nullptr);
+  // The texts that go by all of the document, after a Rebuild(): those of the
+  // markers of lists, of quotes and of counters.
+  void UpdateGeneratedTexts();
   // Brings up to date what goes by the styles in `element`, which a layout has
   // changed.
   void DidUpdateStylesInLayout(const Element& element);
@@ -407,6 +440,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // the styles, and the innermost element that hides them.
   uint64_t hidden_styles_version_ = 0;
   cppgc::WeakMember<const Element> innermost_hiding_element_;
+  // Those that OpenHiddenContentAround() has opened since the last Update().
+  HeapVector<Element> opened_;
+  bool has_hidden_content_ = false;
   // Whether LoadFontsIn() left texts out, until the end of the layout.
   bool do_texts_wait_ = false;
   // Whether every box is marked for its font since the last layout.

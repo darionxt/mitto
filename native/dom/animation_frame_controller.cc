@@ -248,10 +248,17 @@ void AnimationFrameController::EnqueuePerFrameEvent(EventTarget& target,
 
 void AnimationFrameController::DropEvents() {
   events_.clear();
+  media_query_listeners_.clear();
 }
 
 void AnimationFrameController::EnqueueTask(base::OnceClosure task) {
   tasks_.push_back(std::move(task));
+  ScheduleAnimationIfNeeded();
+}
+
+void AnimationFrameController::EnqueueMediaQueryListeners(
+    base::OnceClosure call_listeners) {
+  media_query_listeners_.push_back(std::move(call_listeners));
   ScheduleAnimationIfNeeded();
 }
 
@@ -516,6 +523,10 @@ void AnimationFrameController::ServiceScrollAnimations() {
 // still backed up, as nothing encloses it, and what the dispatch queued
 // otherwise runs after it.
 void AnimationFrameController::DispatchEvents(EventStep step) {
+  if (step == EventStep::kMediaQuery) {
+    // They run no script.
+    RunInContext(media_query_listeners_);
+  }
   std::vector<std::unique_ptr<QueuedEvent>> events;
   std::vector<std::unique_ptr<QueuedEvent>> remaining;
   for (std::unique_ptr<QueuedEvent>& queued : events_) {

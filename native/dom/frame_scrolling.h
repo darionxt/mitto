@@ -42,6 +42,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -54,6 +55,7 @@
 // which are the documents with something scrolled, whose content may come to
 // reach less far, and those that listen for `resize` at the visual viewport.
 //
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_context.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
@@ -69,12 +71,14 @@
 #include <string_view>
 
 #include "base/time/time.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/scrollable_area.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/size.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -102,6 +106,14 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void RemoveScrollableArea(const ScrollableArea& area);
   // An element with an offset has lost its box and keeps it for the next one.
   void DidHideScroller(Element& element);
+  // DisplayLockContext::StashScrollOffsetIfAvailable() and
+  // RestoreScrollOffsetIfStashed(): the content of `element` is about to be
+  // hidden, so that the next layout moves it to its start. The first one with
+  // the content puts it back, also if it has moved or got another box since.
+  void WillHideContentOf(Element& element);
+  void RestoreStashedScrollOffsets();
+  // That offset goes along with `element` as it leaves for another document.
+  void DidMoveToNewDocument(const Element& element);
   // Element::RemovedFrom() in a moveBefore() of `root`: an element in it keeps
   // the offset of its box, but loses one that it kept from an earlier box.
   void WillMoveInDocument(const Node& root);
@@ -119,7 +131,9 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // LayoutView::CacheScrollDimensions(): the element of the frame has no box
   // any more, and `view` is about to go with the document's boxes. In Blink the
   // view stays, and the next layout moves it to its start, as it is empty then.
-  void WillHideViewport(const LayoutView& view);
+  // No layout comes to one that `is_hidden` (Document::IsInHiddenFrame()), so
+  // that one stays where it is.
+  void WillHideViewport(const LayoutView& view, bool is_hidden);
   // LayoutView::UpdateAfterLayout(): the first pass of the first layout after
   // that puts the viewport back, if there is as much to scroll as there was. An
   // automatic scrollbar is not there yet, so content that one had made narrower
@@ -222,6 +236,19 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
     // Another one if the last layout moved the viewport and the page has not
     // heard of that yet.
     ScrollOffset last_committed_offset;
+    // The page hears of no move, as there is none.
+    bool stays = false;
+  };
+
+  // DisplayLockContext::stashed_scroll_offset_.
+  struct StashedOffset {
+    CPPGC_DISALLOW_NEW();
+
+   public:
+    cppgc::WeakMember<Element> element;
+    ScrollOffset offset;
+
+    void Trace(cppgc::Visitor* visitor) const;
   };
 
   // Whether a layout can move some area, also one that is yet to come back.
@@ -246,6 +273,9 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   HeapVector<ScrollableArea> animating_scrollable_areas_;
   // Those without a box, and some that keep no offset any more.
   HeapVector<Element> hidden_scrollers_;
+  // Those whose content is hidden, which had scrolled before, also while they
+  // are out of the document.
+  HeapValueVector<StashedOffset> stashed_offsets_;
   // Set while the frame has no box, if its viewport had scrolled.
   std::optional<HiddenViewport> hidden_viewport_;
   // Whether the viewport owes the events of the move to its start as the frame

@@ -143,7 +143,7 @@ bool PointInFrameContentIfVisible(Document& document,
   }
 
   // The VisibleContentRect check below requires that scrollbars are up-to-date.
-  document.UpdateStyleAndLayout();
+  document.UpdateStyleAndLayoutInAnyFrame();
   const StyleEngine* const style_engine = document.GetStyleEngine();
   if (!style_engine) {
     return false;

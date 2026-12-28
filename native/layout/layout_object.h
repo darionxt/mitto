@@ -399,6 +399,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   Element* GetElement() const;
   Document& GetDocument() const;
 
+  // Whether it has children that `content-visibility` hides, which only a read
+  // of their geometry gave boxes, so that nothing of them shows. What else it
+  // hides has no box.
+  bool ChildPaintBlockedByDisplayLock() const;
+
   bool HasStyle() const { return static_cast<bool>(style_); }
   const ComputedStyle& Style() const {
     DCHECK(style_);

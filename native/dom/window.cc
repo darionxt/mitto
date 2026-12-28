@@ -1076,6 +1076,12 @@ mitto::Selection* Window::GetSelection() const {
   return document_->GetSelection();
 }
 
+void Window::RequestResize(bindings::ExceptionState& exception_state) {
+  if (document_) {
+    document_->RequestResizeResponsiveIframe(exception_state);
+  }
+}
+
 mitto::Performance* Window::Performance() {
   if (!performance_) {
     performance_ =
@@ -1186,7 +1192,7 @@ gfx::Size Window::GetViewportSize() {
   }
   const float zoom = LayoutZoomFactor();
   if (owner) {
-    owner->GetDocument().UpdateStyleAndLayout();
+    owner->GetDocument().UpdateStyleAndLayoutInAnyFrame();
   }
   const gfx::Size size = layout_size_.value_or(gfx::Size());
   return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(size.width(), zoom),
@@ -1209,11 +1215,13 @@ bool Window::IsViewportSizeOutdated() const {
       is_taking_initial_layout_size_ || GetDocument().IsSVGDocument()) {
     return false;
   }
-  return HasLayoutSize() ? parent_window->HasHadFrameSince(
-                               owner->GetDocument().LastLayout())
-                         : HasHadFirstLayoutSizeInBlink() ||
-                               (GetDocument().LoadEventFinished() &&
-                                !GetDocument().IsInitialEmptyDocument());
+  return HasLayoutSize()
+             ? parent_window->HasHadFrameSince(
+                   owner->GetDocument().LastLayout())
+             : HasHadFirstLayoutSizeInBlink() ||
+                   // Document::DispatchLoadEventAndFinalize()
+                   (GetDocument().LoadEventFinished() &&
+                    !GetDocument().IsInitialOrSynchronousAboutBlank());
 }
 
 void Window::UpdateViewportSize() {

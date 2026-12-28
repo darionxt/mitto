@@ -172,7 +172,9 @@ class FrameSelection;
 class HTMLAllCollection;
 class HTMLDialogElement;
 class HTMLElement;
+class HTMLFrameOwnerElement;
 class HTMLHeadElement;
+class HTMLImageElement;
 class HTMLInputElement;
 class HTMLScriptElement;
 class HitTestRequest;
@@ -190,6 +192,7 @@ class ProcessingInstruction;
 class PropertyRegistry;
 class Range;
 class RenderBlockingResourceManager;
+class ResizeObserver;
 class SVGSVGElement;
 class SVGUseElement;
 class ScopedStyleResolver;
@@ -787,6 +790,18 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
+  // The same for a script that reads something of the whole document. Blink
+  // lays out a document whose frame is in hidden content too, as it still has
+  // its boxes, which here have to come back for it.
+  void UpdateStyleAndLayoutInAnyFrame();
+  // Document::UpdateStyleAndLayoutForNode() and ...ForRange(): the same, and
+  // for the content that `content-visibility: hidden` hides and that holds
+  // `node`, or something in `range`, with the frames that the document is in.
+  // A script reads its geometry, but nothing of it shows. `includes_self` has
+  // the content of `node` itself count.
+  void UpdateStyleAndLayoutForNode(const Node& node,
+                                   bool includes_self = false);
+  void UpdateStyleAndLayoutForRange(const Range& range);
   // Document::LayoutViewportWasResized(): the viewport of a frame's document
   // has another size than before, by a layout around it.
   enum class ViewportChange {
@@ -945,6 +960,9 @@ class Document : public Node {
   // and no boxes. If it is false, the styles of those elements are up to date,
   // which UpdateStyleAndLayoutTree() counts on.
   bool IsInFrameWithoutBox() const;
+  // Only hidden content took that box, so that Blink keeps it, and all that the
+  // document had in it. As above, it goes by those styles.
+  bool IsInHiddenFrame() const;
   // The box of the viewport, or null before the first of these updates and
   // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
@@ -969,6 +987,10 @@ class Document : public Node {
     return media_query_matcher_.Get();
   }
   MediaQueryMatcher& EnsureMediaQueryMatcher();
+  // A lazy image whose source goes by the width of its own box hears of each
+  // new size of it.
+  void ObserveForLazyLoadedAutoSizedImg(HTMLImageElement& image);
+  void UnobserveForLazyLoadedAutoSizedImg(HTMLImageElement& image);
   // The color scheme that the document prefers changed, and with it every style
   // of the document, or its viewport did while styles waited. Its media query
   // lists hear of that with the next update of the styles, before which a
@@ -1000,6 +1022,11 @@ class Document : public Node {
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();
+  // A meta element before the body lets the element of the document's frame
+  // take the document's size.
+  void SetResponsiveEmbeddedSizing() { responsive_embedded_sizing_ = true; }
+  // Throws unless a meta element does. The frame keeps its size, a Known Gap.
+  void RequestResizeResponsiveIframe(bindings::ExceptionState& exception_state);
   // What text of CSS in the document is read in, but for a style sheet's:
   // ElementSheet()'s parser context.
   scoped_refptr<const CssParserContext> MakeCssParserContext(
@@ -2043,6 +2070,15 @@ class Document : public Node {
   // UpdateStyleAndLayout() for the documents around a frame's, whose layout
   // gives its viewport its size. False if there is none that is to be laid out.
   bool LayOutDocumentsAround();
+  // UpdateStyleAndLayout() for that of `owner`, which holds the document's
+  // frame. While this document is updated for hidden content, that is too if
+  // `owner` had a box before.
+  void UpdateDocumentOf(HTMLFrameOwnerElement& owner);
+  // Opens the hidden content that this update is for, once the boxes are up to
+  // date. Returns whether some of it was shut.
+  bool OpenHiddenContent();
+  // LayOutBoxTree(), and again for what that has hidden and this update is for.
+  void LayOutBoxTreeAndHiddenContent();
   // Whether the element that holds the frame takes its size from the document.
   bool SizesElementOfFrame() const;
   // Takes what has closed out of the top layer if its last style leaves it no
@@ -2240,6 +2276,10 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  // What UpdateStyleAndLayoutForNode() or ...ForRange() runs for, or null.
+  cppgc::Member<const Node> forced_node_;
+  bool forced_node_includes_self_ = false;
+  cppgc::Member<const Range> forced_range_;
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
@@ -2251,6 +2291,7 @@ class Document : public Node {
   bool rendering_had_begun_for_last_style_update_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
+  bool responsive_embedded_sizing_ = false;
   bool is_json_document_ = false;
   // Null until a page asks for it.
   cppgc::Member<AdoptedStyleSheetList> adopted_style_sheets_;
@@ -2276,6 +2317,7 @@ class Document : public Node {
   cppgc::Member<FrameScrolling> frame_scrolling_;
   cppgc::Member<LazyLoadMediaObserver> lazy_load_media_observer_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
+  cppgc::Member<ResizeObserver> lazy_loaded_auto_sized_img_observer_;
   cppgc::Member<NavigationScroll> navigation_scroll_;
   // Weak, as Blink's EventHandlerRegistry holds its targets.
   absl::flat_hash_set<Node*> pointer_raw_update_nodes_;
