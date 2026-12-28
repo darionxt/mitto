@@ -5,9 +5,12 @@ page gets its events there. docs/runtime.md, "Input", says what a Page does.
 """
 
 import http.server
+import os
+import sys
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -384,6 +387,41 @@ def test_a_popup_has_the_gestures_and_ends_them_as_it_closes(page: Any, url: str
     popup.click("#a", timeout=_TIMEOUT)
     with pytest.raises(PageError, match="destroyed"):
         popup.hover("#b", timeout=_TIMEOUT)
+
+
+def _click_by_hand(popup: Any) -> None:
+    popup.mouse.move([(350, 220, 0)], timeout=_TIMEOUT)
+    popup.mouse.down(timeout=_TIMEOUT)
+    popup.mouse.up(timeout=_TIMEOUT)
+
+
+# The inputs whose last event closes the popup, each with that event.
+_CLOSING: Mapping[str, tuple[str, Callable[[Any], None]]] = {
+    "click()": ("click", lambda popup: popup.click("#a", hold=0, timeout=_TIMEOUT)),
+    "mouse.up()": ("click", _click_by_hand),
+    "press()": ("keyup", lambda popup: popup.press("a", hold=0, timeout=_TIMEOUT)),
+    "mouse.move()": ("mousemove", lambda popup: popup.mouse.move([(350, 220, 0)], timeout=_TIMEOUT)),
+}
+
+
+@pytest.mark.parametrize("name", _CLOSING)
+def test_an_input_whose_last_event_closes_its_window_has_been_played(page: Any, url: str, name: str) -> None:
+    event, play = _CLOSING[name]
+    # On one processor, the page's thread often runs the event, and the close, before the thread that plays the samples
+    # goes on. The end of the input has to have gone with the event.
+    if sys.platform == "linux":
+        for thread in Path(f"/proc/{page.process_id}/task").iterdir():
+            os.sched_setaffinity(int(thread.name), {min(os.sched_getaffinity(0))})
+    for _ in range(10):
+        page.evaluate(f"open({url!r}); 0", timeout=_TIMEOUT)
+        popup = page.wait_for_popup(timeout=_TIMEOUT)
+        popup.wait_for_load(timeout=_TIMEOUT)
+        popup.evaluate(f"addEventListener({event!r}, () => close()); 0", timeout=_TIMEOUT)
+        play(popup)
+        # The window goes a little later than its event.
+        page.evaluate("new Promise((resolve) => setTimeout(resolve))", timeout=_TIMEOUT)
+        with pytest.raises(PageError, match="destroyed"):
+            popup.hover("#b", timeout=_TIMEOUT)
 
 
 def test_looking_for_an_element_runs_nothing_of_the_page(page: Any) -> None:
