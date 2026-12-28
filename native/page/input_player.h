@@ -38,8 +38,9 @@ namespace mitto {
 
 // What the main thread does for one sample of a call, or at its end.
 struct InputStep {
-  // The time of a pause has come, or of a move outside the viewport, which only
-  // finds out whether the window is still there.
+  // The time of a pause has come, or of a move outside the viewport, or a call
+  // ends that plays nothing more, which only finds out whether the window is
+  // still there.
   struct Pause {};
   // A move in the viewport that Chrome's browser process keeps to itself. It
   // finds that out too, and shows the cursor.
@@ -75,8 +76,6 @@ struct InputStep {
   struct Joined {
     bool has_raw_update = false;
   };
-  // The last sample's events have all gone before it.
-  struct End {};
   // No input, but a kLocate, which comes behind no call: where is the first
   // element that `selector` matches?
   struct Locate {
@@ -97,6 +96,10 @@ struct InputStep {
 
   uint64_t call = 0;
   uint64_t window = 0;
+  // Of the last step of a call, the window that the call is for, whose end is a
+  // part of this step. In a task of its own it could come after the window has
+  // closed, which this step may bring about.
+  std::optional<uint64_t> ends_in;
   std::variant<Pause,
                KeptMove,
                WebKeyboardEvent,
@@ -106,7 +109,6 @@ struct InputStep {
                Mouse,
                Wheel,
                Joined,
-               End,
                Locate>
       what;
 };
@@ -157,13 +159,17 @@ class InputPlayer {
                    uint64_t call,
                    std::optional<uint64_t> window);
   void Post(decltype(InputStep::what) what);
+  // Holds `step` back until the next one, PostHeld() or End().
+  void Hold(InputStep step);
+  void PostHeld();
   // Ends the call that plays, as it can't go on.
   void Refuse(PageInputOutcome outcome, std::string why);
   // Ends the call that plays without what is left of it. A key or a button that
   // it has pressed and would let go goes up, but not for the page.
   void Skip();
-  // Ends the call that plays, after the steps that it has posted.
+  // Ends the call that plays, with the step that is held back if there is one.
   void End();
+  // Ends `input`, which plays nothing more.
   void PostEnd(const PageInput& input);
 
   const base::RepeatingCallback<void(InputStep)> post_;
@@ -174,6 +180,8 @@ class InputPlayer {
   // Those that came before Start().
   std::vector<PageLocate> waiting_locates_;
   std::unique_ptr<Playing> playing_;
+  // The last step of the sample that is being played, which may be the call's.
+  std::optional<InputStep> held_;
   std::set<uint64_t> closed_windows_;
   // When the last sample was played, or a call ended before its last one, or
   // the call after it came, or the first call of all.

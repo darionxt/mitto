@@ -61,6 +61,16 @@ InputReceiver::InputReceiver(ScriptRunner& runner,
 InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
+  const uint64_t call = step.call;
+  const std::optional<uint64_t> ends_in = step.ends_in;
+  const bool has_joined = std::holds_alternative<InputStep::Joined>(step.what);
+  Play(std::move(step));
+  if (ends_in) {
+    EndCall(call, *ends_in, has_joined);
+  }
+}
+
+void InputReceiver::Play(InputStep step) {
   if (const auto* const joined = std::get_if<InputStep::Joined>(&step.what)) {
     // WidgetInputHandlerImpl::CursorVisibilityChanged(): the move shows the
     // cursor in its own place among the input.
@@ -83,9 +93,6 @@ void InputReceiver::Take(InputStep step) {
     return;
   }
   if (failed_.contains(step.call)) {
-    if (std::holds_alternative<InputStep::End>(step.what)) {
-      failed_.erase(step.call);
-    }
     return;
   }
   PageWindow* const window = runner_->FindWindow(step.window);
@@ -99,9 +106,6 @@ void InputReceiver::Take(InputStep step) {
     } else {
       failed_.insert(step.call);
       RefuseUnknownWindow(step.window);
-    }
-    if (std::holds_alternative<InputStep::End>(step.what)) {
-      failed_.erase(step.call);
     }
     return;
   }
@@ -139,8 +143,6 @@ void InputReceiver::Take(InputStep step) {
     NeedFocus(step.call, *window, need_focus->selector);
   } else if (auto* const refuse = std::get_if<InputStep::Refuse>(&step.what)) {
     Fail(step.call, {refuse->outcome, std::move(refuse->why)});
-  } else if (std::holds_alternative<InputStep::End>(step.what)) {
-    EndCall(step.call, *window);
   }
 }
 
@@ -199,8 +201,23 @@ void InputReceiver::DispatchRawUpdates(uint64_t window) {
   }
 }
 
-void InputReceiver::EndCall(uint64_t call, PageWindow& window) {
-  window.frame().GetFrameWidget().CallWhenInputDispatched(base::BindOnce(
+void InputReceiver::EndCall(uint64_t call, uint64_t window, bool has_joined) {
+  if (failed_.erase(call)) {
+    return;
+  }
+  PageWindow* const page_window = runner_->FindWindow(window);
+  if (!page_window) {
+    if (has_joined) {
+      Settle(call, PageInputOutcome::kPlayed, std::string());
+    } else if (runner_->HasClosed(window)) {
+      Settle(call, PageInputOutcome::kWindowClosed,
+             std::string(kContextDestroyed));
+    } else {
+      RefuseUnknownWindow(window);
+    }
+    return;
+  }
+  page_window->frame().GetFrameWidget().CallWhenInputDispatched(base::BindOnce(
       [](base::WeakPtr<InputReceiver> receiver, uint64_t call,
          bool dispatched) {
         if (receiver) {

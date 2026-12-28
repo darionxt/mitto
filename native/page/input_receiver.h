@@ -47,6 +47,8 @@ class InputReceiver {
   void Take(InputStep step);
 
  private:
+  // What `step` brings to the page, but for the end of its call.
+  void Play(InputStep step);
   // Why a call can't go on.
   struct Failure {
     PageInputOutcome outcome;
@@ -79,9 +81,10 @@ class InputReceiver {
   // have already come, so that one of them stands for all their moves.
   void PostRawUpdates(uint64_t window);
   void DispatchRawUpdates(uint64_t window);
-  // The end of a call that has not failed, once the moves of the mouse that
-  // wait for the next frame of `window` have reached the page.
-  void EndCall(uint64_t call, PageWindow& window);
+  // The end of a call for `window`. One that has not failed is played once the
+  // moves of the mouse that wait for the next frame of the window have reached
+  // the page, or if its last event `has_joined` one that has.
+  void EndCall(uint64_t call, uint64_t window, bool has_joined);
   // The call has failed, so that nothing more of it reaches a page.
   void Fail(uint64_t call, Failure failure);
   void Settle(uint64_t call, PageInputOutcome outcome, std::string why);
@@ -90,7 +93,7 @@ class InputReceiver {
   const raw_ref<InputQueue> queue_;
   const scoped_refptr<base::SingleThreadTaskRunner> input_;
   const Answer answer_;
-  // The calls that have failed and whose End hasn't come.
+  // The calls that have failed and whose last step hasn't come.
   std::set<uint64_t> failed_;
   // The windows that a task of PostRawUpdates() waits for.
   std::set<uint64_t> raw_updates_posted_;
