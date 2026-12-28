@@ -64,6 +64,10 @@ bool HiddenInputType::IsAutoDirectionalityFormAssociated() const {
   return true;
 }
 
+bool HiddenInputType::NeedsShadowSubtree() const {
+  return false;
+}
+
 bool HiddenInputType::IsInteractiveContent() const {
   return false;
 }

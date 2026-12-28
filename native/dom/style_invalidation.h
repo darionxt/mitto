@@ -42,6 +42,9 @@ void DidChangeAttribute(Element& element,
                         const std::u16string* old_value,
                         const std::u16string* new_value);
 void DidChangeInlineStyle(Element& element);
+// Element::SetNeedsStyleRecalc() with kLocalStyleChange: what no selector asks
+// for, but its Element::AdjustStyle(), say.
+void DidChangeStyleOf(Element& element);
 // Element::PseudoStateChanged().
 void DidChangePseudoClass(Element& element, CssPseudoType type);
 // The control's form owner is another; each is null for none.

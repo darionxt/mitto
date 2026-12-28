@@ -110,8 +110,9 @@ TEST(LayoutObjectFactoryTest, Elements) {
       {u"textarea", EDisplay::kInline, "TextControlMultiLine"},
       {u"select", EDisplay::kInlineBlock, "FlexibleBox"},
       {u"progress", EDisplay::kInline, "Inline"},
-      // Chrome has an element of this name only behind a feature.
-      {u"fencedframe", EDisplay::kInline, "Inline"},
+      // Chrome has an element of this name only behind a feature, which the
+      // stable ones of the test's isolate hold.
+      {u"fencedframe", EDisplay::kInline, "IFrame"},
   };
   BoxTreeForTest tree;
   for (const auto& test : kCases) {

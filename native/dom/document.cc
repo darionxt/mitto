@@ -3697,8 +3697,12 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
   if (!element_sheet_parser_context_) {
     const Window* const window = ExecutionContextWindow();
     CssParserContext::Options options;
-    options.features =
-        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+    // The parser's own tests have none, where the parts of some controls set
+    // their styles all the same.
+    if (const bindings::RuntimeFeatureSet* const features =
+            bindings::PerIsolateData::FeaturesOf(v8::Isolate::GetCurrent())) {
+      options.features = *features;
+    }
     options.base_url = base_url_;
     options.referrer = InlineStyleReferrer();
     options.image_names = StyleImageNames();

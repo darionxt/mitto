@@ -193,7 +193,7 @@ void NumberInputType::SetValue(const std::u16string& sanitized_value,
                                TextControlSetValueSelection selection) {
   if (!value_changed && sanitized_value.empty() &&
       !GetElement().InnerEditorValue().empty()) {
-    GetElement().UpdateInnerEditor();
+    GetElement().UpdateView();
   }
   TextFieldInputType::SetValue(sanitized_value, value_changed, event_behavior,
                                selection);

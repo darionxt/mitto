@@ -43,6 +43,8 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_text_area_element.h"
+#include "mitto/dom/input_type.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/break_appeal.h"
@@ -50,6 +52,7 @@
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/forms/form_control_sizes.h"
 #include "mitto/layout/forms/layout_text_control.h"
 #include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
@@ -63,6 +66,7 @@
 #include "mitto/layout/snap_coordinator.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
@@ -72,6 +76,12 @@ namespace {
 LayoutUnit PixelsOf(const StyleIntrinsicLength& intrinsic_length) {
   const std::optional<Length>& length = intrinsic_length.GetLength();
   return length ? LayoutUnit(length->Pixels()) : kIndefiniteSize;
+}
+
+// Both parts have the same size.
+bool IsThemedCheckboxOrRadio(const ComputedStyle& style) {
+  return style.EffectiveAppearance() == AppearanceValue::kCheckbox ||
+         style.EffectiveAppearance() == AppearanceValue::kRadio;
 }
 
 // Whether a box that is all in one fragment would still be in one where its
@@ -441,22 +451,40 @@ LayoutUnit LayoutBox::OverrideIntrinsicContentBlockSize() const {
 }
 
 LayoutUnit LayoutBox::DefaultIntrinsicContentInlineSize() const {
-  // ComputedStyle::ApplyControlFixedSize(): a Page fills in no form.
-  if (Style().FieldSizing() != EFieldSizing::kFixed) {
+  const Element* const element = GetElement();
+  if (!element) {
     return kIndefiniteSize;
   }
-  if (IsTextField()) {
-    return TextFieldIntrinsicInlineSize(
-        *static_cast<const HTMLInputElement*>(GetNode()), *this);
+  // ComputedStyle::ApplyControlFixedSize(): a Page fills in no form.
+  const bool apply_fixed_size = Style().FieldSizing() == EFieldSizing::kFixed;
+  if (element->HasHTMLTagName(u"input")) {
+    const auto& input = static_cast<const HTMLInputElement&>(*element);
+    if (IsTextField() && apply_fixed_size) {
+      return TextFieldIntrinsicInlineSize(input, *this);
+    }
+    const InputType::Type type = input.GetInputType().type();
+    if (type == InputType::Type::kFile && apply_fixed_size) {
+      return FileUploadControlIntrinsicInlineSize(input, *this);
+    }
+    if (type == InputType::Type::kRange) {
+      return SliderIntrinsicInlineSize(*this);
+    }
+    return IsThemedCheckboxOrRadio(Style())
+               ? CheckboxIntrinsicSize(*this).inline_size
+               : kIndefiniteSize;
   }
-  if (IsTextArea()) {
+  if (IsTextArea() && apply_fixed_size) {
     return TextAreaIntrinsicInlineSize(
-        *static_cast<const HTMLTextAreaElement*>(GetNode()), *this);
+        static_cast<const HTMLTextAreaElement&>(*element), *this);
   }
-  return kIndefiniteSize;
+  return IsSliderContainer(*element) ? SliderIntrinsicInlineSize(*this)
+                                     : kIndefiniteSize;
 }
 
 LayoutUnit LayoutBox::DefaultIntrinsicContentBlockSize() const {
+  if (IsThemedCheckboxOrRadio(Style())) {
+    return CheckboxIntrinsicSize(*this).block_size;
+  }
   if (Style().FieldSizing() != EFieldSizing::kFixed) {
     return kIndefiniteSize;
   }

@@ -54,7 +54,7 @@ class HTMLFormElement;
 class HTMLMapElement;
 class HTMLSourceElement;
 
-class HTMLImageElement final : public HTMLElement {
+class HTMLImageElement : public HTMLElement {
  public:
   static HTMLImageElement* Create(Document& document);
   // new Image(width, height), in the current window's document.
@@ -89,6 +89,8 @@ class HTMLImageElement final : public HTMLElement {
   // HTMLElement's: an image is draggable unless its attribute says "false",
   // and interactive content with a usemap attribute.
   bool Draggable() const override;
+  // Its alt attribute, or else its title attribute.
+  std::optional<std::u16string> AltText() const override;
   bool IsInteractiveContent() const override;
   // Its ID is a named item of its document only while it has a name.
   NamedItemType GetNamedItemType() const override;
@@ -138,11 +140,38 @@ class HTMLImageElement final : public HTMLElement {
                         const std::u16string* new_value) override;
   void DidCloneAttributes() override;
   void DidAttachBoxes() override;
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
 
   // One over the density of the candidate that srcset chose.
   float ImageDevicePixelRatio() const { return image_device_pixel_ratio_; }
 
+  // Whether it shows an icon and its alternative text in place of an image,
+  // which it does once it has no image to show (html_image_fallback_helper.h).
+  bool ShowsFallbackContent() const {
+    return layout_disposition_ == LayoutDisposition::kFallbackContent;
+  }
+  // HTMLImageElement::EnsureCollapsedOrFallbackContent(). Blink collapses an
+  // image that a filter of its browser's blocks, which a Page has none of.
+  void EnsureFallbackContent();
+  // The image that `content` names for it, in place of its own, has failed.
+  void EnsureFallbackForGeneratedContent();
+  // The loader's load has ended, with an image or without.
+  void OnImageLoadComplete();
+
+ protected:
+  // It is the icon in another one's fallback content, and has none itself.
+  void SetIsFallbackImage() { is_fallback_image_ = true; }
+
  private:
+  enum class LayoutDisposition : uint8_t {
+    kPrimaryContent,
+    kFallbackContent,
+  };
+
+  void SetLayoutDisposition(LayoutDisposition layout_disposition,
+                            bool force_reattach = false);
+  void ResetLayoutDisposition();
+
   void ResetFormOwner();
 
   // The image's part of AttributeChanged(), which a clone's attributes go
@@ -167,6 +196,8 @@ class HTMLImageElement final : public HTMLElement {
   float image_device_pixel_ratio_ = 1;
   cppgc::Member<HTMLFormElement> form_;
   bool form_was_set_by_parser_ = false;
+  LayoutDisposition layout_disposition_ = LayoutDisposition::kPrimaryContent;
+  bool is_fallback_image_ = false;
 };
 
 // HTMLImageElement::SupportedImageType(): no type, an empty one, or one that

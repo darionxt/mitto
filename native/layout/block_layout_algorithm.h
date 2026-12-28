@@ -375,6 +375,11 @@ class BlockLayoutAlgorithm
       LayoutUnit child_bfc_line_offset,
       const std::optional<LayoutUnit>& child_bfc_block_offset);
 
+  // Moves the thumb of a range along its track to where the value is.
+  LogicalOffset AdjustSliderThumbInlineOffset(
+      const LogicalFragment& fragment,
+      const LogicalOffset& logical_offset) const;
+
   // In quirks mode the body element will stretch to fit the viewport.
   //
   // In order to determine the final block-size we need to take the available

@@ -10,6 +10,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/style/computed_style.h"
@@ -564,19 +565,19 @@ TEST(PseudoElementStyleTest, FollowsChanges) {
   EXPECT_EQ(color_of(kPseudoIdSelection), "color: rgb(0, 255, 0)");
 }
 
-// The one element that stands for a part in every control keeps nothing of the
-// control before.
-TEST(PseudoElementStyleTest, PartsOfTwoControls) {
+// The one element that stands for a part in every element keeps nothing of the
+// element before.
+TEST(PseudoElementStyleTest, PartsOfTwoElements) {
   const StyledDocument document(
-      PageOf(u"<style>#a::file-selector-button { color: red }</style>"
-             u"<input id=a type=file><input id=b type=file disabled>"));
+      PageOf(u"<style>#a::details-content { color: red } #b { color: lime }"
+             u"</style><details id=a></details><details id=b></details>"));
   const auto color_of = [&document](std::u16string_view id) {
     return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
-                        document.ById(id), kPseudoIdFileSelectorButton, {}),
+                        document.ById(id), kPseudoIdDetailsContent, {}),
                     "color: ");
   };
   EXPECT_EQ(color_of(u"a"), "color: rgb(255, 0, 0)");
-  EXPECT_EQ(color_of(u"b"), "color: rgba(16, 16, 16, 0.3)");
+  EXPECT_EQ(color_of(u"b"), "color: rgb(0, 255, 0)");
   EXPECT_EQ(color_of(u"a"), "color: rgb(255, 0, 0)");
 }
 
@@ -641,17 +642,17 @@ TEST(PseudoElementStyleTest, PartsOfControlsInTheirOwnTree) {
             "left: auto");
 }
 
-// Each control has random() values of its own, though one element stands for
+// Each element has random() values of its own, though one element stands for
 // the part in all.
 TEST(PseudoElementStyleTest, RandomValuesOfParts) {
   const StyledDocument document(PageOf(
-      u"<style>input::file-selector-button { width: random(--a "
+      u"<style>details::details-content { width: random(--a "
       u"element-scoped, 0px, 1000000px); height: random(--a, 0px, 1000000px) "
-      u"}</style><input id=a type=file><input id=b type=file>"));
+      u"}</style><details id=a></details><details id=b></details>"));
   const auto value_of = [&document](std::u16string_view id,
                                     std::string_view name) {
     return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
-                        document.ById(id), kPseudoIdFileSelectorButton, {}),
+                        document.ById(id), kPseudoIdDetailsContent, {}),
                     name);
   };
   EXPECT_NE(value_of(u"a", "width: "), value_of(u"b", "width: "));
@@ -661,6 +662,8 @@ TEST(PseudoElementStyleTest, RandomValuesOfParts) {
 TEST(PseudoElementStyleTest, ChangesNothing) {
   const StyledDocument document(
       PageOf(u"<input id=file type=file><select id=select></select>"));
+  // A document with a window makes them with its next update.
+  static_cast<HTMLInputElement&>(document.ById(u"file")).EnsureShadowSubtree();
   const uint64_t version = document->DomTreeVersion();
   EXPECT_TRUE(document.Engine().EnsurePseudoElementStyle(
       document.ById(u"file"), kPseudoIdFileSelectorButton, {}));

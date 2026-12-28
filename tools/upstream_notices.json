@@ -2369,6 +2369,8 @@
 "html_iframe_element.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Simon Hausmann (hausmann@kde.org)","          (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.","Copyright (C) 2009 Ericsson AB. All rights reserved."]],
 "html_image_element.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights","reserved.","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "html_image_element.h":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2010 Google Inc. All rights reserved."]],
+"html_image_fallback_helper.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"html_image_fallback_helper.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "html_image_loader.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved."]],
 "html_li_element.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2006, 2007, 2010 Apple Inc. All rights reserved."]],
 "html_li_element.h":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2010 Apple Inc. All rights reserved."]],
@@ -2544,6 +2546,8 @@
 "search_input_type.h":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "select_type.cc":[["874c456c","Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights","reserved.","          (C) 2006 Alexey Proskuryakov (ap@nypop.com)","Copyright (C) 2010 Google Inc. All rights reserved.","Copyright (C) 2009 Torch Mobile Inc. All rights reserved.","(http://www.torchmobile.com/)"]],
 "select_type.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"slider_thumb_element.cc":[["62026297","Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.","Copyright (C) 2010 Google Inc. All rights reserved."]],
+"slider_thumb_element.h":[["62026297","Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "spin_button_element.cc":[["69563e15","Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "step_range.cc":[["874c456c","Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved."]],
 "step_range.h":[["874c456c","Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved."]],
@@ -2621,6 +2625,8 @@
 "text_resource_decoder_builder.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/core/html/shadow":{
+"progress_shadow_element.cc":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
+"progress_shadow_element.h":[["62026297","Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "shadow_element_names.json5":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "shadow_element_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "shadow_element_utils.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
@@ -4758,6 +4764,7 @@
 },
 "ui/native_theme":{
 "native_theme.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"native_theme_base.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
 "native_theme_fluent.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "os_settings_provider.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]]
 },
