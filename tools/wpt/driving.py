@@ -190,9 +190,11 @@ class Driver:
             window.type(keys)
 
     def _perform_sequence(self, params: Mapping[str, Any]) -> None:
-        """Perform an action sequence tick by tick, after what an earlier one left is released."""
+        """Perform an action sequence tick by tick, after what an earlier one left is released, in the window of this one."""
+        context = {"context": params.get("context")}
         if self._has_performed:
-            self._window.release()
+            window, _ = self._ask("hold", {**context, "origins": []})
+            window.release()
         self._has_performed = True
         sources = cast(list[dict[str, Any]], params["actions"])
         for source in sources:
@@ -204,9 +206,7 @@ class Driver:
         named = [action for action in actions if "selectors" in _origin(action)]
         has_elements = any("held" in _origin(action) for action in actions)
         # wptrunner looks up each element before the first tick, when a later one may have none.
-        window, answer = self._ask(
-            "hold", {"context": params.get("context"), "origins": [action["origin"]["selectors"] for action in named]}
-        )
+        window, answer = self._ask("hold", {**context, "origins": [action["origin"]["selectors"] for action in named]})
         if has_elements and window is not self._window:
             raise UnsupportedError("a wheel that turns at an element of another window")
         for action, held in zip(named, answer["held"], strict=True):

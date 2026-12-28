@@ -1184,6 +1184,25 @@ def test_the_command_writes_chrome_s_results_once_every_recording_has_them(
     assert loads_display(files["DISPLAY_FILE"].read_text(encoding="utf-8")) == DISPLAY
 
 
+def test_a_test_that_asked_for_what_no_recording_gives_gets_no_result_of_chrome(
+    scripted_chrome: type[ScriptedChrome], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asks, other = "dom/nodes/Node-textContent.html", "dom/nodes/Node-nodeValue.html"
+    # Only once, as a test may ask for it in one run and not in another.
+    scripted_chrome.script = {asks: [dataclasses.replace(passes(asks), unsupported=("the action set_permission",))]}
+    for name in ("CHROME_FILE", "DISPLAY_FILE"):
+        monkeypatch.setattr(wpt_main, name, tmp_path / name)
+    arguments = argparse.Namespace(
+        tests=[asks, other], milestone=None, times=2, chrome=Path("chrome"), user_data_dirs=tmp_path / "data", windows=1
+    )
+
+    assert wpt_main._record(arguments) == 0  # pyright: ignore[reportPrivateUsage]
+
+    assert list(loads_chrome_results((tmp_path / "CHROME_FILE").read_text(encoding="utf-8"))) == [other]
+    named = (tmp_path / "data" / "unsupported-1.txt").read_text(encoding="utf-8")
+    assert named == f"{asks}: the action set_permission\n"
+
+
 @pytest.mark.parametrize("extra", ["a.html", "c.html"])
 def test_a_second_result_or_one_of_another_test_is_no_recording(tmp_path: Path, extra: str) -> None:
     file = RecordingFile(tmp_path / "results.jsonl")

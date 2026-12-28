@@ -3,6 +3,20 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright 2011-2014 Software Freedom Conservancy
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 // What the runner asks of a window for a test that drives the browser through testdriver.js: the next message of the
 // test, where the elements that it names are, and the focus before it types. A Page and Chrome run the same script, so
 // they press the same places. driving.py calls it with one of the names at its end and that one's arguments.
@@ -16,6 +30,7 @@
 // Upstream: chrome/test/chromedriver/js/focus.js
 // Upstream: chrome/test/chromedriver/js/get_element_location.js
 // Upstream: chrome/test/chromedriver/js/get_element_region.js
+// Upstream: third_party/selenium-atoms/atoms.cc
 (name, args) => {
   class Refusal extends Error {}
   const refuse = (error) => {
@@ -86,9 +101,11 @@
   };
 
   // How far a frame's contents are from the corner of the viewport that the frame is in: where its box starts, and
-  // GetElementBorder(). ChromeDriver takes whole pixels of each.
+  // GetElementBorder(). ChromeDriver takes whole pixels of each. For a pointer's move, it takes the corner of what shows of
+  // the box, and so misses the element in a frame that starts outside of the viewport. This does not.
   const contentsOf = (view, frame) => {
-    const { left, top } = locationOf(view, frame);
+    locationOf(view, frame);
+    const { left, top } = firstWithSize(frame.getClientRects());
     const style = view.getComputedStyle(frame);
     const whole = (length) => Number.parseInt(length, 10) || 0;
     return {
@@ -139,8 +156,9 @@
     );
   };
 
-  // What Element Click does to an option, which no mouse clicks: a script makes the focus, the selection and the events. In
-  // a select that takes several, the option has the events, and in any other, the select has those of the release alone.
+  // What Element Click does to an option, which no mouse clicks: Selenium's CLICK atom makes the focus, the selection and
+  // the events. In a select that takes several, the option has the events, and in any other, the select has those of the
+  // release alone.
   const choose = (view, option) => {
     const select = option.closest('select') ?? refuse('unknown error');
     const fire = (target, type) =>

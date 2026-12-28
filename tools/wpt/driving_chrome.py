@@ -12,6 +12,7 @@ one leaves. A drag that comes to it started too late, and fails the run, which a
 """
 
 # Upstream: chrome/test/chromedriver/chrome/ui_events.cc
+# Upstream: chrome/test/chromedriver/chrome/web_view_impl.cc
 # Upstream: chrome/test/chromedriver/element_commands.cc
 # Upstream: chrome/test/chromedriver/element_util.cc
 # Upstream: chrome/test/chromedriver/session.cc
@@ -21,11 +22,13 @@ import contextlib
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final, cast
 
 from tools.wpt.chrome_keys import action_event, modifier_of, stroke_events, uses_clipboard
-from tools.wpt.debugging import ChromeError, Connection, DetachedError, RefusedError
+from tools.wpt.debugging import ChromeError, Connection, DetachedError, NoAnswerError, RefusedError
 from tools.wpt.driving import CODE, ActionError, Source, UnsupportedError, Window, script, strokes
+from tools.wpt.files import WPT_ROOT
 
 __all__ = ["ChromeWindow"]
 
@@ -95,11 +98,20 @@ class _Shared:
             ActionError: Chrome refused it, as for a page that is gone.
             NoAnswerError: The deadline came first.
         """
-        left = max(self.deadline - time.monotonic(), 0.05)
         try:
-            return self.connection.call(method, session=session, seconds=left, **params)
+            return self.connection.call(method, session=session, seconds=self.left(), **params)
         except RefusedError as error:
             raise ActionError(str(error)) from error
+
+    def left(self) -> float:
+        """How many seconds the test has.
+
+        Raises:
+            NoAnswerError: None, so that nothing more may happen in it.
+        """
+        if (left := self.deadline - time.monotonic()) <= 0:
+            raise NoAnswerError("the test has run out of time")
+        return left
 
 
 class ChromeWindow:
@@ -170,8 +182,9 @@ class ChromeWindow:
         for window in (self, *popups):
             yield from window._frames()
         for target in targets:
-            if target["type"] == "iframe":
-                window = self._window_of(target["targetId"], self)
+            page = self._shared.windows.get(_page_around(target, targets))
+            if target["type"] == "iframe" and page is not None:
+                window = self._window_of(target["targetId"], page)
                 yield window
                 yield from window._frames()
 
@@ -202,20 +215,27 @@ class ChromeWindow:
         state.modifiers = 0
 
     def set_files(self, answer: Mapping[str, Any], context: int | None = None) -> None:
-        """Give a file input the files that driving.js took from its keys."""
+        """Give a file input the files that driving.js took from its keys.
+
+        Raises:
+            ActionError: Chrome refused them.
+            UnsupportedError: One is not of the tests, so what the test sees would be the machine's.
+        """
+        files = [Path(file).resolve() for file in answer["files"]]
+        if not all(file.is_relative_to(WPT_ROOT.resolve()) for file in files):
+            raise UnsupportedError("a file that is not of the tests")
         found = self._evaluate(f"window.__mittoHeldElements[{int(answer['held'])}]", context)
-        self._call("DOM.setFileInputFiles", files=answer["files"], objectId=found["objectId"])
+        self._call("DOM.setFileInputFiles", files=[str(file) for file in files], objectId=found["objectId"])
 
     def perform(self, sources: Sequence[Source]) -> None:
         """Perform a tick, as ExecutePerformActions() does.
 
         Raises:
             ActionError: A pointer would leave the viewport, or Chrome refused an event.
-            UnsupportedError: A key would reach for the machine's clipboard, or this is a frame of another site.
+            UnsupportedError: A key would reach for the machine's clipboard, or a pointer is in a frame of another site.
             ChromeError: A drag started after the release of its button.
+            NoAnswerError: The test's deadline came first.
         """
-        if self._page is not self:
-            raise UnsupportedError("an action sequence in a frame of another site")
         longest = 0.0
         for source in sources:
             (action,) = source["actions"]
@@ -228,8 +248,7 @@ class ChromeWindow:
             elif kind != "pause":
                 self._perform_pointer(name, action)
         if longest:
-            left = max(self._shared.deadline - time.monotonic(), 0)
-            time.sleep(min(longest / 1000, left))
+            time.sleep(min(longest / 1000, self._shared.left()))
 
     def release(self) -> None:
         """Release what is pressed, last first, as ExecuteReleaseActions() does."""
@@ -242,7 +261,7 @@ class ChromeWindow:
                     self._key(event)
             elif state.pointers[name].buttons & _BUTTONS[value][1]:
                 state.pointers[name].buttons &= ~_BUTTONS[value][1]
-                self._release_button(event)
+                self._page._release_button(event)
         self._shared.session = _Session()
 
     def _perform_key(self, name: str, value: str, down: bool) -> None:
@@ -262,6 +281,8 @@ class ChromeWindow:
         self._key(event)
 
     def _perform_pointer(self, name: str, action: Mapping[str, Any]) -> None:
+        if self._page is not self:
+            raise UnsupportedError("a pointer in a frame of another site")
         state = self._shared.session
         pointer = state.pointers.get(name)
         if pointer is None:
@@ -464,6 +485,15 @@ class _Frame:
     def release(self) -> None:
         """Release what is pressed."""
         self._window.release()
+
+
+def _page_around(target: dict[str, Any], targets: Sequence[dict[str, Any]]) -> str:
+    """The target of the page that a frame of another site is in, or "" if that page is going away."""
+    by_id = {other["targetId"]: other for other in targets}
+    around: dict[str, Any] | None = target
+    while around is not None and around["type"] == "iframe":
+        around = by_id.get(around.get("parentId"))
+    return "" if around is None else str(around["targetId"])
 
 
 def _click_count(state: _Session, place: tuple[int, int], button: int, last_button: int, now: float) -> int:

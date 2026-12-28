@@ -341,6 +341,7 @@ def _record(args: argparse.Namespace) -> int:
         )
         return 1
     recorded: list[ChromeResult] = []
+    unsupported = set[str]()
     first: Recording | None = None
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
@@ -352,10 +353,14 @@ def _record(args: argparse.Namespace) -> int:
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
         if recording.unsupported:
-            unsupported = args.user_data_dirs / f"unsupported-{number}.txt"
+            path = args.user_data_dirs / f"unsupported-{number}.txt"
             lines = (f"{test}: {'; '.join(asked)}\n" for test, asked in sorted(recording.unsupported.items()))
-            unsupported.write_text("".join(lines), encoding="utf-8")
-            print(f"{len(recording.unsupported)} tests asked for input that no recording gives: see {unsupported}.")
+            path.write_text("".join(lines), encoding="utf-8")
+            print(
+                f"{len(recording.unsupported)} tests asked for input that no recording gives, and get no line in "
+                f"{CHROME_FILE.name}: see {path}."
+            )
+            unsupported |= recording.unsupported.keys()
         recorded += [ChromeResult.of(result) for result in recording.results]
         recording.results.clear()  # They are on the disk, and a million subtests take much memory.
         first = first or recording
@@ -369,7 +374,7 @@ def _record(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    recorded = kept + recorded
+    recorded = kept + [result for result in recorded if result.test not in unsupported]
     _write_recording(recorded, display)
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")

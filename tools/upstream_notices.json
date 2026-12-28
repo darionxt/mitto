@@ -4736,6 +4736,9 @@
 "instance.rs":[],
 "metrics.rs":[]
 },
+"third_party/selenium-atoms":{
+"atoms.cc":[["a47b5281","Copyright 2011-2014 Software Freedom Conservancy"]]
+},
 "third_party/skia/include/core":{
 "SkColorSpace.h":[["65868f6c","Copyright 2016 Google Inc."]]
 },
