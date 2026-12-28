@@ -61,13 +61,17 @@ namespace mitto {
 
 namespace {
 
-// Element::ShouldUpdateLastRememberedInlineSize() and ...BlockSize().
+// Element::ShouldUpdateLastRememberedInlineSize() and ...BlockSize(). The scope
+// of a view transition remembers both while the callback runs, as
+// ComputedStyle::EffectiveContainIntrinsicWidth() says.
 bool RemembersInlineSize(const ComputedStyle& style) {
-  return style.ContainIntrinsicInlineSize().HasAuto();
+  return style.ContainIntrinsicInlineSize().HasAuto() ||
+         style.HasSizeContainmentForViewTransitionScope();
 }
 
 bool RemembersBlockSize(const ComputedStyle& style) {
-  return style.ContainIntrinsicBlockSize().HasAuto();
+  return style.ContainIntrinsicBlockSize().HasAuto() ||
+         style.HasSizeContainmentForViewTransitionScope();
 }
 
 bool GivesNoBox(const ComputedStyle& style) {
@@ -528,6 +532,12 @@ void DisplayLockContext::UpdateDescendantIsAnchorTarget() {
     SetRenderAffectingState(RenderAffectingState::kDescendantIsAnchorTarget,
                             is_target);
   }
+}
+
+void DisplayLockContext::SetDescendantIsViewTransitionElement(
+    bool is_participant) {
+  SetRenderAffectingState(
+      RenderAffectingState::kDescendantIsViewTransitionElement, is_participant);
 }
 
 void DisplayLockContext::SetRenderAffectingState(RenderAffectingState state,

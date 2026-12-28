@@ -90,6 +90,7 @@
 #include "mitto/dom/compare_positions.h"
 #include "mitto/dom/display_lock_context.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/flat_tree.h"
@@ -534,6 +535,19 @@ void DisplayLockDocumentState::ElementAddedToTopLayer(Element& element) {
     context->NotifyHasTopLayerElement();
   }
   MarkAncestorContextsHaveTopLayerElement(element);
+}
+
+void DisplayLockDocumentState::DidChangeViewTransitionElements() {
+  const DocumentViewTransitions* const transitions =
+      document_->GetViewTransitions();
+  for (DisplayLockContext* const context : contexts_.ToVector()) {
+    if (context) {
+      // One that takes part itself keeps its contents skipped.
+      context->SetDescendantIsViewTransitionElement(
+          transitions &&
+          transitions->HasDocumentParticipantIn(context->GetElement()));
+    }
+  }
 }
 
 void DisplayLockDocumentState::ElementRemovedFromTopLayer() {

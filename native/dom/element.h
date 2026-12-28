@@ -66,6 +66,7 @@
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-forward.h"
+#include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-traced-handle.h"
 
@@ -105,6 +106,7 @@ class ScrollPromiseResolver;
 class ScrollStateQuerySnapshot;
 class ShadowRoot;
 class StyleEngine;
+class ViewTransition;
 class StylePropertyMap;
 class StylePropertyMapReadOnly;
 struct FocusParams;
@@ -231,6 +233,17 @@ class Element : public Node {
   DOMRectList* GetClientRects();
   DOMRect* GetBoundingClientRectForBinding();
   bool CheckVisibility(const bindings::CheckVisibilityOptions& options);
+  // Those of ViewTransitionSupplement's that the interface has. An empty
+  // function is none.
+  ViewTransition* StartViewTransition(
+      bindings::ExceptionState& exception_state);
+  ViewTransition* StartViewTransition(
+      v8::Local<v8::Function> update,
+      bindings::ExceptionState& exception_state);
+  ViewTransition* StartViewTransition(
+      const bindings::ViewTransitionOptions& options,
+      bindings::ExceptionState& exception_state);
+  ViewTransition* ActiveViewTransition() const;
   int32_t ScrollWidth();
   int32_t ScrollHeight();
   // How far its box has scrolled, or the viewport for the scrolling element,

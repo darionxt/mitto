@@ -174,8 +174,9 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
     controller->UpdateAnimationTime(frame_time);
     all_controllers.push_back(controller->GetWeakPtr());
     // LocalFrameView::CanThrottleRendering(): a child frame's view throttles
-    // until its document's rendering begins.
-    if (controller->LifecycleUpdatesDeferred()) {
+    // until its document's rendering begins, and while a view transition holds
+    // the old state on the display.
+    if (!controller->CanBeginFrames()) {
       continue;
     }
     controllers.push_back(controller->GetWeakPtr());
@@ -288,6 +289,13 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
        controllers) {
     if (controller) {
       controller->RunPostLifecycleSteps();
+    }
+  }
+  // LayerTreeHost::WillCommit().
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->WillCommitFrame();
     }
   }
   // PostAnimate(): the clocks stand still until the next frame if it comes for

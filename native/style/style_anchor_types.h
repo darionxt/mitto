@@ -42,6 +42,7 @@
 // Upstream: third_party/blink/renderer/core/style/scoped_css_name.h
 // Upstream: third_party/blink/renderer/core/style/style_name_scope.h
 // Upstream: third_party/blink/renderer/core/style/style_position_anchor.h
+// Upstream: third_party/blink/renderer/core/style/style_view_transition_name.h
 
 #ifndef MITTO_STYLE_STYLE_ANCHOR_TYPES_H_
 #define MITTO_STYLE_STYLE_ANCHOR_TYPES_H_
@@ -151,6 +152,33 @@ class StyleKeywordOrName {
  private:
   CssValueId keyword_ = CssValueId::kInvalid;
   ScopedCssName name_;
+};
+
+// What view-transition-name gives: a name, or one for each element, as
+// `match-element` asks for. `auto` is for a feature that Chrome has off.
+class StyleViewTransitionName
+    : public base::RefCounted<StyleViewTransitionName> {
+ public:
+  // `match-element`, which counts in the document's tree, whatever tree its
+  // style sheet is of.
+  StyleViewTransitionName();
+  explicit StyleViewTransitionName(ScopedCssName name);
+  StyleViewTransitionName(const StyleViewTransitionName&) = delete;
+  StyleViewTransitionName& operator=(const StyleViewTransitionName&) = delete;
+
+  bool operator==(const StyleViewTransitionName& other) const {
+    return name_ == other.name_;
+  }
+
+  bool IsMatchElement() const { return name_.name.empty(); }
+  // Empty for `match-element`.
+  const ScopedCssName& Name() const { return name_; }
+
+ private:
+  friend class base::RefCounted<StyleViewTransitionName>;
+  ~StyleViewTransitionName();
+
+  const ScopedCssName name_;
 };
 
 // An end of what position-area picks in one axis. But for the first three and

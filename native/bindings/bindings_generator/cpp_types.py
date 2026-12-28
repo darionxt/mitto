@@ -395,9 +395,14 @@ class TypeMapper:
         if kind is TypeKind.CALLBACK_FUNCTION:
             # Empty for null, when the type is nullable.
             return "v8::Local<v8::Function>"
-        if kind is TypeKind.FROZEN_ARRAY and idl_type.nullable and not self._holds_no_object(idl_type.members[0]):
+        if (
+            kind in (TypeKind.FROZEN_ARRAY, TypeKind.SEQUENCE)
+            and idl_type.nullable
+            and not self._holds_no_object(idl_type.members[0])
+        ):
             # Empty for null and undefined, as Blink's IDLNullable<IDLArray<T>> takes them, such as for the frozen
-            # arrays of elements that reflect ARIA's relationships.
+            # arrays of elements that reflect ARIA's relationships, and its IDLNullable<IDLSequence<T>>, such as for
+            # ViewTransitionOptions' types.
             element = self.value_type(idl_type.members[0], where)
             return f"const std::optional<std::vector<{element}>>&"
         if kind in (TypeKind.SEQUENCE, TypeKind.OBSERVABLE_ARRAY) and not idl_type.nullable:
@@ -922,8 +927,9 @@ class TypeMapper:
                 lines.append("} else {")
             lines += [f"  exception_state.ThrowTypeError({message});", f"  {site.fail}", "}"]
             return lines
-        if kind is TypeKind.FROZEN_ARRAY:
-            # A nullable frozen array, which argument_type() allows: none for null and undefined, else a sequence.
+        if kind is TypeKind.FROZEN_ARRAY or (kind is TypeKind.SEQUENCE and idl_type.nullable):
+            # A nullable frozen array or sequence, which argument_type() allows: none for null and undefined, else a
+            # sequence.
             element_type = idl_type.members[0]
             element = self._name("element")
             item = self._name("item")
@@ -1155,7 +1161,7 @@ class TypeMapper:
         if kind is TypeKind.STRING and literal.startswith('"'):
             return literal if idl_type.name == "ByteString" else "u" + literal
         if (
-            kind in (TypeKind.STRING, TypeKind.FLOATING_POINT, TypeKind.INTEGER)
+            kind in (TypeKind.STRING, TypeKind.FLOATING_POINT, TypeKind.INTEGER, TypeKind.SEQUENCE)
             and idl_type.nullable
             and literal == "null"
         ):

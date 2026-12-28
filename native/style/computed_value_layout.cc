@@ -922,6 +922,15 @@ scoped_refptr<const CssValue> ValueOf(const StyleNameScope& scope,
   NOTREACHED();
 }
 
+scoped_refptr<const CssValue> ValueOf(const StyleViewTransitionName* name,
+                                      const ComputedStyle& style) {
+  if (!name) {
+    return NoneValue();
+  }
+  return name->IsMatchElement() ? KeywordValue(CssValueId::kMatchElement)
+                                : NameValue(name->Name().name);
+}
+
 scoped_refptr<const CssValue> SpaceSeparatedNames(
     const std::vector<std::u16string>& names,
     const ComputedStyle& style) {

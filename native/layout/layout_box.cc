@@ -90,10 +90,15 @@ LayoutUnit ContainedSizeOf(const LayoutBox& box,
                            const StyleIntrinsicLength& length,
                            const std::optional<LayoutUnit>& (
                                DisplayLockContext::*last_remembered)() const) {
-  const Element* const element = length.HasAuto() ? box.GetElement() : nullptr;
+  // EffectiveContainIntrinsicInlineSize() and its twin: the scope of a view
+  // transition remembers its size whatever the length says.
+  const bool is_transition_scope =
+      box.Style().HasSizeContainmentForViewTransitionScope();
+  const Element* const element =
+      length.HasAuto() || is_transition_scope ? box.GetElement() : nullptr;
   const DisplayLockContext* const context =
       element ? element->GetDisplayLockContext() : nullptr;
-  if (context && HidesContent(*element, box.Style())) {
+  if (context && (is_transition_scope || HidesContent(*element, box.Style()))) {
     if (const std::optional<LayoutUnit>& size = (context->*last_remembered)()) {
       // It is in CSS pixels, which the zoom takes back to those of layout.
       return LayoutUnit::FromFloatRound(*size * box.Style().EffectiveZoom());

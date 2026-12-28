@@ -183,6 +183,7 @@
 #include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_rule_collector.h"
 #include "mitto/dom/html_dialog_element.h"
@@ -205,6 +206,7 @@
 #include "mitto/dom/style_adjuster.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/dom/view_transition_run.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -482,8 +484,29 @@ std::vector<scoped_refptr<const RuleSet>> UserAgentRules(const Element& element,
   if (const std::optional<DefaultStyleSheet> sheet =
           SheetOfPseudoElement(pseudo_id)) {
     rules.push_back(engine.DefaultRules(*sheet));
+    if (const ViewTransitionRun* const transition =
+            *sheet == DefaultStyleSheet::kViewTransition
+                ? DocumentViewTransitions::RunOf(element)
+                : nullptr) {
+      // ActiveViewTransitionStyle().
+      if (scoped_refptr<const RuleSet> own = transition->UserAgentRules()) {
+        rules.push_back(std::move(own));
+      }
+    }
   }
   return rules;
+}
+
+// The classes of the group of `name` in the view transition of `element`.
+std::vector<std::u16string> ViewTransitionClassesOf(const Element& element,
+                                                    PseudoId pseudo_id,
+                                                    std::u16string_view name) {
+  const ViewTransitionRun* const transition =
+      SheetOfPseudoElement(pseudo_id) == DefaultStyleSheet::kViewTransition
+          ? DocumentViewTransitions::RunOf(element)
+          : nullptr;
+  return transition ? transition->ClassesOf(name)
+                    : std::vector<std::u16string>();
 }
 
 // Finds the rules for one element, or for one pseudo-element of it.
@@ -507,6 +530,8 @@ class RuleMatcher {
         pseudo_id_(pseudo_id),
         tree_root_(element.TreeRoot()),
         corresponding_element_(CorrespondingElementOf(element)),
+        view_transition_classes_(
+            ViewTransitionClassesOf(element, pseudo_id, pseudo_argument)),
         target_{.element = &element,
                 .shadow_host = corresponding_element_
                                    ? nullptr
@@ -516,6 +541,7 @@ class RuleMatcher {
                                        ? base::span<const PseudoId>()
                                        : base::span_from_ref(pseudo_id_),
                 .pseudo_argument = pseudo_argument,
+                .view_transition_classes = view_transition_classes_,
                 .scroll_container_style = element_style,
                 .scrollbar = scrollbar},
         result_(result),
@@ -743,6 +769,8 @@ class RuleMatcher {
   const PseudoId pseudo_id_;
   Node& tree_root_;
   const Element* const corresponding_element_;
+  // What `target_` points to.
+  const std::vector<std::u16string> view_transition_classes_;
   const StyleTarget target_;
   MatchResult& result_;
   ContainerQueryEvaluator containers_;

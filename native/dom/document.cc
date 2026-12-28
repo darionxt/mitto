@@ -148,6 +148,7 @@
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/document_script_runner.h"
 #include "mitto/dom/document_type.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/document_xslt.h"
 #include "mitto/dom/dom_implementation.h"
 #include "mitto/dom/editor.h"
@@ -476,6 +477,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(frame_scrolling_);
   visitor->Trace(paint_timing_);
   visitor->Trace(layout_shift_tracker_);
+  visitor->Trace(view_transitions_);
   visitor->Trace(display_lock_document_state_);
   visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
@@ -1316,6 +1318,9 @@ void Document::DispatchVisibilityChange() {
     Event* const event = Event::Create(type, init);
     event->SetTrusted(true);
     DispatchEvent(event);
+  }
+  if (view_transitions_) {
+    view_transitions_->DidChangeVisibilityState();
   }
 }
 
@@ -2973,6 +2978,43 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
       return navigation_scroll_ && navigation_scroll_->AwaitsLayout();
   }
   NOTREACHED();
+}
+
+DocumentViewTransitions& Document::EnsureViewTransitions() {
+  if (!view_transitions_) {
+    view_transitions_ =
+        bindings::MakeGarbageCollected<DocumentViewTransitions>(*this);
+  }
+  return *view_transitions_;
+}
+
+bool Document::NeedsStyleOrLayoutUpdate() const {
+  const LayoutView* const view = GetLayoutView();
+  return (style_engine_ && style_engine_->AwaitsUpdate()) ||
+         (view && view->NeedsLayout());
+}
+
+ViewTransition* Document::StartViewTransition(
+    bindings::ExceptionState& exception_state) {
+  return DocumentViewTransitions::Start(DocumentElement(), {}, {});
+}
+
+ViewTransition* Document::StartViewTransition(
+    v8::Local<v8::Function> update,
+    bindings::ExceptionState& exception_state) {
+  return DocumentViewTransitions::Start(DocumentElement(), update, {});
+}
+
+ViewTransition* Document::StartViewTransition(
+    const bindings::ViewTransitionOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return DocumentViewTransitions::Start(
+      DocumentElement(), options.update,
+      options.types.value_or(std::vector<std::u16string>()));
+}
+
+ViewTransition* Document::ActiveViewTransition() const {
+  return DocumentViewTransitions::ActiveOf(*this);
 }
 
 // LocalFrameView::PerformLayout()'s `first_layout_with_body_`.

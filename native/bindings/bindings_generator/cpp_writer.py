@@ -1330,7 +1330,8 @@ class _InterfaceWriter:
         setTimeout() has, a dictionary, as CookieStore's get() has, a sequence, as PresentationRequest's constructor
         has, or an interface, as FormData's append() has, in the other, or a sequence in one and a dictionary in the
         other, as MessagePort's postMessage() has, or an interface in one and a dictionary in the other, as
-        setHTMLUnsafe() has, or two interfaces, as URL's createObjectURL() has: the
+        setHTMLUnsafe() has, or two interfaces, as URL's createObjectURL() has, or a callback function in one and a
+        dictionary in the other, as startViewTransition() has: the
         statements before the test of Web IDL's overload resolution that chooses the other overload for the value given
         there, the test, the statements after the overload it chooses, and the two overloads, the one that the test
         chooses first. With `count`, only the first `count` arguments of each are compared, for a call given that
@@ -1359,6 +1360,16 @@ class _InterfaceWriter:
             # A callable value chooses the callback function, and anything else the string, which every value
             # converts to.
             chosen_kind, test = TypeKind.CALLBACK_FUNCTION, f"info[{index}]->IsFunction()"
+        elif kinds == {TypeKind.CALLBACK_FUNCTION, TypeKind.DICTIONARY}:
+            # A callable value chooses the callback function, undefined, null and any other object the dictionary, and
+            # nothing else either, which fails overload resolution, as bind_gen's dispatcher tests them.
+            chosen_kind, test = TypeKind.CALLBACK_FUNCTION, f"info[{index}]->IsFunction()"
+            after = [
+                f"if (!info[{index}]->IsNullOrUndefined() && !info[{index}]->IsObject()) {{",
+                '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                "  return;",
+                "}",
+            ]
         elif kinds == {TypeKind.DICTIONARY, TypeKind.STRING}:
             # undefined, null and any object choose the dictionary, and anything else the string.
             chosen_kind = TypeKind.DICTIONARY

@@ -59,6 +59,7 @@
 #include "base/notreached.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -71,6 +72,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text_control_element.h"
+#include "mitto/dom/view_transition_run.h"
 #include "mitto/dom/window.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_height.h"
@@ -529,6 +531,26 @@ bool IsOverflowClipOrVisible(EOverflow overflow) {
 
 // An axis that scrolls leaves the other one clipped, but not visible:
 // https://drafts.csswg.org/css-overflow-3/#overflow-propagation
+// StyleAdjuster::RunUncacheableStyleAdjustment(), of a document that has had a
+// view transition.
+void AdjustForViewTransition(const Element& element,
+                             ComputedStyleBuilder& builder) {
+  if (const ViewTransitionRun* const transition =
+          DocumentViewTransitions::RunOf(element)) {
+    if (!transition->HasDocumentScope()) {
+      builder.SetHasLayoutContainmentForViewTransitionScope(true);
+      if (transition->NeedsContainmentForDurationOfCapture()) {
+        builder.SetHasSizeContainmentForViewTransitionScope(true);
+      }
+      builder.SetViewTransitionScope(EViewTransitionScope::kAll);
+    }
+    builder.SetForcesStackingContext(true);
+  }
+  if (element.GetDocument().GetViewTransitions()->RunOfParticipant(element)) {
+    builder.SetElementIsViewTransitionParticipant();
+  }
+}
+
 void AdjustOverflow(ComputedStyleBuilder& builder) {
   if (builder.IsDisplayTable() &&
       !(IsOverflowClipOrVisible(builder.OverflowX()) &&
@@ -761,6 +783,9 @@ void AdjustComputedStyle(const Element& element, StyleResolverState& state) {
                        element.FindAttribute(u"controls") &&
                        builder.GetPosition() == EPosition::kStatic)))) {
     builder.SetForcesStackingContext(true);
+  }
+  if (is_element && element.GetDocument().GetViewTransitions()) {
+    AdjustForViewTransition(element, builder);
   }
 
   if (builder.OverflowX() != EOverflow::kVisible ||
