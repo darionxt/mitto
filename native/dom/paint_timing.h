@@ -60,6 +60,7 @@ class LayoutObject;
 class Node;
 class Performance;
 class Resource;
+struct StyleChangeTask;
 
 class PaintTiming final : public cppgc::GarbageCollected<PaintTiming> {
  public:
@@ -88,6 +89,10 @@ class PaintTiming final : public cppgc::GarbageCollected<PaintTiming> {
   // The number of the frame that comes next, or runs.
   static constexpr uint32_t kFirstFrame = 1;
   uint32_t NextFrame() const { return next_frame_; }
+
+  // Whether Blink may have had a frame after `change` that the Page has not. It
+  // gives the elements their boxes.
+  bool MayHaveLeftOutFrameSince(const StyleChangeTask& change) const;
 
   // In a frame: the document is laid out for LayoutReason::kPaintTiming.
   void DidUpdateLayoutInFrame() { needs_look_ = true; }

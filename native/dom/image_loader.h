@@ -55,6 +55,7 @@
 #include "base/time/time.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resource.h"
+#include "mitto/dom/style_version.h"
 #include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -125,7 +126,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   uint32_t FrameOfFirstPaint(const Resource& image) const {
     return &image == first_painted_image_.Get() ? frame_of_first_paint_ : 0;
   }
-  // When that was, or null.
+  // When the element's box has heard of `image`, or null. One that Blink had
+  // before the Page has it heard at the end of that frame at the latest.
   base::TimeTicks TimeOfFirstPaint(const Resource& image) const {
     return &image == first_painted_image_.Get() ? time_of_first_paint_
                                                 : base::TimeTicks();
@@ -267,6 +269,10 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   cppgc::WeakMember<const Resource> first_painted_image_;
   uint32_t frame_of_first_paint_ = 0;
   base::TimeTicks time_of_first_paint_;
+  // Whether the element has no box yet, which hears of the image as it comes.
+  bool awaits_box_ = false;
+  // When the element came into its tree, or got the loader.
+  StyleChangeTask insertion_ = StyleChangeTask::Current();
   LazyImageLoadState lazy_image_load_state_ = LazyImageLoadState::kNone;
   bool suppress_error_events_ = false;
   // The microtask that waits to run "update the image data", by number.

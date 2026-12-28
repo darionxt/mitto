@@ -722,6 +722,9 @@ ImageVisibility ImageLoader::GetImageVisibility() const {
 }
 
 void ImageLoader::OnAttachLayoutTree() {
+  if (std::exchange(awaits_box_, false)) {
+    time_of_first_paint_ = base::TimeTicks::Now();
+  }
   LayoutImageResource* const image_resource = GetLayoutImageResource();
   if (image_resource && !image_resource->HasImage()) {
     image_resource->SetImageResource(image_content_.Get());
@@ -746,6 +749,8 @@ const ImageLoader* ImageLoader::Of(const Element& element) {
 
 void ImageLoader::DidInsertElement() {
   first_painted_image_ = nullptr;
+  awaits_box_ = false;
+  insertion_ = StyleChangeTask::Current();
   // One that is still to come says so itself.
   if (image_content_ && image_complete_) {
     NoteFirstPaint();
@@ -760,6 +765,8 @@ void ImageLoader::NoteFirstPaint() {
     first_painted_image_ = image_content_.Get();
     frame_of_first_paint_ = timing->DidInsertContent();
     time_of_first_paint_ = base::TimeTicks::Now();
+    awaits_box_ = !element_->GetLayoutObject() &&
+                  !timing->MayHaveLeftOutFrameSince(insertion_);
   }
 }
 

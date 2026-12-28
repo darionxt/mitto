@@ -334,7 +334,9 @@ class PaintTiming::Painter final : public ContentfulPaints::Client {
                                             ? base::TimeTicks()
                                             : TimesOf(frame).first_content;
     const base::TimeTicks time_of_element =
-        loader ? loader->TimeOfFirstPaint(image.resource) : base::TimeTicks();
+        loader ? std::min(loader->TimeOfFirstPaint(image.resource),
+                          TimesOf(frame).rendering_update_end)
+               : base::TimeTicks();
     return {frame, std::max({load_end, time_of_box, time_of_element})};
   }
 
@@ -583,6 +585,13 @@ uint32_t PaintTiming::NoteNewContent() {
     }
   }
   return next_frame_;
+}
+
+bool PaintTiming::MayHaveLeftOutFrameSince(
+    const StyleChangeTask& change) const {
+  // The next frame lays out the document if each change has it looked at.
+  const Window* const window = document_ ? document_->DefaultView() : nullptr;
+  return !LooksAtEachChange() && window && window->MayHaveHadFrameSince(change);
 }
 
 void PaintTiming::NotifyPaintFinished() {

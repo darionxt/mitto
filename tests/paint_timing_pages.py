@@ -102,6 +102,9 @@ _LOADS_LATE = """<img src=/last.svg width=1 height=1 style="position: absolute; 
 new PerformanceObserver(async () => { $THEN await pause(300); fetch("/mark/last"); }).observe({ type: "paint" });
 </script>"""
 _LAST = {"/last.svg": _image(1, 1, hold="last")}
+# An image that is there before its element has a box, and no frame between them.
+_KNOWN_IMAGE = """const image = new Image(60, 50); image.id = "i"; image.src = "/image.svg"; await image.decode();
+document.body.append(image); const end = performance.now() + 20; while (performance.now() < end); performance.mark("f");"""
 _BEFORE_LOAD = """const [{ loadEventStart }] = performance.getEntriesByType("navigation");
 const first = performance.getEntriesByName("first-contentful-paint")[0].startTime;
 const before = (id) => { const entry = largest(id); return !!entry && first < entry.startTime && entry.startTime < loadEventStart; };"""
@@ -175,6 +178,46 @@ PAGES: dict[str, PaintedPage] = {
         + _BEFORE_LOAD
         + """const { loadTime, renderTime } = largest("i");
         return [said(), before("i"), first < loadTime, loadTime < renderTime];""",
+        is_observed=False,
+        routes=_LAST | {"/image.svg": _image(60, 50, hold="image")},
+    ),
+    # Its box, which the frame makes, hears of it later than the element.
+    "an_image_known_before_its_box": PaintedPage(
+        f"<script>(async () => {{ {_KNOWN_IMAGE} }})();</script>",
+        """await settled(); const [{ startTime }] = performance.getEntriesByName("f");
+        const { loadTime, renderTime } = largest("i"); return [said(), startTime <= loadTime, loadTime < renderTime];""",
+        routes={"/image.svg": _image(60, 50)},
+    ),
+    "an_image_laid_out_at_once": PaintedPage(
+        f"""<script>(async () => {{ {_KNOWN_IMAGE}
+        i.getBoundingClientRect(); performance.mark("g"); }})();</script>""",
+        """await settled(); const [f, g] = ["f", "g"].map((name) => performance.getEntriesByName(name)[0].startTime);
+        const { loadTime, renderTime } = largest("i");
+        return [said(), f <= loadTime, loadTime <= g, g < renderTime];""",
+        routes={"/image.svg": _image(60, 50)},
+    ),
+    "an_image_known_before_the_load": PaintedPage(
+        _TEXT + _LOADS_LATE.replace("$THEN", _KNOWN_IMAGE),
+        _ASKED_LATE
+        + _BEFORE_LOAD
+        + """const [{ startTime }] = performance.getEntriesByName("f"); const { loadTime, renderTime } = largest("i");
+        return [said(), before("i"), startTime <= loadTime, loadTime < renderTime];""",
+        is_observed=False,
+        routes=_LAST | {"/image.svg": _image(60, 50)},
+    ),
+    # The element has had its box for some frames when the image comes, and nothing asks for its layout until later.
+    "a_late_image_before_the_load": PaintedPage(
+        _TEXT
+        + _LOADS_LATE.replace(
+            "$THEN",
+            """document.body.insertAdjacentHTML("beforeend", `<img id=i src=/image.svg width=60 height=50>`);
+            await pause(100); performance.mark("f"); fetch("/mark/image");
+            await new Promise((resolve) => (i.onload = resolve)); performance.mark("g");""",
+        ),
+        _ASKED_LATE
+        + _BEFORE_LOAD
+        + """const [f, g] = ["f", "g"].map((name) => performance.getEntriesByName(name)[0].startTime);
+        const { loadTime } = largest("i"); return [said(), before("i"), f < loadTime, loadTime <= g];""",
         is_observed=False,
         routes=_LAST | {"/image.svg": _image(60, 50, hold="image")},
     ),
