@@ -20,6 +20,7 @@ from typing import Any, Final, Protocol, cast
 
 __all__ = [
     "CODE",
+    "OUT_OF_BOUNDS",
     "RIGHT_MODIFIERS",
     "SHIFTED",
     "ActionError",
@@ -52,6 +53,9 @@ _MODIFIERS: Final = tuple(RIGHT_MODIFIERS.values())
 
 SHIFTED: Final = frozenset('ABCDEFGHIJKLMNOPQRSTUVWXYZ~!@#$%^&*()_+{}|:"<>?')
 """The characters that a US keyboard types with Shift."""
+
+OUT_OF_BOUNDS: Final = "move target out of bounds"
+"""WebDriver's error for a pointer that would leave the viewport, whose words a test may show."""
 
 
 class ActionError(Exception):

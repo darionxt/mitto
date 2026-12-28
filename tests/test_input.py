@@ -399,8 +399,8 @@ def test_actions_are_played_tick_by_tick(typist: Typist) -> None:
         _Event(0, "+ShiftLeft", 2),
         _Event(0.01, "pause"),
         _Event(0.04, "pause"),
-        _Event(0.04, "+KeyA", 2, "a"),
-        _Event(0.04, "-KeyA", 2, "a"),
+        _Event(0.04, "+KeyA", 2, "A"),
+        _Event(0.04, "-KeyA", 2, "A"),
         _Event(0.09, "pause"),
     ]
 
@@ -428,6 +428,23 @@ def test_each_action_is_a_step_of_its_own(typist: Typist) -> None:
 )
 def test_actions_take_the_values_that_chromedriver_does(typist: Typist, value: str, event: _Event) -> None:
     assert list(_read(_perform(typist, _keys(_action("keyDown", value))))) == [event]
+
+
+@pytest.mark.parametrize("shift", ["\ue008", "\ue050"])
+@pytest.mark.parametrize(("value", "typed"), [("a", "A"), ("A", "A"), ("8", "*"), ("\ue018", ":"), ("é", "é")])
+def test_a_key_types_its_second_character_while_its_source_holds_shift(
+    typist: Typist, shift: str, value: str, typed: str
+) -> None:
+    held = _perform(typist, _keys(_action("keyDown", shift), _action("keyDown", value)))
+    assert [event.character for event in _read(held)] == ["", typed]
+    (up, release) = _read(_perform(typist, _keys(_action("keyUp", shift), _action("keyUp", value))))
+    assert (up.character, release.character) == ("", {"\ue018": ";"}.get(value, value))
+
+
+def test_shift_counts_for_its_own_source_alone(typist: Typist) -> None:
+    _perform(typist, {**_keys(_action("keyDown", "\ue008")), "id": "left"})
+    (event,) = _read(_perform(typist, {**_keys(_action("keyDown", "a")), "id": "right"}))
+    assert event.character == "a"
 
 
 def test_actions_release_only_what_is_down(typist: Typist) -> None:

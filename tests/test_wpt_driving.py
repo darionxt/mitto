@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import pytest
 
-from mitto._errors import PageTimeoutError
+from mitto._errors import PageInputError, PageTimeoutError
 from tools.wpt import driving_chrome, driving_page
 from tools.wpt.chrome_keys import ALT, CONTROL, META, SHIFT, action_event, stroke_events, uses_clipboard
 from tools.wpt.debugging import ChromeError, DetachedError, NoAnswerError, RefusedError
@@ -645,6 +645,18 @@ class ScriptedPage:
             self.input += [(self._clock.now, action["type"]) for action in source["actions"]]
             if source["type"] == "key":
                 self.keys += [(source["id"], action["type"], action["value"]) for action in source["actions"]]
+
+
+def test_a_place_outside_the_viewport_has_webdriver_s_error(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(driving_page, "time", clock)
+    page = ScriptedPage(clock)
+
+    def refuse(sources: Sequence[Source], **options: object) -> None:
+        raise PageInputError("the pointer would go to 801,0, which is outside the viewport")
+
+    monkeypatch.setattr(page, "_perform_actions", refuse)
+    with pytest.raises(ActionError, match=r"^move target out of bounds$"):
+        PageWindow(cast(Any, page), 110.0).perform([_pointer({"type": "pointerMove", "x": 801, "y": 0})])
 
 
 def test_a_click_that_counts_anew_waits_on_the_runner_s_time(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
