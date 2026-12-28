@@ -227,6 +227,16 @@ bool SimpleFontData::ShouldSkipDrawing() const {
   return custom_font_data_ && custom_font_data_->ShouldSkipDrawing();
 }
 
+uint32_t SimpleFontData::FrameWithoutWait(uint32_t frame) const {
+  const FramesOfWait wait = GetFramesOfWait();
+  return wait.begin && frame >= wait.begin ? std::max(frame, wait.end) : frame;
+}
+
+FramesOfWait SimpleFontData::GetFramesOfWait() const {
+  return custom_font_data_ ? custom_font_data_->GetFramesOfWait()
+                           : FramesOfWait();
+}
+
 bool SimpleFontData::HasCharacter(uint32_t character) const {
   return platform_data_.face().GlyphForCharacter(character).has_value();
 }

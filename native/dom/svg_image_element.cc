@@ -59,6 +59,12 @@ void SVGImageElement::Trace(cppgc::Visitor* visitor) const {
   SVGGraphicsElement::Trace(visitor);
 }
 
+Node::InsertionNotificationRequest SVGImageElement::InsertedInto(
+    Node& insertion_point) {
+  image_loader_->DidInsertElement();
+  return SVGGraphicsElement::InsertedInto(insertion_point);
+}
+
 SVGAnimatedLength* SVGImageElement::X() {
   return AnimatedLength(u"x", SVGLengthMode::kWidth,
                         SVGAnimatedLength::Initial::kUnitlessZero);

@@ -65,6 +65,7 @@
 #include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/snap_event.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
@@ -205,6 +206,9 @@ void FrameScrolling::DidScroll(const ScrollableArea& area, ScrollType type) {
     frames->SetNeedsCommit();
   }
   document_->DidScroll();
+  if (PaintTiming* const timing = document_->GetPaintTiming()) {
+    timing->NotifyScroll(type);
+  }
   document_->EnsureNavigationScroll().DidScroll(area.IsViewport(), type);
 }
 

@@ -529,6 +529,33 @@ void StyleEngine::ClearStylesIn(Element& container) {
   outdated_from = std::max(outdated_from, version_);
 }
 
+bool StyleEngine::HasOutdatedStylesIn(Element& container,
+                                      bool counts_cleared) const {
+  std::vector<Element*> pending = {&container};
+  while (!pending.empty()) {
+    Element* const parent = pending.back();
+    pending.pop_back();
+    for (Node* const child : FlatTreeChildren(*parent)) {
+      if (!child->IsElementNode()) {
+        continue;
+      }
+      auto& element = static_cast<Element&>(*child);
+      const Element::StyleMarks& marks = element.GetStyleMarks();
+      const ComputedStyle* const style = element.LastComputedStyle().get();
+      const bool has_style =
+          style && element.ComputedStyleVersion() >= valid_from_;
+      if (marks.is_outdated || marks.has_own_new_style ||
+          (!has_style && counts_cleared)) {
+        return true;
+      }
+      if (!style || style->Display() != EDisplay::kNone) {
+        pending.push_back(&element);
+      }
+    }
+  }
+  return false;
+}
+
 void StyleEngine::UpdateStylesFrom(Element& root,
                                    BoxTree* box_tree,
                                    const Element* last) {

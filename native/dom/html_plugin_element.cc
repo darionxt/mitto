@@ -305,6 +305,7 @@ Node::InsertionNotificationRequest HTMLPlugInElement::InsertedInto(
 void HTMLPlugInElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFrameOwnerElement::Trace(visitor);
   visitor->Trace(image_loader_);
+  visitor->Trace(former_document_);
 }
 
 void HTMLPlugInElement::DidMoveToNewDocument(Document& old_document) {
@@ -383,6 +384,8 @@ void HTMLPlugInElement::AttachLayoutTree() {
     plugin_is_available_ = true;
   }
   PluginUpdates& updates = GetDocument().GetPluginUpdates();
+  former_document_ = nullptr;
+  DidGetEmbeddedObject();
   if (ContentFrame() && !dispose_view_) {
     // The frame that the element kept, which loads nothing again.
     has_embedded_view_ = true;
@@ -399,6 +402,21 @@ void HTMLPlugInElement::AttachLayoutTree() {
     updates.ScheduleLayout(*this);
   }
   dispose_view_ = false;
+}
+
+void HTMLPlugInElement::DidGetEmbeddedObject() {
+  if (!dispose_view_) {
+    return;
+  }
+  const Window* const window = ContentWindow();
+  former_document_ =
+      window && window->HasDocument() ? &window->GetDocument() : nullptr;
+}
+
+bool HTMLPlugInElement::HasFrameViewInBox() const {
+  const Window* const window = ContentWindow();
+  return window && window->HasDocument() &&
+         &window->GetDocument() != former_document_.Get();
 }
 
 void HTMLPlugInElement::DetachLayoutTree() {

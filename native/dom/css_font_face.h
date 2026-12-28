@@ -81,6 +81,9 @@ class CssFontFace final : public cppgc::GarbageCollected<CssFontFace> {
   // whether it was the first one, whose font text takes or no longer waits for.
   void DidBeginLoad();
   bool FontLoaded(CssFontFaceSource& source);
+  // The text that waits for `source` shows in a font that stands in from now
+  // on, or no longer. Whether that is the first one.
+  bool FallbackVisibilityChanged(CssFontFaceSource& source);
 
   // The font for a style, or null if no source has one.
   scoped_refptr<const fonts::SimpleFontData> GetFontData(

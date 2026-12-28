@@ -61,6 +61,7 @@ class SegmentedFontData : public FontData {
   bool IsLoading() const override;
   bool IsLoadingFallback() const override;
   bool ShouldSkipDrawing() const override;
+  uint32_t FrameWithoutWait(uint32_t frame) const override;
   const SegmentedFontData* AsSegmented() const override;
 
  private:

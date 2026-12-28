@@ -253,6 +253,11 @@ class FrameWidget {
   // PageAnimator::AssumeChangesShown() as input comes, unless what waits for
   // the display has yet to see a frame.
   void WillHandleInput();
+  // WebFrameWidgetImpl::NotifyInputObservers(): input that the process of
+  // `local_root` gets ends the largest paint of the focused frame's document,
+  // if that frame is of this process. Only that which the mouse does by moving
+  // does not, nor the end of a key, nor what a drag does.
+  void NotifyInputObservers(const Frame& local_root);
   void RequestFrameForPresentation();
 
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);

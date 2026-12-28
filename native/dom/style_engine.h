@@ -171,6 +171,10 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // For a container that has no size any more: whoever asks for the style of an
   // element in it gets a new one.
   void ClearStylesIn(Element& container);
+  // Whether an element in `container` is to get a new style for a change of its
+  // own, or has none yet. Those that ClearStylesIn() left without one count if
+  // `counts_cleared`.
+  bool HasOutdatedStylesIn(Element& container, bool counts_cleared) const;
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }

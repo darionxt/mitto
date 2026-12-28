@@ -36,7 +36,6 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance_event_timing.cc
-// Upstream: third_party/blink/renderer/core/timing/performance.cc
 
 #include "mitto/dom/performance_event_timing.h"
 
@@ -45,23 +44,12 @@
 #include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_performance_event_timing.h"
-#include "mitto/dom/document.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/performance.h"
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
-namespace {
-
-// Performance::CanExposeNode(). A pseudo-element is no target here: its
-// element is.
-bool CanExposeNode(const Node& node) {
-  return node.IsConnected() && !node.IsInShadowTree() &&
-         node.GetDocument().GetFrame();
-}
-
-}  // namespace
 
 // static
 PerformanceEventTiming* PerformanceEventTiming::Create(
@@ -126,7 +114,7 @@ double PerformanceEventTiming::ProcessingEnd() const {
 
 Node* PerformanceEventTiming::Target() const {
   Node* const target = target_.Get();
-  return target && CanExposeNode(*target) ? target : nullptr;
+  return target && Performance::CanExposeNode(*target) ? target : nullptr;
 }
 
 uint64_t PerformanceEventTiming::InteractionId() const {

@@ -28,6 +28,7 @@
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -54,6 +55,23 @@ Text::Text(Document& document, const std::u16string& data)
 
 const bindings::WrapperTypeInfo* Text::GetWrapperTypeInfo() const {
   return &bindings::V8Text::kWrapperTypeInfo;
+}
+
+Node::InsertionNotificationRequest Text::InsertedInto(Node& insertion_point) {
+  if (insertion_point.IsConnected() && Length()) {
+    if (PaintTiming* const timing = GetDocument().GetPaintTiming()) {
+      frame_of_first_paint_ = timing->DidInsertContent();
+    }
+  }
+  return CharacterData::InsertedInto(insertion_point);
+}
+
+void Text::DidGetData() {
+  PaintTiming* const timing =
+      IsConnected() ? GetDocument().GetPaintTiming() : nullptr;
+  if (timing) {
+    frame_of_first_paint_ = timing->DidInsertContent();
+  }
 }
 
 Text* Text::SplitText(uint32_t offset,

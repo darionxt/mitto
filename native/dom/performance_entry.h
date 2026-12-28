@@ -29,8 +29,8 @@
 //
 // Performance Timeline's PerformanceEntry: what each entry of the timeline
 // has, as Blink's class gives it. Its descendants without a class, such as
-// PerformancePaintTiming, are Known Gaps whose objects have an entry with
-// nothing behind them, as a Page paints nothing.
+// LayoutShift, are Known Gaps whose objects have an entry with nothing behind
+// them.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance_entry.h
 // Upstream: third_party/blink/renderer/core/timing/performance_entry.cc
@@ -40,6 +40,7 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -50,6 +51,13 @@
 namespace mitto {
 
 class V8ObjectBuilder;
+
+// When a frame's painting ended and when the display showed it, as a page reads
+// times.
+struct DOMPaintTimingInfo {
+  double paint_time = 0;
+  double presentation_time = 0;
+};
 
 class PerformanceEntry : public bindings::ScriptWrappable {
  public:
@@ -100,6 +108,9 @@ class PerformanceEntry : public bindings::ScriptWrappable {
   virtual double Duration() const;
   uint64_t NavigationId() const { return navigation_id_; }
   v8::Local<v8::Object> ToJSONForBinding() const;
+  // Those of PaintTimingMixin, which some descendants have.
+  double PaintTime() const;
+  std::optional<double> PresentationTime() const;
 
   // What the Performance Timeline uses.
   virtual Kind GetKind() const;
@@ -117,6 +128,9 @@ class PerformanceEntry : public bindings::ScriptWrappable {
  protected:
   // Adds what toJSON() gives, as BuildJSONValue() does.
   virtual void BuildJSONValue(V8ObjectBuilder& builder) const;
+  void SetPaintTimingInfo(const DOMPaintTimingInfo& info) {
+    paint_timing_info_ = info;
+  }
 
  private:
   const double duration_;
@@ -125,6 +139,7 @@ class PerformanceEntry : public bindings::ScriptWrappable {
   // The order in which the entries of the process were made.
   const uint64_t index_;
   const uint64_t navigation_id_;
+  std::optional<DOMPaintTimingInfo> paint_timing_info_;
 };
 
 // Blink's V8ObjectBuilder: an object that toJSON() gives, with data

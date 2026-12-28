@@ -52,6 +52,7 @@
 #include <optional>
 #include <string>
 
+#include "base/time/time.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resource.h"
 #include "ui/gfx/geometry/size.h"
@@ -114,6 +115,23 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // A lazy image that waits for the viewport loads now, with
   // `update_from_microtask` after a microtask also if the document has it.
   void LoadDeferredImage(bool update_from_microtask = false);
+
+  // That of an img, an image input, an SVG image or a video, null for another
+  // element.
+  static const ImageLoader* Of(const Element& element);
+
+  // PaintTiming::DidInsertContent(), as `image` or the element with it came
+  // into the document, or 0, as for one that is not the loader's.
+  uint32_t FrameOfFirstPaint(const Resource& image) const {
+    return &image == first_painted_image_.Get() ? frame_of_first_paint_ : 0;
+  }
+  // When that was, or null.
+  base::TimeTicks TimeOfFirstPaint(const Resource& image) const {
+    return &image == first_painted_image_.Get() ? time_of_first_paint_
+                                                : base::TimeTicks();
+  }
+  // The element has come into a tree.
+  void DidInsertElement();
 
   bool ImageComplete() const { return image_complete_; }
   Resource* GetContent() const { return image_content_.Get(); }
@@ -188,6 +206,7 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   LayoutImageResource* GetLayoutImageResource() const;
   void UpdateLayoutObject();
   void SetImageWithoutConsideringPendingLoadEvent(Resource* new_image_content);
+  void NoteFirstPaint();
   void ClearFailedUrl() {
     failed_load_url_.clear();
     redirect_blocked_ = false;
@@ -244,6 +263,10 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // hear of, is the URL that failed, so that the source loads again.
   bool redirect_blocked_ = false;
   bool image_complete_ = true;
+  // The image that the element shows in the document since that frame.
+  cppgc::WeakMember<const Resource> first_painted_image_;
+  uint32_t frame_of_first_paint_ = 0;
+  base::TimeTicks time_of_first_paint_;
   LazyImageLoadState lazy_image_load_state_ = LazyImageLoadState::kNone;
   bool suppress_error_events_ = false;
   // The microtask that waits to run "update the image data", by number.

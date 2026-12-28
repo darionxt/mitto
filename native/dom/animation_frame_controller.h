@@ -199,6 +199,9 @@ class AnimationFrameController {
   void AssumeChangesShown();
   // PaintTiming::NotifyPaintFinished(): a frame has painted the document.
   void NotifyPaintFinished();
+  // The same for the document's PaintTiming, once TakeUnshownChange() has been
+  // called, so that what waits for the display has no other frame come.
+  void MarkPaintTiming();
 
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.

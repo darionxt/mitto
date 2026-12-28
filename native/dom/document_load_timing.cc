@@ -48,6 +48,7 @@ void DocumentLoadTiming::Restart(base::TimeTicks start) {
   dom_content_loaded_event_start = base::TimeTicks();
   dom_content_loaded_event_end = base::TimeTicks();
   dom_complete = base::TimeTicks();
+  first_paint = base::TimeTicks();
   has_response = false;
   navigation = ResourceTimingInfo();
   connection_info = "unknown";

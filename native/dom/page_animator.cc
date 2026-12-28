@@ -269,6 +269,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
     if (controller) {
       controller->NotifyPaintFinished();
       needs_commit |= controller->TakeUnshownChange();
+      controller->MarkPaintTiming();
     }
   }
   // LocalFrameView::RunPostLifecycleSteps(), with the intersection observers of

@@ -249,6 +249,10 @@ WebInputEventResult FrameWidget::HandleKeyboardEvent(
     return WebInputEventResult::kHandledSuppressed;
   }
   const CurrentInputEvent::Scope current_input_event(event);
+  if (event.type != WebKeyboardEvent::Type::kKeyUp) {
+    NotifyInputObservers(
+        LocalRootOf(top_->GetFocusController().FocusedOrMainFrame()));
+  }
   // The default action of a key may run what takes its realm from the current
   // context, such as a navigation: that of the window which gets the event.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
@@ -856,6 +860,9 @@ void FrameWidget::DispatchMouseEvent(
   if (IsDragging()) {
     return;
   }
+  if (event.IsButton()) {
+    NotifyInputObservers(local_root);
+  }
   RunInContextOf(local_root, [&](Document& document) {
     EventHandler& event_handler = document.EnsureEventHandler();
     if (is_raw_update) {
@@ -1044,6 +1051,16 @@ void FrameWidget::DidFinishFrame(base::TimeTicks frame_time,
         ->PostDelayedTask(
             FROM_HERE, base::BindOnce(std::move(callback), presentation_time),
             delay);
+  }
+}
+
+void FrameWidget::NotifyInputObservers(const Frame& local_root) {
+  Frame& focused = top_->GetFocusController().FocusedOrMainFrame();
+  Document* const document = &LocalRootOf(focused) == &local_root
+                                 ? event_handling_util::DocumentOf(focused)
+                                 : nullptr;
+  if (document) {
+    document->DidGetInput();
   }
 }
 

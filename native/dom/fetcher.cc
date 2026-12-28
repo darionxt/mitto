@@ -86,10 +86,15 @@
 #include "mitto/dom/fetcher.h"
 
 #include <algorithm>
+#include <array>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/functional/callback_helpers.h"
 #include "base/notreached.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -104,6 +109,39 @@
 #include "url/url_constants.h"
 
 namespace mitto {
+
+namespace {
+
+// HttpResponseHeaders::GetContentLength() of the Content-Length `field`: what
+// its first value says, or -1.
+int64_t ContentLength(std::string_view field) {
+  const std::string_view first = base::TrimWhitespaceASCII(
+      field.substr(0, field.find(',')), base::TRIM_ALL);
+  int64_t length = -1;
+  if (first.starts_with('+') || !base::StringToInt64(first, &length)) {
+    return -1;
+  }
+  return std::max<int64_t>(length, -1);
+}
+
+// FilterSourceStream::GetContentEncodingTypes(): whether //net decodes a body
+// of the Content-Encoding `field`, which it leaves as it is if it does not know
+// one of its encodings.
+bool IsDecodedBody(std::string_view field) {
+  const std::vector<std::string_view> encodings = base::SplitStringPiece(
+      field, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_ALL);
+  return !encodings.empty() &&
+         std::ranges::all_of(encodings, [](std::string_view encoding) {
+           return std::ranges::any_of(
+               std::to_array<std::string_view>(
+                   {"br", "deflate", "gzip", "x-gzip", "zstd"}),
+               [&](std::string_view known) {
+                 return base::EqualsCaseInsensitiveASCII(encoding, known);
+               });
+         });
+}
+
+}  // namespace
 
 std::optional<FetchPriority> ComputeFetchPriority(bool lazy,
                                                   FetchPriorityHint hint,
@@ -159,6 +197,15 @@ FetchReferrerPolicy FetchReferrerPolicyFromString(std::u16string_view value) {
     }
   }
   return FetchReferrerPolicy::kDefault;
+}
+
+int64_t ExpectedContentLength(const FetchResponseHead& head) {
+  if (head.expected_length) {
+    return static_cast<int64_t>(*head.expected_length);
+  }
+  return IsDecodedBody(HeaderField(head.headers, "content-encoding"))
+             ? -1
+             : ContentLength(HeaderField(head.headers, "content-length"));
 }
 
 bool IsContentTypeOptionsNosniff(std::string_view headers) {

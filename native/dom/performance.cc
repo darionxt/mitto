@@ -71,12 +71,17 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_performance.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_counts.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/event_timing_queue.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/largest_contentful_paint.h"
 #include "mitto/dom/memory_info.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/paint_timing.h"
+#include "mitto/dom/performance_element_timing.h"
 #include "mitto/dom/performance_entry.h"
 #include "mitto/dom/performance_event_timing.h"
 #include "mitto/dom/performance_mark.h"
@@ -84,6 +89,7 @@
 #include "mitto/dom/performance_navigation.h"
 #include "mitto/dom/performance_navigation_timing.h"
 #include "mitto/dom/performance_observer.h"
+#include "mitto/dom/performance_paint_timing.h"
 #include "mitto/dom/performance_resource_timing.h"
 #include "mitto/dom/performance_timing.h"
 #include "mitto/dom/serialized_script_value.h"
@@ -104,6 +110,11 @@ constexpr uint32_t kDefaultResourceTimingBufferSize = 250;
 // Its kDefaultVisibilityStateEntrySize and kDefaultEventTimingBufferSize.
 constexpr size_t kMaxVisibilityStateEntries = 50;
 constexpr size_t kMaxEventTimingEntries = 150;
+// Its kDefaultPaintEntriesBufferSize, kDefaultLargestContenfulPaintSize and
+// kDefaultElementTimingBufferSize.
+constexpr size_t kMaxPaintEntries = 102;
+constexpr size_t kMaxLargestContentfulPaintEntries = 150;
+constexpr size_t kMaxElementTimingEntries = 150;
 
 // PerformanceTimelineEntryIdInfo's kMinId and kMaxIdForReset.
 constexpr int kMinNavigationId = 100;
@@ -259,6 +270,9 @@ void Performance::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(event_timings_);
   visitor->Trace(first_input_timing_);
   event_timing_buffer_.Trace(visitor);
+  paint_timing_buffer_.Trace(visitor);
+  largest_contentful_paint_buffer_.Trace(visitor);
+  element_timing_buffer_.Trace(visitor);
   resource_timing_buffer_.Trace(visitor);
   resource_timing_secondary_buffer_.Trace(visitor);
   marks_.Trace(visitor);
@@ -304,6 +318,7 @@ Performance::EntryList Performance::EntriesOfFrame(
       navigation && HasName(navigation, name)) {
     InsertEntryIntoSortedList(entries, *navigation);
   }
+  entries = Merge(entries, paint_timing_buffer_.ToStdVector(), name);
   entries = Merge(entries, visibility_state_buffer_.ToStdVector(), name);
   entries = Merge(entries, Named(marks_, name), std::nullopt);
   entries = Merge(entries, Named(measures_, name), std::nullopt);
@@ -350,9 +365,18 @@ Performance::EntryList Performance::EntriesOfKind(
         entries.push_back(first_input_timing_.Get());
       }
       break;
+    case PerformanceEntry::kPaint:
+      entries = paint_timing_buffer_.ToStdVector();
+      break;
+    case PerformanceEntry::kLargestContentfulPaint:
+      entries = largest_contentful_paint_buffer_.ToStdVector();
+      break;
+    case PerformanceEntry::kElement:
+      entries = element_timing_buffer_.ToStdVector();
+      break;
     default:
-      // Paint, the back/forward cache, soft navigations and long animation
-      // frames never come to a Page.
+      // Shifts of the layout, the back/forward cache, soft navigations and long
+      // animation frames never come to a Page.
       break;
   }
   if (!name) {
@@ -745,10 +769,44 @@ void Performance::AddEventTiming(PerformanceEventTiming& entry) {
   }
 }
 
+void Performance::AddPaintTiming(PerformancePaintTiming& entry) {
+  if (paint_timing_buffer_.size() < kMaxPaintEntries) {
+    InsertEntryIntoSortedBuffer(paint_timing_buffer_, entry);
+  }
+  NotifyObserversOfEntry(entry);
+}
+
+void Performance::AddLargestContentfulPaint(LargestContentfulPaint& entry) {
+  NotifyObserversOfEntry(entry);
+  if (largest_contentful_paint_buffer_.size() <
+      kMaxLargestContentfulPaintEntries) {
+    InsertEntryIntoSortedBuffer(largest_contentful_paint_buffer_, entry);
+  } else {
+    ++dropped_largest_contentful_paint_entries_;
+  }
+}
+
+// WindowPerformance::AddElementTiming(), which asks whether the buffer is full
+// before AddToElementTimingBuffer() would count what it drops, so that no
+// element is ever counted.
+void Performance::AddElementTiming(PerformanceElementTiming& entry) {
+  NotifyObserversOfEntry(entry);
+  if (element_timing_buffer_.size() < kMaxElementTimingEntries) {
+    InsertEntryIntoSortedBuffer(element_timing_buffer_, entry);
+  }
+}
+
+// static
+bool Performance::CanExposeNode(const Node& node) {
+  return node.IsConnected() && !node.IsInShadowTree() &&
+         node.GetDocument().GetFrame();
+}
+
 void Performance::RegisterPerformanceObserver(PerformanceObserver& observer) {
   // An observer registers once, until it disconnects.
   observer_filter_options_ |= observer.FilterOptions();
   observers_.push_back(&observer);
+  DidChangeObservers();
 }
 
 void Performance::UnregisterPerformanceObserver(PerformanceObserver& observer) {
@@ -761,6 +819,23 @@ void Performance::UpdatePerformanceObserverFilterOptions() {
   observer_filter_options_ = PerformanceEntry::kInvalid;
   for (PerformanceObserver* const observer : observers_.ToVector()) {
     observer_filter_options_ |= observer->FilterOptions();
+  }
+  DidChangeObservers();
+}
+
+void Performance::DidChangeObservers() {
+  if (observers_.empty()) {
+    return;
+  }
+  ExecutionContext* const context = observers_.back()->GetExecutionContext();
+  if (!context || !context->IsWindow()) {
+    return;
+  }
+  const Window& window = *static_cast<Window*>(context);
+  if (PaintTiming* const timing = window.HasDocument()
+                                      ? window.GetDocument().GetPaintTiming()
+                                      : nullptr) {
+    timing->DidChangeObservers();
   }
 }
 
@@ -824,6 +899,9 @@ uint64_t Performance::GetDroppedEntriesForTypes(uint32_t types) const {
   }
   if (types & PerformanceEntry::kEvent) {
     dropped += dropped_event_entries_;
+  }
+  if (types & PerformanceEntry::kLargestContentfulPaint) {
+    dropped += dropped_largest_contentful_paint_entries_;
   }
   return dropped;
 }

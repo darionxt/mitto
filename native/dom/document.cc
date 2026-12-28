@@ -192,6 +192,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/page_dismissal_scope.h"
 #include "mitto/dom/page_transition_event.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/performance_timing_confidence.h"
 #include "mitto/dom/permissions_policy.h"
@@ -470,6 +471,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
+  visitor->Trace(paint_timing_);
   visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
   visitor->Trace(lazy_loaded_auto_sized_img_observer_);
@@ -2475,7 +2477,10 @@ void Document::IncFlatTreeVersion() {
 }
 
 void Document::RequestLayoutInFrame(LayoutReason reason) {
-  if (!window_ || layout_reasons_.Has(reason)) {
+  // The window of a document that is still being made has no frames yet, and
+  // drops what is asked for.
+  if (!window_ || !window_->GetAnimationFrames() ||
+      layout_reasons_.Has(reason)) {
     return;
   }
   const bool is_requested = !layout_reasons_.empty();
@@ -2557,10 +2562,7 @@ bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
 }  // namespace
 
 void Document::DidAnimateStyle() {
-  if (layout_reasons_at_next_change_.Has(
-          LayoutReason::kIntersectionObservers)) {
-    RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
-  }
+  RequestLayoutForReasonsOfPlaces();
   if (window_ && !layout_reasons_.Has(LayoutReason::kSizesOfFrames) &&
       HasFrameThatAwaitsResize(*window_, FramesIn::kDocumentAndFrames)) {
     RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
@@ -2641,6 +2643,9 @@ void Document::UpdateLayoutInFrame() {
     if (IntersectionObserverController::IsTrackingInFramesOf(*this)) {
       RequestLayoutAtNextChange(LayoutReason::kIntersectionObservers);
     }
+  }
+  if (reasons.Has(LayoutReason::kPaintTiming)) {
+    paint_timing_->DidUpdateLayoutInFrame();
   }
   if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
       MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
@@ -2741,9 +2746,32 @@ void Document::DidScroll() {
       RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
     }
   }
-  if (layout_reasons_at_next_change_.Has(
-          LayoutReason::kIntersectionObservers)) {
-    RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+  RequestLayoutForReasonsOfPlaces();
+}
+
+void Document::RequestLayoutForReasonsOfPlaces() {
+  for (const LayoutReason reason :
+       {LayoutReason::kIntersectionObservers, LayoutReason::kPaintTiming}) {
+    if (layout_reasons_at_next_change_.Has(reason)) {
+      RequestLayoutInFrame(reason);
+    }
+  }
+  RequestPaintLooksInFrames();
+}
+
+void Document::RequestPaintLooksInFrames() {
+  const Frame* const frame = GetFrame();
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    const Window* const child = frame->ChildAt(i)->DomWindow();
+    if (!child || !child->HasDocument()) {
+      continue;
+    }
+    Document& document = child->GetDocument();
+    if (document.layout_reasons_at_next_change_.Has(
+            LayoutReason::kPaintTiming)) {
+      document.RequestLayoutInFrame(LayoutReason::kPaintTiming);
+    }
+    document.RequestPaintLooksInFrames();
   }
 }
 
@@ -2801,6 +2829,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kSizesOfFrames:
     case LayoutReason::kResizeObservers:
     case LayoutReason::kIntersectionObservers:
+    case LayoutReason::kPaintTiming:
       return true;
     case LayoutReason::kLoadingImages:
       return fetcher_ && fetcher_->NeedsLayoutForImages();
@@ -4442,6 +4471,21 @@ void Document::BeginLifecycleUpdatesIfRenderingReady() {
   }
   rendering_has_begun_ = true;
   window_->BeginLifecycleUpdates();
+  if (!paint_timing_) {
+    paint_timing_ = bindings::MakeGarbageCollected<PaintTiming>(*this);
+    paint_timing_->DidBeginRendering();
+    if (had_input_before_rendering_) {
+      paint_timing_->NotifyInputEvent();
+    }
+  }
+}
+
+void Document::DidGetInput() {
+  if (paint_timing_) {
+    paint_timing_->NotifyInputEvent();
+  } else {
+    had_input_before_rendering_ = true;
+  }
 }
 
 void Document::CheckCompleted() {
@@ -4624,6 +4668,9 @@ void Document::DispatchLoadEventAndFinalize() {
     fonts_->DidLayout();
   }
   load_event_dispatched_ = true;
+  if (paint_timing_) {
+    paint_timing_->DidDispatchLoadEvent();
+  }
   if (window_ && !did_dispatch_load_event_.is_null()) {
     did_dispatch_load_event_.Run();
   }

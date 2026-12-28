@@ -154,6 +154,7 @@
 #include <utility>
 #include <variant>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/containers/adapters.h"
 #include "base/memory/ref_counted.h"
@@ -386,6 +387,15 @@ bool CanMatchSizeContainerQueries(const Element& element,
   return style.IsContainerForSizeContainerQueries() &&
          (!IsSVGElement(&element) ||
           IsOutermostSVGSVGElement(static_cast<const SVGElement&>(element)));
+}
+
+// LayoutObject::IsEligibleForSizeContainment() of the box that `element` gets
+// with `style`.
+bool CanContainSize(const Element& element, const ComputedStyle& style) {
+  return HidesContentWithAnyDisplay(element) ||
+         (!style.IsNonAtomicInlineDisplayType() &&
+          (!style.IsDisplayTableType() ||
+           style.Display() == EDisplay::kTableCaption));
 }
 
 // DisplayLockContext::SetIsHiddenUntilFoundElement().
@@ -654,6 +664,7 @@ void BoxTree::UpdateForSizeContainer(Element& container,
   const PhysicalAxes axes = ToPhysicalAxes(contained_axes, writing_mode);
 
   ContainerSize& known = container.EnsureContainerSize();
+  const bool had_no_size = known.contained_axes == kPhysicalAxesNone;
   const bool has_other_size =
       known.size != physical_size || known.contained_axes != axes;
   known.size = physical_size;
@@ -668,6 +679,10 @@ void BoxTree::UpdateForSizeContainer(Element& container,
     style_images_->DidSizeContainer(container, has_other_styles);
   }
   if (has_other_styles) {
+    // ContainerQueryEvaluator::Change::kNearestContainer.
+    const base::AutoReset<bool> did_only_queries_change(
+        &did_only_queries_change_,
+        !had_no_size && !known.is_outdated && !known.is_referenced_by_unit);
     known.ClearResults();
     style_engine_->UpdateStylesIn(container, *this);
     DidUpdateStylesInLayout(container);
@@ -987,13 +1002,22 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
   SetStyleWithoutBox(
       pseudo_id == kPseudoIdNone ? element : *traversal::ParentElement(element),
       pseudo_id, /*style=*/nullptr);
-  // As in Blink, a box that becomes an inline one keeps the size that its last
-  // layout gave it.
-  if (element.GetContainerSize() &&
-      (!style.IsContainerForSizeContainerQueries() ||
-       style.Display() == EDisplay::kContents)) {
-    element.ClearContainerSize();
-    style_engine_->ClearStylesIn(element);
+  if (element.GetContainerSize()) {
+    if (!style.IsContainerForSizeContainerQueries() ||
+        style.Display() == EDisplay::kContents) {
+      element.ClearContainerSize();
+      style_engine_->ClearStylesIn(element);
+    } else if (reattach && old_style && !CanContainSize(element, style) &&
+               (!old_style->InheritedEqual(style) ||
+                old_style->BlockifiesChildren() != style.BlockifiesChildren() ||
+                style_engine_->HasOutdatedStylesIn(
+                    element, /*counts_cleared=*/!did_only_queries_change_))) {
+      // UpdateStyleForNonEligibleSizeContainer(). As in Blink, one with nothing
+      // in it that needs a new style keeps the size that its last layout gave
+      // it, a table and its parts until the next layout.
+      element.ForgetContainerSize();
+      style_engine_->ClearStylesIn(element);
+    }
   }
   if (element.GetOutOfFlowData() && old_style &&
       (!style.HasOutOfFlowPosition() ||

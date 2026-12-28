@@ -32,6 +32,7 @@
 #include <optional>
 #include <string>
 
+#include "mitto/dom/node.h"
 #include "mitto/dom/svg_elements.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -68,6 +69,8 @@ class SVGImageElement final : public SVGGraphicsElement {
   // SVGElement's: whether its image has loaded, and no update or event of
   // its loader waits.
   bool HaveLoadedRequiredResources() override;
+  // Node's.
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   // Element's: a change of the crossorigin attribute's state loads the image
   // again.
   void AttributeChanged(const QualifiedName& name,

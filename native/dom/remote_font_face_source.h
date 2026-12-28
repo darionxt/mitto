@@ -17,6 +17,7 @@
 #include "mitto/css/font_display.h"
 #include "mitto/dom/css_font_face_source.h"
 #include "mitto/dom/resource.h"
+#include "mitto/fonts/custom_font_data.h"
 #include "mitto/fonts/font_custom_platform_data.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -62,6 +63,7 @@ class RemoteFontFaceSource final : public CssFontFaceSource,
 
  private:
   // What a font that stands in for this one tells the text that has it.
+  class LoadedFontData;
   class LoadingFontData;
 
   enum class Phase {
@@ -74,7 +76,10 @@ class RemoteFontFaceSource final : public CssFontFaceSource,
   enum class DisplayPeriod { kNotApplicable, kBlock, kSwap, kFailure };
 
   DisplayPeriod ComputePeriod() const;
-  void UpdatePeriod() { period_ = ComputePeriod(); }
+  void UpdatePeriod();
+  // Notes that text waits for the font, or no longer does.
+  void NoteBeginOfWait();
+  void NoteEndOfWait();
 
   bool IsPendingDataUrl() const;
 
@@ -89,6 +94,8 @@ class RemoteFontFaceSource final : public CssFontFaceSource,
   Phase phase_ = Phase::kNoLimitExceeded;
   // Whether text had a font that stands in, and whether a frame showed it.
   bool has_fallback_ = false;
+  // CustomFontData::GetFramesOfWait().
+  fonts::FramesOfWait frames_of_wait_;
   bool was_painted_while_pending_ = false;
   bool has_finished_before_rendering_began_ = false;
   // Whether another face or a preload had loaded it before this one asked.

@@ -451,6 +451,7 @@ Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
     // potentially available, fallback rendering needs to be triggered.
     image_loader_->NoImageResourceToLoad();
   }
+  image_loader_->DidInsertElement();
   return HTMLElement::InsertedInto(insertion_point);
 }
 

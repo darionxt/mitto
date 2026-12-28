@@ -58,11 +58,11 @@
 // with now() and timeOrigin, coarsened as Chrome coarsens them, Blink's
 // memory, and the Performance Timeline as Blink keeps it for a window: the
 // navigation's entry, an entry for each of the Page's requests, User Timing's
-// marks and measures, Event Timing's entries of the user's input, and the
-// legacy timing and navigation. Entries of paint, layout and long tasks never
-// come, since a Page paints nothing. Its PerformanceObservers get each new
-// entry of the types they observe, from a task of the performance timeline task
-// source, as Blink's do.
+// marks and measures, Event Timing's entries of the user's input, those of
+// paints, which PaintTiming adds, and the legacy timing and navigation. Entries
+// of layout shifts and long tasks never come. Its PerformanceObservers get each
+// new entry of the types they observe, from a task of the performance timeline
+// task source, as Blink's do.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance.h
 // Upstream: third_party/blink/renderer/core/timing/performance.cc
@@ -93,7 +93,10 @@ namespace mitto {
 
 class EventCounts;
 class EventTimingQueue;
+class LargestContentfulPaint;
 class MemoryInfo;
+class Node;
+class PerformanceElementTiming;
 class PerformanceEntry;
 class PerformanceEventTiming;
 class PerformanceMark;
@@ -101,6 +104,7 @@ class PerformanceMeasure;
 class PerformanceNavigation;
 class PerformanceNavigationTiming;
 class PerformanceObserver;
+class PerformancePaintTiming;
 class PerformanceTiming;
 class Window;
 
@@ -189,6 +193,16 @@ class Performance final : public EventTarget {
   // an event has its entry of the type `event`, and is the first input if it is
   // the first that is an interaction.
   void AddEventTiming(PerformanceEventTiming& entry);
+  // The window's document has painted something for the first time, or its
+  // first text or image.
+  void AddPaintTiming(PerformancePaintTiming& entry);
+  // It has painted a text or an image larger than any before.
+  void AddLargestContentfulPaint(LargestContentfulPaint& entry);
+  // It has painted a text or an image of an element with the attribute
+  // `elementtiming`.
+  void AddElementTiming(PerformanceElementTiming& entry);
+  // Whether an entry may give `node` to a script now.
+  static bool CanExposeNode(const Node& node);
 
   // Blink's MonotonicTimeToDOMHighResTimeStamp(): `time` in milliseconds since
   // `time_origin`, each coarsened before the difference, and 0 for a time
@@ -208,6 +222,8 @@ class Performance final : public EventTarget {
   void UnregisterPerformanceObserver(PerformanceObserver& observer);
   // The types that the registered observers observe changed.
   void UpdatePerformanceObserverFilterOptions();
+  // Whether one of the registered observers observes entries of `kind`.
+  bool HasObserverFor(uint32_t kind) const;
   // `observer` has entries for its callback, which the next delivery hands
   // it; the first that waits posts that delivery.
   void ActivateObserver(PerformanceObserver& observer);
@@ -258,7 +274,8 @@ class Performance final : public EventTarget {
       v8::Isolate* isolate,
       v8::Global<v8::Context> context_handle,
       cppgc::Persistent<Performance> performance);
-  bool HasObserverFor(uint32_t kind) const;
+  // The document may have to look at more frames for them.
+  void DidChangeObservers();
   // Hands `entry` to each registered observer of its type.
   void NotifyObserversOfEntry(PerformanceEntry& entry);
   // DeliverObservationsTimerFired(): each observer that waits, in the order
@@ -280,6 +297,9 @@ class Performance final : public EventTarget {
   cppgc::Member<PerformanceEventTiming> first_input_timing_;
   // The events that took long enough for getBufferedEntriesByType().
   HeapVector<PerformanceEntry> event_timing_buffer_;
+  HeapVector<PerformanceEntry> paint_timing_buffer_;
+  HeapVector<PerformanceEntry> largest_contentful_paint_buffer_;
+  HeapVector<PerformanceEntry> element_timing_buffer_;
   HeapVector<PerformanceEntry> resource_timing_buffer_;
   HeapVector<PerformanceEntry> resource_timing_secondary_buffer_;
   uint32_t resource_timing_buffer_size_limit_;
@@ -295,11 +315,12 @@ class Performance final : public EventTarget {
   uint32_t observer_filter_options_ = 0;
   // Those that wait for the next delivery, in the order they began to wait.
   HeapVector<PerformanceObserver> active_observers_;
-  // The resource entries that went to the secondary buffer, and the events'
-  // that found their buffer full: of Blink's droppable types, those that a Page
+  // The resource entries that went to the secondary buffer, and the others that
+  // found their buffer full: of Blink's droppable types, those that a Page
   // makes.
   uint64_t dropped_resource_entries_ = 0;
   uint64_t dropped_event_entries_ = 0;
+  uint64_t dropped_largest_contentful_paint_entries_ = 0;
 };
 
 }  // namespace mitto

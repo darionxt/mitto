@@ -35,4 +35,8 @@ bool CustomFontData::IsPendingDataUrl() const {
   return false;
 }
 
+FramesOfWait CustomFontData::GetFramesOfWait() const {
+  return {};
+}
+
 }  // namespace mitto::fonts

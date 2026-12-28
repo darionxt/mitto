@@ -114,6 +114,7 @@
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/page_reveal_event.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/resource_fetcher.h"
@@ -6432,6 +6433,10 @@ void PageFrame::AttachWindow(const PageConnection& connection,
   window.SetFrame(this);
   window.SetTasks(window_tasks_.get());
   window.SetWorkerStarter(worker_starter_.get());
+  if (PaintTiming* const timing = window.GetDocument().GetPaintTiming()) {
+    // An empty document has begun rendering before it had any frames.
+    timing->DidBeginRendering();
+  }
   if (source == PageDocumentSource::kInitialEmpty) {
     window.GetDocument().SetInitialEmptyDocument();
     // The tab's initial entry, which the first navigation replaces, and a

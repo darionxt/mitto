@@ -19246,6 +19246,7 @@ Files:
   native/dom/navigation_scroll.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
+  native/layout/cull_rects.cc
   native/layout/ink_overflow.cc
   native/layout/ink_overflow.h
   native/layout/map_coordinates.cc
@@ -19847,6 +19848,7 @@ Files:
   native/layout/box_fragment_painter.h
   native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
+  native/layout/contentful_paints.cc
   native/layout/filter_rects.cc
   native/layout/forms/form_control_sizes.cc
   native/layout/forms/form_control_sizes.h
@@ -20725,8 +20727,14 @@ Files:
   native/dom/event_timing.h
   native/dom/event_timing_queue.cc
   native/dom/event_timing_queue.h
+  native/dom/largest_contentful_paint.cc
+  native/dom/largest_contentful_paint.h
+  native/dom/performance_element_timing.cc
+  native/dom/performance_element_timing.h
   native/dom/performance_event_timing.cc
   native/dom/performance_event_timing.h
+  native/dom/performance_paint_timing.cc
+  native/dom/performance_paint_timing.h
   native/dom/responsiveness_metrics.cc
   native/dom/responsiveness_metrics.h
   native/test/dom/responsiveness_metrics_test.cc
@@ -23914,6 +23922,8 @@ Files of mitto:
   native/layout/box_fragment_painter.h
   native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
+  native/layout/contentful_paints.cc
+  native/layout/cull_rects.cc
   native/layout/filter_rects.cc
   native/layout/forms/form_control_sizes.cc
   native/layout/forms/form_control_sizes.h

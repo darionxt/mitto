@@ -427,6 +427,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // The container that layout gave a size last, until LoadImages(). So the
   // styles in it are final, but for what is in another one in it.
   cppgc::Member<Element> sized_container_;
+  // Whether the styles in it are made again only because queries that ask for
+  // its size come to something else. It does not reach into the containers in
+  // it then.
+  bool did_only_queries_change_ = false;
   // The fieldsets that have had their style since the last Rebuild(), each
   // after those that it is in.
   HeapVector<Element> fieldsets_;

@@ -775,6 +775,42 @@
     change(() => root.append(c));
     return record;
   });
+  run("a container that gets a box without a size to contain", ({ root, element }) => {
+    root.innerHTML = `<style id=s></style>
+      <div id=around><div id=c><p><b id=e></b></p></div></div>`;
+    const rules = `#around { container: around / inline-size; width: 200px } #c { container-type: inline-size }
+      #e { top: 3px } @container (width > 100px) { #e { top: 1px } } @container (width <= 100px) { #e { top: 2px } }`;
+    const read = () => getComputedStyle(element("e")).top;
+    const record = [];
+    for (const display of ["inline", "table", "table-row", "table-cell", "inline-block", "flex"]) {
+      const values = [];
+      // Along with the container nothing changes, or something in it does, or a value that what is in it inherits.
+      for (const change of ["", ".run #e { left: 1px }", ".run #c { color: red }"]) {
+        element("s").textContent = `${rules} .run #c { display: ${display} } ${change}`;
+        values.push(read());
+        root.className = "run";
+        values.push(read());
+        // The box is there by now.
+        element("e").style.right = "1px";
+        values.push(read());
+        element("e").style.right = "";
+        root.className = "";
+      }
+      record.push([display, values.join(" ")]);
+    }
+    // A query of the container around it changes it, without and with a unit in there that goes by that one.
+    for (const unit of ["", "#c { height: 1cqw }"]) {
+      element("around").style.width = "";
+      element("s").textContent = `${rules} @container around (width > 300px) { #c { display: inline } } ${unit}`;
+      const values = [read()];
+      for (const width of ["250px", "400px", "500px", "200px"]) {
+        element("around").style.width = width;
+        values.push(read());
+      }
+      record.push(values.join(" "));
+    }
+    return record;
+  });
   run("a container that changes its slot", ({ root, element }) => {
     root.innerHTML = `<style>b { display: block; top: 1px } @container (width > 100px) { b { top: 2px } }</style>
       <div id=host><div id=c slot=wide style="container-type: inline-size"><b id=b></b></div></div>`;

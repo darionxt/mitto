@@ -121,6 +121,13 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // which can have the focus, for a type that it has no plugin for.
   bool IsFocusableStyle() const override;
 
+  // The element has a new box, which may be laid out before AttachLayoutTree().
+  // It does not get the view of a frame that is to load something else.
+  void DidGetEmbeddedObject();
+  // Whether the view of the frame's document is the box's, as it is not for a
+  // box that the element got to load something else, until that has come.
+  bool HasFrameViewInBox() const;
+
   // HTMLPlugInElement::ImageLoader(): the loader of the element's image, for
   // an image's type, null until the element first loads one.
   ImageLoader* GetImageLoader() const { return image_loader_.Get(); }
@@ -253,6 +260,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // LayoutEmbeddedContent has the frame's view as its EmbeddedContentView.
   bool has_embedded_view_ = false;
   bool dispose_view_ = false;
+  // The document of the frame that the box does not show.
+  cppgc::WeakMember<const Document> former_document_;
   bool is_delaying_load_event_ = false;
   // The ID of the plugin updates whose set holds the element, 0 for none.
   uint64_t queued_in_updates_ = 0;

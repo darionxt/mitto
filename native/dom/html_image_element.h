@@ -161,9 +161,11 @@ class HTMLImageElement : public HTMLElement {
   void EnsureFallbackForGeneratedContent();
   // The loader's load has ended, with an image or without.
   void OnImageLoadComplete();
+  // Whether it is the icon in another one's fallback content.
+  bool IsFallbackImage() const { return is_fallback_image_; }
 
  protected:
-  // It is the icon in another one's fallback content, and has none itself.
+  // It is such an icon, and has no fallback content itself.
   void SetIsFallbackImage() { is_fallback_image_ = true; }
 
  private:

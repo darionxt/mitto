@@ -1143,6 +1143,9 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
   if (insertion_point.IsConnected() && !Form()) {
     AddToRadioButtonGroup();
   }
+  if (image_loader_) {
+    image_loader_->DidInsertElement();
+  }
   // A connected one gets a layout object, which only an image button heeds.
   if (insertion_point.IsConnected() && IsImageButton()) {
     RequestAttach();

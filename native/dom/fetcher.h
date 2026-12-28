@@ -460,6 +460,11 @@ struct FetchResponseHead {
   std::vector<IntegrityMetadata> unencoded_digests;
 };
 
+// ResourceResponse::ExpectedContentLength(): the bytes of a data: URL, and
+// otherwise what Content-Length says, unless the body is decoded, of which
+// URLRequestJob expects no size, or -1.
+int64_t ExpectedContentLength(const FetchResponseHead& head);
+
 // What a request can be told while it runs.
 class FetchController {
  public:

@@ -222,6 +222,16 @@ bool CssFontFace::MaybeLoadFont(std::u16string_view text) {
   return true;
 }
 
+bool CssFontFace::FallbackVisibilityChanged(CssFontFaceSource& source) {
+  if (!IsValid() || &source != sources_[0]) {
+    return false;
+  }
+  for (CssSegmentedFontFace* const group : segmented_font_faces_.ToVector()) {
+    group->FontFaceInvalidated();
+  }
+  return true;
+}
+
 bool CssFontFace::MayLoad() const {
   return font_face_->GetLoadStatus() == LoadStatus::kUnloaded ||
          (!sources_.empty() && sources_[0]->AwaitsFallback());

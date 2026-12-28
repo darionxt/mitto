@@ -112,6 +112,9 @@ class SimpleFontData : public FontData {
   bool IsLoading() const override;
   bool IsLoadingFallback() const override;
   bool ShouldSkipDrawing() const override;
+  uint32_t FrameWithoutWait(uint32_t frame) const override;
+  // CustomFontData::GetFramesOfWait().
+  FramesOfWait GetFramesOfWait() const;
 
   bool HasCharacter(uint32_t character) const;
 

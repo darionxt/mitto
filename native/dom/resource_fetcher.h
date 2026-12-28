@@ -253,6 +253,9 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // After a frame that images asked for: whether they need another after the
   // next change. An image whose new priority would not show misses the layout.
   bool DidUpdateImagesInFrame();
+  // Tells the document's PaintTiming of an image that has loaded.
+  void DidLoadImage(Resource& image);
+  void AddLoadingImagesTo(WeakHeapVector<Resource>& images) const;
 
   // LoosenLoadThrottlingPolicy(): the parser inserts the body, so no fetch
   // waits for its turn any more.
@@ -339,8 +342,8 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   HeapVector<Resource> resources_;
   // The resources whose fetch holds the document's load event back.
   HeapVector<Resource> blocking_;
-  // The images that the Session loads, or will once they stop waiting, until
-  // the first look at them after they have ended. It holds none, as one whose
+  // The images that load, or will once they stop waiting, until the first
+  // look at them after they have ended. It holds none, as one whose
   // load is cancelled may go before that look.
   WeakHeapVector<Resource> not_loaded_images_;
   // Whether the preload scanner has asked for an image, after which it

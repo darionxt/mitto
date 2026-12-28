@@ -144,6 +144,33 @@
       return results.join(" ");
     });
   }
+  // The frame stays in the box, which the change of the type keeps.
+  await run("size: an embed with an svg document, as its type changes", async () => {
+    await buildSvg({ width: "100", height: "60" }, "embed");
+    const results = [box("a")];
+    for (const type of ["text/html", ""]) {
+      $("a").setAttribute("type", type);
+      results.push(box("a"));
+      await frames();
+      results.push(box("a"));
+    }
+    return results.join(" ");
+  });
+  // It has no view for the document to come, and another box and no frame once that has failed.
+  await run("size: an object with an svg document that falls back to its content", async () => {
+    await build(`<object id=a data="${svg('width="100" height="60"')}" style="display: inline-block">` +
+      `<b style="display: block; width: 30px; height: 20px"></b></object>`);
+    const results = [box("a")];
+    const failed = new Promise((resolve) => $("a").addEventListener("error", resolve, { once: true }));
+    $("a").data = "/missing";
+    results.push(box("a"));
+    await failed;
+    await frames();
+    results.push(box("a"));
+    $("a").style.margin = "1px";
+    results.push(box("a"));
+    return results.join(" ");
+  });
   await run("size: what the svg document reads", async () => {
     const root = await buildSvg({ width: "100", height: "60" });
     const results = [inner()];
