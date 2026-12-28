@@ -292,6 +292,21 @@ bool IsManual(const ShadowRoot& shadow_root) {
   return shadow_root.GetSlotAssignmentMode() == SlotAssignmentMode::kManual;
 }
 
+// `child`, a child of `slot`'s host or null, or the nearest of its siblings
+// past it or before it that `slot` of a user agent's shadow tree takes.
+Node* SkipToUserAgentSlottable(Node* child, const HTMLSlotElement& slot) {
+  while (child && FindSlot(*child) != &slot) {
+    child = child->NextSibling();
+  }
+  return child;
+}
+Node* SkipBackToUserAgentSlottable(Node* child, const HTMLSlotElement& slot) {
+  while (child && FindSlot(*child) != &slot) {
+    child = child->PreviousSibling();
+  }
+  return child;
+}
+
 // Blink's FindSlotByName() of a root of manual slot assignment, whose map
 // holds only the names that renaming put in it.
 HTMLSlotElement* FindManualSlotByName(ShadowRoot& shadow_root,
@@ -334,7 +349,11 @@ void CheckSlotChange(Node& node) {
     return;
   }
   Node* const parent = node.ParentNode();
-  if (ShadowRootOf(*parent)) {
+  if (const ShadowRoot* const shadow_root = ShadowRootOf(*parent)) {
+    // No one hears a slot of the user agent's.
+    if (shadow_root->IsUserAgent()) {
+      return;
+    }
     if (HTMLSlotElement* const slot = FindSlot(node)) {
       slot->EnqueueSlotChangeEvent();
     }
@@ -355,8 +374,7 @@ void CheckSlotChange(Node& node) {
 // them is not in Blink's map yet.
 void DidAddSlots(Node& child) {
   ShadowRoot* const shadow_root = child.ContainingShadowRoot();
-  if (!shadow_root ||
-      shadow_root->GetSlotAssignmentMode() == SlotAssignmentMode::kManual) {
+  if (!shadow_root || shadow_root->IsUserAgent() || IsManual(*shadow_root)) {
     return;
   }
   const std::vector<cppgc::Persistent<HTMLSlotElement>> added = SlotsIn(child);
@@ -399,6 +417,9 @@ HTMLSlotElement* FindSlot(const Node& node) {
   if (!shadow_root || !IsSlottable(node)) {
     return nullptr;
   }
+  if (shadow_root->IsUserAgent()) {
+    return shadow_root->Host()->UserAgentSlotFor(node);
+  }
   if (shadow_root->GetSlotAssignmentMode() == SlotAssignmentMode::kManual) {
     HTMLSlotElement* const slot = node.ManuallyAssignedSlot();
     return slot && slot->ContainingShadowRoot() == shadow_root ? slot : nullptr;
@@ -420,6 +441,13 @@ std::vector<Node*> FindSlottables(const HTMLSlotElement& slot) {
     return slottables;
   }
   Element* const host = shadow_root->Host();
+  if (shadow_root->IsUserAgent()) {
+    for (Node* child = SkipToUserAgentSlottable(host->FirstChild(), slot);
+         child; child = SkipToUserAgentSlottable(child->NextSibling(), slot)) {
+      slottables.push_back(child);
+    }
+    return slottables;
+  }
   if (shadow_root->GetSlotAssignmentMode() == SlotAssignmentMode::kManual) {
     for (Node* const node : slot.ManuallyAssignedNodes()) {
       if (node->ParentNode() == host) {
@@ -445,6 +473,9 @@ Node* FirstSlottable(const HTMLSlotElement& slot) {
   if (!shadow_root) {
     return nullptr;
   }
+  if (shadow_root->IsUserAgent()) {
+    return SkipToUserAgentSlottable(shadow_root->Host()->FirstChild(), slot);
+  }
   if (IsManual(*shadow_root)) {
     const std::vector<Node*> slottables = FindSlottables(slot);
     return slottables.empty() ? nullptr : slottables.front();
@@ -459,6 +490,9 @@ Node* LastSlottable(const HTMLSlotElement& slot) {
   ShadowRoot* const shadow_root = slot.ContainingShadowRoot();
   if (!shadow_root) {
     return nullptr;
+  }
+  if (shadow_root->IsUserAgent()) {
+    return SkipBackToUserAgentSlottable(shadow_root->Host()->LastChild(), slot);
   }
   if (IsManual(*shadow_root)) {
     const std::vector<Node*> slottables = FindSlottables(slot);
@@ -475,6 +509,9 @@ Node* NextSlottable(const Node& node) {
   if (!slot) {
     return nullptr;
   }
+  if (slot->ContainingShadowRoot()->IsUserAgent()) {
+    return SkipToUserAgentSlottable(node.NextSibling(), *slot);
+  }
   if (IsManual(*slot->ContainingShadowRoot())) {
     const std::vector<Node*> slottables = FindSlottables(*slot);
     auto next = std::ranges::find(slottables, &node);
@@ -489,6 +526,9 @@ Node* PreviousSlottable(const Node& node) {
   if (!slot) {
     return nullptr;
   }
+  if (slot->ContainingShadowRoot()->IsUserAgent()) {
+    return SkipBackToUserAgentSlottable(node.PreviousSibling(), *slot);
+  }
   if (IsManual(*slot->ContainingShadowRoot())) {
     const std::vector<Node*> slottables = FindSlottables(*slot);
     const auto it = std::ranges::find(slottables, &node);
@@ -502,6 +542,9 @@ bool HasAssignedNodes(const HTMLSlotElement& slot) {
   ShadowRoot* const shadow_root = slot.ContainingShadowRoot();
   if (!shadow_root) {
     return false;
+  }
+  if (shadow_root->IsUserAgent()) {
+    return FirstSlottable(slot);
   }
   const std::u16string name = slot.GetName();
   if (!HostHasSlottableNamed(*shadow_root, name)) {
@@ -533,7 +576,8 @@ SlotRemoval::SlotRemoval(Node& child, bool check_child) {
     CheckSlotChange(child);
   }
   shadow_root_ = child.ContainingShadowRoot();
-  if (!shadow_root_) {
+  if (!shadow_root_ || shadow_root_->IsUserAgent()) {
+    shadow_root_ = nullptr;
     return;
   }
   const bool manual = IsManual(*shadow_root_);
@@ -601,7 +645,7 @@ void SlotAttributeChanged(Element& element,
   }
   Node* const parent = element.ParentNode();
   ShadowRoot* const shadow_root = parent ? ShadowRootOf(*parent) : nullptr;
-  if (!shadow_root) {
+  if (!shadow_root || shadow_root->IsUserAgent()) {
     return;
   }
   element.GetDocument().IncFlatTreeVersion();

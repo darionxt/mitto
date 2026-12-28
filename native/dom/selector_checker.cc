@@ -1335,14 +1335,10 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
     case Pseudo::kListBox:
       return element.HasHTMLTagName(u"select") &&
              !static_cast<const HTMLSelectElement&>(element).UsesMenuList();
-    case Pseudo::kSelectHasSlottedButton: {
-      if (!element.HasHTMLTagName(u"select") ||
-          !static_cast<const HTMLSelectElement&>(element).UsesMenuList()) {
-        return false;
-      }
-      const Element* const child = element.FirstElementChild();
-      return child && child->HasHTMLTagName(u"button");
-    }
+    case Pseudo::kSelectHasSlottedButton:
+      return element.HasHTMLTagName(u"select") &&
+             static_cast<const HTMLSelectElement&>(element)
+                 .MatchesHasSlottedButton();
     case Pseudo::kDialogInTopLayer:
       return state::IsDialogInTopLayer(element);
     case Pseudo::kPopoverInTopLayer:

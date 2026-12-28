@@ -151,10 +151,12 @@ class LayoutBox : public LayoutBoxModelObject {
   LayoutUnit OverrideIntrinsicContentInlineSize() const;
   LayoutUnit OverrideIntrinsicContentBlockSize() const;
   // The size of its content that a form control has whatever is in it, or else
-  // kIndefiniteSize. Those of the controls other than text fields and
-  // textareas are not here yet.
+  // kIndefiniteSize.
   LayoutUnit DefaultIntrinsicContentInlineSize() const;
-  LayoutUnit DefaultIntrinsicContentBlockSize() const;
+  // A list box has one only once its children are laid out, which
+  // `children_have_geometry` says.
+  LayoutUnit DefaultIntrinsicContentBlockSize(
+      bool children_have_geometry) const;
 
   // The place and the size, as the last layout left them.
 

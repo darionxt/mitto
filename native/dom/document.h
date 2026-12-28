@@ -684,6 +684,13 @@ class Document : public Node {
   HeapVector<HTMLInputElement>& InputsWaitingForShadowTrees() {
     return inputs_waiting_for_shadow_trees_;
   }
+  // Has `element`, a connected one of a select, bring its shadow tree of the
+  // user agent's up to date before the document's next styles
+  // (Element::UpdateUserAgentShadowTree()), where Blink does it at once.
+  // `is_scheduled` is the element's own, and says whether it waits already.
+  void ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled);
+  // Whether there was any.
+  bool UpdateScheduledShadowTrees();
   // The <use> elements whose shadow trees the next update of the layout tree
   // makes again (SVGUseElement::UpdateShadowTrees()).
   HeapVector<SVGUseElement>& UsesWaitingForShadowTrees() {
@@ -2378,6 +2385,9 @@ class Document : public Node {
   // See MarkStyleSheetsDirty().
   WeakHeapVector<ShadowRoot> dirty_shadow_roots_;
   HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
+  // Some may have left the document since, and those that nothing else holds
+  // go.
+  WeakHeapVector<Element> elements_with_outdated_shadow_trees_;
   HeapVector<SVGUseElement> uses_waiting_for_shadow_trees_;
   bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;

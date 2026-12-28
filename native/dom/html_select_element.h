@@ -52,6 +52,7 @@
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/option_list.h"
 #include "mitto/dom/type_ahead.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -67,6 +68,7 @@ class HTMLOptGroupElement;
 class HTMLOptionElement;
 class HTMLOptionsCollection;
 class HTMLSelectedContentElement;
+class HTMLSlotElement;
 class InputDeviceCapabilities;
 class KeyboardEvent;
 class SelectType;
@@ -106,8 +108,7 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   void AccessKeyAction() override;
   void Trace(cppgc::Visitor* visitor) const override;
   int32_t DefaultTabIndex() const override;
-  // Element: a select brings up a keyboard, as one of base appearance, which
-  // a Page does not have yet, would not.
+  // Element: a select brings up a keyboard, though not one of base appearance.
   bool MayTriggerVirtualKeyboard() const override;
   bool IsLabelable() const override;
   bool IsInteractiveContent() const override;
@@ -148,6 +149,41 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   HTMLOptionElement* LastSelectedOption() const;
   // How many rows a list box shows.
   uint32_t ListBoxSize() const;
+  // What a menu list of several options shows unless it is one that is
+  // selected.
+  std::u16string MultipleOptionsSelectedText(uint32_t selected_count) const;
+
+  // Element::SupportsBaseAppearance(): whether the look that only CSS gives a
+  // control is this one's for `appearance`. Not for a menu list that takes
+  // several options.
+  bool SupportsBaseAppearance(AppearanceValue appearance) const;
+  // Whether it has that look, by the style that it has.
+  bool IsAppearanceBase() const;
+  // Whether the first element child of a menu list is a button, which a menu
+  // list of that look shows.
+  bool HasSlottedButton() const;
+  // Whether :-internal-select-has-slotted-button matches it. Blink matches that
+  // anew when a button comes or goes, but not when another element takes the
+  // place of the first or gives it back: then the select shows neither the
+  // button nor the option.
+  bool MatchesHasSlottedButton() const;
+  // The part of a menu list that shows the label of its option, and the
+  // popover that its options are in. Null for a list box, and until the shadow
+  // tree is there.
+  Element* InnerElement() const;
+  Element* PopoverPickerElement() const;
+  // Whether `element` is such a popover.
+  static bool IsPopoverPickerElement(const Element& element);
+  // What `option` shows is another one.
+  void OptionElementChildrenChanged(const HTMLOptionElement& option);
+
+  // Node: its shadow tree comes with the document's next boxes.
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
+  // Element.
+  HTMLSlotElement* UserAgentSlotFor(const Node& child) const override;
+  void UpdateUserAgentShadowTree() override;
+  void DidRecalcStyle(const ComputedStyle& style) override;
   // Its list items as what the user types is looked for in them: the place of
   // the first that is selected, or -1, how many there are, and what the one at
   // `index` shows, which is nothing for one that can't be selected.
@@ -272,6 +308,10 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   void ParseMultipleAttribute(const std::u16string* value);
   void UpdateUsesMenuList();
   void ChangeRendering();
+  // The shadow tree, or the label that it shows, is out of date.
+  void ScheduleShadowTreeUpdate();
+  // A menu list shows its label anew.
+  void DidChangeLabel();
   void SetRecalcListItems();
   void RecalcListItems() const;
   HTMLOptionElement* OptionAtListIndex(int32_t list_index) const;
@@ -292,6 +332,12 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   bool is_multiple_ = false;
   bool uses_menu_list_ = true;
   mutable bool should_recalc_list_items_ = false;
+  bool is_shadow_tree_update_scheduled_ = false;
+  // See MatchesHasSlottedButton().
+  mutable bool had_slotted_button_ = false;
+  // The look of the options that UpdateMutationObserver() last went by, or null
+  // before the first style.
+  std::optional<bool> was_appearance_base_;
 };
 
 }  // namespace mitto

@@ -2,7 +2,6 @@
 
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
-#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/layout/layout_box.h"
 
@@ -19,15 +18,8 @@ bool HasPartsWithoutBoxes(const LayoutBox& box) {
         .GetInputType()
         .IsBaseTemporalInputType();
   }
-  if (element.HasHTMLTagName(u"select")) {
-    // A list box has only a slot for its options, as Blink's
-    // ListBoxSelectType::CreateShadowSubtree() makes it.
-    return static_cast<const HTMLSelectElement&>(element).UsesMenuList();
-  }
   return element.HasHTMLTagName(u"details") ||
-         element.HasHTMLTagName(u"marquee") ||
-         element.HasHTMLTagName(u"option") ||
-         element.HasHTMLTagName(u"optgroup");
+         element.HasHTMLTagName(u"marquee");
 }
 
 }  // namespace mitto

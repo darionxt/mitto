@@ -996,6 +996,12 @@ class Element : public Node {
   // Attaches the user agent's shadow root, with nothing in it, unless the
   // element has it.
   ShadowRoot& EnsureUserAgentShadowRoot();
+  // The slot in that shadow tree that takes `child`, a slottable child of this,
+  // as Blink's ManuallyAssignSlots() assigns it, or null.
+  virtual HTMLSlotElement* UserAgentSlotFor(const Node& child) const;
+  // Makes that tree if it is to have one, and brings it up to date, for an
+  // element that Document::ScheduleShadowTreeUpdate() took.
+  virtual void UpdateUserAgentShadowTree() {}
   // The name by which a rule outside finds an element in the user agent's
   // shadow tree, such as "-webkit-input-placeholder", or an empty string.
   std::u16string_view ShadowPseudoId() const;

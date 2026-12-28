@@ -2525,6 +2525,8 @@
 "keyboard_clickable_input_type_view.cc":[["62026297","Copyright (C) 2010, 2012 Google Inc. All rights reserved.","Copyright (C) 2011 Apple Inc. All rights reserved."]],
 "labels_node_list.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2010 Nokia Inc. All rights reserved."]],
 "listed_element.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.","          (C) 2006 Alexey Proskuryakov (ap@nypop.com)"]],
+"menu_list_inner_element.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"menu_list_inner_element.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "month_input_type.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "month_input_type.h":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "multiple_fields_temporal_input_type_view.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],

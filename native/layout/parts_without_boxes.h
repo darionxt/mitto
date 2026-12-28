@@ -9,8 +9,8 @@ class LayoutBox;
 
 // Whether Chrome lays out or sizes the box, a flexible box or a grid, by parts
 // that have no boxes here, so that its layout is not Chrome's: those of the
-// element's own shadow tree in a `select` that uses a menu list, a `details`, a
-// `marquee`, an `option`, an `optgroup` and an `input` for a date or a time.
+// element's own shadow tree in a `details`, a `marquee` and an `input` for a
+// date or a time.
 bool HasPartsWithoutBoxes(const LayoutBox& box);
 
 }  // namespace mitto

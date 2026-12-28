@@ -475,6 +475,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   last_focused_radio_buttons_.Trace(visitor);
   dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
+  elements_with_outdated_shadow_trees_.Trace(visitor);
   uses_waiting_for_shadow_trees_.Trace(visitor);
 }
 
@@ -2061,6 +2062,38 @@ void Document::UpdateStyleAndLayoutTree() {
   UpdateLayoutTreeAndImages(LayoutTreeUpdate::kForAllElements);
 }
 
+void Document::ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled) {
+  DCHECK_EQ(&element.GetDocument(), this);
+  if (is_scheduled || !element.IsConnected() || !DefaultView()) {
+    return;
+  }
+  is_scheduled = true;
+  elements_with_outdated_shadow_trees_.PushBackInPlaceOfGone(&element);
+}
+
+bool Document::UpdateScheduledShadowTrees() {
+  if (elements_with_outdated_shadow_trees_.empty()) {
+    return false;
+  }
+  // Blink changed the trees when what they go by changed, so an XPathResult
+  // that a script has got since is still good.
+  const base::AutoReset<uint64_t> version(&dom_tree_version_,
+                                          dom_tree_version_);
+  // The tree of a select that is a list box now asks for those of its options.
+  while (!elements_with_outdated_shadow_trees_.empty()) {
+    const HeapValueVector<cppgc::Member<Element>> elements =
+        elements_with_outdated_shadow_trees_.ToVector();
+    elements_with_outdated_shadow_trees_.clear();
+    for (Element* const element : elements) {
+      // One that has moved waits in the other document too.
+      if (element && &element->GetDocument() == this) {
+        element->UpdateUserAgentShadowTree();
+      }
+    }
+  }
+  return true;
+}
+
 void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
@@ -2082,6 +2115,7 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   }
   UpdateAnimationTimingIfNeeded();
   HTMLInputElement::CreateScheduledShadowTrees(*this);
+  UpdateScheduledShadowTrees();
   EvaluateMediaQueryListIfNeeded();
   SVGUseElement::UpdateShadowTrees(*this);
   if (!box_tree_) {
@@ -2117,8 +2151,9 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
       rendering_had_begun_for_last_style_update_ =
           !window_->LifecycleUpdatesDeferred();
     }
-    // What has left the top layer has another style.
-  } while (RemoveFinishedTopLayerElements());
+    // What has left the top layer has another style, and an option that has got
+    // a box needs its tree.
+  } while (RemoveFinishedTopLayerElements() || UpdateScheduledShadowTrees());
   box_tree_->LoadImages();
   if (box_tree_->HasFailedImage()) {
     // One failed at once, as that of a data: URL can, which Blink knows before
@@ -2928,6 +2963,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
     return;
   }
+  UpdateScheduledShadowTrees();
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
   EvaluateMediaQueryListIfNeeded();
