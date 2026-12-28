@@ -1,7 +1,7 @@
 // What the keys do that type nothing: key_case_harness.js says what a case is. The input that gets the focus back, the
 // keys beside selects in an editing host, the page keys that select, and what undo and one deletion after another leave
 // are from Chrome 157 for Testing on a Mac, where a DevTools client sent Windows' commands for the page keys, for
-// deletions and for undo.
+// deletions and for undo. Tab through what a popover has is from it on Windows.
 keyCases.add((() => {
   "use strict";
   const { find, nameOf, note, tree } = keyCases;
@@ -736,5 +736,16 @@ keyCases.add((() => {
         return `${compatMode} ${selectors.filter((selector) => button.matches(selector)).join(" ")}`;
       },
     },
+    // A shadow tree in a popover, the page's or a control's own, is left for the rest of the popover. They come last,
+    // since a key pressed in an open popover changes how many popovers the Escape of a later case closes.
+    ...Object.fromEntries(Object.entries({
+      "a shadow tree": `<div id="host"><template shadowrootmode="open">${stop("s1")}</template></div>`,
+      "a slot": `<div id="host"><template shadowrootmode="open"><slot></slot></template>${stop("a")}</div>`,
+      "a details": `<details><summary id="s">s</summary></details>`,
+    }).flatMap(([name, inside]) => [["Tab", "source"], ["Shift+Tab", "after"]].map(([key, from]) => [
+      `${key} through ${name} in a popover`,
+      reached(`<button id="source"></button><div id="p" popover>${inside}${stop("last")}</div>`, [key, key, key],
+        () => { find("p").showPopover({ source: find("source") }); find(from).focus(); }),
+    ]))),
   };
 })());

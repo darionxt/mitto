@@ -1,0 +1,1 @@
+- In a Page, whose API stays private, Tab in an open popover goes through a shadow tree, a slot or a `details` in it and then on to the rest of the popover, as in Chrome 157 ([runtime.md](docs/runtime.md#focus)).
