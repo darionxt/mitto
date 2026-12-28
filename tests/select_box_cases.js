@@ -436,6 +436,37 @@
   await runLater("text in an option", () => changes(`<select>${bold}</select>`, write("abcd"), write("a")));
   await runLater("text in an option of a list", () =>
     changes(`<select size=4>${bold}</select>`, write("abcd"), write("a")));
+  // Chrome listens to an option that comes into a list with its element only once the option is chosen or the list
+  // looks otherwise. Its label keeps the old text until then.
+  const list = "<select size=4><option>a</select>";
+  const bring = (select) => {
+    const option = document.createElement("option");
+    option.innerHTML = "<b>ab</b>";
+    select.append(option);
+  };
+  const choose = (select) => (select.options[1].selected = true);
+  const look = (appearance) => (select) => (select.style.appearance = appearance);
+  for (const [name, ...steps] of [
+    ["came into a list with its element", bring, write("abcd"), write("a")],
+    ["came into a list with its element and is written to at once",
+      (select) => { bring(select); write("abcd")(select); }, write("a")],
+    ["came into a list with its element, then chosen", bring, write("abcd"), choose, write("abcdef")],
+    ["came into a list with its element, chosen at once",
+      (select) => { bring(select); choose(select); }, write("abcd")],
+    ["came into a list with its element, then of a base select for a while",
+      bring, write("abcd"), look("base-select"), look(""), write("abcdef")],
+    ["was parsed into a list with its element",
+      (select) => (select.innerHTML = "<option>a<option><b>ab</b>"), write("abcd"), write("a")],
+    ["got its element in a list",
+      (select) => {
+        const option = document.createElement("option");
+        select.append(option);
+        option.innerHTML = "<b>ab</b>";
+      },
+      write("abcd"), write("a")],
+  ]) {
+    await runLater(`text in an option that ${name}`, () => changes(list, ...steps));
+  }
   for (const [name, base] of [["", ""], [" of a base select", "appearance: base-select"]]) {
     await runLater(`text in an option${name}, behind a button and without it`, () =>
       changes(`<select style="${base}"><button>abc</button>${bold}</select>`, write("abcd"),
