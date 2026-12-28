@@ -1,1 +1,1 @@
-- In a Page, whose API stays private, a key scrolls from what the mouse was last pressed on where nothing has the focus, as in Chrome 157 ([runtime.md](docs/runtime.md#input)).
+- In a Page, whose API stays private, a key scrolls from what the mouse was last pressed on where nothing has the focus and an editable element that a click focuses matches `:focus-visible` in the styles of the page, as in Chrome 157 ([runtime.md](docs/runtime.md#input)).

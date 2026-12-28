@@ -29,6 +29,39 @@ globalThis.pressCases = (() => {
     setup: () => find("a").addEventListener(type, (event) => event.preventDefault()),
   });
 
+  // What :focus and :focus-visible say of #a, as its focus event comes and later: what matches() finds, and the rules
+  // that its style has.
+  const ring = (html, more = {}) => {
+    let seen = [];
+    const look = () => {
+      const has = (name) => getComputedStyle(find("a")).getPropertyValue(name);
+      seen.push(`${find("a").matches(":focus-visible")}/${has("--focus")}/${has("--visible")}/${has("--hidden")}`);
+    };
+    return {
+      html: `<style>#a { --focus: no; --visible: no; --hidden: no } #a:focus { --focus: yes }` +
+        ` #a:focus-visible { --visible: yes } #a:focus:not(:focus-visible) { --hidden: yes }</style>${html}`,
+      steps: ["click a"],
+      setup: () => {
+        seen = [];
+        find("a").addEventListener("focus", look);
+      },
+      report: () => {
+        look();
+        return seen.join(" then ");
+      },
+      ...more,
+    };
+  };
+  const atPress = (html, act) => {
+    const one = ring(html);
+    const { setup } = one;
+    one.setup = () => {
+      setup();
+      find("a").addEventListener("mousedown", act);
+    };
+    return one;
+  };
+
   const CASES = {
     "a key after a click in a box": boxes(["click a", "key ArrowDown"]),
     "a space after a click in a box": boxes(["click a", "key Space"]),
@@ -49,6 +82,23 @@ globalThis.pressCases = (() => {
       find("b").focus({ preventScroll: true });
       find("b").blur();
     }),
+
+    "the ring of an editing host": ring(`<div id="a" contenteditable>text</div>`),
+    "the ring of an editing host of plain text": ring(`<div id="a" contenteditable="plaintext-only">text</div>`),
+    "the ring of an editing host in a line": ring(`<p>a <span id="a" contenteditable>text</span></p>`),
+    "the ring of an element that its style makes editable":
+      ring(`<div id="a" tabindex="0" style="-webkit-user-modify: read-write">text</div>`),
+    "the ring of an element in an editing host": ring(`<div contenteditable><p id="a" tabindex="0">text</p></div>`),
+    "the ring of an element that is not editable in one":
+      ring(`<div contenteditable><p id="a" tabindex="0" contenteditable="false">text</p></div>`),
+    "the ring of an element that takes the focus": ring(`<div id="a" tabindex="0">text</div>`),
+    "the ring of a button": ring(`<button id="a">text</button>`),
+    "the ring of a text field": ring(`<input id="a" value="text">`),
+    "the ring of an element that the press makes editable":
+      atPress(`<div id="a" tabindex="0">text</div>`, () => find("a").setAttribute("contenteditable", "")),
+    "the ring of an editing host that the press ends":
+      atPress(`<div id="a" tabindex="0" contenteditable>text</div>`,
+        () => find("a").removeAttribute("contenteditable")),
   };
   let current = null;
 

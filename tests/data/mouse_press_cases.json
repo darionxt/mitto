@@ -16,6 +16,17 @@
   "a key once what was clicked is elsewhere": "inner",
   "a key once what was clicked has no box": "document",
   "a key once something else has the focus": "other",
-  "a key once that has lost the focus": "inner"
+  "a key once that has lost the focus": "inner",
+  "the ring of an editing host": "true/yes/yes/no then true/yes/yes/no",
+  "the ring of an editing host of plain text": "true/yes/yes/no then true/yes/yes/no",
+  "the ring of an editing host in a line": "true/yes/yes/no then true/yes/yes/no",
+  "the ring of an element that its style makes editable": "true/yes/yes/no then true/yes/yes/no",
+  "the ring of an element in an editing host": "true/yes/yes/no then false/no/no/no",
+  "the ring of an element that is not editable in one": "false/yes/no/yes then false/yes/no/yes",
+  "the ring of an element that takes the focus": "false/yes/no/yes then false/yes/no/yes",
+  "the ring of a button": "false/yes/no/yes then false/yes/no/yes",
+  "the ring of a text field": "true/yes/yes/no then true/yes/yes/no",
+  "the ring of an element that the press makes editable": "true/yes/yes/no then true/yes/yes/no",
+  "the ring of an editing host that the press ends": "false/yes/no/yes then false/yes/no/yes"
  }
 }
