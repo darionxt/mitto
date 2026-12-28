@@ -22,11 +22,13 @@ import contextlib
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final, cast
 
 from tools.wpt.chrome_keys import action_event, modifier_of, stroke_events, uses_clipboard
-from tools.wpt.debugging import ChromeError, Connection, DetachedError, RefusedError
+from tools.wpt.debugging import ChromeError, Connection, DetachedError, NoAnswerError, RefusedError
 from tools.wpt.driving import CODE, ActionError, Source, UnsupportedError, Window, script, strokes
+from tools.wpt.files import WPT_ROOT
 
 __all__ = ["ChromeWindow"]
 
@@ -96,11 +98,20 @@ class _Shared:
             ActionError: Chrome refused it, as for a page that is gone.
             NoAnswerError: The deadline came first.
         """
-        left = max(self.deadline - time.monotonic(), 0.05)
         try:
-            return self.connection.call(method, session=session, seconds=left, **params)
+            return self.connection.call(method, session=session, seconds=self.left(), **params)
         except RefusedError as error:
             raise ActionError(str(error)) from error
+
+    def left(self) -> float:
+        """How many seconds the test has.
+
+        Raises:
+            NoAnswerError: None, so that nothing more may happen in it.
+        """
+        if (left := self.deadline - time.monotonic()) <= 0:
+            raise NoAnswerError("the test has run out of time")
+        return left
 
 
 class ChromeWindow:
@@ -204,7 +215,14 @@ class ChromeWindow:
         state.modifiers = 0
 
     def set_files(self, answer: Mapping[str, Any], context: int | None = None) -> None:
-        """Give a file input the files that driving.js took from its keys."""
+        """Give a file input the files that driving.js took from its keys.
+
+        Raises:
+            ActionError: Chrome refused them.
+            UnsupportedError: One is not of the tests, so what the test sees would be the machine's.
+        """
+        if not all(Path(file).resolve().is_relative_to(WPT_ROOT.resolve()) for file in answer["files"]):
+            raise UnsupportedError("a file that is not of the tests")
         found = self._evaluate(f"window.__mittoHeldElements[{int(answer['held'])}]", context)
         self._call("DOM.setFileInputFiles", files=answer["files"], objectId=found["objectId"])
 
@@ -213,11 +231,10 @@ class ChromeWindow:
 
         Raises:
             ActionError: A pointer would leave the viewport, or Chrome refused an event.
-            UnsupportedError: A key would reach for the machine's clipboard, or this is a frame of another site.
+            UnsupportedError: A key would reach for the machine's clipboard, or a pointer is in a frame of another site.
             ChromeError: A drag started after the release of its button.
+            NoAnswerError: The test's deadline came first.
         """
-        if self._page is not self:
-            raise UnsupportedError("an action sequence in a frame of another site")
         longest = 0.0
         for source in sources:
             (action,) = source["actions"]
@@ -230,8 +247,7 @@ class ChromeWindow:
             elif kind != "pause":
                 self._perform_pointer(name, action)
         if longest:
-            left = max(self._shared.deadline - time.monotonic(), 0)
-            time.sleep(min(longest / 1000, left))
+            time.sleep(min(longest / 1000, self._shared.left()))
 
     def release(self) -> None:
         """Release what is pressed, last first, as ExecuteReleaseActions() does."""
@@ -264,6 +280,8 @@ class ChromeWindow:
         self._key(event)
 
     def _perform_pointer(self, name: str, action: Mapping[str, Any]) -> None:
+        if self._page is not self:
+            raise UnsupportedError("a pointer in a frame of another site")
         state = self._shared.session
         pointer = state.pointers.get(name)
         if pointer is None:

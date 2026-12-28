@@ -7,12 +7,14 @@ from typing import Any, cast
 
 import pytest
 
+from mitto._errors import PageTimeoutError
 from tools.wpt import driving_chrome, driving_page
 from tools.wpt.chrome_keys import ALT, CONTROL, META, SHIFT, action_event, stroke_events, uses_clipboard
-from tools.wpt.debugging import ChromeError, DetachedError, RefusedError
+from tools.wpt.debugging import ChromeError, DetachedError, NoAnswerError, RefusedError
 from tools.wpt.driving import ActionError, Driver, Source, UnsupportedError, Window, strokes
 from tools.wpt.driving_chrome import ChromeWindow
 from tools.wpt.driving_page import PageWindow
+from tools.wpt.files import WPT_ROOT
 from tools.wpt.server import WptServer
 
 # What ChromeDriver's key_converter_unittest.cc expects for each text on a US keyboard: the event, Windows' key code, the
@@ -492,9 +494,44 @@ def test_keys_for_a_frame_of_another_site_go_to_the_page_around_it(monkeypatch: 
     for other in others:
         cast(ChromeWindow, other).type("a")
 
+    # A sequence there may have keys too, but the port would not take a pointer to the frame.
+    outer = cast(ChromeWindow, others[0])
+    outer.perform([{"type": "key", "id": "k", "actions": [{"type": "keyUp", "value": "a"}]}])
+    with pytest.raises(UnsupportedError, match="a pointer in a frame of another site"):
+        _perform(outer, _PRESS)
+
     in_popup = next(session for session in port.sessions if session.startswith("popup"))
     assert [event["session"] for event in port.input if event["type"] == "char"] == [in_popup, in_popup, "main"]
     assert isinstance(popup, ChromeWindow)
+
+
+def test_no_input_comes_after_the_end_of_the_test_s_time(clock: Clock) -> None:
+    port = ScriptedPort()
+    window = _window(port)
+
+    window.perform([{"type": "none", "id": "n", "actions": [{"type": "pause", "duration": 500_000}]}])
+    assert clock.now == 200.0
+    with pytest.raises(NoAnswerError, match="run out of time"):
+        _perform(window, _PRESS)
+
+    assert port.input == []
+
+
+@pytest.mark.usefixtures("clock")
+def test_chrome_takes_no_file_that_is_not_of_the_tests() -> None:
+    port = ScriptedPort()
+    given: list[object] = []
+    port.answers["Runtime.evaluate"] = lambda _: {"result": {"objectId": "input"}}
+    port.answers["DOM.setFileInputFiles"] = lambda params: given.append(params["files"]) or {}
+    window = _window(port)
+    ours = str(WPT_ROOT / "IndexedDB" / "resources" / "file_to_save.txt")
+
+    window.set_files({"held": 0, "files": [ours]})
+    for other in (str(WPT_ROOT.parent / "tests.json"), str(WPT_ROOT / ".." / "tests.json")):
+        with pytest.raises(UnsupportedError, match="not of the tests"):
+            window.set_files({"held": 0, "files": [ours, other]})
+
+    assert given == [[ours]]
 
 
 @pytest.mark.usefixtures("clock")
@@ -574,13 +611,17 @@ class ScriptedPage:
 
     def __init__(self, clock: Clock) -> None:
         self.input: list[tuple[float, str]] = []
+        self.keys: list[tuple[str, str, str]] = []
         self._clock = clock
 
     def _perform_actions(self, sources: Sequence[Source], *, popup: object, timeout: float) -> None:
         assert popup is None
         assert timeout > 0
         self._clock.sleep(0.1)
-        self.input += [(self._clock.now, action["type"]) for source in sources for action in source["actions"]]
+        for source in sources:
+            self.input += [(self._clock.now, action["type"]) for action in source["actions"]]
+            if source["type"] == "key":
+                self.keys += [(source["id"], action["type"], action["value"]) for action in source["actions"]]
 
 
 def test_a_click_that_counts_anew_waits_on_the_runner_s_time(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -612,3 +653,37 @@ def test_a_press_of_one_sequence_counts_on_without_a_wait(clock: Clock, monkeypa
 
     assert [at for at, _ in page.input] == pytest.approx([100.1, 100.2, 100.3, 100.4])
     assert window.deadline == 110.0
+
+
+def test_keys_come_with_a_modifier_that_a_sequence_left_held(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(driving_page, "time", clock)
+    page = ScriptedPage(clock)
+    window = PageWindow(cast(Any, page), 110.0)
+    right_shift, control = "\ue050", "\ue009"
+    window.perform([{"type": "key", "id": "k", "actions": [{"type": "keyDown", "value": right_shift}]}])
+    page.keys.clear()
+
+    window.type("A" + control)
+    window.release()
+
+    typed = "send keys"
+    # The Shift that is down is enough for the A, and comes up from its own source, once.
+    assert page.keys == [
+        (typed, "keyDown", "A"),
+        (typed, "keyUp", "A"),
+        (typed, "keyDown", control),
+        ("0 key k", "keyUp", right_shift),
+        (typed, "keyUp", control),
+    ]
+
+
+def test_a_page_gets_no_input_after_the_end_of_the_test_s_time(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(driving_page, "time", clock)
+    page = ScriptedPage(clock)
+    window = PageWindow(cast(Any, page), 100.05)
+    window.perform([_pointer(_PRESS)])
+
+    with pytest.raises(PageTimeoutError):
+        window.perform([_pointer(_RELEASE)])
+
+    assert [kind for _, kind in page.input] == ["pointerDown"]

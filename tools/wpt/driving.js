@@ -101,9 +101,11 @@
   };
 
   // How far a frame's contents are from the corner of the viewport that the frame is in: where its box starts, and
-  // GetElementBorder(). ChromeDriver takes whole pixels of each.
+  // GetElementBorder(). ChromeDriver takes whole pixels of each. For a pointer's move, it takes the corner of what shows of
+  // the box, and so misses the element in a frame that starts outside of the viewport. This does not.
   const contentsOf = (view, frame) => {
-    const { left, top } = locationOf(view, frame);
+    locationOf(view, frame);
+    const { left, top } = firstWithSize(frame.getClientRects());
     const style = view.getComputedStyle(frame);
     const whole = (length) => Number.parseInt(length, 10) || 0;
     return {

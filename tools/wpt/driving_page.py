@@ -9,7 +9,7 @@ from typing import Any, Final, cast
 
 from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError
 from mitto._page import Page, PagePopup
-from tools.wpt.driving import ActionError, Source, UnsupportedError, Window, script, strokes
+from tools.wpt.driving import RIGHT_MODIFIERS, ActionError, Source, UnsupportedError, Window, script, strokes
 
 __all__ = ["PageWindow"]
 
@@ -104,9 +104,24 @@ class PageWindow:
         self._hands.counts_on = False
 
     def type(self, keys: str) -> None:
-        """Type into what has the focus, as Element Send Keys does."""
-        actions = [{"type": "keyDown" if stroke.down else "keyUp", "value": stroke.key} for stroke in strokes(keys)]
-        self._play([{"type": "key", "id": "send keys", "actions": actions}])
+        """Type into what has the focus, as Element Send Keys does. A modifier that a sequence has left held counts, and comes
+        up with those of the text, from the source that pressed it, as no other can release it."""
+        left = [(RIGHT_MODIFIERS.get(str(held[2]), held[2]), held) for held in self._hands.held if held[0] == "key"]
+        actions: list[dict[str, Any]] = []
+        for stroke in strokes(keys, frozenset(str(modifier) for modifier, _ in left)):
+            if not stroke.down and any(stroke.key == modifier for modifier, _ in left):
+                self._type(actions)
+                actions = []
+                for held in [held for modifier, held in left if modifier == stroke.key]:
+                    self._let_go(held)
+                left = [(modifier, held) for modifier, held in left if modifier != stroke.key]
+            else:
+                actions.append({"type": "keyDown" if stroke.down else "keyUp", "value": stroke.key})
+        self._type(actions)
+
+    def _type(self, actions: Sequence[Mapping[str, Any]]) -> None:
+        if actions:
+            self._play([{"type": "key", "id": "send keys", "actions": list(actions)}])
 
     def set_files(self, answer: Mapping[str, Any]) -> None:
         """Give a file input its files, which no Page takes."""
@@ -181,5 +196,11 @@ class PageWindow:
                 self._hands.pressed_at = time.monotonic()
 
     def _left(self) -> float:
-        """How many seconds the test has, or a moment more."""
-        return max(self.deadline - time.monotonic(), 0.05)
+        """How many seconds the test has.
+
+        Raises:
+            PageTimeoutError: None, so that nothing more may happen in it.
+        """
+        if (left := self.deadline - time.monotonic()) <= 0:
+            raise PageTimeoutError(0.0, "the test's end")
+        return left
