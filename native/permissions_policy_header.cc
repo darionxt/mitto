@@ -15,6 +15,7 @@
 
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "net/http/structured_headers.h"
 
@@ -36,6 +37,15 @@ std::string FromLatin1(std::string_view bytes) {
     text.push_back(static_cast<unsigned char>(c));
   }
   return base::UTF16ToUTF8(text);
+}
+
+// The same bytes as String::Ascii() gives them.
+std::string ToAscii(std::string_view bytes) {
+  std::string text(bytes);
+  std::ranges::replace_if(
+      text, [](char c) { return c && !base::IsAsciiPrintable(c) && c != 0x7f; },
+      '?');
+  return text;
 }
 
 // ParsePermissionsPolicyToIR().
@@ -131,9 +141,9 @@ PermissionsPolicyHeaders ParsePermissionsPolicyHeaders(
 bool ExpectsNoLinkedResources(
     const std::optional<std::string>& document_policy) {
   const std::optional<net::structured_headers::Dictionary> dictionary =
-      document_policy ? net::structured_headers::ParseDictionary(
-                            FromLatin1(*document_policy))
-                      : std::nullopt;
+      document_policy
+          ? net::structured_headers::ParseDictionary(ToAscii(*document_policy))
+          : std::nullopt;
   if (!dictionary) {
     return false;
   }
