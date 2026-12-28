@@ -101,7 +101,8 @@ class MatchResult {
   // `matched` goes after those that are there, whose origin must not be a later
   // one. Its tree is the last that was begun.
   void AddMatchedProperties(MatchedProperties matched);
-  // `declarations` are those of a rule, which matched after those before.
+  // `declarations` are those of a rule, which matched after those before, or
+  // what an attribute that names an image stands for.
   void DidMatchRule(const CssPropertyValueSet& declarations);
   // From here on, rules are of the sheets in the tree of `tree_root`, a
   // document or a shadow root. Nothing but the author's rules has a tree.
@@ -119,7 +120,8 @@ class MatchResult {
   }
   // Which rules matched, and in what order, so that two results of an element
   // have the same number if nothing but its attributes and what is around it
-  // can make a difference.
+  // can make a difference. Each write of an attribute that names an image gives
+  // another number.
   size_t RulesHash() const { return rules_hash_; }
   // Which pseudo-elements of the element rules give a style to.
   PseudoIdFlags PseudoElementStyles() const { return pseudo_element_styles_; }

@@ -598,8 +598,13 @@ class RuleMatcher {
   // StyleResolver::MatchPresentationalHints().
   void MatchPresentationalHints() {
     constexpr CascadeOrigin kOrigin = CascadeOrigin::kAuthorPresentationalHint;
-    collector_.AddElementStyleProperties(PresentationAttributeStyle(element_),
-                                         kOrigin);
+    scoped_refptr<const CssPropertyValueSet> hints =
+        PresentationAttributeStyle(element_);
+    // The others are made anew each time, and have no image to load.
+    if (hints && hints == element_.HintsWithImage()) {
+      result_.DidMatchRule(*hints);
+    }
+    collector_.AddElementStyleProperties(std::move(hints), kOrigin);
     collector_.AddElementStyleProperties(
         AdditionalPresentationAttributeStyle(element_), kOrigin);
     if (HasDirectionAuto(element_)) {

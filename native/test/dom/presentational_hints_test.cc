@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
@@ -15,6 +16,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
@@ -529,6 +531,34 @@ TEST(PresentationalHintsTest, KeepsImages) {
   EXPECT_FALSE(PresentationAttributeStyle(table));
   PresentationAttributeStyle(document.ById(u"b"));
   EXPECT_FALSE(document.ById(u"b").HintsWithImage());
+}
+
+// Each write of such an attribute counts as another rule, though the style is
+// equal, and nothing else does.
+TEST(PresentationalHintsTest, CountsWritesOfImages) {
+  const StyledDocument document(
+      PageOf(u"<table id=a background=a.png width=1></table>"));
+  Element& table = document.ById(u"a");
+  const QualifiedName name{.local_name = u"background"};
+  scoped_refptr<const ComputedStyle> last(&document.StyleOf(table));
+  const auto is_as_before = [&document, &table, &last] {
+    scoped_refptr<const ComputedStyle> style(&document.StyleOf(table));
+    EXPECT_FALSE(style == last);
+    EXPECT_TRUE(*style == *last);
+    return std::exchange(last, style)->RulesHash() == style->RulesHash();
+  };
+  IncrementStyleVersion();
+  EXPECT_TRUE(is_as_before());
+  table.SetAttributeWithoutValidation(u"width", u"1");
+  EXPECT_TRUE(is_as_before());
+
+  table.SetAttributeWithoutValidation(name, u"a.png");
+  EXPECT_FALSE(is_as_before());
+  table.RemoveAttribute(name);
+  table.SetAttributeWithoutValidation(name, u"a.png");
+  EXPECT_FALSE(is_as_before());
+  IncrementStyleVersion();
+  EXPECT_TRUE(is_as_before());
 }
 
 TEST(PresentationalHintsTest, NoHints) {

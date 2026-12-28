@@ -757,7 +757,8 @@ class Element : public Node {
   }
   // The last presentational hints, if an attribute that gives any may stand for
   // an image, or else null. Blink keeps the hints until an attribute that gives
-  // any is written, and so what their image has loaded.
+  // any is written, and so what their image has loaded. Here they stay unless
+  // the image's attribute is written, or another one makes them others.
   const scoped_refptr<const CssPropertyValueSet>& HintsWithImage() const {
     return hints_with_image_;
   }
