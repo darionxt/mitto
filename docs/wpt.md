@@ -226,6 +226,18 @@ Chrome as shipped blocks a window that a page opens without a gesture, so a test
 
 Start the same command again, with the same `--user-data-dirs`, if a recording ended early, as when the machine restarted or Chrome failed a test twice. It keeps the results that `N/results.jsonl` has and runs only the other tests, from new copies of the seed of that recording, so both halves have the same seed. A recording that has every result starts no Chrome. The command says how many results it kept and how many tests are left. It fails if Chrome's build, the seed or the display is not that of the results, or if they are of other tests or timeouts. A recording that was killed can leave its server and its Chromes running. The next start finds their ports in use and fails, so end them first. A recording that ended before its first test started has a seed but no results to go on from, and the command fails too: delete the directory `N`, and keep the ones before it.
 
+### Against the public runs of Chrome
+
+Two recordings agree on a fault of the recorder as they agree on Chrome's own results, so compare a new recording with someone else's too. [wpt.fyi](https://wpt.fyi) publishes several runs a week of stable Chrome on Linux, which ChromeDriver drives through wptrunner:
+
+1. `https://wpt.fyi/api/runs?product=chrome-157&label=stable&max-count=3` lists runs of a milestone, each with its `id`. Take two of the milestone that was recorded, since a test may vary there as well, and from about the day of the copy's commit: a later run is of newer tests, some with more subtests.
+2. `https://wpt.fyi/api/search?run_ids=ID&q=` gives every test of a run: its address, its harness status (`O`, `T` or `E`, for example), and how many of how many subtests passed.
+3. For each test that drives the browser, compare that with the status and the number of passes in `results-1.json` and `results-2.json`. Look into each test where both recordings pass fewer than both runs, and give it a reason before its results go into `chrome.json`.
+
+Reasons that are no fault of the recorder: the public runs start Chrome with `--disable-popup-blocking` and with switches for its address spaces, and they run on Linux. A machine whose system asks for reduced motion scrolls at once where a test waits for a smooth scroll.
+
+On 2026-12-28 this found that the recorder had named the left and right arrow keys wrongly, for which 134 subtests of `html/interaction/focus/focusgroup` failed in both recordings. The runs' own results are not in the repository.
+
 ## In CI
 
 The `wpt` jobs of CI run once a Host's build job has built the wheel, beside that Host's tests ([building.md](building.md#the-jobs-of-a-host)), from the installed wheel. Three run `python -m tools.wpt run` on Linux and three on Windows: `--milestone M8 --shard 1/2 --jobs 12`, the same with `--shard 2/2`, and `--milestone M9 --jobs 12`. 12 tests run at once, since most Pages wait out a timeout with nothing to do, and 24 of those that the list has as `TIMEOUT`. Each job keeps its tests' results as an artifact whose name starts with `wpt-results-RUNNER-M8` or `wpt-results-RUNNER-M9`, and `--from` takes the files of all of them together. On macOS, whose runners are few, only `main` and the nightly run have `wpt` jobs, one for M8 and then one for M9. A draft pull request runs no native job, so no `wpt` job either, unless it is started by hand ([a full run of a draft](building.md#a-full-run-of-a-draft)). On 2026-12-25 each of the three took 5 to 7 minutes on Linux and 7 to 9 on Windows. Before, one job took 16 to 17 minutes for M8 and another about 8 for M9.
