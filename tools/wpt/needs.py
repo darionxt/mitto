@@ -91,6 +91,16 @@ _MARKUP = (".html", ".htm", ".xhtml", ".xht", ".svg")
 
 _TESTDRIVER_SCRIPT = "/resources/testdriver.js"
 
+_TOP_NAVIGATIONS = "html/browsers/browsing-the-web/navigating-across-documents"
+_OPENS_DRIVING_PAGES = frozenset(
+    {
+        f"{_TOP_NAVIGATIONS}/cross-origin-top-navigation-without-user-activation-nested.window.js",
+        f"{_TOP_NAVIGATIONS}/cross-origin-top-navigation-without-user-activation.window.js",
+        f"{_TOP_NAVIGATIONS}/same-origin-top-navigation-without-user-activation.window.js",
+    }
+)
+"""The tests that do not name testdriver.js, but open a page that calls it, itself or in a frame."""
+
 _SCRIPT_SRC = re.compile(r"<script[^>]*\bsrc\s*=\s*['\"]?([^'\" >]+)", re.IGNORECASE)
 
 
@@ -102,7 +112,7 @@ def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, 
         source: The test's file, from the root, such as "dom/nodes/Node-textContent.html".
         scripts: The scripts that its `// META: script=` lines include.
         testdriver: Whether the manifest says that it uses testdriver.js, which it knows of markup alone. A test that is
-            a script says so in `scripts`.
+            a script says so in `scripts`, and a few open a page that uses it.
         query: The query of its address, which may name the one pointer that this variant of the test uses.
     """
     text = _read(root / source)
@@ -112,7 +122,7 @@ def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, 
         if local is not None:
             parts.append(_read(root / local))
     whole = "\n".join(parts)
-    testdriver = testdriver or _TESTDRIVER_SCRIPT in scripts
+    testdriver = testdriver or _TESTDRIVER_SCRIPT in scripts or source in _OPENS_DRIVING_PAGES
     found = [TESTDRIVER] if testdriver else []
     markup = _SCRIPT_ELEMENT.sub("", text) if source.endswith(_MARKUP) else ""
     for need, pattern in _SCANNED.items():
