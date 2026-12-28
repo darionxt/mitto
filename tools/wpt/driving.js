@@ -156,8 +156,8 @@
     );
   };
 
-  // What Element Click does to an option, which no mouse clicks: Selenium's CLICK atom makes the focus, the selection and
-  // the events. In a select that takes several, the option has the events, and in any other, the select has those of the
+  // What Element Click does to an option, which no mouse clicks: the CLICK atom makes the focus, the selection and the
+  // events. In a select that takes several, the option has the events, and in any other, the select has those of the
   // release alone.
   const choose = (view, option) => {
     const select = option.closest('select') ?? refuse('unknown error');

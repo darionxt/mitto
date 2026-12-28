@@ -127,6 +127,7 @@ class Check:
         changes: How they differ from the list.
         unrecorded: The tests that Chrome has no result for.
         agreed_again: The tests that agreed with the list only when run again.
+        finished: A sentence for each test that should have run out of time, as the list has it, and did not.
     """
 
     results: list[RunResult]
@@ -134,6 +135,7 @@ class Check:
     changes: Mismatches
     unrecorded: list[str]
     agreed_again: list[str]
+    finished: list[str]
 
     def __bool__(self) -> bool:
         """Whether the run agrees with the list and Chrome has a result for every test."""
@@ -155,7 +157,8 @@ def check(
     second result counts if that one agrees. `full_timeouts` gives a test that the list has as TIMEOUT its own timeout
     too, and not SHORT_SECONDS, so that one which has come to finish between the two no longer agrees with the list.
     """
-    short = set[str]() if full_timeouts else expected_timeouts(chrome, listed)
+    timeouts = expected_timeouts(chrome, listed)
+    short = set[str]() if full_timeouts else timeouts
     results = {result.test: result for result in run_tests(tests, jobs, short=short, runner=runner)}
     _, changes = _hold_to_the_list(results, chrome, listed)
     agreed: list[str] = []
@@ -175,7 +178,25 @@ def check(
                 agreed.append(result.test)
     found, changes = _hold_to_the_list(results, chrome, listed)
     ordered = sorted(results.values(), key=lambda result: result.test)
-    return Check(ordered, found, changes, [test for test in sorted(results) if test not in chrome], agreed)
+    unrecorded = [test for test in sorted(results) if test not in chrome]
+    now, lines = _by_test(found), _by_test(listed)
+    finished = [
+        _what_to_do(result, now.get(result.test, ()), lines.get(result.test, ()))
+        for result in ordered
+        if result.test in timeouts and result.reported
+    ]
+    return Check(ordered, found, changes, unrecorded, agreed, finished)
+
+
+def _what_to_do(result: RunResult, found: Sequence[Difference], lines: Sequence[Difference]) -> str:
+    """Say what to do with the list for a test that it has as TIMEOUT, or that has no line as Chrome runs out of time in it
+    too, and that finished in a Page."""
+    after = "" if result.seconds is None else f" in {result.seconds:.0f} s"
+    if not lines:
+        return f"{result.test}: runs out of time in Chrome, finishes{after} in a Page: give it a line"
+    if not found:
+        return f"{result.test}: listed as a timeout, passes{after}: take the line away"
+    return f"{result.test}: listed as a timeout, finishes{after} with other differences: write its lines again"
 
 
 @dataclass(frozen=True, slots=True)
