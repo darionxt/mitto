@@ -70,8 +70,11 @@ _RECORDING_FLAGS = (
     f"--ignore-certificate-errors-spki-list={SPKI}",
     f"--host-resolver-rules={HOST_RESOLVER_RULES}",
     "--no-proxy-server",
+    "--allow-pre-commit-input",
 )
-"""What a start at a case page adds: the server's certificate and names, and no proxy."""
+"""What a start at a test adds: the server's certificate and names, no proxy, and input from the page's start, as
+ChromeDriver starts Chrome. Without the last, Chrome drops clicks, keys and wheel turns until it shows a page's first
+contents, or for half a second if the page has none to show, and tests that send theirs at once wait for them in vain."""
 
 _SETTINGS = "chrome://settings/"
 _SEND = "(await import('chrome://resources/js/cr.js')).sendWithPromise"

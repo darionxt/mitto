@@ -896,6 +896,15 @@ def test_the_tests_that_copy_run_apart_in_a_chrome_without_windows(
     assert [result.test for result in recording.results] == ["b.html", "copies.html"]
 
 
+def test_only_a_chrome_of_tests_takes_input_before_its_page_shows(tmp_path: Path) -> None:
+    for_tests, for_the_seed = (
+        wpt_chrome.Chrome(Path("chrome"), tmp_path, recording=recording) for recording in (True, False)
+    )
+
+    assert "--allow-pre-commit-input" in for_tests._flags  # pyright: ignore[reportPrivateUsage]
+    assert "--allow-pre-commit-input" not in for_the_seed._flags  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_chrome_without_windows_has_the_recording_s_screen(tmp_path: Path) -> None:
     chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path, headless_on=DISPLAY)
 
