@@ -1350,7 +1350,11 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
       CreateAnchorEvaluator(node_info, is_inside_fragmentation_context);
   const OffsetInfo offset_info = CalculateOffset(
       node_info, is_inside_fragmentation_context, anchor_evaluator);
-  if (Element* const element = node_info.box->GetElement()) {
+  // Most boxes use none and have none to forget. All are like that in the
+  // native tests of the layout, whose boxes have no box tree to tell.
+  if (Element* const element = node_info.box->GetElement();
+      element &&
+      (anchor_evaluator.UsedScrollOffsets() || element->GetOutOfFlowData())) {
     node_info.box->View()->GetBoxTree()->SetUsedScrollOffsets(
         *element, anchor_evaluator.UsedScrollOffsets());
   }
