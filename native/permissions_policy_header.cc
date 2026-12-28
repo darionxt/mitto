@@ -1,4 +1,5 @@
 // Copyright 2026 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -6,6 +7,7 @@
 
 #include <stddef.h>
 
+#include <algorithm>
 #include <initializer_list>
 #include <string_view>
 #include <utility>
@@ -124,6 +126,26 @@ PermissionsPolicyHeaders ParsePermissionsPolicyHeaders(
     headers.permissions_policy = ParsePermissionsPolicy(*permissions_policy);
   }
   return headers;
+}
+
+bool ExpectsNoLinkedResources(
+    const std::optional<std::string>& document_policy) {
+  const std::optional<net::structured_headers::Dictionary> dictionary =
+      document_policy ? net::structured_headers::ParseDictionary(
+                            FromLatin1(*document_policy))
+                      : std::nullopt;
+  if (!dictionary) {
+    return false;
+  }
+  const auto feature = dictionary->find("expect-no-linked-resources");
+  const net::structured_headers::ParameterizedItem* const value =
+      feature == dictionary->end() ? nullptr : feature->second.GetIfItem();
+  const bool* const expects = value ? value->item.GetIfBoolean() : nullptr;
+  // ParseFeature() drops a feature whose reports go to no token.
+  return expects && *expects &&
+         std::ranges::all_of(value->params, [](const auto& param) {
+           return param.first != "report-to" || param.second.GetIfToken();
+         });
 }
 
 }  // namespace mitto

@@ -349,7 +349,8 @@ void DocumentParser::AppendData(std::u16string_view text) {
 
 bool DocumentParser::HasPreloader() const {
   return document_ && document_->DefaultView() &&
-         document_->DefaultView()->HasContext();
+         document_->DefaultView()->HasContext() &&
+         !document_->ExpectsNoLinkedResources();
 }
 
 void DocumentParser::ScanAndPreload(HtmlPreloadScanner& scanner) {
