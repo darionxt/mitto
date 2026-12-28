@@ -188,6 +188,12 @@ def test_a_script_that_includes_testdriver_js_drives_the_browser(tmp_path: Path)
     assert needs_of(tmp_path, "b.window.js", ["/resources/testdriver-vendor.js"], testdriver=False) == []
 
 
+def test_a_test_that_opens_a_page_which_drives_the_browser_drives_it_too() -> None:
+    directory = "html/browsers/browsing-the-web/navigating-across-documents"
+    source = f"{directory}/same-origin-top-navigation-without-user-activation.window.js"
+    assert needs_of(WPT_ROOT, source, [], testdriver=False)[0] == TESTDRIVER
+
+
 def test_what_a_test_asks_of_the_browser_is_in_its_own_text(tmp_path: Path) -> None:
     files = {
         "helper.html": '<script src="helper.js"></script><script>test_driver.click(a)</script>',
