@@ -90,6 +90,21 @@ class Element;
 class LayoutView;
 class Node;
 
+// What FrameScrolling::KeepQueriedStateOf() keeps.
+struct QueriedScrollState {
+  CPPGC_DISALLOW_NEW();
+
+ public:
+  cppgc::WeakMember<Node> node;
+  ContainerEdges last_scrolled;
+  // Whether it had a SnappedQueryScrollSnapshot, which had these targets.
+  bool has_snapshot = false;
+  cppgc::WeakMember<Element> snapped_target_x;
+  cppgc::WeakMember<Element> snapped_target_y;
+
+  void Trace(cppgc::Visitor* visitor) const;
+};
+
 class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
  public:
   explicit FrameScrolling(Document& document);
@@ -260,21 +275,6 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
     void Trace(cppgc::Visitor* visitor) const;
   };
 
-  // What KeepQueriedStateOf() keeps.
-  struct QueriedState {
-    CPPGC_DISALLOW_NEW();
-
-   public:
-    cppgc::WeakMember<Node> node;
-    ContainerEdges last_scrolled;
-    // Whether it had a SnappedQueryScrollSnapshot, which had these targets.
-    bool has_snapshot = false;
-    cppgc::WeakMember<Element> snapped_target_x;
-    cppgc::WeakMember<Element> snapped_target_y;
-
-    void Trace(cppgc::Visitor* visitor) const;
-  };
-
   // Whether a layout can move some area, also one that is yet to come back.
   bool IsAnywhereScrolled();
   bool VisualViewportAwaitsResize() const;
@@ -300,7 +300,7 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Those whose content is hidden, which had scrolled before, also while they
   // are out of the document.
   HeapValueVector<StashedOffset> stashed_offsets_;
-  HeapValueVector<QueriedState> queried_states_;
+  HeapValueVector<QueriedScrollState> queried_states_;
   // Set while the frame has no box, if its viewport had scrolled.
   std::optional<HiddenViewport> hidden_viewport_;
   // Whether the viewport owes the events of the move to its start as the frame

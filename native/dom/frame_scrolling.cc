@@ -88,7 +88,7 @@ void FrameScrolling::StashedOffset::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element);
 }
 
-void FrameScrolling::QueriedState::Trace(cppgc::Visitor* visitor) const {
+void QueriedScrollState::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(node);
   visitor->Trace(snapped_target_x);
   visitor->Trace(snapped_target_y);
@@ -206,7 +206,7 @@ void FrameScrolling::KeepQueriedStateOf(const ScrollableArea& area) {
     return;
   }
   ForgetQueriedStateOf(*node);
-  QueriedState state;
+  QueriedScrollState state;
   state.node = node;
   state.last_scrolled = area.LastScrolled();
   if (const SnappedQueryScrollSnapshot* const snapshot =
@@ -222,7 +222,7 @@ void FrameScrolling::RestoreQueriedStateOf(ScrollableArea& area) {
   const Node* const node = area.GetLayoutBox()->GetNode();
   for (size_t i = 0; node && i < queried_states_.size(); ++i) {
     if (queried_states_[i].node == node) {
-      const QueriedState state = queried_states_[i];
+      const QueriedScrollState state = queried_states_[i];
       queried_states_.EraseAt(i);
       area.RestoreLastScrolled(state.last_scrolled);
       if (state.has_snapshot) {
@@ -244,7 +244,7 @@ void FrameScrolling::ForgetQueriedStateOf(const Node& node) {
 }
 
 void FrameScrolling::ForgetSnappedTarget(const Element& target) {
-  for (QueriedState& state : queried_states_) {
+  for (QueriedScrollState& state : queried_states_) {
     if (state.snapped_target_x == &target) {
       state.snapped_target_x = nullptr;
     }
@@ -257,7 +257,7 @@ void FrameScrolling::ForgetSnappedTarget(const Element& target) {
 ContainerEdges FrameScrolling::KeptSnappedEdgesOf(
     const Element& container) const {
   ContainerEdges edges;
-  for (const QueriedState& state : queried_states_) {
+  for (const QueriedScrollState& state : queried_states_) {
     const Node* const node = state.node.Get();
     if (node && node->IsElementNode() &&
         static_cast<const Element*>(node)->HasStyleWithoutScrolling()) {
