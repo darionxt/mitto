@@ -23,6 +23,7 @@ from mitto._input import (
     key_samples,
     move_samples,
     us_keys,
+    wheel_samples,
 )
 
 _NATIVE = Path(__file__).resolve().parent.parent / "native"
@@ -70,6 +71,9 @@ def _read(samples: bytes) -> Iterator[_Event]:
             case 17 | 18:
                 (button,) = take("<B")
                 yield _Event(at / 1e6, f"{'+' if kind == 17 else '-'}button{button}")
+            case 19:
+                x, y, flags = take("<iiB")
+                yield _Event(at / 1e6, f"wheel {x},{y}", flags)
             case _:
                 raise AssertionError(f"no kind {kind}")
 
@@ -259,6 +263,12 @@ def test_a_button_goes_down_and_comes_up(button: str, number: int) -> None:
     assert list(_read(button_samples(button, down=False, after=0.25))) == [_Event(0.25, f"-button{number}")]
 
 
+def test_a_wheel_turns_in_the_parts_that_windows_counts() -> None:
+    assert _whats(wheel_samples(0, 100, after=None)) == "wheel 0,120"
+    assert list(_read(wheel_samples(-50, 1, after=0.25))) == [_Event(0.25, "wheel -60,1")]
+    assert _whats(wheel_samples(100_000, -100_000, after=None)) == "wheel 120000,-120000"
+
+
 _WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]] = {
     "no-text": (lambda typist: typist.type(""), ValueError, "has to hold a character"),
     "no-key": (lambda typist: typist.type("né"), ValueError, r"'é': paste the text"),
@@ -279,6 +289,11 @@ _WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]]
     "keys-type": (lambda typist: typist.press(None), TypeError, "keys has to be"),
     "after": (lambda _: key_samples("a", down=True, after=-1), ValueError, "after has to be"),
     "key-type": (lambda _: key_samples(cast(str, 1), down=True, after=None), TypeError, "key has to be"),
+    "wheel-of-text": (lambda _: wheel_samples(0, cast(Any, "1"), after=None), TypeError, "dy has to be a number"),
+    "wheel-at-rest": (lambda _: wheel_samples(0, 0.1, after=None), ValueError, "0.83 CSS pixels or more"),
+    "far-wheel": (lambda _: wheel_samples(100_001, 0, after=None), ValueError, "dx has to be from -100000 to 100000"),
+    "endless-wheel": (lambda _: wheel_samples(0, math.nan, after=None), ValueError, "dy has to be from"),
+    "late-wheel": (lambda _: wheel_samples(0, 1, after=-1), ValueError, "after"),
     "no-place": (lambda _: move_samples([], 1), ValueError, "1 to 65536 places, not 0"),
     "many-places": (lambda _: move_samples([(0, 0, 0)] * 65_537, 1), ValueError, "not 65537"),
     "place-of-two": (lambda _: move_samples(cast(Any, [(0, 0)]), 1), TypeError, "its x, its y and its time"),
@@ -549,7 +564,35 @@ def test_each_pointer_presses_where_it_is(typist: Typist) -> None:
     assert _whats(_perform(typist, first, second)) == ("move 1,1 move 2,2 move 1,1 +button0 -button0 move 2,2 +button2")
 
 
-@pytest.mark.parametrize("source", [_keys(kind="wheel"), _pointer(kind="touch"), _pointer(kind="pen")])
+def _wheel(*actions: dict[str, object]) -> dict[str, object]:
+    return {"type": "wheel", "id": "wheel", "actions": actions}
+
+
+def _scroll(dx: object, dy: object, **fields: object) -> dict[str, object]:
+    return {"type": "scroll", "x": 10, "y": 20, "deltaX": dx, "deltaY": dy, **fields}
+
+
+def test_a_wheel_turns_where_its_action_says(typist: Typist) -> None:
+    wheel = _wheel(_scroll(0, 30, duration=100), _scroll(-5, 0, origin=_from("#a")))
+    assert list(_read(_perform(typist, wheel, scale=2, places=[[100.5, 200.5]]))) == [
+        _Event(0, "move 20,40"),
+        _Event(0, "wheel 0,30", 1),
+        _Event(0.1, "pause"),
+        _Event(0.1, "move 220,440"),
+        _Event(0.1, "wheel -5,0", 1),
+    ]
+
+
+def test_a_wheel_that_does_not_turn_moves_the_mouse(typist: Typist) -> None:
+    assert _whats(_perform(typist, _wheel(_scroll(0, 0)))) == "move 10,20"
+
+
+def test_a_wheel_turns_in_the_viewport(typist: Typist) -> None:
+    with pytest.raises(PageInputError, match="1001,20, which is outside the viewport"):
+        _perform(typist, _wheel(_scroll(0, 1, x=1001)))
+
+
+@pytest.mark.parametrize("source", [_pointer(kind="touch"), _pointer(kind="pen")])
 def test_actions_wait_for_what_a_page_lacks(typist: Typist, source: dict[str, object]) -> None:
     with pytest.raises(NotImplementedError, match="yet"):
         next(typist.perform([source], 1))
@@ -572,6 +615,12 @@ def test_actions_wait_for_what_a_page_lacks(typist: Typist, source: dict[str, ob
         pytest.param(_pointer({"type": "pointerMove", "x": 1}), id="no-y"),
         pytest.param(_pointer(_move(math.inf, 0)), id="endless"),
         pytest.param(_pointer(_move(0, 0, origin="window")), id="origin"),
+        pytest.param(_pointer(_scroll(0, 1)), id="pointer-that-scrolls"),
+        pytest.param(_wheel(_move(0, 0)), id="wheel-that-moves"),
+        pytest.param(_wheel(_scroll(0, 1, origin="pointer")), id="wheel-at-the-pointer"),
+        pytest.param(_wheel(_scroll(0, 1.5)), id="part-of-a-pixel"),
+        pytest.param(_wheel(_scroll(0, 120_001)), id="far-scroll"),
+        pytest.param(_wheel({"type": "scroll", "deltaX": 0, "deltaY": 1}), id="no-place"),
         pytest.param(_pointer(_move(0, 0, origin=_from())), id="no-selector"),
         pytest.param(_pointer(_move(0, 0, duration="1")), id="move-duration"),
         pytest.param(_pointer(kind="finger"), id="pointer-type"),

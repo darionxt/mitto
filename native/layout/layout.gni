@@ -38,6 +38,8 @@ mitto_layout_sources = [
   "//mitto/layout/column_layout_algorithm.h",
   "//mitto/layout/column_spanner_path.cc",
   "//mitto/layout/column_spanner_path.h",
+  "//mitto/layout/compositor_scroll.cc",
+  "//mitto/layout/compositor_scroll.h",
   "//mitto/layout/constraint_space_builder.h",
   "//mitto/layout/disable_layout_side_effects_scope.cc",
   "//mitto/layout/disable_layout_side_effects_scope.h",

@@ -163,12 +163,13 @@ def test_type_goes_to_the_element_with_the_focus(page: Any) -> None:
     assert {key["target"] for key in keys} == {"field"}
 
 
-def test_type_needs_the_element_and_its_focus(page: Any) -> None:
+def test_type_needs_an_element_that_takes_the_focus(page: Any) -> None:
     with pytest.raises(PageInputError, match="no element matches '#none'"):
         page.type("#none", "a", timeout=_TIMEOUT)
     with pytest.raises(ValueError, match="not a valid selector"):
         page.type("#", "a", timeout=_TIMEOUT)
-    with pytest.raises(NotImplementedError, match="have the focus"):
+    page.evaluate("field.disabled = true", timeout=_TIMEOUT)
+    with pytest.raises(PageInputError, match="have the focus"):
         page.type("#field", "a", timeout=_TIMEOUT)
     # Nothing behind the selector was played, and the next input is.
     assert _seen(page) == []

@@ -76,13 +76,13 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
     return;
   }
   const std::vector<Frame*> frames = FramesInTreeOrder(*top_);
-  // The moves of the mouse that wait ask for a frame too, as
+  // The input that waits asks for a frame too, as
   // MainThreadEventQueue::SetNeedsMainFrame() does. While somebody waits to
   // hear when the display shows a frame, so does each change that it has yet to
   // show, as every change does in Blink.
   const FrameWidget& widget = top_->GetFrameWidget();
   const bool awaits_presentation = widget.AwaitsPresentation();
-  if (!widget.HasQueuedMoves() && !widget.NeedsVisualUpdate() &&
+  if (!widget.NeedsFrame() && !widget.NeedsVisualUpdate() &&
       !needs_hover_update_ &&
       std::ranges::none_of(frames, [awaits_presentation](const Frame* frame) {
         const AnimationFrameController* const controller = ControllerOf(*frame);
@@ -130,6 +130,15 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   if (!can_begin_frames()) {
     return;
   }
+  // LayerTreeHost::ApplyCompositorChanges() and ApplyMutatorEvents(), before
+  // the page has any event of the frame.
+  top_->GetFrameWidget().BeginCompositorFrame(frame_time);
+  for (Frame* const frame : FramesInTreeOrder(*top_)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && !controller->IsFrozen()) {
+      controller->ApplyCompositorScrolls(frame_time);
+    }
+  }
   // WidgetBase::BeginMainFrame(): the input that waited for the frame, whose
   // script may end the document.
   const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
@@ -164,14 +173,6 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       continue;
     }
     controllers.push_back(controller->GetWeakPtr());
-  }
-  // LayerTreeHost::ApplyCompositorChanges() and ApplyMutatorEvents(), before
-  // the steps of the frame.
-  for (const base::WeakPtr<AnimationFrameController>& controller :
-       all_controllers) {
-    if (controller) {
-      controller->ApplyCompositorScrolls();
-    }
   }
   // The scripts of the steps may end this as well.
   const base::WeakPtr<PageAnimator> weak_this = weak_factory_.GetWeakPtr();

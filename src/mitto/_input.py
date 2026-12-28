@@ -18,16 +18,16 @@ import itertools
 import json
 import math
 import random
-import secrets
 import string
 import struct
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
-from statistics import NormalDist
+from dataclasses import dataclass, replace
 from typing import Final, Self, cast
 
 from mitto._arguments import require_type
+from mitto._draws import habits, scattered
 from mitto._errors import PageInputError
+from mitto._hand import MOUSE_PLACES, ButtonChange, MouseMove, Place, WheelTurn
 from mitto._timeout import is_number
 
 __all__ = [
@@ -37,10 +37,16 @@ __all__ = [
     "Typist",
     "UsKey",
     "button_samples",
+    "display_place",
+    "find_button",
     "find_key",
+    "hand_samples",
     "key_samples",
     "move_samples",
+    "pause_samples",
+    "require_seconds",
     "us_keys",
+    "wheel_samples",
 ]
 
 MAX_INPUT_SAMPLES: Final = 65_536
@@ -57,19 +63,24 @@ _FOCUS = 5
 _MOUSE_MOVE = 16
 _MOUSE_DOWN = 17
 _MOUSE_UP = 18
+_MOUSE_WHEEL = 19
 
 _SAYS_SHIFT = 1
 _NEVER_REPEATS = 2
 
 _MAX_SELECTOR_SIZE = 65_536
 
-# The places that a message of Windows holds, which are in the display's pixels.
-_MOUSE_PLACES = range(-32_768, 32_768)
-
 # The buttons of a mouse that give a page events, by their MouseEvent.button. Chrome takes those at a mouse's side, 3 and
 # 4, for its own Back and Forward on Windows, and only WebDriver's actions give them to a page.
 _MOUSE_BUTTONS: Final = {"left": 0, "middle": 1, "right": 2}
 _WEBDRIVER_BUTTONS = range(5)
+
+# How many CSS pixels a notch of the wheel scrolls by with Windows' defaults, how many parts Windows counts in it, how far
+# a Page's process lets the wheel turn at once, and its flag for WebDriver's, which turns by CSS pixels.
+_WHEEL_PIXELS = 100
+_WHEEL_UNITS = 120
+_WHEEL_DELTAS = range(-120_000, 120_001)
+_WHEEL_IN_CSS_PIXELS = 1
 
 # The page of the USB HID tables that a keyboard's usages are on.
 _KEYBOARD_PAGE = 0x070000
@@ -313,7 +324,7 @@ def _packed(samples: Iterable[_Sample]) -> bytes:
     return bytes(packed)
 
 
-def _require_seconds(name: str, value: object) -> float:
+def require_seconds(name: str, value: object) -> float:
     """Return `value` as seconds.
 
     Raises:
@@ -336,7 +347,7 @@ def key_samples(name: str, *, down: bool, after: float | None) -> bytes:
         ValueError: If no US keyboard has the key, or `after` is negative, not finite or longer than an input may take.
     """
     require_type("key", name, str, "text")
-    at = 0.0 if after is None else _require_seconds("after", after)
+    at = 0.0 if after is None else require_seconds("after", after)
     return _packed([_key(at, down, find_key(name))])
 
 
@@ -349,11 +360,77 @@ def button_samples(button: str, *, down: bool, after: float | None) -> bytes:
         ValueError: If `button` is not "left", "middle" or "right", or `after` is negative, not finite or longer than an
             input may take.
     """
-    require_type("button", button, str, "text")
-    if (number := _MOUSE_BUTTONS.get(button)) is None:
-        raise ValueError(f"button has to be one of {', '.join(map(repr, _MOUSE_BUTTONS))}, not {button!r}")
-    at = 0.0 if after is None else _require_seconds("after", after)
+    number = find_button(button)
+    at = 0.0 if after is None else require_seconds("after", after)
     return _packed([_button(at, down, number)])
+
+
+def find_button(name: str) -> int:
+    """Return the MouseEvent.button of the button that `name` is.
+
+    Raises:
+        TypeError: If `name` is not text.
+        ValueError: If it is not "left", "middle" or "right".
+    """
+    require_type("button", name, str, "text")
+    if (number := _MOUSE_BUTTONS.get(name)) is None:
+        raise ValueError(f"button has to be one of {', '.join(map(repr, _MOUSE_BUTTONS))}, not {name!r}")
+    return number
+
+
+def hand_samples(steps: Iterable[MouseMove | ButtonChange | WheelTurn], *, lead: float = 0.0) -> bytes:
+    """Return the samples of what a hand does with the mouse, whose times count from `lead` seconds after the start.
+
+    Raises:
+        ValueError: If there are more steps than an input may hold, or they take longer than one may.
+    """
+
+    def sample(step: MouseMove | ButtonChange | WheelTurn) -> _Sample:
+        at = lead + step.at
+        match step:
+            case MouseMove(place=place):
+                return _Sample(at, _MOUSE_MOVE, struct.pack("<ii", place.x, place.y))
+            case ButtonChange(down=down, button=button):
+                return _button(at, down, button)
+            case WheelTurn(dx=dx, dy=dy):
+                return _wheel(at, dx, dy)
+
+    return _packed([sample(step) for step in steps])
+
+
+def pause_samples(seconds: float) -> bytes:
+    """Return the samples of an input in which nothing happens for so many seconds."""
+    return _packed([_Sample(seconds, _PAUSE)])
+
+
+def display_place(place: tuple[float, float], scale: float) -> Place:
+    """Return the pixel of a display of this scale that `place` is on, which is in CSS pixels.
+
+    Raises:
+        TypeError: If `place` does not hold two numbers.
+        ValueError: If one is not finite, or further out than Windows says.
+    """
+    try:
+        x, y = place
+    except (TypeError, ValueError):
+        raise TypeError("a place has to be its x and its y") from None
+    return Place(_display_pixel("x", x, scale), _display_pixel("y", y, scale))
+
+
+def wheel_samples(dx: float, dy: float, *, after: float | None) -> bytes:
+    """Return the samples of the mouse's wheel that turns where the mouse is, `after` seconds from the input before, or at
+    once.
+
+    Raises:
+        TypeError: If `dx` or `dy` is no number, or `after` is neither a number nor None.
+        ValueError: If the wheel turns by less than Windows counts or further than a Page takes, or `after` is negative,
+            not finite or longer than an input may take.
+    """
+    deltas = _wheel_units("dx", dx), _wheel_units("dy", dy)
+    if not any(deltas):
+        raise ValueError(f"the wheel has to turn by {_WHEEL_PIXELS / _WHEEL_UNITS:.2f} CSS pixels or more")
+    at = 0.0 if after is None else require_seconds("after", after)
+    return _packed([_wheel(at, *deltas)])
 
 
 def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> bytes:
@@ -379,7 +456,7 @@ def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> by
             x, y, time = place
         except (TypeError, ValueError):
             raise TypeError("each place of path has to be its x, its y and its time") from None
-        at = _require_seconds("the time of a place", time)
+        at = require_seconds("the time of a place", time)
         if at < before:
             raise ValueError(f"the times of path have to go up, and {at} comes after {before}")
         before = at
@@ -389,6 +466,26 @@ def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> by
 
 def _button(at: float, down: bool, number: int) -> _Sample:
     return _Sample(at, _MOUSE_DOWN if down else _MOUSE_UP, struct.pack("<B", number))
+
+
+def _wheel(at: float, dx: int, dy: int, *, flags: int = 0) -> _Sample:
+    return _Sample(at, _MOUSE_WHEEL, struct.pack("<iiB", dx, dy, flags))
+
+
+def _wheel_units(name: str, value: object) -> int:
+    """Return how far the wheel turns for so many CSS pixels, as Windows counts it.
+
+    Raises:
+        TypeError: If `value` is no number.
+        ValueError: If it is not finite, or further than a Page takes.
+    """
+    if not is_number(value):
+        raise TypeError(f"{name} has to be a number of CSS pixels, not {type(value).__name__}")
+    units = float(cast(float, value)) * _WHEEL_UNITS / _WHEEL_PIXELS
+    if not math.isfinite(units) or round(units) not in _WHEEL_DELTAS:
+        furthest = _WHEEL_DELTAS[-1] * _WHEEL_PIXELS // _WHEEL_UNITS
+        raise ValueError(f"{name} has to be from -{furthest} to {furthest} CSS pixels, not {value}")
+    return round(units)
 
 
 def _move(at: float, x: object, y: object, scale: float) -> _Sample:
@@ -405,8 +502,8 @@ def _display_pixel(name: str, value: object, scale: float) -> int:
     if not is_number(value):
         raise TypeError(f"{name} has to be a number of CSS pixels, not {type(value).__name__}")
     pixels = float(cast(float, value)) * scale
-    if not math.isfinite(pixels) or round(pixels) not in _MOUSE_PLACES:
-        furthest = int(_MOUSE_PLACES[-1] / scale)
+    if not math.isfinite(pixels) or round(pixels) not in MOUSE_PLACES:
+        furthest = int(MOUSE_PLACES[-1] / scale)
         raise ValueError(f"{name} has to be from -{furthest} to {furthest} CSS pixels, not {value}")
     return round(pixels)
 
@@ -442,8 +539,6 @@ _HOLD_SECONDS = 0.1
 _HOLD_SPREAD = 0.15
 _GAP_NOISE = 0.3
 _HOLD_NOISE = 0.2
-# No gap or hold is further from the person's own than so many deviations.
-_MOST_DEVIATIONS = 2.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -460,26 +555,16 @@ class TypingStyle:
 
     @classmethod
     def draw(cls, seed: int | None) -> Self:
-        """Return the style of the person at a Machine: from its seed, or at random for a Machine with none.
-
-        The draw is of its own, so that it changes nothing else that a seed gives, and one seed gives one style.
-        """
-        source = random.Random(f"mitto typing {secrets.token_hex() if seed is None else seed}")
+        """Return the style of the person at a Machine: from its seed, or at random for a Machine with none."""
+        source = habits("typing", seed)
         # A spread on the logarithm lifts the average above the middle by this.
         middle = _MEAN_WORDS_A_MINUTE / math.exp(_WORDS_A_MINUTE_SPREAD**2 / 2)
         least, most = _WORDS_A_MINUTE
-        words = min(max(_scattered(middle, _WORDS_A_MINUTE_SPREAD, source), least), most)
+        words = min(max(scattered(middle, _WORDS_A_MINUTE_SPREAD, source), least), most)
         return cls(
             gap=60 / (words * _CHARACTERS_A_WORD),
-            hold=_scattered(_HOLD_SECONDS, _HOLD_SPREAD, source),
+            hold=scattered(_HOLD_SECONDS, _HOLD_SPREAD, source),
         )
-
-
-def _scattered(middle: float, spread: float, source: random.Random) -> float:
-    """Return a number around `middle` whose logarithm has the deviation `spread`."""
-    # random() alone gives the same numbers in every Python. It may give 0, which inv_cdf() does not take.
-    deviations = NormalDist().inv_cdf(source.random() or 0.5)
-    return middle * math.exp(spread * min(max(deviations, -_MOST_DEVIATIONS), _MOST_DEVIATIONS))
 
 
 @dataclass(frozen=True, slots=True)
@@ -535,17 +620,24 @@ class Typist:
         return _packed(self._typed(text, gaps, hold))
 
     def type_into(
-        self, selector: str, text: str, *, gaps: Sequence[float] | None = None, hold: float | None = None
+        self,
+        selector: str,
+        text: str,
+        *,
+        gaps: Sequence[float] | None = None,
+        hold: float | None = None,
+        lead: float = 0.0,
     ) -> bytes:
-        """Return the samples of type() behind one that looks whether the first element that `selector` matches has the
-        focus.
+        """Return the samples of type() behind one that looks, after `lead` seconds, whether the first element that
+        `selector` matches has the focus.
 
         Raises:
             TypeError: If `selector` is not text, and as type() does.
             ValueError: If `selector` is empty, longer than 65,536 bytes of UTF-8 or holds a lone surrogate, and as type()
                 does.
         """
-        return _packed([_focus(selector), *self._typed(text, gaps, hold)])
+        typed = [replace(sample, at=lead + sample.at) for sample in self._typed(text, gaps, hold)]
+        return _packed([replace(_focus(selector), at=lead), *typed])
 
     def _typed(self, text: str, gaps: Sequence[float] | None, hold: float | None) -> list[_Sample]:
         """Return the samples of the keys that type `text`."""
@@ -573,7 +665,7 @@ class Typist:
             ValueError: If no US keyboard has a key, or `hold` is negative or not finite.
         """
         require_type("keys", keys, str, "text")
-        held = self._hold() if hold is None else _require_seconds("hold", hold)
+        held = self._hold() if hold is None else require_seconds("hold", hold)
         if (typed := _TYPED.get(keys)) is not None:
             key, shift = typed
             return _packed(_with_shift([_Stroke(key, shift, 0.0, held)], self._lead))
@@ -595,7 +687,8 @@ class Typist:
         """Play WebDriver's actions tick by tick, as ChromeDriver does, which waits in a tick for the longest of its pauses
         and moves. A pointer moves once at the start of its tick, however long that takes.
 
-        What an action presses is pressed for the calls after this one too, also if a later action fails.
+        What an action presses is pressed for the calls after this one too, also if a later action fails. A wheel turns once
+        at the start of its tick too, and the mouse goes to where it turns, of which the page has the events of a move.
 
         Args:
             sources: The input sources, each with its "type" and its "actions", whose durations are in milliseconds. The
@@ -609,14 +702,14 @@ class Typist:
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, before anything is
-                yielded, or if a selector that a pointer moves from is not valid, as its tick comes.
-            NotImplementedError: If a source is a wheel, or a pointer that is no mouse, before anything is yielded.
-            PageInputError: If no element matches the selectors that a pointer moves from, or it has no box, or the
-                pointer goes to a place outside the viewport.
+                yielded, or if a selector that a pointer moves from or a wheel turns at is not valid, as its tick comes.
+            NotImplementedError: If a source is a pointer that is no mouse, before anything is yielded.
+            PageInputError: If no element matches the selectors that a pointer moves from or a wheel turns at, or it
+                has no box, or the place is outside the viewport.
         """
         columns = [_source_actions(source) for source in sources]
         width = height = 0.0
-        if any(column.is_pointer and column.actions for column in columns):
+        if any(column.has_places and column.actions for column in columns):
             width, height = _two_numbers((yield _VIEWPORT_SCRIPT))
         ticks = itertools.zip_longest(*(column.actions for column in columns))
         for tick in cast(Iterator[tuple[_Action | None, ...]], ticks):
@@ -633,7 +726,7 @@ class Typist:
                         if action.down or action.value in held:
                             (held.add if action.down else held.discard)(action.value)
                             yield _packed([action.sample()])
-                    case _MoveAction(origin, x, y, seconds):
+                    case _MoveAction(origin, x, y, seconds) | _ScrollAction(origin, x, y, seconds):
                         if origin == "pointer":
                             x, y = before[0] + x, before[1] + y
                         elif origin != "viewport":
@@ -647,7 +740,8 @@ class Typist:
                         if not (0 <= x <= width and 0 <= y <= height):
                             raise PageInputError(f"the pointer would go to {x:g},{y:g}, which is outside the viewport")
                         self._places[column.source] = self._pointed = (int(x), int(y))
-                        yield _packed([_move(0, *self._pointed, scale)])
+                        turn = action.samples() if isinstance(action, _ScrollAction) else []
+                        yield _packed([_move(0, *self._pointed, scale), *turn])
                         longest = max(longest, seconds)
                     case _ButtonAction(down, button):
                         # WebDriver passes over a press of a button that is down and a release of one that is up.
@@ -663,17 +757,17 @@ class Typist:
                     case None:
                         pass
             if longest:
-                yield _packed([_Sample(longest, _PAUSE)])
+                yield pause_samples(longest)
 
     def _strokes(
         self, typed: Sequence[tuple[UsKey, bool]], gaps: Sequence[float] | None, hold: float | None
     ) -> list[_Stroke]:
         """Return each key of a text with its times, whose first goes down at 0."""
-        held = None if hold is None else _require_seconds("hold", hold)
+        held = None if hold is None else require_seconds("hold", hold)
         if gaps is None:
-            waits = [_scattered(self._style.gap, _GAP_NOISE, self._source) for _ in typed[1:]]
+            waits = [scattered(self._style.gap, _GAP_NOISE, self._source) for _ in typed[1:]]
         else:
-            waits = [_require_seconds("a gap", gap) for gap in gaps]
+            waits = [require_seconds("a gap", gap) for gap in gaps]
             if len(waits) != len(typed) - 1:
                 raise ValueError(f"{len(typed)} characters have {len(typed) - 1} gaps between them, not {len(waits)}")
         downs = [0.0]
@@ -702,11 +796,11 @@ class Typist:
         return samples
 
     def _hold(self) -> float:
-        return _scattered(self._style.hold, _HOLD_NOISE, self._source)
+        return scattered(self._style.hold, _HOLD_NOISE, self._source)
 
     def _lead(self) -> float:
         """Draw how long a key that changes others is down before the next one, or up after it."""
-        return _scattered(self._style.hold, _HOLD_NOISE, self._source) / 2
+        return scattered(self._style.hold, _HOLD_NOISE, self._source) / 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -745,7 +839,25 @@ class _MoveAction:
     seconds: float
 
 
-type _Action = _PauseAction | _KeyAction | _ButtonAction | _MoveAction
+@dataclass(frozen=True, slots=True)
+class _ScrollAction:
+    """A wheel turns by `dx` and `dy` CSS pixels at a place, as a _MoveAction has it."""
+
+    origin: str | list[str]
+    x: float
+    y: float
+    seconds: float
+    dx: int
+    dy: int
+
+    __match_args__ = ("origin", "x", "y", "seconds")
+
+    def samples(self) -> list[_Sample]:
+        # A Page takes no turn by nothing.
+        return [_wheel(0, self.dx, self.dy, flags=_WHEEL_IN_CSS_PIXELS)] if self.dx or self.dy else []
+
+
+type _Action = _PauseAction | _KeyAction | _ButtonAction | _MoveAction | _ScrollAction
 
 
 @dataclass(frozen=True, slots=True)
@@ -754,7 +866,7 @@ class _SourceActions:
 
     Attributes:
         source: The ID of the source.
-        kind: "key", "pointer" or "none".
+        kind: "key", "pointer", "wheel" or "none".
         actions: Its action of each tick, but for those that ChromeDriver plays nothing for, which are None.
     """
 
@@ -763,17 +875,15 @@ class _SourceActions:
     actions: Sequence[_Action | None]
 
     @property
-    def is_pointer(self) -> bool:
-        return self.kind == "pointer"
+    def has_places(self) -> bool:
+        return self.kind in ("pointer", "wheel")
 
 
 def _source_actions(source: Mapping[str, object]) -> _SourceActions:
     """Return the actions of an input source, with the errors that Typist.perform() names."""
     match source.get("type"):
-        case "key" | "none" | "pointer" as kind:
+        case "key" | "none" | "pointer" | "wheel" as kind:
             pass
-        case "wheel":
-            raise NotImplementedError("a Page takes no wheel yet")
         case kind:
             raise ValueError(f"no input source is of the type {kind!r}")
     parameters = source.get("parameters")
@@ -810,6 +920,12 @@ def _webdriver_action(kind: str, action: Mapping[str, object]) -> _Action | None
         case "pointer", {"type": "pointerMove"}:
             x, y = _two_numbers([action.get("x"), action.get("y")])
             return _MoveAction(_origin(action), x, y, _action_seconds(action))
+        case "wheel", {"type": "scroll", "x": int(x), "y": int(y), "deltaX": int(dx), "deltaY": int(dy)} if (
+            action.get("origin") != "pointer"
+        ):
+            if dx not in _WHEEL_DELTAS or dy not in _WHEEL_DELTAS:
+                raise ValueError(f"{dx},{dy} is too far for the wheel")
+            return _ScrollAction(_origin(action), x, y, _action_seconds(action), dx, dy)
         case _:
             what = action.get("button" if kind == "pointer" else "value")
             raise ValueError(f"no {kind} action is {action.get('type')!r} of {what!r}")
@@ -832,7 +948,7 @@ def _action_seconds(action: Mapping[str, object]) -> float:
     milliseconds = action.get("duration", 0)
     if not is_number(milliseconds):
         raise ValueError(f"the duration of an action is a number, not {milliseconds!r}")
-    return _require_seconds("the duration of an action", float(cast(float, milliseconds)) / 1000)
+    return require_seconds("the duration of an action", float(cast(float, milliseconds)) / 1000)
 
 
 def _two_numbers(place: object) -> tuple[float, float]:

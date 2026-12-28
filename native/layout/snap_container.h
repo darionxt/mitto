@@ -108,21 +108,28 @@ class SnapContainer final : public cppgc::GarbageCollected<SnapContainer> {
   std::optional<gfx::PointF> FindSnapPositionAndSetTarget(
       const SnapSelectionStrategy& strategy);
 
+  // SetTargetSnapAreaElementIds(): the compositor has snapped the container to
+  // these areas, or to none.
+  void SetTargetIds(const TargetSnapAreaIds& target_ids) {
+    data_.set_target_ids(target_ids);
+  }
+
   // UpdateFocusDataForSnapAreas(): the focus has moved.
   void UpdateFocus();
 
   // The areas that the last scrollsnapchange and scrollsnapchanging events were
   // for. Returns whether they are others than those that the container is
-  // snapped to, which they then become.
+  // snapped to, or is to snap to, which they then become.
   bool UpdateScrollSnapChangeTargets();
-  bool UpdateScrollSnapChangingTargets();
+  bool UpdateScrollSnapChangingTargets(const TargetSnapAreaIds& target_ids);
   bool HasScrollSnapChangingTargets() const {
     return scroll_snap_changing_target_ids_.has_value();
   }
 
-  // GetSnapEventTargetAlongAxis(): what the events name for the areas that the
-  // container is snapped to. The element of a pseudo-element stands for it.
-  Targets EventTargets(bool is_horizontal_writing_mode) const;
+  // GetSnapEventTargetAlongAxis(): what the events name for the areas of
+  // `target_ids`. The element of a pseudo-element stands for it.
+  Targets EventTargets(const TargetSnapAreaIds& target_ids,
+                       bool is_horizontal_writing_mode) const;
 
  private:
   void SetAreaElements(const HeapValueVector<cppgc::Member<Element>>& elements);

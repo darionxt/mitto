@@ -76,12 +76,14 @@
 },
 "cc/animation":{
 "scroll_offset_animation_curve.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
-"scroll_offset_animation_curve.h":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+"scroll_offset_animation_curve.h":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"scroll_offset_animations_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
 "cc/base":{
 "features.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "cc/input":{
+"input_handler.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "scroll_snap_data.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "scroll_snap_data.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "scroll_snap_data_unittest.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
@@ -100,6 +102,7 @@
 "scheduler_state_machine.cc":[["0a940c1a","Copyright 2011 The Chromium Authors"]]
 },
 "cc/trees":{
+"layer_tree_host_impl.cc":[["0a940c1a","Copyright 2011 The Chromium Authors"]],
 "proxy_main.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "chrome":{
@@ -200,6 +203,7 @@
 "favicon_handler.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
 "components/input":{
+"mouse_wheel_event_queue.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "native_web_keyboard_event_aura.cc":[["0a940c1a","Copyright 2011 The Chromium Authors"]],
 "render_widget_host_input_event_router.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
@@ -296,6 +300,9 @@
 "content/browser/cpu_performance":{
 "cpu_performance.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]]
 },
+"content/browser/devtools/protocol":{
+"input_handler.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+},
 "content/browser/dom_storage":{
 "dom_storage_context_wrapper.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
@@ -360,6 +367,9 @@
 "render_widget_host_view_aura.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
 "render_widget_host_view_base.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
 "render_widget_host_view_event_handler.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+},
+"content/browser/renderer_host/input":{
+"mouse_wheel_phase_handler.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "content/browser/renderer_host/media":{
 "media_devices_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
@@ -633,7 +643,8 @@
 "indexeddb_key.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
 "third_party/blink/common/input":{
-"web_mouse_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+"web_mouse_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"web_mouse_wheel_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/common/loader":{
 "throttling_url_loader.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
@@ -666,6 +677,7 @@
 "web_input_event_attribution.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "web_keyboard_event.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "web_mouse_event.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"web_mouse_wheel_event.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "web_pointer_properties.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "third_party/blink/public/common/notifications":{
@@ -2679,6 +2691,8 @@
 "keyboard_event_manager.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "mouse_event_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "mouse_event_manager.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"mouse_wheel_event_manager.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"mouse_wheel_event_manager.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "pointer_event_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "pointer_event_manager.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "scroll_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -4632,6 +4646,7 @@
 "third_party/blink/renderer/platform/widget/input":{
 "input_event_prediction.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "input_event_prediction.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"input_handler_proxy.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
 "main_thread_event_queue.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "main_thread_event_queue_task_list.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
