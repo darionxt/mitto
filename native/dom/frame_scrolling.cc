@@ -67,10 +67,13 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/paint_timing.h"
 #include "mitto/dom/snap_event.h"
+#include "mitto/dom/snapped_query_scroll_snapshot.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/container_state.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/scroll_anchor.h"
@@ -86,6 +89,12 @@ void FrameScrolling::StashedOffset::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element);
 }
 
+void QueriedScrollState::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(node);
+  visitor->Trace(snapped_target_x);
+  visitor->Trace(snapped_target_y);
+}
+
 FrameScrolling::FrameScrolling(Document& document) : document_(&document) {}
 
 FrameScrolling::~FrameScrolling() = default;
@@ -98,6 +107,7 @@ void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   animating_scrollable_areas_.Trace(visitor);
   hidden_scrollers_.Trace(visitor);
   stashed_offsets_.Trace(visitor);
+  queried_states_.Trace(visitor);
   visitor->Trace(key_scroll_end_target_);
 }
 
@@ -112,6 +122,7 @@ void FrameScrolling::ReportKnownGap(std::string_view what) {
 
 void FrameScrolling::AddScrollableArea(ScrollableArea& area) {
   scrollable_areas_.push_back(&area);
+  RestoreQueriedStateOf(area);
   if (hidden_viewport_ && hidden_viewport_owes_events_ && area.IsViewport()) {
     // No `scroll` has told of the move away, which only one to elsewhere does.
     area.SetLastCommittedScrollOffset(hidden_viewport_->last_committed_offset);
@@ -189,6 +200,80 @@ void FrameScrolling::DidMoveToNewDocument(const Element& element) {
   }
 }
 
+void FrameScrolling::KeepQueriedStateOf(const ScrollableArea& area) {
+  Node* const node = area.GetLayoutBox()->GetNode();
+  if (!node ||
+      (area.LastScrolled().IsNone() && !area.GetSnappedQueryScrollSnapshot())) {
+    return;
+  }
+  ForgetQueriedStateOf(*node);
+  QueriedScrollState state;
+  state.node = node;
+  state.last_scrolled = area.LastScrolled();
+  if (const SnappedQueryScrollSnapshot* const snapshot =
+          area.GetSnappedQueryScrollSnapshot()) {
+    state.has_snapshot = true;
+    state.snapped_target_x = snapshot->TargetX();
+    state.snapped_target_y = snapshot->TargetY();
+  }
+  queried_states_.push_back(state);
+}
+
+void FrameScrolling::RestoreQueriedStateOf(ScrollableArea& area) {
+  const Node* const node = area.GetLayoutBox()->GetNode();
+  for (size_t i = 0; node && i < queried_states_.size(); ++i) {
+    if (queried_states_[i].node == node) {
+      const QueriedScrollState state = queried_states_[i];
+      queried_states_.EraseAt(i);
+      area.RestoreLastScrolled(state.last_scrolled);
+      if (state.has_snapshot) {
+        area.EnsureSnappedQueryScrollSnapshot().RestoreTargets(
+            state.snapped_target_x.Get(), state.snapped_target_y.Get());
+      }
+      return;
+    }
+  }
+}
+
+void FrameScrolling::ForgetQueriedStateOf(const Node& node) {
+  // Those of nodes that are gone go with it.
+  for (size_t i = queried_states_.size(); i > 0; --i) {
+    if (!queried_states_[i - 1].node || queried_states_[i - 1].node == &node) {
+      queried_states_.EraseAt(i - 1);
+    }
+  }
+}
+
+void FrameScrolling::ForgetSnappedTarget(const Element& target) {
+  for (QueriedScrollState& state : queried_states_) {
+    if (state.snapped_target_x == &target) {
+      state.snapped_target_x = nullptr;
+    }
+    if (state.snapped_target_y == &target) {
+      state.snapped_target_y = nullptr;
+    }
+  }
+}
+
+ContainerEdges FrameScrolling::KeptSnappedEdgesOf(
+    const Element& container) const {
+  ContainerEdges edges;
+  for (const QueriedScrollState& state : queried_states_) {
+    const Node* const node = state.node.Get();
+    if (node && node->IsElementNode() &&
+        static_cast<const Element*>(node)->HasStyleWithoutScrolling()) {
+      continue;
+    }
+    if (state.snapped_target_x == &container) {
+      edges.horizontal = kContainerEdgeBoth;
+    }
+    if (state.snapped_target_y == &container) {
+      edges.vertical = kContainerEdgeBoth;
+    }
+  }
+  return edges;
+}
+
 void FrameScrolling::WillMoveInDocument(const Node& root) {
   for (size_t i = 0; i < hidden_scrollers_.size(); ++i) {
     if (root.IsShadowIncludingInclusiveAncestorOf(*hidden_scrollers_[i])) {
@@ -221,6 +306,9 @@ void FrameScrolling::ClampScrollOffsets() {
 
 void FrameScrolling::WillHideViewport(const LayoutView& view, bool is_hidden) {
   const ScrollableArea* const area = view.GetScrollableArea();
+  if (area && is_hidden) {
+    KeepQueriedStateOf(*area);
+  }
   if (!area || (area->GetScrollOffset().IsZero() &&
                 area->LastCommittedScrollOffset().IsZero())) {
     return;

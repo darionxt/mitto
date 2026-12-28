@@ -251,7 +251,8 @@ void CompositorScroll::AdjustAnimation(const gfx::Vector2d& adjustment) {
 
 void CompositorScroll::ApplyCompositorUpdate(base::TimeTicks frame_time) {
   if (moved_to_) {
-    scrollable_area_->DidCompositorScroll(*moved_to_);
+    scrollable_area_->DidCompositorScroll(*moved_to_,
+                                          ScrollSourceType::kRelativeScroll);
     moved_to_.reset();
   }
   if (animation_curve_) {
@@ -263,7 +264,8 @@ void CompositorScroll::ApplyCompositorUpdate(base::TimeTicks frame_time) {
     is_finished_ = local_time >= animation_curve_->Duration();
     scrollable_area_->DidCompositorScroll(
         scrollable_area_->ScrollPositionToOffset(
-            animation_curve_->GetValue(local_time)));
+            animation_curve_->GetValue(local_time)),
+        ScrollSourceType::kRelativeScroll);
   }
   // ScrollingCoordinator::DidCompositorScroll(), and then
   // WebFrameWidgetImpl::UpdateCompositorScrollState().
@@ -327,7 +329,8 @@ void CompositorScroll::RequestFrames() {
     animation_curve_.reset();
   }
   if (moved_to_) {
-    scrollable_area_->DidCompositorScroll(*moved_to_);
+    scrollable_area_->DidCompositorScroll(*moved_to_,
+                                          ScrollSourceType::kRelativeScroll);
     moved_to_.reset();
   }
 }

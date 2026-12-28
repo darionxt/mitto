@@ -478,6 +478,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(sized_container_);
   visitor->Trace(fieldsets_);
   visitor->Trace(opened_);
+  visitor->Trace(kept_open_);
   visitor->Trace(body_of_root_);
   visitor->Trace(innermost_hiding_element_);
   visitor->Trace(positioned_element_);
@@ -583,11 +584,31 @@ bool BoxTree::OpenHiddenContentAround(const Node& node, bool includes_self) {
       // It is in `display: none`, or in a closed <details>.
       break;
     }
-    if (KeepsContentShut(*element, *style)) {
-      element->BoxState().is_hidden_content_open = true;
-      opened_.push_back(element);
-      style_engine_->UpdateStylesInHiddenContent(*element, *this);
-      did_open = true;
+    did_open |= OpenContentOf(*element, *style);
+  }
+  return did_open;
+}
+
+bool BoxTree::OpenContentOf(Element& element, const ComputedStyle& style) {
+  if (!KeepsContentShut(element, style)) {
+    return false;
+  }
+  element.BoxState().is_hidden_content_open = true;
+  opened_.push_back(&element);
+  style_engine_->UpdateStylesInHiddenContent(element, *this);
+  return true;
+}
+
+void BoxTree::KeepHiddenContentOpen() {
+  kept_open_ = opened_.ToVector();
+}
+
+bool BoxTree::OpenKeptHiddenContent() {
+  bool did_open = false;
+  for (const cppgc::Member<Element>& element : std::exchange(kept_open_, {})) {
+    // One in content that is shut has none.
+    if (const ComputedStyle* const style = element->BoxStyle()) {
+      did_open |= OpenContentOf(*element, *style);
     }
   }
   return did_open;
@@ -796,8 +817,7 @@ void BoxTree::SetChosenFallback(Element& element,
 void BoxTree::SetUsedScrollOffsets(
     Element& element,
     const OutOfFlowData::RememberedScrollOffsets* offsets) {
-  if ((offsets || element.GetOutOfFlowData()) &&
-      element.EnsureOutOfFlowData().SetPendingRememberedScrollOffsets(
+  if (element.EnsureOutOfFlowData().SetPendingRememberedScrollOffsets(
           offsets)) {
     has_new_scroll_offsets_ = true;
   }
@@ -1016,6 +1036,20 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
       // in it that needs a new style keeps the size that its last layout gave
       // it, a table and its parts until the next layout.
       element.ForgetContainerSize();
+      style_engine_->ClearStylesIn(element);
+    }
+  }
+  // NeedsContainerQueryEvaluator(). Another `container-type` has all in it ask
+  // again.
+  if (element.GetScrollStateQuerySnapshot() &&
+      !style.IsContainerForSizeContainerQueries() &&
+      !style.IsContainerForScrollStateContainerQueries() &&
+      !style.IsContainerForAnchoredContainerQueries()) {
+    if (!element.IsStyleContainer()) {
+      element.RemoveScrollStateQuerySnapshot();
+      style_engine_->ClearStylesIn(element);
+    } else if (old_style &&
+               old_style->ContainerType() != style.ContainerType()) {
       style_engine_->ClearStylesIn(element);
     }
   }

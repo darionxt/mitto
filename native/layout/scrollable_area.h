@@ -151,6 +151,7 @@
 // Copyright 2015 The Chromium Authors
 // Copyright 2020 The Chromium Authors
 // Copyright 2019 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -167,6 +168,7 @@
 //
 // Upstream: cc/input/scroll_utils.cc
 // Upstream: cc/input/scroll_utils.h
+// Upstream: cc/trees/scroll_source_type.h
 // Upstream: third_party/blink/renderer/core/frame/root_frame_viewport.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
@@ -188,6 +190,7 @@
 #include "base/time/time.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/container_state.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
@@ -216,6 +219,7 @@ class ScrollAnimator;
 class SnapContainer;
 class SnapContainerData;
 class SnapSelectionStrategy;
+class SnappedQueryScrollSnapshot;
 struct ScrollIntoViewParams;
 struct SerializedAnchor;
 struct TargetSnapAreaIds;
@@ -239,6 +243,17 @@ enum class ScrollType {
 };
 
 // ui::ScrollGranularity, of which a key's scrolls have these.
+// https://drafts.csswg.org/css-scroll-snap-1/#scroll-types
+enum class ScrollSourceType {
+  // Of the compositor, which does not know: that of the scroll that it runs.
+  kNone,
+  // To a place, such as scrollTo() and the End key, or no scroll by the page or
+  // the user, such as a layout's.
+  kAbsoluteScroll,
+  // By an amount, such as scrollBy(), the wheel and an arrow key.
+  kRelativeScroll,
+};
+
 enum class ScrollGranularity {
   kScrollByLine,
   kScrollByPage,
@@ -337,9 +352,11 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
 
   // A script's scroll to `offset`, or as near as the content reaches. Returns
   // whether that is another offset than now.
-  bool SetProgrammaticScrollOffset(const ScrollOffset& offset,
-                                   ScrollBehavior behavior,
-                                   ScrollCallback on_finish = ScrollCallback());
+  bool SetProgrammaticScrollOffset(
+      const ScrollOffset& offset,
+      ScrollBehavior behavior,
+      ScrollCallback on_finish = ScrollCallback(),
+      ScrollSourceType source_type = ScrollSourceType::kAbsoluteScroll);
 
   // Goes to `offset` though the content may not reach that far before the next
   // layout.
@@ -399,6 +416,21 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // Goes to where the areas that the box is snapped to are after a layout, or
   // to others.
   void SnapAfterLayout();
+
+  // What a query for scroll-state() finds: where there is more to scroll to,
+  // and where the last relative scroll along each axis went.
+  ContainerEdges ScrollableEdges() const;
+  const ContainerEdges& LastScrolled() const { return last_scrolled_; }
+  void ForgetLastScrolled() { last_scrolled_ = ContainerEdges(); }
+  // That of an earlier area of the same scroller.
+  void RestoreLastScrolled(const ContainerEdges& last_scrolled) {
+    last_scrolled_ = last_scrolled;
+  }
+  // For the containers that are snapped to. Null until one asks.
+  SnappedQueryScrollSnapshot* GetSnappedQueryScrollSnapshot() const {
+    return snapped_query_snapshot_.Get();
+  }
+  SnappedQueryScrollSnapshot& EnsureSnappedQueryScrollSnapshot();
 
   // ApplyScrollStart(), with the target that the box starts at. Does nothing
   // once something has scrolled the box.
@@ -498,11 +530,17 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
 
   // Whether a scroll to `offset` would leave the content where it is.
   bool ScrollOffsetIsNoop(const ScrollOffset& offset) const;
-  void ScrollOffsetChanged(const ScrollOffset& offset, ScrollType type);
-  void UpdateScrollOffset(const ScrollOffset& new_offset, ScrollType type);
+  void ScrollOffsetChanged(const ScrollOffset& offset,
+                           ScrollType type,
+                           ScrollSourceType source_type);
+  void UpdateScrollOffset(const ScrollOffset& new_offset,
+                          ScrollType type,
+                          ScrollSourceType source_type);
+  void UpdateLastScrolled(const ScrollOffset& new_offset);
   // Asks for the steps above in the next frames. Returns false if none come.
   bool RegisterForAnimation();
-  void DidCompositorScroll(const ScrollOffset& offset);
+  void DidCompositorScroll(const ScrollOffset& offset,
+                           ScrollSourceType source_type);
   // PaintLayerScrollableArea's: whether the user can scroll to something, and
   // whether a box around it scrolls on where its own content ends.
   bool ScrollsOverflow() const;
@@ -517,7 +555,8 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // Returns whether it snaps.
   enum class PerformSnapReason { kScroll, kLayout };
   bool PerformSnapping(const SnapSelectionStrategy& strategy,
-                       PerformSnapReason reason);
+                       PerformSnapReason reason,
+                       ScrollSourceType source_type);
   // Scrolls to `offset` as a layout asks for, not the page or the user, whose
   // scrolls go on.
   void ScrollForLayout(const ScrollOffset& offset, ScrollType type);
@@ -526,6 +565,9 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // Queue the event if the box is snapped to other areas than at the last one.
   void UpdateSnappedTargetsAndEnqueueScrollSnapChange();
   void UpdateSnapTargetsAndEnqueueScrollSnapChanging(
+      const TargetSnapAreaIds& target_ids);
+  // For the containers of `target_ids` that ask whether they are snapped.
+  void CreateSnappedQueryScrollSnapshotIfNeeded(
       const TargetSnapAreaIds& target_ids);
   // EnqueueScrollSnapChangingEventFromImplIfNeeded(): the compositor scrolls,
   // and will snap by `strategy`.
@@ -554,7 +596,9 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   cppgc::Member<SnapContainer> snap_container_;
   // Null until the first scroll of the wheel.
   cppgc::Member<CompositorScroll> compositor_scroll_;
+  cppgc::Member<SnappedQueryScrollSnapshot> snapped_query_snapshot_;
   ScrollOffset scroll_offset_;
+  ContainerEdges last_scrolled_;
   // The offset that the last `scroll` event was for.
   ScrollOffset last_committed_scroll_offset_;
   bool has_last_committed_scroll_offset_ = false;

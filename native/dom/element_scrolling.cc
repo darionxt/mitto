@@ -316,7 +316,8 @@ void ScrollBoxBy(LayoutBox& box,
           area.ScrollOffsetToPosition(area.GetScrollOffset()), displacement));
   area.SetProgrammaticScrollOffset(
       snapped_offset.value_or(area.GetScrollOffset() + displacement),
-      request.behavior, std::move(on_finish));
+      request.behavior, std::move(on_finish),
+      ScrollSourceType::kRelativeScroll);
 }
 
 using ScrollBox = void(LayoutBox& box,

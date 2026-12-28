@@ -244,6 +244,7 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   options.on_font_source = document->FontSourceCallback();
   options.animation_use = document->StyleAnimationUse();
   options.on_scroll_snapping = document->ScrollSnappingCallback();
+  options.on_scroll_state = document->ScrollStateCallback();
   options.origin_clean = origin_clean_;
   options.is_html_document = document->IsHTMLDocument() && !is_detached;
   options.is_secure_context =

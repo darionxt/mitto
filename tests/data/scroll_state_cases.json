@@ -1,0 +1,446 @@
+{
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor",
+ "cases": {
+  "the edge that it is stuck at": {
+   "top": "any top block-start",
+   "top, not yet": "none",
+   "left": "any left inline-start",
+   "bottom": "any bottom block-end",
+   "right": "any right inline-end",
+   "two of them": "any top right block-start inline-end",
+   "not sticky": "none"
+  },
+  "stuck in a writing mode": {
+   "horizontal-tb": "any top block-start",
+   "horizontal-tb, rtl": "any top block-start",
+   "vertical-rl": "any top inline-start",
+   "vertical-lr": "any top inline-start",
+   "vertical-lr, rtl": "any top inline-end",
+   "sideways-lr": "any top inline-start"
+  },
+  "where there is more to scroll to": {
+   "at the start": "any bottom right block-end inline-end x y block inline",
+   "in between": "any top left bottom right block-start inline-start block-end inline-end x y block inline",
+   "at the end": "any top left block-start inline-start x y block inline",
+   "along one axis": "any top left bottom block-start inline-start block-end x y block inline",
+   "overflow: auto": "any top bottom right block-start block-end inline-end x y block inline",
+   "overflow: clip": "none",
+   "overflow: visible": "none",
+   "content that fits": "none"
+  },
+  "scrollable in a writing mode": {
+   "horizontal-tb": "any bottom right block-end inline-end x y block inline",
+   "horizontal-tb, rtl": "any left bottom block-end inline-end x y block inline",
+   "vertical-rl": "any left bottom block-end inline-end x y block inline",
+   "vertical-lr": "any bottom right block-end inline-end x y block inline",
+   "vertical-lr, rtl": "any top right block-end inline-end x y block inline",
+   "sideways-lr": "any top right inline-start block-end x y block inline"
+  },
+  "where the last scrolls went": {
+   "at first": "none",
+   "scrollBy(0, 60)": "any bottom block-end y block",
+   "scrollBy(60, 0)": "any bottom right block-end inline-end x y block inline",
+   "scrollTo(0, 0)": "any bottom right block-end inline-end x y block inline",
+   "scrollBy(20, 20)": "any bottom right block-end inline-end x y block inline",
+   "scrollBy(0, -20)": "any top right block-start inline-end x y block inline",
+   "scrollBy(0, 0)": "any top right block-start inline-end x y block inline",
+   "scrollTop = 100": "any top right block-start inline-end x y block inline",
+   "scrollBy(-60, 500)": "any left bottom inline-start block-end x y block inline",
+   "scrollBy(0, 4) at the end": "any left bottom inline-start block-end x y block inline",
+   "scrollIntoView()": "any left bottom inline-start block-end x y block inline",
+   "a smooth scrollBy(40, 0)": "any bottom right block-end inline-end x y block inline",
+   "a smooth scrollTo(0, 60)": "any bottom right block-end inline-end x y block inline"
+  },
+  "scrolled in a writing mode": {
+   "horizontal-tb": "any bottom right block-end inline-end x y block inline",
+   "horizontal-tb, rtl": "any bottom right inline-start block-end x y block inline",
+   "vertical-rl": "any bottom right block-start inline-end x y block inline",
+   "vertical-lr": "any bottom right block-end inline-end x y block inline",
+   "vertical-lr, rtl": "any bottom right inline-start block-end x y block inline",
+   "sideways-lr": "any bottom right block-end inline-end x y block inline"
+  },
+  "what a scroller is snapped to": {
+   "both": [
+    "a: any x y block inline both; b: none; c: none",
+    "a: any y block; b: any x inline; c: none",
+    "a: any x inline; b: none; c: any y block",
+    "a: any x y block inline both; b: none; c: none",
+    "a: none; b: none; c: none"
+   ],
+   "x": [
+    "a: any x inline; b: none; c: none",
+    "a: none; b: any x inline; c: none",
+    "a: any x inline; b: none; c: none",
+    "a: any x inline; b: none; c: none",
+    "a: none; b: none; c: none"
+   ],
+   "y": [
+    "a: any y block; b: none; c: none",
+    "a: any y block; b: none; c: none",
+    "a: none; b: none; c: any y block",
+    "a: any y block; b: none; c: none",
+    "a: none; b: none; c: none"
+   ],
+   "none": [
+    "a: none; b: none; c: none",
+    "a: none; b: none; c: none",
+    "a: none; b: none; c: none",
+    "a: none; b: none; c: none",
+    "a: none; b: none; c: none"
+   ]
+  },
+  "snapped to by the first scroll": [
+   "c: none",
+   "c: none",
+   "c: any y block"
+  ],
+  "snapped in a writing mode": {
+   "horizontal-tb": "a: any y block",
+   "horizontal-tb, rtl": "a: any y block",
+   "vertical-rl": "a: any y inline",
+   "vertical-lr": "a: any y inline",
+   "vertical-lr, rtl": "a: any y inline",
+   "sideways-lr": "a: any y inline"
+  },
+  "when a script sees it": {
+   "at first": "none",
+   "right after the scroll": "none",
+   "after another layout": "40 none",
+   "in the scroll event": "none",
+   "in the frame's callback": "none",
+   "in a resize observer": "any top block-start",
+   "after the frame": "any top block-start"
+  },
+  "before the first frame": [
+   "none, none",
+   "none, none",
+   "60 none, none",
+   "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+  ],
+  "an answer that changes what it is about": [
+   60,
+   "200 200",
+   "60 60",
+   "200 200",
+   "60 60",
+   "200 200"
+  ],
+  "a container in another": [
+   "100: none",
+   "60: none",
+   "60: any bottom block-end y block",
+   "60: any bottom block-end y block"
+  ],
+  "what it keeps": {
+   "another container-type": [
+    ", ",
+    ", ",
+    "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
+   "another container-type, with a style() query": [
+    ", ",
+    ", ",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
+   "another container-type, with a query for the name": [
+    ", ",
+    ", ",
+    "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
+   "container-type: size": [
+    ", ",
+    ", ",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
+   "display: none": [
+    "none, none",
+    "none, none",
+    "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, none"
+   ],
+   "display: contents": [
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
+    "none, any bottom block-end y block",
+    "none, any bottom block-end y block",
+    "any top bottom right block-start block-end inline-end x y block inline, none"
+   ],
+   "overflow: visible": [
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
+    "none, any bottom block-end y block",
+    "none, any bottom block-end y block",
+    "any top bottom right block-start block-end inline-end x y block inline, none"
+   ],
+   "a move": [
+    "none, none",
+    "any bottom right block-end inline-end x y block inline, none",
+    "any bottom right block-end inline-end x y block inline, none",
+    "any bottom right block-end inline-end x y block inline, none"
+   ]
+  },
+  "hidden content": [
+   "none",
+   "none",
+   "any bottom right block-end inline-end x y block inline",
+   "any top right block-start inline-end x y block inline"
+  ],
+  "in content-visibility: hidden": {
+   "read before a layout": [
+    "none",
+    "frame: none",
+    "change: none",
+    "frame: none"
+   ],
+   "laid out by a read": [
+    "none",
+    "rect: none",
+    "frame: any bottom right block-end inline-end x y block inline",
+    "scroll: any bottom right block-end inline-end x y block inline",
+    "frame: any top bottom right block-start block-end inline-end x y block inline",
+    "change: any top bottom right block-start block-end inline-end x y block inline",
+    "frame: any top bottom right block-start block-end inline-end x y block inline",
+    "end: any top bottom right block-start block-end inline-end x y block inline",
+    "frame: any top right block-start inline-end x y block inline"
+   ],
+   "hidden later": [
+    "any bottom right block-end inline-end x y block inline",
+    "hide: any bottom right block-end inline-end x y block inline",
+    "frame: any bottom right block-end inline-end x y block inline",
+    "scroll: any bottom right block-end inline-end x y block inline",
+    "frame: any top bottom right block-start block-end inline-end x y block inline",
+    "change: any top bottom right block-start block-end inline-end x y block inline",
+    "frame: any top bottom right block-start block-end inline-end x y block inline",
+    "show: any top bottom right block-start block-end inline-end x y block inline",
+    "frame: any top bottom right block-start block-end inline-end x y block inline"
+   ],
+   "that hides its own content": [
+    "none",
+    "rect: none",
+    "frame: any bottom right block-end inline-end x y block inline",
+    "scroll: any bottom right block-end inline-end x y block inline",
+    "frame: any top bottom right block-start block-end inline-end x y block inline"
+   ],
+   "scrolled": [
+    "none",
+    "scroll: none",
+    "frame: any bottom block-end y block",
+    "change: any bottom block-end y block",
+    "rect: any bottom block-end y block",
+    "frame: any bottom block-end y block",
+    "end: any bottom block-end y block",
+    "frame: any bottom block-end y block"
+   ],
+   "scrolled, and hidden later": [
+    "none",
+    "scroll: none",
+    "frame: any bottom block-end y block",
+    "hide: any bottom block-end y block",
+    "frame: any bottom block-end y block",
+    "change: any bottom block-end y block",
+    "frame: any bottom block-end y block",
+    "show: any bottom block-end y block",
+    "frame: any bottom block-end y block"
+   ],
+   "scrolled each way, and hidden in between": [
+    "none",
+    "across: none",
+    "frame: any right inline-end x inline",
+    "hide: any right inline-end x inline",
+    "frame: any right inline-end x inline",
+    "show: any right inline-end x inline",
+    "frame: any right inline-end x inline",
+    "scroll: any right inline-end x inline",
+    "frame: any bottom right block-end inline-end x y block inline"
+   ],
+   "that scrolls no more once it is shown": [
+    "none",
+    "scroll: none",
+    "frame: any bottom block-end y block",
+    "hide: any bottom block-end y block",
+    "frame: any bottom block-end y block",
+    "visible: any bottom block-end y block",
+    "show: any bottom block-end y block",
+    "frame: any bottom block-end y block",
+    "clipped: any bottom block-end y block",
+    "frame: none"
+   ],
+   "stuck": [
+    "none",
+    "rect: none",
+    "frame: none",
+    "scroll: none",
+    "frame: any top block-start",
+    "change: any top block-start",
+    "rect: any top block-start",
+    "frame: any top block-start"
+   ],
+   "snapped": [
+    "a: none; c: none",
+    "rect: a: none; c: none",
+    "frame: a: any y block; c: none",
+    "end: a: any y block; c: none",
+    "frame: a: none; c: any y block",
+    "change: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "scroll: a: none; c: any y block",
+    "frame: a: none; c: any y block"
+   ],
+   "snapped, and hidden later": [
+    "a: any y block; c: none",
+    "end: a: any y block; c: none",
+    "frame: a: none; c: any y block",
+    "hide: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "change: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "show: a: none; c: any y block",
+    "frame: a: none; c: any y block"
+   ],
+   "snapped to another while hidden": [
+    "a: any y block; c: none",
+    "end: a: any y block; c: none",
+    "frame: a: none; c: any y block",
+    "hide: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "drop: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "show: a: none; c: any y block",
+    "frame: a: any y block; c: none",
+    "frame: a: any y block; c: none"
+   ],
+   "snapped, and asked only while hidden": [
+    "a: any y block",
+    "end: a: any y block",
+    "frame: a: none",
+    "hide: a: none",
+    "frame: a: none",
+    "ask: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "show: a: none; c: any y block",
+    "frame: a: none; c: any y block"
+   ]
+  },
+  "snapped to by what scrolls no more": {
+   "asked before": [
+    "a: any y block; c: none",
+    "end: a: any y block; c: none",
+    "frame: a: none; c: any y block",
+    "visible: a: none; c: any y block",
+    "frame: a: none; c: none",
+    "change: a: none; c: none",
+    "frame: a: none; c: none"
+   ],
+   "asked with the change": [
+    "a: any y block",
+    "end: a: any y block",
+    "frame: a: none",
+    "reveal: a: none; c: none",
+    "frame: a: none; c: none",
+    "change: a: none; c: none",
+    "frame: a: none; c: none"
+   ],
+   "asked as it is shown again": [
+    "a: any y block",
+    "end: a: any y block",
+    "frame: a: none",
+    "hide: a: none",
+    "frame: a: none",
+    "reveal: a: none; c: none",
+    "frame: a: none; c: none",
+    "change: a: none; c: none",
+    "frame: a: none; c: none"
+   ]
+  },
+  "in what gets display: none": {
+   "read at each step": [
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
+    "none, none",
+    "none, none",
+    "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, none"
+   ],
+   "without a frame": [
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
+    "none, none",
+    "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, none"
+   ],
+   "read once it is shown": [
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
+    "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, none"
+   ]
+  },
+  "a query that comes later": [
+   "no, then yes",
+   "yes, then yes"
+  ],
+  "along with other conditions": [
+   "- - not -",
+   "and or - style",
+   "and or - -"
+  ],
+  "pseudo-elements": [
+   "no no",
+   "yes yes"
+  ],
+  "the viewport": {
+   "the root element": [
+    "any bottom right block-end inline-end x y block inline, none",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
+   "the root element, in quirks mode": [
+    "any bottom right block-end inline-end x y block inline, none",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
+   "a body whose overflow is the viewport's": [
+    "none, none",
+    "none, none"
+   ],
+   "a body that scrolls itself": [
+    "any bottom right block-end inline-end x y block inline, none",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ]
+  },
+  "the first read": {
+   "of an element": [
+    "1",
+    "1",
+    "1",
+    "1",
+    "1",
+    "1"
+   ],
+   "of an element, after a change": [
+    "1",
+    "1",
+    "1",
+    "1",
+    "1",
+    "1"
+   ],
+   "of a pseudo-element without a box": [
+    "none",
+    "none",
+    "none",
+    "1",
+    "1",
+    "1"
+   ],
+   "of a pseudo-element without a box, after a change": [
+    "none",
+    "none",
+    "none",
+    "1",
+    "1",
+    "1"
+   ]
+  }
+ },
+ "scales": {
+  "1.25": {}
+ }
+}

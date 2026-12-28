@@ -76,13 +76,16 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/out_of_flow_data.h"
+#include "mitto/dom/scroll_state_query_snapshot.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/layout/container_state.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/rule_set.h"
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_builder_layout_converter.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/writing_direction_mode.h"
 
 namespace mitto {
 
@@ -98,6 +101,71 @@ bool IsStyleFeature(const MediaQueryExp& feature) {
 bool IsScrollStateFeature(std::u16string_view name) {
   return name == u"stuck" || name == u"snapped" || name == u"scrollable" ||
          name == u"scrolled";
+}
+
+// StuckMediaFeatureEval(), SnappedMediaFeatureEval(),
+// ScrollableMediaFeatureEval() and ScrolledMediaFeatureEval(), for a container
+// that writes in `writing_direction`.
+KleeneValue EvaluateScrollStateFeature(const MediaQueryExp& feature,
+                                       const ContainerState& state,
+                                       WritingDirectionMode writing_direction) {
+  const auto kleene = [](bool is_true) {
+    return is_true ? KleeneValue::kTrue : KleeneValue::kFalse;
+  };
+  const ContainerEdges& edges = feature.feature == u"stuck"     ? state.stuck
+                                : feature.feature == u"snapped" ? state.snapped
+                                : feature.feature == u"scrollable"
+                                    ? state.scrollable
+                                    : state.scrolled;
+  const MediaQueryExpValue& value = feature.bounds.right.value;
+  if (!value.IsValid()) {
+    return kleene(!edges.IsNone());
+  }
+  if (!value.IsId()) {
+    return KleeneValue::kFalse;
+  }
+  const std::u16string_view id = value.Id();
+  if (id == u"none") {
+    return kleene(edges.IsNone());
+  }
+  if (id == u"both") {
+    return kleene(edges.horizontal && edges.vertical);
+  }
+
+  const auto to_logical = [](unsigned physical, bool is_flipped) {
+    return is_flipped && physical != kContainerEdgeNone &&
+                   physical != kContainerEdgeBoth
+               ? physical ^ kContainerEdgeBoth
+               : physical;
+  };
+  const bool is_horizontal = writing_direction.IsHorizontal();
+  const unsigned inline_edges =
+      to_logical(is_horizontal ? edges.horizontal : edges.vertical,
+                 writing_direction.IsRtl());
+  const unsigned block_edges =
+      to_logical(is_horizontal ? edges.vertical : edges.horizontal,
+                 writing_direction.IsFlippedBlocks());
+  struct Answer {
+    std::u16string_view id;
+    unsigned edges;
+  };
+  const Answer answers[] = {
+      {u"top", edges.vertical & kContainerEdgeStart},
+      {u"left", edges.horizontal & kContainerEdgeStart},
+      {u"bottom", edges.vertical & kContainerEdgeEnd},
+      {u"right", edges.horizontal & kContainerEdgeEnd},
+      {u"block-start", block_edges & kContainerEdgeStart},
+      {u"block-end", block_edges & kContainerEdgeEnd},
+      {u"inline-start", inline_edges & kContainerEdgeStart},
+      {u"inline-end", inline_edges & kContainerEdgeEnd},
+      {u"x", edges.horizontal},
+      {u"y", edges.vertical},
+      {u"block", block_edges},
+      {u"inline", inline_edges},
+  };
+  return kleene(std::ranges::any_of(answers, [id](const Answer& answer) {
+    return answer.id == id && answer.edges != kContainerEdgeNone;
+  }));
 }
 
 // What anchored() tests.
@@ -171,6 +239,13 @@ class ContainerSelector {
     return has_width_ || has_height_ || (type_ & kContainerTypeSize);
   }
 
+  // SelectsSnapContainers(), and SelectsStickyContainers(),
+  // SelectsScrollableContainers() and SelectsScrolledContainers() in one.
+  bool AsksForSnapped() const { return has_snapped_; }
+  bool AsksForStuckOrScroll() const { return has_stuck_or_scroll_; }
+  // SelectsStyleContainers().
+  bool AsksForStyle() const { return has_style_; }
+
   // Whether it asks for nothing else than a size.
   bool SelectsSizeContainersAlone() const {
     return SelectsSizeContainers() && !has_style_ &&
@@ -205,6 +280,7 @@ class ContainerSelector {
     };
     if (IsScrollStateFeature(name)) {
       type_ |= kContainerTypeScrollState;
+      (name == u"snapped" ? has_snapped_ : has_stuck_or_scroll_) = true;
     } else if (IsAnchoredFeature(name)) {
       type_ |= kContainerTypeAnchored;
     } else if (is_size(u"inline-size")) {
@@ -227,6 +303,8 @@ class ContainerSelector {
   bool has_width_ = false;
   bool has_height_ = false;
   bool has_style_ = false;
+  bool has_snapped_ = false;
+  bool has_stuck_or_scroll_ = false;
 };
 
 // Whether the box of the pseudo-element stands beside that of the element and
@@ -337,6 +415,24 @@ bool ContainerQueryEvaluator::UpdateResults(Element& container,
   return false;
 }
 
+// static
+bool ContainerQueryEvaluator::HasOtherScrollStateResults(Element& container,
+                                                         StyleEngine& engine) {
+  const ScrollStateQuerySnapshot::Results& results =
+      container.GetScrollStateQuerySnapshot()->GetResults();
+  if (results.empty()) {
+    return false;
+  }
+  ContainerQueryEvaluator evaluator(container, kPseudoIdNone, engine);
+  // Hidden content has no style until someone asks for one.
+  return !container.ComputedStyleOf(engine.Version()) ||
+         std::ranges::any_of(results, [&](const auto& entry) {
+           CssToLengthConversionData::Flags flags = 0;
+           return evaluator.Matches(*entry.first->Condition(), container,
+                                    flags) != entry.second.matches;
+         });
+}
+
 bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
   const auto found = cache_.find(&container);
   if (found != cache_.end()) {
@@ -373,20 +469,41 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
   if (!container || !condition) {
     return container != nullptr;
   }
+  if (selector.AsksForStyle()) {
+    container->SetIsStyleContainer();
+  }
+  ScrollStateQuerySnapshot* scroll_state = nullptr;
+  if (selector.AsksForSnapped() || selector.AsksForStuckOrScroll()) {
+    engine_.DidAskForScrollState();
+    if (StyleOf(*container).IsEnsuredInDisplayNone()) {
+      ScrollStateQuerySnapshot::ForgetStateOf(*container);
+    }
+    scroll_state = &container->EnsureScrollStateQuerySnapshot();
+    if (selector.AsksForSnapped()) {
+      scroll_state->SetDependsOnSnapped();
+    }
+  }
   CssToLengthConversionData::Flags flags = 0;
+  const auto evaluate = [&] {
+    const bool matches = Matches(*condition, *container, flags);
+    if (scroll_state) {
+      scroll_state->AddResult(query, queries, matches);
+    }
+    return matches;
+  };
   if (!selector.SelectsSizeContainers()) {
-    return Matches(*condition, *container, flags);
+    return evaluate();
   }
   // EvalAndAdd(): only another size or style of the container has its queries
   // evaluated again, not another font face for the same style.
   ContainerSize& size = SizeForStyles(*container);
   const auto known = size.results.find(&query);
-  if (known != size.results.end() && !size.is_outdated &&
+  if (!scroll_state && known != size.results.end() && !size.is_outdated &&
       IsCurrent(known->second, size, StyleOf(*container))) {
     engine_.SetStyleAffectedByLayout();
     return known->second.matches;
   }
-  const bool matches = Matches(*condition, *container, flags);
+  const bool matches = evaluate();
   ContainerSize::Result result{.queries = base::WrapRefCounted(&queries),
                                .matches = matches};
   SetDependencies(flags, selector, StyleOf(*container), result, size);
@@ -436,10 +553,9 @@ KleeneValue ContainerQueryEvaluator::EvaluateFeature(
                                    StyleOf(container));
   }
   if (IsScrollStateFeature(feature.feature)) {
-    // What is stuck, snapped or scrolled is not looked at yet, so nothing is.
-    const MediaQueryExpValue& value = feature.bounds.right.value;
-    return value.IsId() && value.Id() == u"none" ? KleeneValue::kTrue
-                                                 : KleeneValue::kFalse;
+    return EvaluateScrollStateFeature(
+        feature, container.EnsureScrollStateQuerySnapshot().State(),
+        StyleOf(container).GetWritingDirection());
   }
   return engine_.EvaluateContainerSizeFeature(
       container, feature, SizeOf(container, StyleOf(container)), flags);

@@ -93,6 +93,11 @@ class ContainerQueryEvaluator {
   // that the container has now.
   static bool UpdateResults(Element& container, StyleEngine& engine);
 
+  // ApplyScrollState(): whether a query that asked for the scroll-state() of
+  // `container` comes to something else now.
+  static bool HasOtherScrollStateResults(Element& container,
+                                         StyleEngine& engine);
+
   // Whether the rule applies, and all that it is in.
   bool Matches(const StyleContainer& container);
   // Whether one of the queries holds.

@@ -121,6 +121,8 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
     scoped_refptr<CssAnimationUse> animation_use;
     // The same at each declaration by which a layout may scroll something.
     base::RepeatingClosure on_scroll_snapping;
+    // The same at each scroll-state() of an @container rule.
+    base::RepeatingClosure on_scroll_state;
     // Whether script may read the rules:
     // https://drafts.csswg.org/cssom/#concept-css-style-sheet-origin-clean-flag
     bool origin_clean = true;
@@ -164,6 +166,8 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
   void DidUseAnimation() const;
   // The text has a `scroll-snap-type` or a `scroll-initial-target`.
   void DidNameScrollSnapping() const;
+  // The text has a query for the scroll-state() of a container.
+  void DidNameScrollState() const;
 
   // `url` resolved against the base URL. See ResolveCssUrl().
   GURL CompleteUrl(std::u16string_view url) const;

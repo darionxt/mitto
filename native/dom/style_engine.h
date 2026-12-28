@@ -236,6 +236,10 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void DidAskForSiblingNumbers() { asks_for_sibling_numbers_ = true; }
   void DidAskForTextDirection() { asks_for_text_direction_ = true; }
   void DidAskForContainers() { asks_for_containers_ = true; }
+  void DidAskForScrollState() { asks_for_scroll_state_ = true; }
+  // Whether a style has gone by the scroll-state() of a container, which each
+  // frame finds after its layout.
+  bool AsksForScrollState() const { return asks_for_scroll_state_; }
 
   // What ResolveStyle() asks for.
   Document& GetDocument() const { return *document_; }
@@ -577,6 +581,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   bool asks_for_sibling_numbers_ = false;
   bool asks_for_text_direction_ = false;
   bool asks_for_containers_ = false;
+  bool asks_for_scroll_state_ = false;
 
   // Raised when each tree collects its rules again: when `media_values_` change
   // and when `rule_features_` start anew.

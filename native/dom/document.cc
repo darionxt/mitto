@@ -2161,9 +2161,11 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
     PostStyleUpdateScope animation_update(*style_engine_);
     bool did_update = box_tree_->Update();
     did_update |= OpenHiddenContent();
-    goes_by_layout = style_engine_->StyleAffectedByLayout() &&
-                     (update != LayoutTreeUpdate::kForOneElement ||
-                      MayAnimateStyles() || box_tree_->HasImagesThatWait());
+    goes_by_layout =
+        (style_engine_->StyleAffectedByLayout() &&
+         (update != LayoutTreeUpdate::kForOneElement || MayAnimateStyles() ||
+          box_tree_->HasImagesThatWait())) ||
+        (style_engine_->AsksForScrollState() && HasStateOfLastFrame());
     if (goes_by_layout) {
       // UpdateStyleAndLayout(), which Blink calls here. The viewport may have
       // another size after its first step.
@@ -2193,6 +2195,9 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
     DidLayout();
+    if (update != LayoutTreeUpdate::kAfterDocumentsAround) {
+      CatchUpWithLastFrame();
+    }
   }
   if (fonts_ && LoadEventFinished()) {
     fonts_->DidLayout();
@@ -2222,13 +2227,13 @@ void Document::UpdateDocumentOf(HTMLFrameOwnerElement& owner) {
 }
 
 bool Document::OpenHiddenContent() {
+  bool did_open = box_tree_->OpenKeptHiddenContent();
   if (!box_tree_->HasHiddenContent()) {
     return false;
   }
-  bool did_open = false;
   if (forced_node_) {
-    did_open = box_tree_->OpenHiddenContentAround(*forced_node_,
-                                                  forced_node_includes_self_);
+    did_open |= box_tree_->OpenHiddenContentAround(*forced_node_,
+                                                   forced_node_includes_self_);
   }
   if (forced_range_) {
     // What hides its content opens if the range has it, and not only what is in
@@ -2289,20 +2294,34 @@ void Document::UpdateSVGDocumentsInFrames() {
 
 void Document::LayOutBoxTree() {
   UpdateSVGDocumentsInFrames();
-  const PhysicalSize size = style_engine_->InitialContainingBlockSize();
-  const bool did_lay_out = box_tree_->Layout(size);
+  const bool did_lay_out =
+      box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   did_lay_out_ |= did_lay_out;
   last_layout_ = AnimationClock::CurrentMoment();
-  if (is_updating_layout_in_frame_) {
+  // A scroll before this layout has asked for a frame. One after it belongs to
+  // the layout, as that to a snap area does.
+  has_laid_out_since_catch_up_ |= did_lay_out &&
+                                  !is_updating_layout_in_frame_ &&
+                                  !has_scrolled_since_snapshots_;
+}
+
+bool Document::HasStateOfLastFrame() const {
+  return !is_updating_layout_in_frame_ && !is_catching_up_ &&
+         window_->HadFrameSinceStyleChange();
+}
+
+void Document::CatchUpWithLastFrame() {
+  if (!box_tree_ || is_updating_layout_in_frame_ || is_catching_up_) {
     return;
   }
   const bool awaits_snapshots =
-      did_lay_out && !post_layout_snapshot_clients_.empty();
+      std::exchange(has_laid_out_since_catch_up_, false) &&
+      !post_layout_snapshot_clients_.empty();
   if (!awaits_snapshots && !box_tree_->HasNewScrollOffsets() &&
       !layout_reasons_.Has(LayoutReason::kPositionFallbacks)) {
     return;
   }
-  if (!window_->HadFrameSinceStyleChange()) {
+  if (!HasStateOfLastFrame()) {
     if (awaits_snapshots) {
       RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
     }
@@ -2313,10 +2332,12 @@ void Document::LayOutBoxTree() {
   }
   // Chrome has laid out the same at the last frame, as nothing has changed
   // since then. So the snapshots of that frame, the scroll offsets that it used
-  // and what fitted there count by now.
-  if (awaits_snapshots && !has_scrolled_since_snapshots_) {
+  // and what fitted there count by now. As there, the snapshots are taken once,
+  // whatever the styles and the layout after them come to.
+  const base::AutoReset<bool> is_catching_up(&is_catching_up_, true);
+  if (awaits_snapshots) {
     if (UpdatePostLayoutSnapshots()) {
-      box_tree_->Layout(size);
+      UpdateStyleAndLayout();
     }
     RequestLayoutAtNextChange(LayoutReason::kPostLayoutSnapshots);
     RequestNextPostLayoutSnapshots();
@@ -2324,9 +2345,11 @@ void Document::LayOutBoxTree() {
   if (box_tree_->HasNewScrollOffsets() ||
       layout_reasons_.Has(LayoutReason::kPositionFallbacks)) {
     while (box_tree_->UpdateLastSuccessfulFallbacks()) {
-      did_lay_out_ |= box_tree_->Layout(size);
+      UpdateStyleAndLayout();
     }
   }
+  // What came with that waits for the next frame.
+  has_laid_out_since_catch_up_ = false;
 }
 
 void Document::UpdateStyleAndLayoutForNode(const Node& node,
@@ -2369,6 +2392,7 @@ void Document::UpdateStyleAndLayout() {
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
   DidLayout();
+  CatchUpWithLastFrame();
   if (should_update_selection_after_layout_) {
     // UpdateSelectionAfterLayout().
     should_update_selection_after_layout_ = false;
@@ -2608,7 +2632,7 @@ void Document::UpdateLayoutInFrame() {
     // which can be in `em`.
     UpdateStyleAndLayout();
   }
-  if (!post_layout_snapshot_clients_.empty()) {
+  if (names_scroll_state_ || !post_layout_snapshot_clients_.empty()) {
     updates_post_layout_snapshots_ = true;
     // As Chrome lays out each frame, one after a change sees it.
     RequestLayoutAtNextChange(LayoutReason::kPostLayoutSnapshots);
@@ -2700,6 +2724,7 @@ bool Document::UpdatePositionFallbacksInFrame() {
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
 void Document::AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client) {
   post_layout_snapshot_clients_.PushBackInPlaceOfGone(&client);
+  may_have_other_snapshots_ = true;
 }
 
 void Document::RemovePostLayoutSnapshotClient(
@@ -2718,10 +2743,31 @@ bool Document::UpdatePostLayoutSnapshots() {
        post_layout_snapshot_clients_.ToVector()) {
     is_invalidated |= client && client->UpdateSnapshot();
   }
+  may_have_other_snapshots_ = is_invalidated || is_catching_up_;
+  if (is_invalidated && box_tree_) {
+    box_tree_->KeepHiddenContentOpen();
+  }
   return is_invalidated;
 }
 
+bool Document::LeavesSnapshotToNextFrame(Element& element) {
+  if (!is_catching_up_ || (!element.BoxState().is_hidden_content_open &&
+                           !WasHiddenByAncestor(element, kPseudoIdNone))) {
+    return false;
+  }
+  RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
+  return true;
+}
+
 bool Document::UpdatePostLayoutSnapshotsInFrame() {
+  if (!updates_post_layout_snapshots_ && may_have_other_snapshots_ &&
+      !post_layout_snapshot_clients_.empty()) {
+    const base::AutoReset<bool> is_updating_layout_in_frame(
+        &is_updating_layout_in_frame_, true);
+    UpdateStyleAndLayout();
+    updates_post_layout_snapshots_ = true;
+    RequestLayoutAtNextChange(LayoutReason::kPostLayoutSnapshots);
+  }
   if (!updates_post_layout_snapshots_ || !UpdatePostLayoutSnapshots()) {
     return false;
   }
@@ -2898,6 +2944,21 @@ base::RepeatingClosure Document::ScrollSnappingCallback() {
       [](const cppgc::WeakPersistent<Document>& document) {
         if (document) {
           document->DidNameScrollSnapping();
+        }
+      },
+      cppgc::WeakPersistent<Document>(this));
+}
+
+void Document::DidNameScrollState() {
+  names_scroll_state_ = true;
+  RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
+}
+
+base::RepeatingClosure Document::ScrollStateCallback() {
+  return base::BindRepeating(
+      [](const cppgc::WeakPersistent<Document>& document) {
+        if (document) {
+          document->DidNameScrollState();
         }
       },
       cppgc::WeakPersistent<Document>(this));
@@ -3243,6 +3304,9 @@ void Document::UpdateStyleAndLayoutTreeForElement(
     PostStyleUpdateScope animation_update(engine);
     box_tree_->UpdateStylesInHiddenContent(element);
     animation_update.Apply();
+  }
+  if (engine.AsksForScrollState() && HasStateOfLastFrame()) {
+    UpdateStyleAndLayout();
   }
   engine.EnsureComputedStyle(element);
   // Blink brings every style up to date here if that of the element, or of one
