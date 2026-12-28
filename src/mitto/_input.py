@@ -27,7 +27,7 @@ from typing import Final, Self, cast
 from mitto._arguments import require_type
 from mitto._draws import habits, scattered
 from mitto._errors import PageInputError
-from mitto._hand import ButtonChange, MouseMove, Place, WheelTurn
+from mitto._hand import MOUSE_PLACES, ButtonChange, MouseMove, Place, WheelTurn
 from mitto._timeout import is_number
 
 __all__ = [
@@ -43,6 +43,7 @@ __all__ = [
     "hand_samples",
     "key_samples",
     "move_samples",
+    "pause_samples",
     "require_seconds",
     "us_keys",
     "wheel_samples",
@@ -68,9 +69,6 @@ _SAYS_SHIFT = 1
 _NEVER_REPEATS = 2
 
 _MAX_SELECTOR_SIZE = 65_536
-
-# The places that a message of Windows holds, which are in the display's pixels.
-_MOUSE_PLACES = range(-32_768, 32_768)
 
 # The buttons of a mouse that give a page events, by their MouseEvent.button. Chrome takes those at a mouse's side, 3 and
 # 4, for its own Back and Forward on Windows, and only WebDriver's actions give them to a page.
@@ -400,6 +398,11 @@ def hand_samples(steps: Iterable[MouseMove | ButtonChange | WheelTurn], *, lead:
     return _packed([sample(step) for step in steps])
 
 
+def pause_samples(seconds: float) -> bytes:
+    """Return the samples of an input in which nothing happens for so many seconds."""
+    return _packed([_Sample(seconds, _PAUSE)])
+
+
 def display_place(place: tuple[float, float], scale: float) -> Place:
     """Return the pixel of a display of this scale that `place` is on, which is in CSS pixels.
 
@@ -499,8 +502,8 @@ def _display_pixel(name: str, value: object, scale: float) -> int:
     if not is_number(value):
         raise TypeError(f"{name} has to be a number of CSS pixels, not {type(value).__name__}")
     pixels = float(cast(float, value)) * scale
-    if not math.isfinite(pixels) or round(pixels) not in _MOUSE_PLACES:
-        furthest = int(_MOUSE_PLACES[-1] / scale)
+    if not math.isfinite(pixels) or round(pixels) not in MOUSE_PLACES:
+        furthest = int(MOUSE_PLACES[-1] / scale)
         raise ValueError(f"{name} has to be from -{furthest} to {furthest} CSS pixels, not {value}")
     return round(pixels)
 
@@ -754,7 +757,7 @@ class Typist:
                     case None:
                         pass
             if longest:
-                yield _packed([_Sample(longest, _PAUSE)])
+                yield pause_samples(longest)
 
     def _strokes(
         self, typed: Sequence[tuple[UsKey, bool]], gaps: Sequence[float] | None, hold: float | None

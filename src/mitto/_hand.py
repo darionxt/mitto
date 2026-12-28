@@ -11,13 +11,16 @@ from typing import Final, Self
 
 from mitto._draws import deviation, habits, scattered
 
-__all__ = ["Area", "ButtonChange", "Hand", "HandStyle", "MouseMove", "Place", "Screen", "WheelTurn"]
+__all__ = ["MOUSE_PLACES", "Area", "ButtonChange", "Hand", "HandStyle", "MouseMove", "Place", "Screen", "WheelTurn"]
 
 REPORT_SECONDS: Final = 1 / 125
 """How long after one report of an office mouse the next one comes, if it has moved."""
 
 WHEEL_NOTCH: Final = 120
 """What Windows counts for a notch of the wheel."""
+
+MOUSE_PLACES: Final = range(-32_768, 32_768)
+"""The pixels that Windows can say the mouse is on, along either axis from the viewport's top left corner."""
 
 # How fast people point with a mouse, in bits a second of Fitts' law: 3.7 to 4.9 in the studies that Soukoreff and
 # MacKenzie compare in "Towards a standard for pointing device evaluation" (2004). All else here is mitto's choice.
@@ -81,6 +84,10 @@ class Area:
     y: int
     width: int
     height: int
+
+    @property
+    def middle(self) -> Place:
+        return Place(self.x + self.width // 2, self.y + self.height // 2)
 
     def __contains__(self, place: Place) -> bool:
         return self.x <= place.x < self.x + self.width and self.y <= place.y < self.y + self.height
@@ -246,7 +253,9 @@ class Hand:
         other = (side - _FROM_ABOVE) / (1 - _FROM_ABOVE)
         if other < 1 / 3:
             return Place(-away, y)
-        return Place(screen.width + away, y) if other < 2 / 3 else Place(x, screen.height + away)
+        if other < 2 / 3:
+            return Place(min(screen.width + away, MOUSE_PLACES[-1]), y)
+        return Place(x, min(screen.height + away, MOUSE_PLACES[-1]))
 
     def move(self, start: Place, end: Place, target: Area | None, screen: Screen) -> list[MouseMove]:
         """Return the reports of a mouse that goes from `start` to `end`, whose last is at `end`.
@@ -283,7 +292,7 @@ class Hand:
         return moves
 
     def click(self, button: int, count: int, *, hold: float | None = None) -> list[ButtonChange]:
-        """Return `count` clicks in a row of `button` where the mouse is, the first after a moment.
+        """Return `count` clicks in a row of `button` where the mouse is, the first at once.
 
         Args:
             button: The button's MouseEvent.button.
@@ -291,7 +300,7 @@ class Hand:
             hold: The seconds that the button stays down each time, or None to draw them.
         """
         changes: list[ButtonChange] = []
-        at = self._around(self.style.pause)
+        at = 0.0
         for index in range(count):
             if index:
                 at += self._around(self.style.click_gap)
@@ -310,6 +319,10 @@ class Hand:
                 at += self._around(self.style.notch_gap)
             turns.append(WheelTurn(at, step if sideways else 0, 0 if sideways else step))
         return turns
+
+    def rest(self) -> float:
+        """Draw how long the hand rests on a target before it presses."""
+        return self._around(self.style.pause)
 
     def to_keyboard(self) -> float:
         """Draw how long the hand takes from the mouse to the keyboard."""

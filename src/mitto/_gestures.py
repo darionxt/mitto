@@ -1,5 +1,5 @@
 """What a person does with the mouse in a Page, step by step: looks where an element is, scrolls until it shows, moves the
-mouse there, looks whether it still is there, and presses.
+mouse there, rests, looks whether it still is there, and presses.
 
 A gesture is a generator of steps, which Page and AsyncPage carry out in their own way and answer. It waits for nothing
 itself.
@@ -13,7 +13,7 @@ from typing import Final, cast
 from mitto._arguments import require_type
 from mitto._errors import PageError, PageInputError
 from mitto._hand import Area, ButtonChange, Hand, MouseMove, Place, Screen
-from mitto._input import Typist, display_place, find_button, hand_samples, require_seconds
+from mitto._input import Typist, display_place, find_button, hand_samples, pause_samples, require_seconds
 from mitto._native import PageInputOutcome, PageInputPlayed, PageLocated
 
 __all__ = ["Gesture", "Gestures", "Locate", "Play", "Target", "require_played"]
@@ -105,16 +105,19 @@ class Gestures:
         if not 1 <= count <= _MOST_CLICKS:
             raise ValueError(f"count has to be from 1 to {_MOST_CLICKS}, not {count}")
         held = None if hold is None else require_seconds("hold", hold)
-        yield from self._reach(target)
-        yield from _played(Play(hand_samples(self._hand.click(number, count, hold=held)), after=True))
+        yield from self._reach(target, presses=True)
+        yield from _played(Play(hand_samples(self._hand.click(number, count, hold=held))))
 
     def hover(self, target: Target) -> Gesture:
         """Move the mouse to `target`."""
         yield from self._reach(target)
 
     def drag(self, start: Target, end: Target) -> Gesture:
-        """Move the mouse to `start`, press the left button, move to `end` and let go. Both have to show at once."""
-        begin = yield from self._reach(start)
+        """Move the mouse to `start`, press the left button, move to `end` and let go. Both have to show at once.
+
+        What covers `end` ends nothing, since what is dragged often does.
+        """
+        begin = yield from self._reach(start, presses=True)
         seen, goal, area = yield from self._place_of(end)
         press, release = self._hand.click(find_button("left"), 1)
         moves = self._hand.move(begin, goal, area, self._screen(seen))
@@ -123,7 +126,7 @@ class Gestures:
         moving = [MouseMove(release.at + move.at, move.place) for move in moves]
         end_of_moves = moving[-1].at if moving else release.at
         let_go = ButtonChange(end_of_moves + held, False, release.button)
-        yield from _played(Play(hand_samples([press, *moving, let_go]), after=True))
+        yield from _played(Play(hand_samples([press, *moving, let_go])))
 
     def scroll(self, notches: int, *, at: Target | None = None) -> Gesture:
         """Turn the wheel by so many notches, down, or up below 0, where the mouse is or at `at`.
@@ -160,8 +163,13 @@ class Gestures:
             played = yield Play(self._typist.type_into(selector, text, gaps=gaps, hold=hold, lead=lead), after=True)
         require_played(played.outcome, played.message)
 
-    def _reach(self, target: Target) -> Generator[Locate | Play, PageLocated | PageInputPlayed, Place]:
+    def _reach(
+        self, target: Target, *, presses: bool = False
+    ) -> Generator[Locate | Play, PageLocated | PageInputPlayed, Place]:
         """Move the mouse to `target`, scroll to it before if it does not show, and return where the mouse is then.
+
+        A hand that `presses` next rests there first. What it has seen of an element last is then as new as it can be, also
+        where a script of the page answers the mouse by moving or covering it.
 
         Raises:
             TypeError: If `target` is neither text nor two numbers.
@@ -172,33 +180,57 @@ class Gestures:
         if not isinstance(target, str):
             seen, place, _ = yield from self._place_of(target)
             yield from self._go(seen, place, None)
+            if presses:
+                yield from self._rest()
             return place
         chases = vain_turns = 0
+        has_rested = False
         left = math.inf
+        # The least that each box has had left to scroll.
+        nearest: dict[Area, int] = {}
         turned_over: Area | None = None
         while True:
             seen = yield from self._look(target)
-            # The mouse may have been there before, over what covers the element in that place alone.
-            if seen.outcome is PageInputOutcome.COVERED and chases:
+            # The mouse may have been there before, over what covers the element in that place alone. A place that the hand
+            # has drawn may be one that the element does not fill, such as the corner of a round one: its middle decides.
+            has_missed = seen.outcome is PageInputOutcome.COVERED and chases > 0
+            if has_missed and (seen.mouse == seen.area.middle or chases == _MOST_CHASES):
                 raise PageInputError(seen.message)
             if any(seen.scroll):
                 before, left = left, abs(seen.scroll[0]) + abs(seen.scroll[1])
-                vain_turns = vain_turns + 1 if left >= before else 0
+                has_stayed = left >= before
+                # A box that snaps can go to and fro, and comes no nearer than it has been.
+                if left < nearest.get(seen.area, math.inf):
+                    nearest[seen.area] = left
+                    vain_turns = 0
+                elif has_stayed:
+                    vain_turns += 1
                 if vain_turns == _MOST_VAIN_TURNS:
                     raise PageInputError(f"the wheel does not scroll the element that matches {target!r} into view")
                 # Another box than the last one, or one that did not scroll, takes a turn of its own.
-                waits = turned_over is not None and (turned_over != seen.area or vain_turns > 0)
+                waits = turned_over is not None and (turned_over != seen.area or has_stayed)
                 yield from self._scroll_towards(seen, lead=_SAME_SCROLL_SECONDS + self._hand.look() if waits else 0.0)
                 turned_over = seen.area
+                has_rested = False
                 continue
             if seen.outcome is PageInputOutcome.PLAYED and seen.mouse in seen.area:
-                return seen.mouse
+                if has_rested or not presses:
+                    return seen.mouse
+                yield from self._rest()
+                has_rested = True
+                continue
             if chases == _MOST_CHASES:
                 raise PageInputError(f"the element that matches {target!r} moves away from the mouse")
             # A person has to see what has moved before the hand can go there.
             lead = self._hand.look() if turned_over or chases else 0.0
-            yield from self._go(seen, self._hand.aim(seen.area), seen.area, lead=lead)
+            place = seen.area.middle if has_missed else self._hand.aim(seen.area)
+            yield from self._go(seen, place, seen.area, lead=lead)
+            has_rested = False
             chases += 1
+
+    def _rest(self) -> Gesture:
+        """Let the hand rest as before a press, from the last thing that it has done."""
+        yield from _played(Play(pause_samples(self._hand.rest()), after=True))
 
     def _place_of(
         self, target: Target

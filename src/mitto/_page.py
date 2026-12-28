@@ -918,7 +918,8 @@ class Page:
     """A Page on a Session, whose scripts run in a process of its own. Close it with close() or a with statement.
 
     Several threads may use one Page at once: one of them at a time waits in the native core for the Page's events, and
-    hands each the result it waits for.
+    hands each the result it waits for. Calls that use the mouse or the keyboard, which the Page has one of for all its
+    windows, take turns: each has both from its first step to its last.
     """
 
     def __init__(self, native: NativePage, url: str, typist: Typist, hand: Hand, scale: float) -> None:
@@ -934,6 +935,8 @@ class Page:
         self._record = PageRecord()
         self._lock = threading.Lock()
         self._event_taken = threading.Condition(self._lock)
+        # Held through a call that uses the mouse or the keyboard, and taken before the lock.
+        self._hands = threading.Lock()
         # Whether a thread waits in the native core, which close() waits for.
         self._taking = False
         self._closed = False
@@ -1119,8 +1122,8 @@ class Page:
             ValueError: If `target` is no selector or a place that no mouse can be at, `button` is no button, `count` is not
                 from 1 to 10, `hold` is negative or not finite, `timeout` is not a positive number of at most 2,000,000
                 seconds, or this Page has been closed, also by another thread while this waited.
-            PageInputError: If no element matches the selector, it can't be scrolled into view, something else covers it
-                where the mouse is, it keeps moving away, or the place is outside the viewport.
+            PageInputError: If no element matches the selector, it can't be scrolled into view, something else covers the
+                middle of what shows of it, it keeps moving away, or the place is outside the viewport.
             PageError: If the window has closed first.
             PageEndedError: If the Page has ended.
             PageTimeoutError: If `timeout` passed first.
@@ -1143,7 +1146,8 @@ class Page:
     def drag(self, start: Target, end: Target, *, timeout: float | None = None) -> None:
         """Move the mouse to `start` as click() does, press the left button, move to `end` and let go.
 
-        Nothing scrolls while the button is down, so `end` has to show together with `start`.
+        Nothing scrolls while the button is down, so `end` has to show together with `start`. What covers `end` ends
+        nothing, since what is dragged often does.
 
         Raises:
             TypeError: As click() does.
@@ -1262,24 +1266,19 @@ class Page:
             PageTimeoutError: If the timeout passes before the last tick is over. What comes after the action that is
                 played then is not.
         """
-        seconds = to_seconds(timeout)
-        deadline = None if seconds is None else time.monotonic() + seconds
         steps = self._typist.perform(sources, self._scale)
         answer: object = None
-        while True:
-            try:
-                step = steps.send(answer)
-            except StopIteration:
-                return
-            if isinstance(step, str):
-                start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
-            else:
-                start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
-            result = self._result_by(deadline, start)
-            if result is None:
-                assert seconds is not None
-                raise PageTimeoutError(seconds, INPUT_END)
-            answer = outcome_of(result)
+        with self._using_hands(timeout) as result_of:
+            while True:
+                try:
+                    step = steps.send(answer)
+                except StopIteration:
+                    return
+                if isinstance(step, str):
+                    start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
+                else:
+                    start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
+                answer = outcome_of(result_of(start))
 
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""
@@ -1288,24 +1287,46 @@ class Page:
 
     def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
         """Play the samples of an input in `window`, and block until it has ended."""
-        timed_out = functools.partial(PageTimeoutError, what=INPUT_END)
-        self._call(lambda: self._native.play_input(samples, window, after=after), timeout, timed_out)
+        with self._using_hands(timeout) as result_of:
+            outcome_of(result_of(functools.partial(self._native.play_input, samples, window, after=after)))
 
     def _carry_out(self, gesture: Gesture, timeout: float | None, window: int = OWN_WINDOW) -> None:
         """Carry out the steps of `gesture` in `window`, one after the other, and block until the last has its result."""
+        answer: PageLocated | PageInputPlayed | None = None
+        with self._using_hands(timeout) as result_of:
+            while True:
+                try:
+                    step = next(gesture) if answer is None else gesture.send(answer)
+                except StopIteration:
+                    return
+                answer = step_result(result_of(functools.partial(start_step, self._native, step, window)))
+
+    @contextlib.contextmanager
+    def _using_hands(self, timeout: float | None) -> Iterator[Callable[[Callable[[], int]], CallResult]]:
+        """Have the mouse and the keyboard, once no other call does, and give what sends each step and returns its result.
+
+        Raises:
+            PageTimeoutError: If `timeout` passes, before or in a step.
+        """
         seconds = to_seconds(timeout)
         deadline = None if seconds is None else time.monotonic() + seconds
-        answer: PageLocated | PageInputPlayed | None = None
-        while True:
-            try:
-                step = next(gesture) if answer is None else gesture.send(answer)
-            except StopIteration:
-                return
-            result = self._result_by(deadline, functools.partial(start_step, self._native, step, window))
+
+        def timed_out() -> PageTimeoutError:
+            assert seconds is not None
+            return PageTimeoutError(seconds, what=INPUT_END)
+
+        def result_of(start: Callable[[], int]) -> CallResult:
+            result = self._result_by(deadline, start)
             if result is None:
-                assert seconds is not None
-                raise PageTimeoutError(seconds, what=INPUT_END)
-            answer = step_result(result)
+                raise timed_out()
+            return result
+
+        if not self._hands.acquire(timeout=-1 if seconds is None else seconds):
+            raise timed_out()
+        try:
+            yield result_of
+        finally:
+            self._hands.release()
 
     def _call(self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]) -> Any:
         """Send the call that `start` starts, which returns its number, and block until its result has arrived."""

@@ -7,13 +7,14 @@ page gets its events there. docs/runtime.md, "Input", says what a Page does.
 import http.server
 import threading
 from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
 
 import mitto
 from mitto import _native
-from mitto._errors import PageError, PageInputError
+from mitto._errors import PageError, PageInputError, PageTimeoutError
 from tests.local_server import QuietServer
 
 _TIMEOUT = 60
@@ -66,6 +67,10 @@ _CLICKED: Mapping[str, tuple[str, str]] = {
     ),
     "a transformed one": (
         '<div id="c" style="width: 50px; height: 50px; translate: 500px 300px; rotate: 20deg; scale: 3"></div>',
+        "c",
+    ),
+    "a thin one that is rotated": (
+        '<div id="c" style="width: 300px; height: 6px; translate: 400px 300px; rotate: 45deg"></div>',
         "c",
     ),
     "one that half shows": (
@@ -269,6 +274,62 @@ def test_what_covers_one_place_of_an_element_does_not_keep_the_mouse_from_anothe
 def test_a_drag_goes_from_one_element_to_the_other(page: Any) -> None:
     page.drag("#a", "#b", timeout=_TIMEOUT)
     assert _taken(page) == ["mousedown a", "mouseup b", "click body"]
+
+
+def test_a_drag_ends_on_what_covers_its_end(page: Any) -> None:
+    page.evaluate(
+        "b.insertAdjacentHTML('afterend', '<div id=veil style=\"position: absolute; top: 200px; left: 600px; "
+        "width: 120px; height: 40px\"></div>'); 0",
+        timeout=_TIMEOUT,
+    )
+    page.drag("#a", "#b", timeout=_TIMEOUT)
+    assert _taken(page) == ["mousedown a", "mouseup veil", "click body"]
+
+
+def test_clicks_at_once_each_press_their_own_element(page: Any) -> None:
+    for _ in range(3):
+        with ThreadPoolExecutor(2) as pool:
+            for click in [pool.submit(page.click, target, timeout=_TIMEOUT) for target in ("#a", "#b")]:
+                click.result()
+        # Two clicks in a row on one element may be a double click.
+        log = [entry for entry in _taken(page) if not entry.startswith("dblclick ")]
+        assert sorted([log[:3], log[3:]]) == [_clicked("a"), _clicked("b")]
+
+
+def test_a_call_waits_for_the_mouse_no_longer_than_its_timeout(page: Any) -> None:
+    with ThreadPoolExecutor(1) as pool:
+        moves = pool.submit(page.mouse.move, [(10, 10, 0), (20, 20, 3)], timeout=_TIMEOUT)
+        page.evaluate("new Promise((resolve) => { if (last) resolve(); addEventListener('mousemove', resolve); })")
+        with pytest.raises(PageTimeoutError):
+            page.click("#a", timeout=0.1)
+        moves.result()
+    page.click("#b", timeout=_TIMEOUT)
+    assert _taken(page) == _clicked("b")
+
+
+def test_a_viewport_wider_than_a_mouse_can_go_has_the_gestures(page_program: None, url: str) -> None:
+    machine = mitto.Machine.draw(
+        seed=1,
+        display_width=40_000,
+        display_height=1080,
+        scale=1,
+        work_area_x=0,
+        work_area_y=0,
+        work_area_width=40_000,
+        work_area_height=1040,
+        window_state="maximised",
+        window_x=0,
+        window_y=0,
+        window_width=40_000,
+        window_height=1040,
+        viewport_width=40_000,
+        viewport_height=920,
+    )
+    with mitto.Session(machine=machine) as session, _open_page(session, url) as page:
+        page.evaluate("document.body.innerHTML = '<div id=c style=\"height: 40px\"></div>'; 0", timeout=_TIMEOUT)
+        page.mouse.move([(32_767, 100, 0)], timeout=_TIMEOUT)
+        page.click("#c", timeout=_TIMEOUT)
+        assert _taken(page) == _clicked("c")
 
 
 def test_the_wheel_scrolls_what_the_mouse_is_over(session: mitto.Session, url: str) -> None:

@@ -640,6 +640,8 @@ class AsyncPage:
 
     It stays on the event loop of its AsyncSession. The Session's event fd, or its waiting thread on Windows, tells it when
     its events arrive, and closing it waits for its process to end on a thread of its own. Private until the Runtime ships.
+
+    Calls that use the mouse or the keyboard take turns, as a Page's do, in the order that the tasks make them.
     """
 
     def __init__(
@@ -665,6 +667,8 @@ class AsyncPage:
         self._loop = loop
         self._record = PageRecord()
         self._closing: asyncio.Future[None] | None = None
+        # Held through a call that uses the mouse or the keyboard.
+        self._hands = asyncio.Lock()
         # What stands for each Popup that a caller has had and that is open, and what each asks of this Page.
         self._popups: dict[int, AsyncPagePopup] = {}
         self._popup_calls = _AsyncPopupCalls(
@@ -905,17 +909,17 @@ class AsyncPage:
         steps = self._typist.perform(sources, self._scale)
         answer: object = None
         try:
-            async with asyncio.timeout(seconds):
+            async with asyncio.timeout(seconds), self._hands:
                 while True:
                     try:
                         step = steps.send(answer)
                     except StopIteration:
                         return
                     if isinstance(step, str):
-                        answer = await self._evaluate(step, None, OWN_WINDOW)
+                        start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
                     else:
-                        await self._play(step, None)
-                        answer = None
+                        start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
+                    answer = outcome_of(await self._result(start))
         except TimeoutError:
             assert seconds is not None
             raise PageTimeoutError(seconds, INPUT_END) from None
@@ -927,14 +931,20 @@ class AsyncPage:
 
     async def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
         """Play the samples of an input in `window`, and return once it has ended."""
-        timed_out = functools.partial(PageTimeoutError, what=INPUT_END)
-        await self._call(lambda: self._native.play_input(samples, window, after=after), timeout, timed_out)
+        seconds = to_seconds(timeout)
+        try:
+            async with asyncio.timeout(seconds), self._hands:
+                result = await self._result(functools.partial(self._native.play_input, samples, window, after=after))
+        except TimeoutError:
+            assert seconds is not None
+            raise PageTimeoutError(seconds, what=INPUT_END) from None
+        outcome_of(result)
 
     async def _carry_out(self, gesture: Gesture, timeout: float | None, window: int = OWN_WINDOW) -> None:
         """Carry out the steps of `gesture` in `window`, one after the other, and return once the last has its result."""
         seconds = to_seconds(timeout)
         try:
-            async with asyncio.timeout(seconds):
+            async with asyncio.timeout(seconds), self._hands:
                 answer: PageLocated | PageInputPlayed | None = None
                 while True:
                     try:
