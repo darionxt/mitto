@@ -1,6 +1,7 @@
 #include "mitto/input_messages.h"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 #include "base/check.h"
@@ -30,14 +31,7 @@ std::optional<std::string> ReadSelector(MessageReader& reader,
   if (!reader.Sized(selector)) {
     return CutShort().error();
   }
-  if (selector.empty() || selector.size() > kMaxInputSelectorSize) {
-    return base::StrCat({"an input whose selector has ",
-                         base::NumberToString(selector.size()), " bytes"});
-  }
-  if (!base::IsStringUTF8AllowingNoncharacters(selector)) {
-    return "an input of a selector that is not UTF-8";
-  }
-  return std::nullopt;
+  return SelectorRefusal(selector);
 }
 
 // Reads where a sample moves the mouse, or says why it can't go there.
@@ -59,7 +53,99 @@ std::optional<std::string> ReadMousePlace(MessageReader& reader,
   return std::nullopt;
 }
 
+std::optional<std::string> ReadMouseWheel(MessageReader& reader,
+                                          InputSample& sample) {
+  uint32_t x = 0;
+  uint32_t y = 0;
+  if (!reader.U32(x) || !reader.U32(y) || !reader.Byte(sample.flags)) {
+    return CutShort().error();
+  }
+  sample.x = static_cast<int32_t>(x);
+  sample.y = static_cast<int32_t>(y);
+  if (std::min(sample.x, sample.y) < -kMaxMouseWheelDelta ||
+      std::max(sample.x, sample.y) > kMaxMouseWheelDelta) {
+    return base::StrCat({"an input that turns the mouse's wheel by ",
+                         base::NumberToString(sample.x), ",",
+                         base::NumberToString(sample.y)});
+  }
+  if (!sample.x && !sample.y) {
+    return "an input that does not turn the mouse's wheel";
+  }
+  if (sample.flags & ~kMouseWheelInCssPixels) {
+    return base::StrCat({"an input of the mouse's wheel whose flags are ",
+                         base::NumberToString(sample.flags)});
+  }
+  return std::nullopt;
+}
+
+// The numbers of `places` in the order that a kLocated has them.
+template <typename Places>
+auto NumbersOf(Places& places) {
+  return std::to_array({&places.viewport.x, &places.viewport.y, &places.mouse.x,
+                        &places.mouse.y, &places.area.x, &places.area.y,
+                        &places.area_size.x, &places.area_size.y,
+                        &places.scroll.x, &places.scroll.y});
+}
+
+// Whether a mouse can go anywhere in what `places` says.
+bool ArePlacesInViewport(const PagePlaces& places) {
+  const auto is_within = [](int32_t start, int32_t size, int32_t viewport) {
+    return start >= 0 && size >= 0 && start <= viewport &&
+           size <= viewport - start;
+  };
+  const bool has_mouse = is_within(places.mouse.x, 1, places.viewport.x) &&
+                         is_within(places.mouse.y, 1, places.viewport.y);
+  return places.viewport.x >= 0 && places.viewport.y >= 0 &&
+         std::max(places.viewport.x, places.viewport.y) <=
+             kMaxLocatedViewport &&
+         (has_mouse || (places.mouse.x == -1 && places.mouse.y == -1)) &&
+         is_within(places.area.x, places.area_size.x, places.viewport.x) &&
+         is_within(places.area.y, places.area_size.y, places.viewport.y);
+}
+
+// Whether `outcome` is one of a kLocate.
+bool IsOutcomeOfLocate(PageInputOutcome outcome) {
+  switch (outcome) {
+    case PageInputOutcome::kPlayed:
+    case PageInputOutcome::kNoElement:
+    case PageInputOutcome::kBadSelector:
+    case PageInputOutcome::kWindowClosed:
+    case PageInputOutcome::kOutsideViewport:
+    case PageInputOutcome::kCovered:
+      return true;
+    case PageInputOutcome::kNeedsPointer:
+    case PageInputOutcome::kButtonState:
+      return false;
+  }
+  return false;
+}
+
+// Why `message` can't say why the outcome of `what` is `outcome`, or nothing if
+// it can.
+std::optional<std::string> MessageRefusal(std::string_view what,
+                                          PageInputOutcome outcome,
+                                          std::string_view message) {
+  if (outcome == PageInputOutcome::kPlayed && !message.empty()) {
+    return base::StrCat({what, " that went well and says why not"});
+  }
+  if (!base::IsStringUTF8AllowingNoncharacters(message)) {
+    return base::StrCat({what, " that is not UTF-8"});
+  }
+  return std::nullopt;
+}
+
 }  // namespace
+
+std::optional<std::string> SelectorRefusal(std::string_view selector) {
+  if (selector.empty() || selector.size() > kMaxInputSelectorSize) {
+    return base::StrCat({"an input whose selector has ",
+                         base::NumberToString(selector.size()), " bytes"});
+  }
+  if (!base::IsStringUTF8AllowingNoncharacters(selector)) {
+    return "an input of a selector that is not UTF-8";
+  }
+  return std::nullopt;
+}
 
 base::expected<InputSample, std::string> InputSampleReader::Next() {
   MessageReader reader(rest_);
@@ -126,6 +212,11 @@ base::expected<InputSample, std::string> InputSampleReader::Next() {
         return base::unexpected(
             base::StrCat({"an input of the mouse's unknown button ",
                           base::NumberToString(sample.button)}));
+      }
+      break;
+    case InputSampleKind::kMouseWheel:
+      if (std::optional<std::string> refusal = ReadMouseWheel(reader, sample)) {
+        return base::unexpected(*std::move(refusal));
       }
       break;
     default:
@@ -237,20 +328,107 @@ base::expected<PageInputPlayed, std::string> ReadInputPlayedPayload(
         base::StrCat({"an input's end of ",
                       base::NumberToString(payload.size()), " bytes"}));
   }
+  // None of an input is kCovered.
   if (outcome > static_cast<uint8_t>(PageInputOutcome::kButtonState)) {
     return base::unexpected(base::StrCat(
         {"an input's end whose outcome is ", base::NumberToString(outcome)}));
   }
   played.outcome = static_cast<PageInputOutcome>(outcome);
   const std::string_view message = reader.Rest();
-  if (played.outcome == PageInputOutcome::kPlayed && !message.empty()) {
-    return base::unexpected("an input's end that went well and says why not");
-  }
-  if (!base::IsStringUTF8AllowingNoncharacters(message)) {
-    return base::unexpected("an input's end that is not UTF-8");
+  if (std::optional<std::string> refusal =
+          MessageRefusal("an input's end", played.outcome, message)) {
+    return base::unexpected(*std::move(refusal));
   }
   played.message = std::string(message);
   return played;
+}
+
+std::string EncodeLocatePayload(const PageLocate& locate) {
+  DCHECK(!SelectorRefusal(locate.selector));
+  MessageWriter writer;
+  writer.U64(locate.call);
+  writer.U64(locate.window);
+  writer.Raw(locate.selector);
+  return writer.Take();
+}
+
+base::expected<PageLocate, std::string> ReadLocatePayload(
+    std::string_view payload) {
+  MessageReader reader(payload);
+  PageLocate locate;
+  if (!reader.U64(locate.call) || !reader.U64(locate.window)) {
+    return base::unexpected(
+        base::StrCat({"a question for an element of ",
+                      base::NumberToString(payload.size()), " bytes"}));
+  }
+  const std::string_view selector = reader.Rest();
+  if (std::optional<std::string> refusal = SelectorRefusal(selector)) {
+    return base::unexpected(*std::move(refusal));
+  }
+  locate.selector = std::string(selector);
+  return locate;
+}
+
+std::string EncodeLocatedPayload(const PageLocated& located) {
+  CHECK(IsOutcomeOfLocate(located.outcome));
+  CHECK(located.outcome != PageInputOutcome::kPlayed ||
+        located.message.empty());
+  DCHECK(ArePlacesInViewport(located.places));
+  MessageWriter writer;
+  writer.U64(located.call);
+  writer.Byte(static_cast<uint8_t>(located.outcome));
+  for (const int32_t* const number : NumbersOf(located.places)) {
+    writer.U32(static_cast<uint32_t>(*number));
+  }
+  writer.Raw(
+      base::TruncateUTF8ToByteSize(located.message, kMaxLocatedMessageSize));
+  return writer.Take();
+}
+
+base::expected<PageLocated, std::string> ReadLocatedPayload(
+    std::string_view payload) {
+  MessageReader reader(payload);
+  PageLocated located;
+  uint8_t outcome = 0;
+  bool is_whole = reader.U64(located.call) && reader.Byte(outcome);
+  for (int32_t* const number : NumbersOf(located.places)) {
+    uint32_t value = 0;
+    is_whole = is_whole && reader.U32(value);
+    *number = static_cast<int32_t>(value);
+  }
+  if (!is_whole) {
+    return base::unexpected(
+        base::StrCat({"an element's place of ",
+                      base::NumberToString(payload.size()), " bytes"}));
+  }
+  located.outcome = static_cast<PageInputOutcome>(outcome);
+  if (!IsOutcomeOfLocate(located.outcome)) {
+    return base::unexpected(
+        base::StrCat({"an element's place whose outcome is ",
+                      base::NumberToString(outcome)}));
+  }
+  const PagePlaces& places = located.places;
+  if (!ArePlacesInViewport(places)) {
+    return base::unexpected("an element's place outside the viewport");
+  }
+  const bool has_area = places.area_size.x > 0 && places.area_size.y > 0;
+  const bool is_empty = !places.area.x && !places.area.y &&
+                        !places.area_size.x && !places.area_size.y;
+  const bool shows = located.outcome == PageInputOutcome::kPlayed ||
+                     located.outcome == PageInputOutcome::kCovered;
+  const bool scrolls = places.scroll.x || places.scroll.y;
+  if ((shows ? !has_area : !is_empty) ||
+      (scrolls && located.outcome != PageInputOutcome::kPlayed)) {
+    return base::unexpected(
+        "an element's place whose area does not match its outcome");
+  }
+  const std::string_view message = reader.Rest();
+  if (std::optional<std::string> refusal =
+          MessageRefusal("an element's place", located.outcome, message)) {
+    return base::unexpected(*std::move(refusal));
+  }
+  located.message = std::string(message);
+  return located;
 }
 
 }  // namespace mitto

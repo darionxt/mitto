@@ -133,14 +133,16 @@ bool SnapContainer::UpdateScrollSnapChangeTargets() {
   return UpdateTargetIds(scroll_snap_change_target_ids_, data_.target_ids());
 }
 
-bool SnapContainer::UpdateScrollSnapChangingTargets() {
-  return UpdateTargetIds(scroll_snap_changing_target_ids_, data_.target_ids());
+bool SnapContainer::UpdateScrollSnapChangingTargets(
+    const TargetSnapAreaIds& target_ids) {
+  return UpdateTargetIds(scroll_snap_changing_target_ids_, target_ids);
 }
 
 SnapContainer::Targets SnapContainer::EventTargets(
+    const TargetSnapAreaIds& target_ids,
     bool is_horizontal_writing_mode) const {
-  Element* const x = EventTarget(data_.target_ids().x);
-  Element* const y = EventTarget(data_.target_ids().y);
+  Element* const x = EventTarget(target_ids.x);
+  Element* const y = EventTarget(target_ids.y);
   return is_horizontal_writing_mode ? Targets{.block = y, .inline_ = x}
                                     : Targets{.block = x, .inline_ = y};
 }

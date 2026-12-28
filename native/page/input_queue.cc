@@ -36,35 +36,51 @@ InputStep InputQueue::Pop() {
   return step;
 }
 
-void InputQueue::JoinMoves(
+void InputQueue::JoinInput(
     uint64_t window,
     base::FunctionRef<std::optional<InputStep::Joined>(const WebMouseEvent&)>
-        join) {
+        join_move,
+    base::FunctionRef<bool(const WebMouseWheelEvent&)> join_wheel) {
   TakePushed();
+  bool joins_moves = true;
+  bool joins_wheels = true;
   // Of the events for `window` that PendingUserInput has.
   size_t index = 0;
   std::vector<size_t> indexes;
   for (InputStep& step : steps_) {
+    if (!joins_moves && !joins_wheels) {
+      break;
+    }
     if (step.window != window) {
       continue;
     }
-    if (std::holds_alternative<WebKeyboardEvent>(step.what)) {
-      ++index;
-    } else if (const auto* const mouse =
-                   std::get_if<InputStep::Mouse>(&step.what)) {
-      std::optional<InputStep::Joined> joined = join(mouse->event);
-      if (!joined) {
-        break;
+    std::optional<InputStep::Joined> joined;
+    if (const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what)) {
+      if (joins_moves) {
+        joined = join_move(mouse->event);
+        joins_moves = joined.has_value();
+        if (joined && mouse->comes_twice) {
+          // One like it has just joined, so this one joins too.
+          const std::optional<InputStep::Joined> second =
+              join_move(mouse->event);
+          CHECK(second);
+          joined->has_raw_update |= second->has_raw_update;
+        }
       }
-      if (mouse->comes_twice) {
-        // One like it has just joined, so this one joins too.
-        const std::optional<InputStep::Joined> second = join(mouse->event);
-        CHECK(second);
-        joined->has_raw_update |= second->has_raw_update;
+    } else if (const auto* const wheel =
+                   std::get_if<InputStep::Wheel>(&step.what)) {
+      joins_wheels = joins_wheels && join_wheel(wheel->event);
+      if (joins_wheels) {
+        joined.emplace();
       }
-      indexes.push_back(index++);
+    } else if (!std::holds_alternative<WebKeyboardEvent>(step.what)) {
+      continue;
+    }
+    if (joined) {
+      indexes.push_back(index);
       step.what = *joined;
     }
+    ++index;
   }
   PendingUserInput::OnJoin(window, indexes);
 }

@@ -26,10 +26,13 @@
 #include "mitto/dom/machine_mouse.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/input_messages.h"
 #include "mitto/page/frame_timer.h"
 #include "mitto/page/precise_timers.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
 
@@ -63,13 +66,29 @@ struct InputStep {
     // MachineMouse::Report's.
     bool comes_twice = false;
   };
-  // It was a Mouse, which has gone out with one before it, but for its raw
-  // update if `has_raw_update`.
+  // The wheel turns over `window`.
+  struct Wheel {
+    WebMouseWheelEvent event;
+  };
+  // It was a Mouse or a Wheel, which has gone out with one before it, but for
+  // the raw update of a Mouse if `has_raw_update`.
   struct Joined {
     bool has_raw_update = false;
   };
   // The last sample's events have all gone before it.
   struct End {};
+  // No input, but a kLocate, which comes behind no call: where is the first
+  // element that `selector` matches?
+  struct Locate {
+    std::string selector;
+    // In the pixels of the display, and nothing for a mouse outside the
+    // viewport of the step's window.
+    gfx::Size viewport;
+    std::optional<gfx::Point> mouse;
+    // When the main thread stops to wait for the end of a scroll, once it has
+    // begun to.
+    base::TimeTicks deadline;
+  };
 
   InputStep();
   InputStep(InputStep&&);
@@ -85,8 +104,10 @@ struct InputStep {
                NeedFocus,
                Refuse,
                Mouse,
+               Wheel,
                Joined,
-               End>
+               End,
+               Locate>
       what;
 };
 
@@ -104,6 +125,8 @@ class InputPlayer {
   // Plays `input`, whose samples InputSamplesRefusal() found nothing wrong
   // with, once the calls before it have played.
   void Play(PageInput input);
+  // Hands `locate` on with where the mouse is now.
+  void Locate(PageLocate locate);
 
   // The main thread's answers. An element that `call` waits for has the focus,
   // so it goes on, and the next wait counts from now.
@@ -127,6 +150,7 @@ class InputPlayer {
   std::vector<WebKeyboardEvent> PlayKey(const InputSample& sample);
   void PlayMouseMove(const gfx::Point& place);
   void PlayMouseButton(const InputSample& sample);
+  void PlayMouseWheel(const InputSample& sample);
   // Behind a press or a release: Windows says again where the mouse is.
   void SettleMouse();
   void PostReports(const std::vector<MachineMouse::Report>& reports,
@@ -147,6 +171,8 @@ class InputPlayer {
   MachineKeyboard keyboard_;
   MachineMouse mouse_;
   std::deque<PageInput> waiting_;
+  // Those that came before Start().
+  std::vector<PageLocate> waiting_locates_;
   std::unique_ptr<Playing> playing_;
   std::set<uint64_t> closed_windows_;
   // When the last sample was played, or a call ended before its last one, or

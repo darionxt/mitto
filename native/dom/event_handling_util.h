@@ -68,6 +68,7 @@
 #ifndef MITTO_DOM_EVENT_HANDLING_UTIL_H_
 #define MITTO_DOM_EVENT_HANDLING_UTIL_H_
 
+#include "base/functional/function_ref.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/hit_test_request.h"
@@ -154,6 +155,27 @@ Frame* SubframeForTargetNode(const Node* node);
 // inside the borders of the element that holds it, or null, in another process
 // too.
 Frame* GetTargetSubframe(const HitTestResult& result);
+
+// Runs `run` with the document of `frame`, in the context of its window, if it
+// has both. A hit test needs the context as much as an event does: it may lay
+// the document out and start what its boxes load.
+void RunInContextOf(const Frame& frame, base::FunctionRef<void(Document&)> run);
+
+// Whether a frame under `frame` is in another process than its parent.
+bool HasRemoteFrames(const Frame& frame);
+
+// ConvertFromWindow() for `local_root`, the topmost frame of a process, by
+// where the frames are now, as the browser process has it.
+gfx::PointF PositionIn(Frame& local_root, const gfx::PointF& place);
+
+// The innermost of `top` and the frames under it, of any process, whose
+// document is at `place` of the window's viewport, in the pixels of the
+// display.
+Frame& FindFrameAt(Frame& top, const gfx::PointF& place);
+
+// RenderWidgetHostInputEventRouter::FindViewAtLocation(): the topmost frame of
+// the process whose document is at that place, from `top` down.
+Frame& FindLocalRootAt(Frame& top, const gfx::PointF& place);
 
 }  // namespace event_handling_util
 

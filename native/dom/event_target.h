@@ -321,6 +321,9 @@ class EventTarget : public bindings::ScriptWrappable {
 
   // Whether a listener of `type` is there, an event handler's among them.
   bool HasEventListeners(std::u16string_view type) const;
+  // EventHandlerRegistry's kWheelEventBlocking: whether a listener for the
+  // mouse's wheel can cancel its event.
+  bool HasBlockingWheelListeners() const;
   // Whether a listener of any type is there.
   bool HasEventListeners() const { return first_listener_ != nullptr; }
   // Whether one of them listens in the capture phase.

@@ -15,6 +15,7 @@ from typing import Any, Self
 
 import mitto
 from mitto._async_api import AsyncKeyboard, AsyncMouse, AsyncPage, AsyncPagePopup
+from mitto._gestures import Target
 from mitto._native import ConsoleMessage
 from mitto._page import PageNavigation
 
@@ -132,6 +133,9 @@ class _BlockingMouse:
     def up(self, button: str = "left", **options: Any) -> None:
         self._run(self._mouse.up(button, **options))
 
+    def wheel(self, dx: float, dy: float, **options: Any) -> None:
+        self._run(self._mouse.wheel(dx, dy, **options))
+
 
 class _BlockingPopup:
     """What AsyncPagePopup has, called on the event loop: what mitto._page.PagePopup has."""
@@ -170,6 +174,18 @@ class _BlockingPopup:
     @property
     def mouse(self) -> _BlockingMouse:
         return _BlockingMouse(self._popup.mouse, self._run)
+
+    def click(self, target: Target, **options: Any) -> None:
+        self._run(self._popup.click(target, **options))
+
+    def hover(self, target: Target, **options: Any) -> None:
+        self._run(self._popup.hover(target, **options))
+
+    def drag(self, start: Target, end: Target, **options: Any) -> None:
+        self._run(self._popup.drag(start, end, **options))
+
+    def scroll(self, notches: int, **options: Any) -> None:
+        self._run(self._popup.scroll(notches, **options))
 
     def type(self, selector: str, text: str, **options: Any) -> None:
         self._run(self._popup.type(selector, text, **options))
@@ -255,6 +271,18 @@ class _BlockingPage:
     @property
     def mouse(self) -> _BlockingMouse:
         return _BlockingMouse(self._page.mouse, self._run)
+
+    def click(self, target: Target, **options: Any) -> None:
+        self._run(self._page.click(target, **options))
+
+    def hover(self, target: Target, **options: Any) -> None:
+        self._run(self._page.hover(target, **options))
+
+    def drag(self, start: Target, end: Target, **options: Any) -> None:
+        self._run(self._page.drag(start, end, **options))
+
+    def scroll(self, notches: int, **options: Any) -> None:
+        self._run(self._page.scroll(notches, **options))
 
     def type(self, selector: str, text: str, **options: Any) -> None:
         self._run(self._page.type(selector, text, **options))

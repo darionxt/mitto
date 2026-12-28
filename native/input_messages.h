@@ -26,7 +26,7 @@ namespace mitto {
 inline constexpr size_t kMaxInputSamples = 65536;
 inline constexpr uint64_t kMaxInputDuration = 3'600'000'000;
 
-// The longest selector of a kFocus, in bytes.
+// The longest selector of a kFocus or a kLocate, in bytes.
 inline constexpr size_t kMaxInputSelectorSize = 65536;
 
 // What a sample does.
@@ -44,12 +44,19 @@ enum class InputSampleKind : uint8_t {
   // A button of the mouse goes down or comes up where the mouse is.
   kMouseDown = 17,
   kMouseUp = 18,
+  // The mouse's wheel turns where the mouse is.
+  kMouseWheel = 19,
 };
 
 // How far from the top left of the viewport a kMouseMove may go, which is what
 // a message of Windows holds.
 inline constexpr int32_t kMinMousePlace = -32768;
 inline constexpr int32_t kMaxMousePlace = 32767;
+
+// How far a kMouseWheel may turn, which is a thousand notches, and its flag for
+// CSS pixels, as WebDriver has them, whose scroll is not smooth.
+inline constexpr int32_t kMaxMouseWheelDelta = 120'000;
+inline constexpr uint8_t kMouseWheelInCssPixels = 1;
 
 // The largest MouseEvent.button of a kMouseDown or a kMouseUp.
 inline constexpr uint8_t kMaxMouseButton = 4;
@@ -70,6 +77,8 @@ struct InputSample {
   uint32_t key = 0;
   uint8_t flags = 0;
   uint32_t character = 0;
+  // kMouseWheel: how far it turns to the right and down, in the 120th parts of
+  // a notch that Windows counts, or in CSS pixels as `flags` say.
   // kMouseMove: the place, from the top left of the window's viewport, in
   // pixels of the display. Outside the viewport the mouse leaves the page.
   int32_t x = 0;
@@ -114,7 +123,7 @@ struct PageInput {
   std::string samples;
 };
 
-// How an input went.
+// How an input or a kLocate went.
 enum class PageInputOutcome : uint8_t {
   kPlayed = 0,
   // No element matches a selector.
@@ -125,10 +134,15 @@ enum class PageInputOutcome : uint8_t {
   kNeedsPointer = 3,
   // The window closed before the last sample.
   kWindowClosed = 4,
-  // The mouse would press a button outside the viewport.
+  // The mouse would press a button or turn its wheel outside the viewport. Of a
+  // kLocate, an element that has no box, or that no turn of the wheel brings
+  // into view.
   kOutsideViewport = 5,
   // The button that would go down is down, or the one that would come up is up.
   kButtonState = 6,
+  // The mouse is where the element shows, but over another one. Only a kLocate
+  // ends so.
+  kCovered = 7,
 };
 
 struct PageInputPlayed {
@@ -138,6 +152,53 @@ struct PageInputPlayed {
   std::string message;
 };
 
+// A question for where a person sees an element.
+struct PageLocate {
+  // The number of the call, from the same counter as kEvaluate's.
+  uint64_t call = 0;
+  // The window whose document has the element, as kEvaluate names it.
+  uint64_t window = 0;
+  std::string selector;
+};
+
+struct PagePoint {
+  int32_t x = 0;
+  int32_t y = 0;
+};
+
+// Where things are in a window's viewport, from its top left corner, all in the
+// pixels of the display.
+struct PagePlaces {
+  // Its width and height.
+  PagePoint viewport;
+  // Outside the viewport it is at -1,-1.
+  PagePoint mouse = {.x = -1, .y = -1};
+  // The top left corner of what shows of the element, or of the box that has to
+  // scroll to show it, and its width and height.
+  PagePoint area;
+  PagePoint area_size;
+  // How far that box has to scroll to the right and down.
+  PagePoint scroll;
+};
+
+// The longest side of a viewport that a kLocated has, so that a kMouseMove goes
+// to any place in it.
+inline constexpr int32_t kMaxLocatedViewport = kMaxMousePlace;
+
+struct PageLocated {
+  uint64_t call = 0;
+  // kPlayed for an element that shows, or that the wheel brings into view.
+  PageInputOutcome outcome = PageInputOutcome::kPlayed;
+  // With an area for kPlayed and kCovered alone, and without anything for
+  // kWindowClosed.
+  PagePlaces places;
+  // Why the outcome is not kPlayed, and nothing for kPlayed.
+  std::string message;
+};
+
+// Why a Page refuses the selector of a kLocate, or nothing if it looks for it.
+std::optional<std::string> SelectorRefusal(std::string_view selector);
+
 // `input.samples` are some that InputSamplesRefusal() finds nothing wrong with,
 // at most kMaxInputSamplesSize bytes.
 std::string EncodeInputPayload(const PageInput& input);
@@ -146,6 +207,16 @@ base::expected<PageInput, std::string> ReadInputPayload(std::string payload);
 // A message that does not fit in a frame loses its end.
 std::string EncodeInputPlayedPayload(const PageInputPlayed& played);
 base::expected<PageInputPlayed, std::string> ReadInputPlayedPayload(
+    std::string_view payload);
+
+// `locate.selector` is one that SelectorRefusal() finds nothing wrong with.
+std::string EncodeLocatePayload(const PageLocate& locate);
+base::expected<PageLocate, std::string> ReadLocatePayload(
+    std::string_view payload);
+
+// A message that does not fit in a frame loses its end.
+std::string EncodeLocatedPayload(const PageLocated& located);
+base::expected<PageLocated, std::string> ReadLocatedPayload(
     std::string_view payload);
 
 }  // namespace mitto

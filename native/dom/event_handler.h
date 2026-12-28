@@ -57,11 +57,13 @@ class Document;
 class Element;
 class Frame;
 class MouseEventManager;
+class MouseWheelEventManager;
 class Node;
 class PointerEventManager;
 class PseudoElement;
 class SelectionController;
 struct WebMouseEvent;
+struct WebMouseWheelEvent;
 
 // Blink's EventHandler belongs to a frame, and forgets everything as another
 // document comes there.
@@ -86,6 +88,9 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   // or comes up, in this document or in a frame of it.
   WebInputEventResult HandleMousePressEvent(const WebMouseEvent& mouse_event);
   WebInputEventResult HandleMouseReleaseEvent(const WebMouseEvent& mouse_event);
+
+  // The wheel turned, over this document or over a frame of it.
+  WebInputEventResult HandleWheelEvent(const WebMouseWheelEvent& event);
 
   // "contextmenu", where the mouse is, or at `override_target_element` if that
   // is not null.
@@ -148,6 +153,10 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   void HandlePseudoElementRemoval(PseudoElement& pseudo_element,
                                   Element& parent);
 
+  MouseWheelEventManager& GetMouseWheelEventManager() const {
+    return *mouse_wheel_event_manager_;
+  }
+
  private:
   // What an event of the mouse is for, and the frame there that gets the event
   // instead, if it is in the process, or null.
@@ -193,6 +202,7 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   const cppgc::Member<PointerEventManager> pointer_event_manager_;
   const cppgc::Member<SelectionController> selection_controller_;
+  const cppgc::Member<MouseWheelEventManager> mouse_wheel_event_manager_;
   base::WeakPtr<Frame> last_mouse_move_event_subframe_;
   // The element of the frame that a button went down in, which gets the mouse
   // until that is up.

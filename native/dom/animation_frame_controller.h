@@ -256,7 +256,7 @@ class AnimationFrameController {
   base::TimeTicks FrameTime() const { return frame_time_; }
   // What Chrome's compositor scrolled since the last frame, which the main
   // thread hears of with the frame, before its steps.
-  void ApplyCompositorScrolls();
+  void ApplyCompositorScrolls(base::TimeTicks frame_time);
   // UpdateAnimationsForDocument(): the smooth scrolls of the main thread.
   void ServiceScrollAnimations();
   // ScriptedAnimationController::DispatchEvents() with a filter: the events

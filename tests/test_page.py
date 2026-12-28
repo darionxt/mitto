@@ -40,7 +40,7 @@ from mitto._native import (
     PageWindowOpened,
     UncaughtError,
 )
-from mitto._page import KEPT_REPORTS, Page, PageRecord, WindowRecord, outcome_of
+from mitto._page import KEPT_REPORTS, InputTurns, Page, PageRecord, WindowRecord, outcome_of
 from mitto._persona import WINDOWS_PERSONAS, load_persona
 from mitto._timeout import to_seconds
 from tests.local_server import QuietServer
@@ -537,9 +537,7 @@ def test_page_errors_survive_a_pickle() -> None:
             PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.BAD_SELECTOR), ValueError, id="bad-selector"
         ),
         pytest.param(
-            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.NEEDS_POINTER),
-            NotImplementedError,
-            id="needs-pointer",
+            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.NEEDS_POINTER), PageInputError, id="needs-pointer"
         ),
         pytest.param(
             PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.WINDOW_CLOSED), PageError, id="window-closed"
@@ -555,6 +553,31 @@ def test_outcome_of_sorts_a_result_by_what_a_caller_does_next(
             outcome_of(evaluated)
     else:
         assert outcome_of(evaluated) == outcome
+
+
+def test_calls_of_one_step_share_the_mouse_and_one_of_several_has_it_alone() -> None:
+    turns = InputTurns()
+    calls = [turns.enter(alone=alone) for alone in (False, False, True, False, True)]
+
+    def begun() -> list[int]:
+        return [index for index, call in enumerate(calls) if turns.has_come(call)]
+
+    # The second may not overtake the first on the way to the Page.
+    assert begun() == [0]
+    assert turns.send(calls[0], lambda: 7) == 7
+    assert begun() == [0, 1]
+    turns.send(calls[1], lambda: 8)
+    assert begun() == [0, 1]
+    turns.leave(calls[1])
+    assert begun() == [0]
+    turns.leave(calls[0])
+    assert begun() == [2]
+    # One that waits no longer, and then the one that all wait for.
+    turns.leave(calls[4])
+    turns.leave(calls[2])
+    assert begun() == [3]
+    turns.leave(calls[3])
+    assert begun() == []
 
 
 def test_a_page_record_keeps_only_the_results_that_a_call_waits_for() -> None:

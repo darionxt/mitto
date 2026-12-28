@@ -12,6 +12,8 @@
 #include "base/types/expected.h"
 #include "mitto/dom/pending_user_input.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
 namespace {
@@ -69,6 +71,9 @@ InputPlayer::~InputPlayer() = default;
 void InputPlayer::Start(const MachineMouse::Display& display) {
   mouse_.SetDisplay(display);
   started_ = true;
+  for (PageLocate& locate : std::exchange(waiting_locates_, {})) {
+    Locate(std::move(locate));
+  }
   Run();
 }
 
@@ -86,6 +91,21 @@ void InputPlayer::Play(PageInput input) {
   if (started_ && !playing_) {
     Run();
   }
+}
+
+void InputPlayer::Locate(PageLocate locate) {
+  if (!started_) {
+    waiting_locates_.push_back(std::move(locate));
+    return;
+  }
+  InputStep step;
+  step.call = locate.call;
+  step.window = locate.window;
+  step.what = InputStep::Locate{.selector = std::move(locate.selector),
+                                .viewport = mouse_.ViewportInPixels(),
+                                .mouse = mouse_.PlaceIn(locate.window),
+                                .deadline = base::TimeTicks()};
+  post_.Run(std::move(step));
 }
 
 void InputPlayer::Continue(uint64_t call) {
@@ -195,6 +215,9 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
     case InputSampleKind::kMouseUp:
       PlayMouseButton(sample);
       return true;
+    case InputSampleKind::kMouseWheel:
+      PlayMouseWheel(sample);
+      return true;
   }
 }
 
@@ -258,6 +281,30 @@ void InputPlayer::PlayMouseButton(const InputSample& sample) {
         base::subtle::DelayPolicy::kPrecise);
   } else {
     settle_timer_.Stop();
+  }
+}
+
+void InputPlayer::PlayMouseWheel(const InputSample& sample) {
+  const PageInput& input = playing_->input;
+  if (!mouse_.IsIn(input.window)) {
+    Refuse(PageInputOutcome::kOutsideViewport,
+           "the mouse is not in the window's viewport");
+    return;
+  }
+  const gfx::Vector2d delta(sample.x, sample.y);
+  const uint32_t modifiers = keyboard_.Modifiers();
+  const std::vector<WebMouseWheelEvent> events =
+      sample.flags & kMouseWheelInCssPixels
+          ? std::vector<WebMouseWheelEvent>{mouse_.TurnByPixels(delta,
+                                                                modifiers)}
+          : mouse_.Turn(delta, modifiers);
+  for (const WebMouseWheelEvent& event : events) {
+    PendingUserInput::OnEnqueue(
+        input.window,
+        {.attribution = PendingUserInput::Attribution::kTargetedFrame,
+         .is_continuous = true,
+         .position = event.position_in_widget});
+    Post(InputStep::Wheel{event});
   }
 }
 

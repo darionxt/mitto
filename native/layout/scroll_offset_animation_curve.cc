@@ -20,6 +20,19 @@ using ScrollType = ScrollOffsetAnimationCurve::ScrollType;
 
 constexpr double kConstantDuration = 9.0;
 constexpr double kDurationDivisor = 60.0;
+
+constexpr double kInverseDeltaRampStartPx = 120.0;
+constexpr double kInverseDeltaRampEndPx = 480.0;
+constexpr double kInverseDeltaMinDuration = 6.0;
+constexpr double kInverseDeltaMaxDuration = 12.0;
+
+constexpr double kInverseDeltaSlope =
+    (kInverseDeltaMinDuration - kInverseDeltaMaxDuration) /
+    (kInverseDeltaRampEndPx - kInverseDeltaRampStartPx);
+
+constexpr double kInverseDeltaOffset =
+    kInverseDeltaMaxDuration - kInverseDeltaRampStartPx * kInverseDeltaSlope;
+
 constexpr base::TimeDelta kMaxAnimationDuration = base::Milliseconds(1500);
 constexpr double kEpsilon = 0.01f;
 
@@ -76,10 +89,10 @@ ScrollOffsetAnimationCurve::ScrollOffsetAnimationCurve(
       target_value_(target_value) {}
 
 void ScrollOffsetAnimationCurve::SetInitialValue(
-    const gfx::PointF& initial_value) {
+    const gfx::PointF& initial_value,
+    base::TimeDelta delayed_by) {
   initial_value_ = initial_value;
-  duration_ = SegmentDuration(target_value_ - initial_value_,
-                              /*delayed_by=*/base::TimeDelta());
+  duration_ = SegmentDuration(target_value_ - initial_value_, delayed_by);
 }
 
 void ScrollOffsetAnimationCurve::UpdateTarget(base::TimeDelta time,
@@ -176,14 +189,26 @@ gfx::CubicBezier ScrollOffsetAnimationCurve::TimingFunction() const {
 base::TimeDelta ScrollOffsetAnimationCurve::SegmentDuration(
     const gfx::Vector2dF& delta,
     base::TimeDelta delayed_by) const {
-  // EaseInOutSegmentDuration(): DurationBehavior::kConstant for a key and
-  // kDeltaBased for a script.
-  const double duration =
-      scroll_type_ == ScrollType::kKeyboard
-          ? kConstantDuration
-          : std::min<double>(
-                std::sqrt(std::abs(MaximumDimension(delta))),
-                kMaxAnimationDuration.InSecondsF() * kDurationDivisor);
+  // EaseInOutSegmentDuration().
+  double duration = kConstantDuration;
+  switch (scroll_type_) {
+    case ScrollType::kProgrammatic:
+      // DurationBehavior::kDeltaBased.
+      duration = std::min<double>(
+          std::sqrt(std::abs(MaximumDimension(delta))),
+          kMaxAnimationDuration.InSecondsF() * kDurationDivisor);
+      break;
+    case ScrollType::kKeyboard:
+      // DurationBehavior::kConstant.
+      break;
+    case ScrollType::kMouseWheel:
+      // DurationBehavior::kInverseDelta.
+      duration =
+          std::clamp(kInverseDeltaOffset +
+                         std::abs(MaximumDimension(delta)) * kInverseDeltaSlope,
+                     kInverseDeltaMinDuration, kInverseDeltaMaxDuration);
+      break;
+  }
   return std::max(base::TimeDelta(),
                   base::Seconds(duration / kDurationDivisor) - delayed_by);
 }
