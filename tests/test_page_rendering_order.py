@@ -315,3 +315,21 @@ def test_a_pages_documents_run_their_frames_as_chrome_does(
         logged: list[str] = page.evaluate("done", timeout=_TIMEOUT_SECONDS)
         assert logged == _CHROME[name]
         assert page.uncaught_errors == []
+
+
+def test_a_page_has_its_first_frame_without_waiting_for_the_display(
+    session: mitto.Session, server: ScriptServer
+) -> None:
+    """The first frame of a page that comes at once is that of the display's last refresh, not the next one. So the time
+    that its callbacks get is from before they were asked for, as in 58 of 60 loads in Chrome: the display may refresh
+    in between."""
+    server.case = _page(
+        "<!doctype html><body><script>window.done = new Promise((resolve) => addEventListener('load', () => {"
+        " const asked = performance.now(); requestAnimationFrame((time) => resolve(time <= asked)); }));</script>"
+    )
+    loads = 10
+    without_waiting = 0
+    for _ in range(loads):
+        with session._open_page(server.url(), timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            without_waiting += page.evaluate("done", timeout=_TIMEOUT_SECONDS)
+    assert without_waiting >= loads - 2

@@ -114,7 +114,6 @@
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/page_reveal_event.h"
-#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/resource_fetcher.h"
@@ -6433,12 +6432,13 @@ void PageFrame::AttachWindow(const PageConnection& connection,
   window.SetFrame(this);
   window.SetTasks(window_tasks_.get());
   window.SetWorkerStarter(worker_starter_.get());
-  if (PaintTiming* const timing = window.GetDocument().GetPaintTiming()) {
-    // An empty document has begun rendering before it had any frames.
-    timing->DidBeginRendering();
-  }
   if (source == PageDocumentSource::kInitialEmpty) {
     window.GetDocument().SetInitialEmptyDocument();
+    // It has begun rendering before it had any frames, and paints something
+    // only once it has changed. A frame before that, or one for the document
+    // that a new window has until its own one comes, would take the vsync at
+    // which the next document can have its first.
+    window.GetDocument().RequestLayoutAtNextChange(LayoutReason::kPaintTiming);
     // The tab's initial entry, which the first navigation replaces, and a
     // child frame's own about:blank, which has none in the session history
     // until frames have entries of their own.
