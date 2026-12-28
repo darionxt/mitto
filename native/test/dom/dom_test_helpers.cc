@@ -58,14 +58,15 @@ v8::Platform& Platform() {
   return *platform;
 }
 
-void UpdateSelectTreesIn(Node& parent) {
+void UpdateUserAgentTreesIn(Node& parent) {
   for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
     if (!child->IsElementNode()) {
       continue;
     }
     auto& element = static_cast<Element&>(*child);
     bool has_tree = element.HasHTMLTagName(u"select") ||
-                    element.HasHTMLTagName(u"optgroup");
+                    element.HasHTMLTagName(u"optgroup") ||
+                    element.HasHTMLTagName(u"details");
     if (element.HasHTMLTagName(u"option")) {
       const HTMLSelectElement* const select =
           static_cast<HTMLOptionElement&>(element).OwnerSelectElement();
@@ -76,7 +77,7 @@ void UpdateSelectTreesIn(Node& parent) {
     if (has_tree) {
       element.UpdateUserAgentShadowTree();
     }
-    UpdateSelectTreesIn(element);
+    UpdateUserAgentTreesIn(element);
   }
 }
 
@@ -128,8 +129,8 @@ Element& TestDocument::ById(std::u16string_view host,
   return *element;
 }
 
-void UpdateSelectTrees(Document& document) {
-  UpdateSelectTreesIn(document);
+void UpdateUserAgentTrees(Document& document) {
+  UpdateUserAgentTreesIn(document);
 }
 
 }  // namespace mitto

@@ -565,8 +565,6 @@ TEST(PseudoElementStyleTest, FollowsChanges) {
   EXPECT_EQ(color_of(kPseudoIdSelection), "color: rgb(0, 255, 0)");
 }
 
-// The one element that stands for a part in every element keeps nothing of the
-// element before.
 TEST(PseudoElementStyleTest, PartsOfTwoElements) {
   const StyledDocument document(
       PageOf(u"<style>#a::details-content { color: red } #b { color: lime }"
@@ -642,8 +640,6 @@ TEST(PseudoElementStyleTest, PartsOfControlsInTheirOwnTree) {
             "left: auto");
 }
 
-// Each element has random() values of its own, though one element stands for
-// the part in all.
 TEST(PseudoElementStyleTest, RandomValuesOfParts) {
   const StyledDocument document(PageOf(
       u"<style>details::details-content { width: random(--a "

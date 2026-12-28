@@ -63,6 +63,7 @@
 namespace mitto {
 
 class ComputedStyle;
+class LayoutCounter;
 class LayoutInline;
 class LayoutObject;
 class LayoutText;
@@ -141,6 +142,10 @@ class InlineItemsBuilder {
       const HeapValueVector<SvgTextChunkOffsets>* svg_chunk_offsets);
 
   void AppendText(const TransformedString& string, LayoutText& layout_text);
+  // Appends the symbols of `counters()`, each apart from the text between them.
+  void AppendSymbolsOfCounter(LayoutCounter& counter);
+  // Says that the last item is a symbol.
+  void SetIsSymbolMarker();
   // Returns whether `layout_text` has chunks. It appends nothing if not.
   bool AppendTextChunks(const TransformedString& string,
                         LayoutText& layout_text);

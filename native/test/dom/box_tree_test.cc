@@ -32,6 +32,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/first_letter_pseudo_element.h"
 #include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_element.h"
@@ -960,12 +961,40 @@ TEST(BoxTreeTest, HiddenShadowTree) {
 TEST(BoxTreeTest, Details) {
   const BoxedDocument document(
       u"<body><details id=d><summary>s</summary>x<b>y</b></details>");
-  EXPECT_EQ(document.Boxes(), "details#d(summary(::marker('\u25b8 ') 's'))");
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25b8 ') 's') slot)");
   document.ById(u"d").SetAttributeWithoutValidation(u"open", u"");
   EXPECT_EQ(document.Boxes(),
-            "details#d(summary(::marker('\u25be ') 's') *('x' b('y')))");
+            "details#d(summary(::marker('\u25be ') 's') slot('x' b('y')))");
   document.ById(u"d").RemoveAttribute(u"open");
-  EXPECT_EQ(document.Boxes(), "details#d(summary(::marker('\u25b8 ') 's'))");
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25b8 ') 's') slot)");
+}
+
+// Without a summary of its own a <details> shows one of the user agent's.
+TEST(BoxTreeTest, DetailsWithoutSummary) {
+  const BoxedDocument document(u"<body><details id=d open>x<p>y</p></details>");
+  constexpr std::string_view kWithout =
+      "details#d(summary(::marker('\u25be ') 'Details') slot(*('x') p('y')))";
+  EXPECT_EQ(document.Boxes(), kWithout);
+  Element& details = document.ById(u"d");
+  Element& summary = *HTMLElement::Create(*document, u"summary");
+  details.ParserAppendChild(&summary);
+  summary.ParserAppendChild((*document).CreateTextNode(u"s"));
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25be ') 's') slot(*('x') p('y')))");
+  // A second one is content, and takes the place of the first once that goes.
+  Element& second = *HTMLElement::Create(*document, u"summary");
+  details.ParserAppendChild(&second);
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25be ') 's') slot(*('x') p('y') "
+            "summary))");
+  details.ParserRemoveChild(second);
+  details.ParserRemoveChild(summary);
+  EXPECT_EQ(document.Boxes(), kWithout);
+  details.RemoveAttribute(u"open");
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25b8 ') 'Details') slot)");
 }
 
 TEST(BoxTreeTest, InHiddenContent) {

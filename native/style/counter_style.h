@@ -52,6 +52,15 @@ namespace mitto {
 class CssSymbolsValue;
 class CssValue;
 
+// What a marker draws in place of the characters of a counter style.
+enum class SymbolMarker : uint8_t {
+  kNone,
+  // A disc, a circle or a square.
+  kBullet,
+  // The triangle of `disclosure-open` or `disclosure-closed`.
+  kDisclosure,
+};
+
 class CounterStyle {
  public:
   // Whether `rule` has the symbols that its system needs, without which it
@@ -81,9 +90,9 @@ class CounterStyle {
   // One of the predefined styles that a marker shows as a symbol: disc,
   // circle, square, disclosure-open and disclosure-closed.
   void SetIsPredefinedSymbolMarker() { is_predefined_symbol_marker_ = true; }
-  // Whether it is one, or extends a disclosure one, which a marker shows the
-  // same for every number.
-  bool RendersAsSymbolMarker() const;
+  // RendersAsSymbolMarker() and IsDisclosureMarker(): the symbol if it is one
+  // of those, or extends a disclosure one. It is the same for every number.
+  SymbolMarker Symbol() const;
 
   const std::u16string& FallbackName() const { return fallback_name_; }
   // `fallback` writes the numbers that it cannot, and lives as long. Without

@@ -91,7 +91,7 @@ class SelectDocument final : public BoxedDocument {
   }
 
   const LayoutBox& LaidOutBox(const Element& element) const {
-    UpdateSelectTrees(**this);
+    UpdateUserAgentTrees(**this);
     Place(u"select");
     const LayoutObject* const object = element.GetLayoutObject();
     CHECK(object);

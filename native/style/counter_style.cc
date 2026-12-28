@@ -819,20 +819,21 @@ void CounterStyle::ResolveExtends(const CounterStyle& extended) {
   }
 }
 
-bool CounterStyle::RendersAsSymbolMarker() const {
-  if (is_predefined_symbol_marker_) {
-    return true;
-  }
-  // IsDisclosureMarker(): the predefined symbol marker that the `extends` chain
-  // reaches.
-  for (const CounterStyle* style = extended_style_; style;
+SymbolMarker CounterStyle::Symbol() const {
+  // GetEffectiveSymbolMarkerName(): the predefined symbol marker that the
+  // `extends` chain reaches.
+  for (const CounterStyle* style = this; style;
        style = style->extended_style_) {
-    if (style->is_predefined_symbol_marker_) {
-      return style->Name() == u"disclosure-open" ||
-             style->Name() == u"disclosure-closed";
+    if (!style->is_predefined_symbol_marker_) {
+      continue;
     }
+    if (style->Name() == u"disclosure-open" ||
+        style->Name() == u"disclosure-closed") {
+      return SymbolMarker::kDisclosure;
+    }
+    return style == this ? SymbolMarker::kBullet : SymbolMarker::kNone;
   }
-  return false;
+  return SymbolMarker::kNone;
 }
 
 bool CounterStyle::RangeContains(int value) const {

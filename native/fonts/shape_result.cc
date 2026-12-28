@@ -358,8 +358,29 @@ ShapeResult ShapeResult::CreateForTabulationCharacters(
     float position,
     uint32_t start_index,
     uint32_t length) {
+  // 2nd and following tabs have the base width, without using |position|.
+  return OfSpaces(font.PrimaryFontForTabSize(), direction, start_index, length,
+                  font.TabWidth(size, position), font.TabWidth(size));
+}
+
+// static
+ShapeResult ShapeResult::CreateForSpaces(const Font& font,
+                                         TextDirection direction,
+                                         uint32_t start_index,
+                                         uint32_t length,
+                                         float width) {
+  return OfSpaces(font.PrimaryFont(), direction, start_index, length, width,
+                  /*width_of_others=*/0);
+}
+
+// static
+ShapeResult ShapeResult::OfSpaces(const SimpleFontData& font_data,
+                                  TextDirection direction,
+                                  uint32_t start_index,
+                                  uint32_t length,
+                                  float width_of_first,
+                                  float width_of_others) {
   DCHECK_GT(length, 0u);
-  const SimpleFontData& font_data = font.PrimaryFontForTabSize();
   const Glyph space_glyph =
       font_data.platform_data().face().GlyphForCharacter(' ').value_or(
           kMissingGlyph);
@@ -369,10 +390,9 @@ ShapeResult ShapeResult::CreateForTabulationCharacters(
   ShapedRun run{.font = base::WrapRefCounted(&font_data),
                 .start = start_index,
                 .length = length};
-  run.glyphs.resize(length, {.glyph = space_glyph,
-                             .advance = to_advance(font.TabWidth(size))});
-  // 2nd and following tabs have the base width, without using |position|.
-  run.glyphs.front().advance = to_advance(font.TabWidth(size, position));
+  run.glyphs.resize(
+      length, {.glyph = space_glyph, .advance = to_advance(width_of_others)});
+  run.glyphs.front().advance = to_advance(width_of_first);
   for (uint32_t i = 0; i < length; ++i) {
     run.glyphs[i].character_index =
         direction == TextDirection::kLtr ? i : length - 1 - i;

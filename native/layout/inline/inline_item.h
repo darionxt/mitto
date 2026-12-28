@@ -47,6 +47,8 @@ enum class TextItemType : uint8_t {
   // Flow controls are not to be painted. In particular, a tabulation
   // character and a soft-wrap opportunity.
   kFlowControl,
+  // A symbol that a ::marker or a counter() draws in place of its characters.
+  kSymbolMarker,
   // Text that layout makes, such as a hyphen. Only fragment items have it.
   kLayoutGenerated,
 };
@@ -99,6 +101,9 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
   TextItemType TextType() const { return text_type_; }
   bool IsForcedLineBreak() const {
     return TextType() == TextItemType::kForcedLineBreak;
+  }
+  bool IsSymbolMarker() const {
+    return TextType() == TextItemType::kSymbolMarker;
   }
   void SetTextType(TextItemType text_type) { text_type_ = text_type; }
   bool IsFloatingOrOutOfFlowPositioned() const {

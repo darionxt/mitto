@@ -45,6 +45,7 @@
 namespace mitto {
 
 class OffsetMapping;
+enum class SymbolMarker : uint8_t;
 
 class LayoutText : public LayoutObject {
  public:
@@ -75,6 +76,10 @@ class LayoutText : public LayoutObject {
   virtual const LayoutText* GetFirstLetterPart() const;
   // Takes the node's new data.
   void SetText(std::u16string text);
+  // What a ::marker or a counter() shows in place of the text's characters, or
+  // kNone for the characters.
+  SymbolMarker Symbol() const { return symbol_; }
+  void SetSymbol(SymbolMarker symbol);
   // Where its text starts in that of its node: after the first letter, for
   // the rest of a text that `::first-letter` styles.
   virtual uint32_t TextStartOffset() const;
@@ -173,6 +178,7 @@ class LayoutText : public LayoutObject {
   uint32_t first_fragment_item_index_ = 0u;
   // Whether LoadFont() is still to come for its style.
   bool needs_font_ = false;
+  SymbolMarker symbol_{};
 };
 
 template <>

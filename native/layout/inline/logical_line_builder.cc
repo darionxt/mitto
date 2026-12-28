@@ -140,7 +140,7 @@ InlineBoxState* LogicalLineBuilder::HandleItemResults(
         box->AccumulateUsedFonts(item_result.shape_result->data);
       }
 
-      DCHECK(item.TextType() == TextItemType::kNormal);
+      DCHECK(item.TextType() == TextItemType::kNormal || item.IsSymbolMarker());
       if (item_result.is_hyphenated) [[unlikely]] {
         DCHECK(item_result.hyphen);
         const LayoutUnit hyphen_inline_size = item_result.hyphen.InlineSize();
