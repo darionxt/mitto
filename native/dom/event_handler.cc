@@ -359,6 +359,7 @@ WebInputEventResult EventHandler::HandleMousePressEvent(
     return WebInputEventResult::kNotHandled;
   }
 
+  mouse_event_manager_->SetMousePressNode(inner_node);
   document_->SetSequentialFocusNavigationStartingPoint(inner_node);
 
   if (target.subframe) {
@@ -863,6 +864,10 @@ void EventHandler::HoverTimerFired() {
       HitTestRequest::kMove);
   document_->UpdateHoverActiveState(result.GetHitTestRequest(),
                                     result.InnerPossiblyPseudoElement());
+}
+
+Node* EventHandler::MousePressNode() const {
+  return mouse_event_manager_->MousePressNode();
 }
 
 void EventHandler::MarkHoverStateDirty() {

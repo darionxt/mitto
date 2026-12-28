@@ -1,0 +1,83 @@
+// What a press of the mouse leaves behind: where the keys scroll from, whether its focus shows a ring, whether the
+// activation of the page is used up, and what gets the mouse until the button is up. Whoever plays the input, a Page's
+// or the recorder of Chrome's, asks start() for a case's steps, plays each, waits for settled() after it and reads
+// result().
+//
+// The steps: "down a" and "click a" press the left button in the middle of the element #a, "up a" lets it go there,
+// "key x" presses a key, and "do" has the case act by itself, which act() does.
+globalThis.pressCases = (() => {
+  "use strict";
+  const find = (id) => document.getElementById(id);
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+  // Two boxes that scroll, one in the other, before a button in a third one, in a document that scrolls too. The result
+  // names those that have moved.
+  const BOX = "overflow: auto; width: 200px; height: 120px";
+  const LONG = `<div style="height: 900px"></div>`;
+  const boxes = (steps, more = {}) => ({
+    html: `<div id="outer" style="${BOX}; width: 300px; height: 200px"><div id="inner" style="${BOX}">` +
+      `<p id="p"><span id="a">text</span></p>${LONG}</div>${LONG}</div>` +
+      `<div id="other" style="${BOX}"><button id="b">b</button>${LONG}</div><div style="height: 4000px"></div>`,
+    steps,
+    report: () => ["outer", "inner", "other"].filter((id) => find(id)?.scrollTop > 0)
+      .concat(scrollY > 0 ? ["document"] : []).join(),
+    ...more,
+  });
+  // What a script does between the click and the key.
+  const between = (act) => boxes(["click a", "do", "key ArrowDown"], { act });
+  const canceled = (type) => boxes(["click a", "key ArrowDown"], {
+    setup: () => find("a").addEventListener(type, (event) => event.preventDefault()),
+  });
+
+  const CASES = {
+    "a key after a click in a box": boxes(["click a", "key ArrowDown"]),
+    "a space after a click in a box": boxes(["click a", "key Space"]),
+    "the end after a click in a box": boxes(["click a", "key End"]),
+    "a key under the button": boxes(["down a", "key ArrowDown", "up a"]),
+    "a key after a click on the box in it": boxes(["click a", "click other", "key ArrowDown"]),
+    "a key without a click": boxes(["key ArrowDown"]),
+    "a key after a canceled mousedown": canceled("mousedown"),
+    "a key after a canceled pointerdown": canceled("pointerdown"),
+    "a key once what was clicked is gone": between(() => find("a").remove()),
+    "a key once what is around it is gone": between(() => find("p").remove()),
+    "a key once all in the box is gone": between(() => { find("inner").innerHTML = LONG; }),
+    "a key once the box is gone": between(() => find("inner").remove()),
+    "a key once what was clicked is elsewhere": between(() => find("other").append(find("a"))),
+    "a key once what was clicked has no box": between(() => { find("a").style.display = "none"; }),
+    "a key once something else has the focus": between(() => find("b").focus({ preventScroll: true })),
+    "a key once that has lost the focus": between(() => {
+      find("b").focus({ preventScroll: true });
+      find("b").blur();
+    }),
+  };
+  let current = null;
+
+  return {
+    names: () => JSON.stringify(Object.keys(CASES)),
+    start: async (name) => {
+      current = CASES[name];
+      document.activeElement?.blur();
+      getSelection().removeAllRanges();
+      document.body.innerHTML = current.html;
+      scrollTo(0, 0);
+      current.setup?.();
+      await frame();
+      return JSON.stringify(current.steps);
+    },
+    // Where the middle of the element is.
+    place: (id) => {
+      const { left, top, width, height } = find(id).getBoundingClientRect();
+      return JSON.stringify([left + width / 2, top + height / 2]);
+    },
+    act: () => { current.act(); },
+    // Until nothing has moved for 12 frames.
+    settled: async () => {
+      const read = () => [scrollY, ...["outer", "inner", "other"].map((id) => find(id)?.scrollTop)].join();
+      for (let same = 0, last = read(); same < 12; last = read()) {
+        await frame();
+        same = read() === last ? same + 1 : 0;
+      }
+    },
+    result: () => current.report(),
+  };
+})();

@@ -1,0 +1,1 @@
+- In a Page, whose API stays private, a key scrolls from what the mouse was last pressed on where nothing has the focus, as in Chrome 157 ([runtime.md](docs/runtime.md#input)).

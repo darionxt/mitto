@@ -88,6 +88,8 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   // or comes up, in this document or in a frame of it.
   WebInputEventResult HandleMousePressEvent(const WebMouseEvent& mouse_event);
   WebInputEventResult HandleMouseReleaseEvent(const WebMouseEvent& mouse_event);
+  // MouseEventManager::MousePressNode().
+  Node* MousePressNode() const;
 
   // The wheel turned, over this document or over a frame of it.
   WebInputEventResult HandleWheelEvent(const WebMouseWheelEvent& event);

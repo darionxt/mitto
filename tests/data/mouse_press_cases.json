@@ -1,0 +1,21 @@
+{
+ "chrome": "Chrome/157.0.8103.79",
+ "cases": {
+  "a key after a click in a box": "inner",
+  "a space after a click in a box": "inner",
+  "the end after a click in a box": "inner",
+  "a key under the button": "inner",
+  "a key after a click on the box in it": "other",
+  "a key without a click": "document",
+  "a key after a canceled mousedown": "inner",
+  "a key after a canceled pointerdown": "inner",
+  "a key once what was clicked is gone": "inner",
+  "a key once what is around it is gone": "inner",
+  "a key once all in the box is gone": "inner",
+  "a key once the box is gone": "outer",
+  "a key once what was clicked is elsewhere": "inner",
+  "a key once what was clicked has no box": "document",
+  "a key once something else has the focus": "other",
+  "a key once that has lost the focus": "inner"
+ }
+}
