@@ -44,9 +44,11 @@ more than each of them calls."""
 
 _TEXT_FRAGMENT = "text fragment"
 
-LEFT_OUT = frozenset({*_DRIVEN, _TEXT_FRAGMENT} - {CLIPBOARD})
-"""What the runner does not do for a test that drives the browser, or, for a text fragment, what no Page does. A test that
-needs any of it does not run."""
+_WINDOW = "window"
+
+LEFT_OUT = frozenset({*_DRIVEN, _TEXT_FRAGMENT, _WINDOW} - {CLIPBOARD})
+"""What the runner does not do for a test that drives the browser, or, for a text fragment, what no Page does, or, for a
+window, what no recording of these tests has. A test that needs any of it does not run."""
 
 _OPENS_TEXT_FRAGMENTS = frozenset(
     {
@@ -57,6 +59,16 @@ _OPENS_TEXT_FRAGMENTS = frozenset(
 )
 """The tests that wait for a window which opens at a text fragment to find its text. No Page looks for it, and they ask the
 server whether it has without a pause: one of them uses up a machine's ports in ten seconds, and other tests then fail."""
+
+_SCROLL_STATES = "css/css-conditional/container-queries/scroll-state"
+_DIFFERS_WITHOUT_A_WINDOW = frozenset(
+    {
+        f"{_SCROLL_STATES}/scroll-state-scrolled-scrollbar-button-clicks.html",
+        f"{_SCROLL_STATES}/scroll-state-scrolled-scrollbar-track-clicks.html",
+    }
+)
+"""The tests that Chrome passes without a window and runs out of time in with one, which is what a person's Chrome has. The
+recordings of the tests that drive the browser have none, so their result would be the wrong one."""
 
 _POINTERS = ("mouse", "touch", "pen")
 _POINTER_VARIANT = re.compile(rf"\b({'|'.join(_POINTERS)})\b")
@@ -132,6 +144,8 @@ def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, 
         found += _asked_of_the_browser(text, query)
         if source in _OPENS_TEXT_FRAGMENTS:
             found.append(_TEXT_FRAGMENT)
+        if source in _DIFFERS_WITHOUT_A_WINDOW:
+            found.append(_WINDOW)
     return found
 
 
