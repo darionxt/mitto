@@ -66,16 +66,7 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
         {child.fragment,
          converter.ToPhysical(child.offset, child.fragment->Size())});
   }
-  // Blink's simplified layout gives none, so a layout that Blink does not do,
-  // such as for another outline, neither loses nor restores them.
-  const auto* const box = DynamicTo<LayoutBox>(layout_object_.Get());
-  if (box && box->NeedsLayoutButNotInBlink() && box->PhysicalFragmentCount()) {
-    for (const auto& node : box->ReadingFlowNodes()) {
-      reading_flow_nodes_.push_back(node);
-    }
-  } else {
-    reading_flow_nodes_ = builder->reading_flow_nodes_;
-  }
+  reading_flow_nodes_ = builder->reading_flow_nodes_;
   table_fragment_data_ = builder->table_fragment_data_;
 
   if (FragmentItemsBuilder* items_builder = builder->ItemsBuilder();
@@ -269,6 +260,12 @@ void PhysicalBoxFragment::MergeOutOfFlow(
   }
 
   UpdateScrollableOverflow();
+}
+
+void PhysicalBoxFragment::KeepReadingFlowNodes(
+    const PhysicalBoxFragment& last) const {
+  const_cast<PhysicalBoxFragment*>(this)->reading_flow_nodes_ =
+      last.reading_flow_nodes_;
 }
 
 void PhysicalBoxFragment::AddColumn(const PhysicalBoxFragment& column,

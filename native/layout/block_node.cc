@@ -311,9 +311,10 @@ const LayoutResult* BlockNode::Layout(
   }
 
   // A change of style may have turned scroll anchoring off for it or in its
-  // lines.
+  // lines, and a reading flow has an order that may have to stay.
   if (box_->NeedsLayoutButNotInBlink() &&
-      (box_->ScrollAnchorDisablingStyleChanged() || box_->ChildrenInline()) &&
+      (box_->ScrollAnchorDisablingStyleChanged() || box_->ChildrenInline() ||
+       box_->IsReadingFlowContainer()) &&
       !DisableLayoutSideEffectsScope::IsDisabled()) {
     box_->View()->WillLayOutButNotInBlink(*box_);
   }

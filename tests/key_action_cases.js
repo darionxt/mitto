@@ -91,6 +91,24 @@ keyCases.add((() => {
   const GRID = "display: grid; reading-flow: grid-order";
   const FLEX = "display: flex; reading-flow: flex-flow";
   const all_in = (inside, more = {}) => reached(inside, Array(7).fill("Tab"), () => find("before").focus(), more);
+  // `act` runs as i2 gets the focus, so its change and that of the ring come with one layout.
+  const as_second_gets_it = (inside, count, act) => reached(inside, Array(count).fill("Tab"), () => {
+    find("i2").addEventListener("focus", act, { once: true });
+    find("before").focus();
+  });
+  const item = (id, order) => `<div id="${id}" tabindex="0" style="order: ${order}">${id}</div>`;
+  // Three columns fit i1 and i2 in the first row and i3 and i4 in the second, two i1 alone, then i2 and i4, then i3.
+  const DENSE = `<div id="around" style="width: 150px"><div style="display: grid; reading-flow: grid-rows; ` +
+    `grid: auto-flow dense / repeat(auto-fill, 50px)">${[["i1", 2], ["i2", 1], ["i3", 2], ["i4", 1]].map(
+      ([id, span]) => `<div id="${id}" tabindex="0" style="grid-column: span ${span}">${id}</div>`).join("")}</div></div>`;
+  // The container's own layout takes several passes there.
+  const IN_COLUMN = (inside) => `<div style="display: flex; flex-direction: column">${inside}</div>`;
+  const wider = () => {
+    document.body.offsetWidth;
+    find("p2").style.width = "50px";
+    document.body.offsetWidth;
+    find("before").focus();
+  };
   const show_both = () => {
     for (const id of ["p1", "p2"]) find(id).showPopover({ source: find("source") });
   };
@@ -116,13 +134,23 @@ keyCases.add((() => {
     "Tab through a grid with positioned items without rings": all_in(READING(GRID, "outline: none")),
     "Tab through a grid whose focus makes an item of another color": all_in(READING(GRID, "color: green")),
     "Tab through a grid whose focus moves a positioned item": all_in(READING(GRID, "margin-left: 5px")),
-    "Tab through a grid after a positioned item gets another width": reached(READING(GRID), Array(7).fill("Tab"),
-      () => {
-        document.body.offsetWidth;
-        find("p2").style.width = "50px";
-        document.body.offsetWidth;
-        find("before").focus();
-      }),
+    "Tab through a grid after a positioned item gets another width":
+      reached(READING(GRID), Array(7).fill("Tab"), wider),
+    "Tab through a grid in a column with positioned items": all_in(IN_COLUMN(READING(GRID))),
+    "Tab through a grid in a column whose focus moves a positioned item":
+      all_in(IN_COLUMN(READING(GRID, "margin-left: 5px"))),
+    "Tab through a grid in a column after a positioned item gets another width":
+      reached(IN_COLUMN(READING(GRID)), Array(7).fill("Tab"), wider),
+    "Tab through a grid that gets narrower at a focus":
+      as_second_gets_it(DENSE, 5, () => { find("around").style.width = "100px"; }),
+    "Tab through a grid that gets an item at a focus":
+      as_second_gets_it(READING(GRID), 8, () => find("box").insertAdjacentHTML("beforeend", item("i4", 3))),
+    "Tab through a grid that loses an item at a focus": as_second_gets_it(READING(GRID), 6, () => find("i3").remove()),
+    "Tab through a grid that gets a positioned item at a focus":
+      as_second_gets_it(READING(GRID), 8, () =>
+        find("box").insertAdjacentHTML("beforeend", item("p4", "0; position: absolute"))),
+    "Tab through a grid that loses a positioned item at a focus":
+      as_second_gets_it(READING(GRID), 6, () => find("p2").remove()),
 
     // Buttons.
     "Enter on a button": {
