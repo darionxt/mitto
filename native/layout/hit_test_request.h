@@ -31,7 +31,9 @@
 
 namespace mitto {
 
+class InkOverflow;
 class LayoutObject;
+class PaintProperties;
 
 // List-based hit test testing can continue even after a hit has been found.
 // This is used to support fuzzy matching with rect-based hit tests as well as
@@ -69,9 +71,21 @@ class HitTestRequest {
 
   explicit HitTestRequest(HitTestRequestType request_type,
                           const LayoutObject* stop_node = nullptr)
-      : request_type_(request_type), stop_node_(stop_node) {
-    // Penetrating lists should also be list-based.
-    DCHECK(!(request_type & kPenetratingList) || (request_type & kListBased));
+      : HitTestRequest(request_type, stop_node, nullptr, nullptr) {
+    DCHECK(!(request_type & kHitTestVisualOverflow));
+  }
+  // For kHitTestVisualOverflow, which hits a box where it paints, within the
+  // clips that Blink's paint properties have. Both live as long as the request
+  // and its copies.
+  HitTestRequest(HitTestRequestType request_type,
+                 const LayoutObject* stop_node,
+                 InkOverflow& ink_overflow,
+                 PaintProperties& paint_properties)
+      : HitTestRequest(request_type,
+                       stop_node,
+                       &ink_overflow,
+                       &paint_properties) {
+    DCHECK(request_type & kHitTestVisualOverflow);
   }
 
   bool ReadOnly() const { return request_type_ & kReadOnly; }
@@ -91,6 +105,17 @@ class HitTestRequest {
   bool IsHitTestVisualOverflow() const {
     return request_type_ & kHitTestVisualOverflow;
   }
+  InkOverflow& GetInkOverflow() const {
+    DCHECK(IsHitTestVisualOverflow());
+    return *ink_overflow_;
+  }
+  PaintProperties& GetPaintProperties() const {
+    DCHECK(IsHitTestVisualOverflow());
+    return *paint_properties_;
+  }
+  bool IgnoreZeroOpacityObjects() const {
+    return request_type_ & kIgnoreZeroOpacityObjects;
+  }
   bool IgnorePointerEventsNone() const {
     return request_type_ & kIgnorePointerEventsNone;
   }
@@ -105,9 +130,23 @@ class HitTestRequest {
   const LayoutObject* GetStopNode() const { return stop_node_; }
 
  private:
+  HitTestRequest(HitTestRequestType request_type,
+                 const LayoutObject* stop_node,
+                 InkOverflow* ink_overflow,
+                 PaintProperties* paint_properties)
+      : request_type_(request_type),
+        stop_node_(stop_node),
+        ink_overflow_(ink_overflow),
+        paint_properties_(paint_properties) {
+    // Penetrating lists should also be list-based.
+    DCHECK(!(request_type & kPenetratingList) || (request_type & kListBased));
+  }
+
   HitTestRequestType request_type_;
   // If non-null, do not hit test the children of this object.
   const LayoutObject* stop_node_;
+  InkOverflow* ink_overflow_;
+  PaintProperties* paint_properties_;
 };
 
 }  // namespace mitto

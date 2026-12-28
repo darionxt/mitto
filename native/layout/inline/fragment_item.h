@@ -234,6 +234,9 @@ class FragmentItem final {
   gfx::RectF ObjectBoundingBox() const;
   // Whether a glyph is of a font that does not tell where its ink is.
   bool LacksInkBounds() const;
+  // Where the ink of a text's glyphs is along the line, from its baseline, or
+  // nullopt where one is of a font that does not tell it.
+  std::optional<gfx::RectF> ComputeInkBounds() const;
   // In the same units, the place of the text without the ink.
   gfx::QuadF SvgUnscaledQuad() const;
   // Maps a point of the container to one before the text is turned.
@@ -396,8 +399,6 @@ class FragmentItem final {
       const AffineTransform& length_adjust) const;
   // How long the text is that has no glyphs.
   LayoutUnit FlowControlInlineSize() const;
-  // Of the glyphs, along the line, or nullopt where LacksInkBounds().
-  std::optional<gfx::RectF> ComputeInkBounds() const;
 
   // A text's and a generated text's: the shaped part, the part of the block's
   // text, and the text that layout makes.

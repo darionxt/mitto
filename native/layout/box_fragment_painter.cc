@@ -72,6 +72,10 @@
 //               All rights reserved.
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -140,17 +144,22 @@
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/ink_overflow.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/paint_properties.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
@@ -645,7 +654,7 @@ bool HitTestCulledInline(const LayoutInline& inline_box,
 // Whether `location` hits the rect of one of `items`, which are those of a
 // line. Where it hits none, it hits no culled inline box of the line, each of
 // which would look through all of them. Blink has asked the line's ink overflow
-// by then, and nothing has ink overflow here.
+// by then, which is not worked out for this.
 bool HitsAnyItem(const InlineCursor& items, const HitTestLocation& location) {
   for (InlineCursor cursor(items); cursor; cursor.MoveToNext()) {
     if (location.Intersects(cursor.Current().RectInContainerFragment())) {
@@ -744,11 +753,12 @@ bool MayIntersect(const PhysicalBoxFragment& fragment,
   if (box->IsLayoutView()) [[unlikely]] {
     return true;
   }
-  if (result.GetHitTestRequest().IsHitTestVisualOverflow()) [[unlikely]] {
-    return true;
-  }
+  const HitTestRequest& request = result.GetHitTestRequest();
   PhysicalRect overflow_box(PhysicalOffset(), box->StitchedSize());
-  if (HasHitTestableOverflow(*box)) {
+  if (request.IsHitTestVisualOverflow()) [[unlikely]] {
+    overflow_box =
+        request.GetInkOverflow().VisualOverflowRectIncludingFilters(*box);
+  } else if (HasHitTestableOverflow(*box)) {
     if (!ShouldClipOverflowAlongEitherAxis(*box)) {
       return true;
     }
@@ -1036,6 +1046,10 @@ bool BoxFragmentPainter::HitTestFragment(
     return true;
   }
 
+  if (HitTestChildFrame(hit_test, physical_offset)) {
+    return true;
+  }
+
   const PhysicalSize& size = fragment.Size();
   const ComputedStyle& style = fragment.Style();
   // What content-visibility hides has no boxes here, so no display lock
@@ -1101,7 +1115,9 @@ bool BoxFragmentPainter::HitTestFragment(
     } else if (IsSvgText(fragment)) {
       pointer_events_bounding_box =
           style.UsedPointerEvents() == EPointerEvents::kBoundingBox;
-      hit_test_self = pointer_events_bounding_box;
+      hit_test_self =
+          pointer_events_bounding_box ||
+          hit_test.result->GetHitTestRequest().IsHitTestVisualOverflow();
     }
   }
 
@@ -1123,10 +1139,13 @@ bool BoxFragmentPainter::HitTestFragment(
     hit_test_self = true;
   }
   if (hit_test_self) {
-    // A hit test of visual overflow would hit where the box's ink overflow
-    // is, which no hit test here asks for.
     PhysicalRect bounds_rect(physical_offset, size);
-    if (pointer_events_bounding_box) [[unlikely]] {
+    if (hit_test.result->GetHitTestRequest().IsHitTestVisualOverflow())
+        [[unlikely]] {
+      bounds_rect = InkOverflowIncludingFilters(
+          hit_test.result->GetHitTestRequest().GetInkOverflow());
+      bounds_rect.Move(physical_offset);
+    } else if (pointer_events_bounding_box) [[unlikely]] {
       bounds_rect =
           PhysicalRect::EnclosingRect(layout_object->ObjectBoundingBox());
     }
@@ -1158,6 +1177,64 @@ bool BoxFragmentPainter::HitTestFragment(
   }
 
   return false;
+}
+
+PhysicalRect BoxFragmentPainter::InkOverflowIncludingFilters(
+    InkOverflow& ink_overflow) const {
+  const auto& box = To<LayoutBoxModelObject>(*box_fragment_.GetLayoutObject());
+  if (box_item_) {
+    return ink_overflow.ApplyFiltersToRect(
+        box, ink_overflow.SelfInkOverflowRect(*inline_box_cursor_));
+  }
+  DCHECK(!box_fragment_.IsInlineBox());
+  return ink_overflow.VisualOverflowRectIncludingFilters(box);
+}
+
+bool BoxFragmentPainter::HitTestChildFrame(
+    const HitTestContext& hit_test,
+    const PhysicalOffset& physical_offset) const {
+  const HitTestRequest& request = hit_test.result->GetHitTestRequest();
+  const auto* const frame_box =
+      DynamicTo<LayoutEmbeddedContent>(box_fragment_.GetLayoutObject());
+  if (!frame_box || hit_test.phase != HitTestPhase::kForeground ||
+      !request.AllowsChildFrameContent() || !request.GetStopNode() ||
+      !VisibleToHitTestRequest(*frame_box, request)) {
+    return false;
+  }
+  const LayoutView* child_view = request.GetStopNode()->View();
+  while (child_view) {
+    const LayoutBox* const owner = OwnerLayoutBox(*child_view);
+    if (owner == frame_box) {
+      break;
+    }
+    child_view = owner ? owner->View() : nullptr;
+  }
+  if (!child_view) {
+    return false;
+  }
+
+  PhysicalOffset offset =
+      physical_offset + PhysicalContentBoxRect(*frame_box).offset;
+  // To hit test where we paint, adjust the offset by the paint offset subpixels
+  // to be consistent with PrePaint and Paint when we round paint offset when
+  // crossing frame boundaries.
+  const PhysicalOffset frame_paint_offset =
+      request.GetPaintProperties().LocalBorderBox(*frame_box).paint_offset +
+      PhysicalContentBoxRect(*frame_box).offset;
+  offset -=
+      frame_paint_offset - PhysicalOffset(ToRoundedPoint(frame_paint_offset));
+
+  const HitTestLocation child_location(hit_test.location, -offset);
+  HitTestResult child_result(
+      HitTestRequest(request.GetType() | HitTestRequest::kChildFrameHitTest,
+                     request.GetStopNode(), request.GetInkOverflow(),
+                     request.GetPaintProperties()),
+      child_location);
+  if (!HitTestView(*child_view, child_location, child_result)) {
+    return false;
+  }
+  *hit_test.result = child_result;
+  return true;
 }
 
 bool BoxFragmentPainter::UpdateHitTestResultForView(
@@ -1274,8 +1351,14 @@ bool BoxFragmentPainter::HitTestTextItem(const HitTestContext& hit_test,
 
   // No text is combined upright.
   // TODO(layout-dev): Clip to line-top/bottom.
-  const PhysicalRect rect =
+  PhysicalRect rect =
       ComputeTextBoundsRectForHitTest(text_item, hit_test.inline_root_offset);
+  if (const HitTestRequest& request = hit_test.result->GetHitTestRequest();
+      request.IsHitTestVisualOverflow()) [[unlikely]] {
+    rect = request.GetInkOverflow().InkOverflowRect(InlineCursor(cursor));
+    rect.Move(hit_test.inline_root_offset +
+              text_item.OffsetInContainerFragment());
+  }
   if (!hit_test.location.Intersects(rect)) {
     return false;
   }
@@ -1292,7 +1375,17 @@ bool BoxFragmentPainter::HitTestLineBoxFragment(
     const PhysicalOffset& physical_offset) {
   DCHECK_EQ(cursor.Current()->LineBoxFragment(), &fragment);
   // Blink first asks whether the line's ink overflow, where all that is in it
-  // is, has the location, to save the walk. Nothing has ink overflow here.
+  // is, has the location, to save the walk. Other hit tests do without it, as
+  // it is not worked out for them.
+  if (const HitTestRequest& request = hit_test.result->GetHitTestRequest();
+      request.IsHitTestVisualOverflow()) [[unlikely]] {
+    PhysicalRect overflow_rect =
+        request.GetInkOverflow().InkOverflowRect(InlineCursor(cursor));
+    overflow_rect.Move(physical_offset);
+    if (!hit_test.location.Intersects(overflow_rect)) {
+      return false;
+    }
+  }
 
   if (HitTestChildren(hit_test, box_fragment_, cursor.CursorForDescendants(),
                       physical_offset)) {

@@ -29,6 +29,7 @@
 #define MITTO_LAYOUT_SVG_SVG_LAYOUT_SUPPORT_H_
 
 #include "mitto/geometry/affine_transform.h"
+#include "mitto/layout/filter_rects.h"
 
 namespace gfx {
 class PointF;
@@ -70,6 +71,13 @@ gfx::RectF ExtendTextBBoxWithStroke(const LayoutObject& object,
 // LayoutObject::VisualRectInLocalSVGCoordinates(), of a box in an svg: all that
 // it paints, in its own coordinates.
 gfx::RectF VisualRectInLocalSVGCoordinates(const LayoutObject& object);
+
+// What the FilterEffectBuilder for `object`, a box in an svg, is made with.
+FilterGeometry FilterGeometryOf(const LayoutObject& object);
+// What the filters of `object`, a box in an svg, draw of `rect`, in its own
+// coordinates.
+gfx::RectF ApplyFiltersToRect(const LayoutObject& object,
+                              const gfx::RectF& rect);
 
 // Whether `text` is a text that an element of a <text> may have in it: one of
 // SVG that is not empty.

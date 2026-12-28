@@ -44,6 +44,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
@@ -68,11 +69,10 @@ bool IsLocal(const CssUrlData& url, const Document& document) {
                               GURL(document.url()).GetWithoutRef();
 }
 
-// The box of the element that `url`, in the style of `object`, refers to, or
-// null. A document that is not this one is not loaded, and so is as one that
-// failed to load.
-const LayoutSVGHiddenContainer* ResourceFor(const LayoutObject& object,
-                                            const CssUrlData& url) {
+// The element that `url`, in the style of `object`, refers to, or null. A
+// document that is not this one is not loaded, and so is as one that failed to
+// load.
+Element* TargetOf(const LayoutObject& object, const CssUrlData& url) {
   const Node* const node = object.GetNode();
   if (!node || !IsLocal(url, node->GetDocument())) {
     return nullptr;
@@ -86,8 +86,14 @@ const LayoutSVGHiddenContainer* ResourceFor(const LayoutObject& object,
     return nullptr;
   }
 
-  const Element* const element = object.View()->GetSvgResourceTargets().Find(
+  return object.View()->GetSvgResourceTargets().Find(
       OriginatingTreeScopeOf(*node), id);
+}
+
+// The box of that element, or null.
+const LayoutSVGHiddenContainer* ResourceFor(const LayoutObject& object,
+                                            const CssUrlData& url) {
+  const Element* const element = TargetOf(object, url);
   return element
              ? DynamicTo<LayoutSVGHiddenContainer>(element->GetLayoutObject())
              : nullptr;
@@ -122,6 +128,13 @@ const LayoutSVGHiddenContainer* ClipperFor(const LayoutObject& object,
 const LayoutSVGHiddenContainer* MarkerFor(const LayoutObject& object,
                                           const CssValue* url) {
   return ResourceWithContentsFor(object, url, u"marker");
+}
+
+SVGFilterElement* FilterFor(const LayoutObject& object, const CssUrlData& url) {
+  Element* const element = TargetOf(object, url);
+  return IsSVGElementNamed(element, u"filter")
+             ? static_cast<SVGFilterElement*>(element)
+             : nullptr;
 }
 
 bool HasPaintServer(const LayoutObject& object, const SvgPaint& paint) {

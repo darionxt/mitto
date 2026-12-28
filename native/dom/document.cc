@@ -2385,6 +2385,10 @@ bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
 }  // namespace
 
 void Document::DidAnimateStyle() {
+  if (layout_reasons_at_next_change_.Has(
+          LayoutReason::kIntersectionObservers)) {
+    RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+  }
   if (window_ && !layout_reasons_.Has(LayoutReason::kSizesOfFrames) &&
       HasFrameThatAwaitsResize(*window_, FramesIn::kDocumentAndFrames)) {
     RequestLayoutInFrame(LayoutReason::kSizesOfFrames);

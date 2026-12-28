@@ -10,6 +10,17 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -26,7 +37,53 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+// reserved.
+//
+// Portions are Copyright (C) 1998 Netscape Communications Corporation.
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@web.de>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation; either
+// version 2.1 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA
+//
+// Alternatively, the contents of this file may be used under the terms
+// of either the Mozilla Public License Version 1.1, found at
+// http://www.mozilla.org/MPL/ (the "MPL") or the GNU General Public
+// License Version 2.0, found at http://www.fsf.org/copyleft/gpl.html
+// (the "GPL"), in which case the provisions of the MPL or the GPL are
+// applicable instead of those above.  If you wish to allow use of your
+// version of this file only under the terms of one of those two
+// licenses (the MPL or the GPL) and not to allow others to use your
+// version of this file under the LGPL, indicate your decision by
+// deletingthe provisions above and replace them with the notice and
+// other provisions required by the MPL or the GPL, as the case may be.
+// If you do not delete the provisions above, a recipient may use your
+// version of this file under any of the LGPL, the MPL or the GPL.
+//
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/paint/css_mask_painter.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer_clipper.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/effect_paint_property_node.h
 // Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/paint/pre_paint_tree_walk.cc
 // Upstream: third_party/blink/renderer/core/paint/svg_root_painter.cc
@@ -50,12 +107,15 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/clip_path_clipper.h"
+#include "mitto/layout/filter_rects.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/ink_overflow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_inline.h"
@@ -115,6 +175,17 @@ bool NeedsIsolationNodes(const LayoutObject& object) {
   return HasLayer(object) && (object.ShouldApplyPaintContainment() ||
                               (object.Style().ContainsStyle() &&
                                object.ShouldApplyLayoutContainment()));
+}
+
+// EffectPaintPropertyNode::NeedsPixelMovingFilterClipExpander(), of the node
+// that a box has if NeedsFilter() is true of it.
+bool MovesPixelsByFilter(const LayoutObject& object) {
+  if (object.IsSVGChild() ? object.IsText() : !HasLayer(object)) {
+    return false;
+  }
+  const ComputedStyle& style = object.Style();
+  return HasReflection(object) ||
+         HasFilterEffectThatMovesPixels(object, style.Filter());
 }
 
 // FragmentPaintPropertyTreeBuilder::CanPropagateSubpixelAccumulation(): what of
@@ -234,15 +305,6 @@ const LayoutBox* OwnerLayoutBox(const LayoutView& view) {
   return owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
 }
 
-const LayoutView* OutermostView(const LayoutObject& object) {
-  const LayoutView* view = object.View();
-  while (view && OwnerOf(*view)) {
-    const LayoutBox* const owner = OwnerLayoutBox(*view);
-    view = owner ? owner->View() : nullptr;
-  }
-  return view;
-}
-
 PaintProperties::PaintProperties() {
   TransformNode& root = transforms_.emplace_back();
   root.plane_root = &root;
@@ -272,7 +334,8 @@ bool PaintProperties::MapToVisualRectInAncestorSpace(
     const LayoutObject& object,
     const LayoutBoxModelObject& ancestor,
     gfx::RectF& rect,
-    VisualRectFlags visual_rect_flags) {
+    VisualRectFlags visual_rect_flags,
+    InkOverflow* ink_overflow) {
   if (&object == &ancestor) {
     return true;
   }
@@ -285,9 +348,73 @@ bool PaintProperties::MapToVisualRectInAncestorSpace(
   const State& contents = Contents(ancestor);
   rect.Offset(gfx::Vector2dF(local.paint_offset));
   const bool intersects =
-      LocalToAncestorVisualRect(local, contents, rect, visual_rect_flags);
+      MapVisualRect(local, contents, rect, visual_rect_flags, ink_overflow);
+  // A rect that no clip leaves anything of stays empty, wherever it is.
   rect.Offset(-gfx::Vector2dF(contents.paint_offset));
   return intersects;
+}
+
+bool PaintProperties::MapVisualRect(State local,
+                                    const State& ancestor,
+                                    gfx::RectF& rect,
+                                    VisualRectFlags visual_rect_flags,
+                                    InkOverflow* ink_overflow) const {
+  // GeometryMapper::SlowLocalToAncestorVisualRectWithPixelMovingFilters().
+  const ClipNode* const ancestor_filter_clip =
+      ink_overflow ? NearestFilterClip(ancestor.clip) : nullptr;
+  const ClipNode* filter_clip =
+      ink_overflow ? NearestFilterClip(local.clip) : nullptr;
+  while (filter_clip != ancestor_filter_clip) {
+    if (!filter_clip) {
+      // Abnormal clip hierarchy.
+      rect = gfx::RectF(InfiniteIntRect());
+      return true;
+    }
+    const State filter_state = {.transform = filter_clip->local_transform_space,
+                                .clip = filter_clip};
+    if (!LocalToAncestorVisualRect(local, filter_state, rect,
+                                   visual_rect_flags)) {
+      rect = gfx::RectF();
+      return false;
+    }
+    // Blink starts a space at the box of a filter that goes by where it is.
+    const gfx::Vector2dF offset(
+        ToRoundedVector2d(filter_clip->filter_paint_offset));
+    rect.Offset(-offset);
+    rect = ink_overflow->MapRectInEffect(*filter_clip->filter, rect);
+    rect.Offset(offset);
+    local.transform = filter_state.transform;
+    local.clip = filter_clip->parent;
+    filter_clip = NearestFilterClip(local.clip);
+  }
+  return LocalToAncestorVisualRect(local, ancestor, rect, visual_rect_flags);
+}
+
+std::optional<PhysicalRect> PaintProperties::ClipRectInContainer(
+    const LayoutObject& object,
+    const LayoutObject& container,
+    InkOverflow& ink_overflow) {
+  if (&object == &container) {
+    return std::nullopt;
+  }
+  const State& local = LocalBorderBox(object);
+  State ancestor = LocalBorderBox(container);
+  ancestor.clip = Contents(container).clip;
+  std::optional<gfx::RectF> clip_rect;
+  if (const auto* const box = DynamicTo<LayoutBox>(object);
+      box && box->GetOverflowClipAxes() != kNoOverflowClip) {
+    clip_rect = gfx::RectF(ink_overflow.VisualOverflowRect(*box));
+    clip_rect->Offset(gfx::Vector2dF(local.paint_offset));
+    MapVisualRect(local, ancestor, *clip_rect, {}, &ink_overflow);
+  } else {
+    clip_rect = LocalToAncestorClipRect(local.clip, ancestor, {});
+  }
+  if (!clip_rect) {
+    return std::nullopt;
+  }
+  PhysicalRect result = PhysicalRect::FastAndLossyFromRectF(*clip_rect);
+  result.Move(-ancestor.paint_offset);
+  return result;
 }
 
 gfx::Transform PaintProperties::LocalToViewTransform(
@@ -318,16 +445,34 @@ gfx::Transform PaintProperties::LocalToViewTransform(
   return transform;
 }
 
-gfx::Transform PaintProperties::ViewToOutermostViewTransform(
-    const LayoutView& view) {
-  const LayoutBox* const owner = OwnerLayoutBox(view);
-  if (!owner) {
+bool PaintProperties::IsOnlyMovedOrEnlargedIn(const LayoutObject& object,
+                                              const LayoutView& view) {
+  const TransformNode& source = *LocalBorderBox(object).transform;
+  const TransformNode& destination = *LocalBorderBox(view).transform;
+  // We conservatively consider any 3D transform in the container chain to be
+  // disqualifying here, even if the net transform flattens out to an acceptable
+  // 2D matrix. This could be relaxed, but would require an update to
+  // IsHitCandidateForDepthOrder() in the hit testing code. This must be checked
+  // before SourceToDestinationProjection(), which flattens.
+  if (source.plane_root != destination.plane_root) {
+    return false;
+  }
+  return SourceToDestinationProjection(source, destination)
+      .value_or(gfx::Transform())
+      .Is2dProportionalUpscaleAndOr2dTranslation();
+}
+
+gfx::Transform PaintProperties::ViewToAncestorViewTransform(
+    const LayoutView& view,
+    const LayoutView& ancestor) {
+  if (&view == &ancestor) {
     return gfx::Transform();
   }
+  const LayoutBox* const owner = OwnerLayoutBox(view);
   const State& local = LocalBorderBox(*owner);
-  const State& outermost = LocalBorderBox(*OutermostView(view));
+  const State& destination = LocalBorderBox(ancestor);
   gfx::Transform transform =
-      SourceToDestinationProjection(*local.transform, *outermost.transform)
+      SourceToDestinationProjection(*local.transform, *destination.transform)
           .value_or(gfx::Transform());
   transform.Translate(gfx::Vector2dF(local.paint_offset +
                                      PhysicalContentBoxRect(*owner).offset));
@@ -498,6 +643,15 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
     current.clip = css_clip;
   }
 
+  // UpdateFilter(). A filter contains all that is in its box.
+  if (makes_clips_ && MovesPixelsByFilter(object)) {
+    clips_.push_back({.parent = current.clip,
+                      .local_transform_space = current.transform,
+                      .filter = &object,
+                      .filter_paint_offset = current.paint_offset});
+    current.clip = &clips_.back();
+  }
+
   result.local_border_box = current;
 
   // UpdateOverflowClip().
@@ -615,6 +769,15 @@ const PaintProperties::ClipNode* PaintProperties::AddClip(
   return &clips_.back();
 }
 
+// static
+const PaintProperties::ClipNode* PaintProperties::NearestFilterClip(
+    const ClipNode* clip) {
+  while (clip && !clip->filter) {
+    clip = clip->parent;
+  }
+  return clip;
+}
+
 const PaintProperties::TransformNode::ScreenTransform&
 PaintProperties::ScreenTransformOf(const TransformNode& node) const {
   if (node.screen_transform) {
@@ -678,7 +841,9 @@ std::optional<gfx::RectF> PaintProperties::LocalToAncestorClipRect(
   std::vector<const ClipNode*> intermediate_nodes;
   const ClipNode* node = descendant_clip;
   for (; node && node != ancestor.clip; node = node->parent) {
-    intermediate_nodes.push_back(node);
+    if (!node->filter) {
+      intermediate_nodes.push_back(node);
+    }
   }
   if (!node) {
     // Don't clip if the clip tree has abnormal hierarchy.
