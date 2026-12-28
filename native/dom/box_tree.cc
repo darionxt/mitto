@@ -490,7 +490,11 @@ bool BoxTree::Update() {
   }
 
   while (!opened_.empty()) {
-    opened_.back()->BoxState().is_hidden_content_open = false;
+    Element& element = *opened_.back();
+    // One that has gone to another document may be open in the tree of that.
+    if (&element.GetDocument() == document_.Get()) {
+      element.BoxState().is_hidden_content_open = false;
+    }
     opened_.pop_back();
   }
   has_hidden_content_ = false;

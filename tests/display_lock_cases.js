@@ -596,6 +596,15 @@
       const { sizes, width } = await loaded();
       return [sizes(), width(), sizes()];
     }],
+    // The frame's document lays out what is in the element, then the page's does, and then the frame's is laid out again
+    // without it.
+    left_the_frame: [framed(`<div id=o style='${hides}'><p id=p style='width: 30px; height: 5px'>`), async () => {
+      const { width } = await loaded();
+      const within = byId("i").contentDocument;
+      const heard = [width()];
+      document.body.append(within.getElementById("o"));
+      return [...heard, rect("p")[2], within.body.offsetHeight, byId("p").checkVisibility()];
+    }],
     computed_width: [outer(child), async () => {
       await loaded();
       const view = byId("i").contentWindow;
