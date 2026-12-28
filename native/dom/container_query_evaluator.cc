@@ -482,9 +482,6 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
     if (selector.AsksForSnapped()) {
       scroll_state->SetDependsOnSnapped();
     }
-    if (selector.AsksForStuckOrScroll()) {
-      scroll_state->SetDependsOnBox();
-    }
   }
   CssToLengthConversionData::Flags flags = 0;
   const auto evaluate = [&] {

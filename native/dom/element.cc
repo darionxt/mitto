@@ -2909,6 +2909,11 @@ const ComputedStyle* Element::GetComputedStyle() const {
   return style && !style->IsEnsuredInDisplayNone() ? style : nullptr;
 }
 
+bool Element::HasStyleWithoutScrolling() const {
+  const ComputedStyle* const style = GetComputedStyleOrEnsured();
+  return style && !style->IsScrollContainer();
+}
+
 const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
   const StyleEngine* const engine = GetDocument().GetStyleEngine();
   return engine && IsConnected() ? ComputedStyleOf(engine->Version()) : nullptr;
@@ -3098,6 +3103,7 @@ ScrollStateQuerySnapshot& Element::EnsureScrollStateQuerySnapshot() {
   if (!scroll_state_query_snapshot_) {
     scroll_state_query_snapshot_ =
         bindings::MakeGarbageCollected<ScrollStateQuerySnapshot>(*this);
+    GetDocument().AddPostLayoutSnapshotClient(*scroll_state_query_snapshot_);
   }
   return *scroll_state_query_snapshot_;
 }

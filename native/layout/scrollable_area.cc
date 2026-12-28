@@ -329,7 +329,8 @@ void ScrollableArea::Dispose() {
   }
   compositor_scroll_ = nullptr;
   if (snapped_query_snapshot_) {
-    // As in Blink, what was snapped to hears nothing of this.
+    // What was snapped to finds that in the next frame, up to which Blink's
+    // snapshot outlives this.
     box_->GetDocument().RemovePostLayoutSnapshotClient(
         *snapped_query_snapshot_);
     snapped_query_snapshot_ = nullptr;

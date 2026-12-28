@@ -45,7 +45,8 @@ class ScrollStateQuerySnapshot final
   using Results = std::map<const ContainerQuery*, Result>;
 
   // The container is snapped from the start if its scroller has already told
-  // others so.
+  // others so. Element::EnsureScrollStateQuerySnapshot() has each frame ask for
+  // the rest.
   explicit ScrollStateQuerySnapshot(Element& container);
   ScrollStateQuerySnapshot(const ScrollStateQuerySnapshot&) = delete;
   ScrollStateQuerySnapshot& operator=(const ScrollStateQuerySnapshot&) = delete;
@@ -66,11 +67,9 @@ class ScrollStateQuerySnapshot final
                  bool matches);
 
   // A query asks whether the container is snapped, which its scroller tells
-  // from then on.
+  // from then on, too.
   void SetDependsOnSnapped();
   bool DependsOnSnapped() const { return depends_on_snapped_; }
-  // A query asks for something else, which each frame finds by itself.
-  void SetDependsOnBox();
 
   // SetPendingSnappedStateFromScrollSnapshot().
   void SetSnapped(const ContainerEdges& snapped);
@@ -89,7 +88,6 @@ class ScrollStateQuerySnapshot final
   // StyleEngine::ValidFrom() of the styles that asked for them.
   uint64_t valid_from_ = 0;
   bool depends_on_snapped_ = false;
-  bool depends_on_box_ = false;
 };
 
 }  // namespace mitto

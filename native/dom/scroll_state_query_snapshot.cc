@@ -32,12 +32,31 @@ namespace mitto {
 namespace {
 
 // FindScrollContainerScrollableArea(). Null also for a scroller that nothing
-// has scrolled or snapped yet.
+// has scrolled or snapped yet, and for one whose new style ends that.
 ScrollableArea* ScrollerOf(const Element& container) {
   const LayoutObject* const object = container.GetLayoutObject();
   const LayoutBox* const scroller =
       object ? object->ContainingScrollContainer() : nullptr;
-  return scroller ? scroller->GetScrollableArea() : nullptr;
+  const Element* const element = scroller ? scroller->GetElement() : nullptr;
+  if (!scroller || (element && element->HasStyleWithoutScrolling())) {
+    return nullptr;
+  }
+  return scroller->GetScrollableArea();
+}
+
+// What the scroller around `container` snaps it to.
+ContainerEdges SnappedEdgesOf(const Element& container) {
+  const ScrollableArea* const scroller = ScrollerOf(container);
+  if (const SnappedQueryScrollSnapshot* const snapshot =
+          scroller ? scroller->GetSnappedQueryScrollSnapshot() : nullptr) {
+    return snapshot->SnappedEdgesOf(container);
+  }
+  const FrameScrolling* const frame_scrolling =
+      container.GetDocument().ExistingFrameScrolling();
+  // One in hidden content, where Blink still has both boxes.
+  return frame_scrolling && !container.GetLayoutObject()
+             ? frame_scrolling->KeptSnappedEdgesOf(container)
+             : ContainerEdges();
 }
 
 // The edge that a sticky box is at that has gone by `offset` along an axis.
@@ -64,16 +83,7 @@ ScrollStateQuerySnapshot::Result::~Result() = default;
 
 ScrollStateQuerySnapshot::ScrollStateQuerySnapshot(Element& container)
     : container_(&container) {
-  const ScrollableArea* const scroller = ScrollerOf(container);
-  if (const SnappedQueryScrollSnapshot* const snapshot =
-          scroller ? scroller->GetSnappedQueryScrollSnapshot() : nullptr) {
-    state_.snapped = snapshot->SnappedEdgesOf(container);
-  } else if (const FrameScrolling* const frame_scrolling =
-                 container.GetDocument().ExistingFrameScrolling();
-             frame_scrolling && !container.GetLayoutObject()) {
-    // One in hidden content, where Blink still has both boxes.
-    state_.snapped = frame_scrolling->KeptSnappedEdgesOf(container);
-  }
+  state_.snapped = SnappedEdgesOf(container);
 }
 
 ScrollStateQuerySnapshot::~ScrollStateQuerySnapshot() = default;
@@ -118,13 +128,6 @@ void ScrollStateQuerySnapshot::SetDependsOnSnapped() {
   }
 }
 
-void ScrollStateQuerySnapshot::SetDependsOnBox() {
-  if (!depends_on_box_) {
-    depends_on_box_ = true;
-    container_->GetDocument().AddPostLayoutSnapshotClient(*this);
-  }
-}
-
 void ScrollStateQuerySnapshot::SetSnapped(const ContainerEdges& snapped) {
   ContainerState state = state_;
   state.snapped = snapped;
@@ -144,6 +147,8 @@ bool ScrollStateQuerySnapshot::UpdateSnapshot() {
   state.stuck = ContainerEdges();
   state.scrollable = ContainerEdges();
   if (object) {
+    // Its scroller may be one no more, which tells nothing then.
+    state.snapped = SnappedEdgesOf(*container_);
     const PhysicalOffset sticky_offset = StickyPositionOffset(*object);
     state.stuck.horizontal = StuckEdge(sticky_offset.left);
     state.stuck.vertical = StuckEdge(sticky_offset.top);

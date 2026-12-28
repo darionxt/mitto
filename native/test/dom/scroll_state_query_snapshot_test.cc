@@ -252,10 +252,17 @@ TEST(ScrollStateQuerySnapshotTest, Snapped) {
   EXPECT_EQ(StateOf(document, u"a").snapped.horizontal, kContainerEdgeNone);
   EXPECT_EQ(ZIndexOf(document, u"in-a"), 1);
   EXPECT_EQ(ZIndexOf(document, u"in-b"), 0);
-  document.SetStyle(u"s", u"scroll-snap-type: none");
-  document.RunFrame();
-  EXPECT_TRUE(StateOf(document, u"a").snapped.IsNone());
-  EXPECT_EQ(ZIndexOf(document, u"in-a"), 0);
+  for (const std::u16string_view style :
+       {u"scroll-snap-type: none", u"overflow: visible"}) {
+    document.SetStyle(u"s", style);
+    EXPECT_EQ(ZIndexOf(document, u"in-a"), 1);
+    document.RunFrame();
+    EXPECT_TRUE(StateOf(document, u"a").snapped.IsNone());
+    EXPECT_EQ(ZIndexOf(document, u"in-a"), 0);
+    document.SetStyle(u"s", u"");
+    document.RunFrame();
+    EXPECT_EQ(ZIndexOf(document, u"in-a"), 1);
+  }
 }
 
 // The end of a scroll that runs from one frame to the next.

@@ -803,6 +803,9 @@ class Element : public Node {
   const ComputedStyle* EnsureComputedStyle(
       PseudoId pseudo_id = kPseudoIdNone,
       std::u16string_view argument = std::u16string_view());
+  // Whether its style, where that is up to date, makes no scroll container of
+  // it. Its box may be older, which Blink's never is once the style is there.
+  bool HasStyleWithoutScrolling() const;
   // For StyleEngine: the style of one version of the document, or null.
   const ComputedStyle* ComputedStyleOf(uint64_t version) const {
     return computed_style_version_ == version ? computed_style_.get() : nullptr;

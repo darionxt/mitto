@@ -258,6 +258,11 @@ ContainerEdges FrameScrolling::KeptSnappedEdgesOf(
     const Element& container) const {
   ContainerEdges edges;
   for (const QueriedState& state : queried_states_) {
+    const Node* const node = state.node.Get();
+    if (node && node->IsElementNode() &&
+        static_cast<const Element*>(node)->HasStyleWithoutScrolling()) {
+      continue;
+    }
     if (state.snapped_target_x == &container) {
       edges.horizontal = kContainerEdgeBoth;
     }

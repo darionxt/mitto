@@ -323,6 +323,37 @@
     "frame: a: none; c: any y block"
    ]
   },
+  "snapped to by what scrolls no more": {
+   "asked before": [
+    "a: any y block; c: none",
+    "end: a: any y block; c: none",
+    "frame: a: none; c: any y block",
+    "visible: a: none; c: any y block",
+    "frame: a: none; c: none",
+    "change: a: none; c: none",
+    "frame: a: none; c: none"
+   ],
+   "asked with the change": [
+    "a: any y block",
+    "end: a: any y block",
+    "frame: a: none",
+    "reveal: a: none; c: none",
+    "frame: a: none; c: none",
+    "change: a: none; c: none",
+    "frame: a: none; c: none"
+   ],
+   "asked as it is shown again": [
+    "a: any y block",
+    "end: a: any y block",
+    "frame: a: none",
+    "hide: a: none",
+    "frame: a: none",
+    "reveal: a: none; c: none",
+    "frame: a: none; c: none",
+    "change: a: none; c: none",
+    "frame: a: none; c: none"
+   ]
+  },
   "in what gets display: none": {
    "read at each step": [
     "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",

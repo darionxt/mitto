@@ -313,9 +313,24 @@
     change: ($) => { $("s").style.color = "red"; },
     hide: ($) => { $("h").style.cssText = HIDE; },
     show: ($) => { $("h").style.cssText = ""; },
+    reveal: ($) => ["ask", "visible", "show"].forEach((step) => hiddenSteps[step]($)),
     frame: () => wholeFrame(),
   };
   const hidden = (content) => `<div id=h style="${HIDE}">${content}</div>`;
+  // What the queries find at first and after each of the steps.
+  const walk = ([markup, feature, steps]) =>
+    holding(markup, async ($, root) => {
+      const now = () => feature !== "snapped" ? read(root.querySelector("em"), feature) :
+        snapped($, $("c").firstChild ? "ac" : "a");
+      const values = [now()];
+      for (const step of steps.split(" ")) {
+        await hiddenSteps[step]($);
+        values.push(`${step}: ${now()}`);
+      }
+      return values;
+    });
+  const SNAPPED = areas("y mandatory");
+  const ASKS_LATER = SNAPPED.replace(/(id=c [^>]*>)<em><\/em>/, "$1");
   await run("in content-visibility: hidden", () =>
     entriesOf({
       "read before a layout": [hidden(scroller()), "scrollable", "frame change frame"],
@@ -332,25 +347,22 @@
       "that scrolls no more once it is shown":
         [`<div id=h>${scroller()}</div>`, "scrolled", "scroll frame hide frame visible show frame clipped frame"],
       "stuck": [hidden(sticky("top: 0")), "stuck", "rect frame scroll frame change rect frame"],
-      "snapped": [hidden(areas("y mandatory")), "snapped", "rect frame end frame change frame scroll frame"],
+      "snapped": [hidden(SNAPPED), "snapped", "rect frame end frame change frame scroll frame"],
       "snapped, and hidden later":
-        [`<div id=h>${areas("y mandatory")}</div>`, "snapped", "end frame hide frame change frame show frame"],
+        [`<div id=h>${SNAPPED}</div>`, "snapped", "end frame hide frame change frame show frame"],
       "snapped to another while hidden":
-        [`<div id=h>${areas("y mandatory")}</div>`, "snapped", "end frame hide frame drop frame show frame frame"],
+        [`<div id=h>${SNAPPED}</div>`, "snapped", "end frame hide frame drop frame show frame frame"],
       "snapped, and asked only while hidden":
-        [`<div id=h>${areas("y mandatory").replace(/(id=c [^>]*>)<em><\/em>/, "$1")}</div>`, "snapped",
-          "end frame hide frame ask frame show frame"],
-    }, ([markup, feature, steps]) =>
-      holding(markup, async ($, root) => {
-        const now = () => feature !== "snapped" ? read(root.querySelector("em"), feature) :
-          snapped($, $("c").firstChild ? "ac" : "a");
-        const values = [now()];
-        for (const step of steps.split(" ")) {
-          await hiddenSteps[step]($);
-          values.push(`${step}: ${now()}`);
-        }
-        return values;
-      })));
+        [`<div id=h>${ASKS_LATER}</div>`, "snapped", "end frame hide frame ask frame show frame"],
+    }, walk));
+
+  await run("snapped to by what scrolls no more", () =>
+    entriesOf({
+      "asked before": [`<div id=h>${SNAPPED}</div>`, "snapped", "end frame visible frame change frame"],
+      "asked with the change": [`<div id=h>${ASKS_LATER}</div>`, "snapped", "end frame reveal frame change frame"],
+      "asked as it is shown again":
+        [`<div id=h>${ASKS_LATER}</div>`, "snapped", "end frame hide frame reveal frame change frame"],
+    }, walk));
 
   await run("in what gets display: none", () =>
     entriesOf({

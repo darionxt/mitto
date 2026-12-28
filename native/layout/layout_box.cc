@@ -1452,10 +1452,14 @@ void LayoutBox::UpdateFromStyle() {
                             ShouldApplyPaintContainment()) &&
                            RespectsCSSOverflow());
   if (!IsScrollContainer()) {
+    // Not one that has long been none, as many a box is.
+    const bool may_have_queried_state = scrollbars_ || !EverHadLayout();
     scrollbars_.reset();
     DisposeScrollableArea();
     if (FrameScrolling* const frame_scrolling =
-            GetNode() ? GetDocument().ExistingFrameScrolling() : nullptr) {
+            may_have_queried_state && GetNode()
+                ? GetDocument().ExistingFrameScrolling()
+                : nullptr) {
       frame_scrolling->ForgetQueriedStateOf(*GetNode());
     }
     return;
