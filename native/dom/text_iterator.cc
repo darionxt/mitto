@@ -532,7 +532,9 @@ void TextIterator<Strategy>::Advance() {
       progress_ = node_->IsShadowRoot() || HasDisplayContentsStyle(*node_)
                       ? std::max(progress_, Progress::kHandledNode)
                       : Progress::kHandledChildren;
-    } else if (node_->IsElementNode() && HidesContent(layout_object->Style())) {
+    } else if (node_->IsElementNode() &&
+               HidesContent(static_cast<const Element&>(*node_),
+                            layout_object->Style())) {
       // If an element is locked, we shouldn't recurse down into its children
       // since they might not have up-to-date layout.
       progress_ = Progress::kHandledChildren;

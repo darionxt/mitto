@@ -31,6 +31,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_strategy.h"
@@ -71,8 +72,11 @@ bool IsSVGElement(const Node& node) {
              html_names::kSvgNamespace;
 }
 
+// Neither `visibility` nor `content-visibility` hides it.
 bool IsVisible(const LayoutObject& layout_object) {
-  return layout_object.Style().Visibility() == EVisibility::kVisible;
+  const Node* const node = layout_object.GetNode();
+  return layout_object.Style().Visibility() == EVisibility::kVisible &&
+         !(node && IsInOpenHiddenContent(*node));
 }
 
 // Whether the box of `node` has something that a user can select. A node of no
@@ -536,7 +540,8 @@ bool HasRenderedNonAnonymousDescendantsWithHeight(
         return true;
       }
     } else if (const auto* const box = DynamicTo<LayoutBox>(descendant)) {
-      if (HasLogicalHeight(*box) && !box->ChildLayoutBlockedByDisplayLock()) {
+      if (HasLogicalHeight(*box) && !box->ChildLayoutBlockedByDisplayLock() &&
+          !box->ChildPaintBlockedByDisplayLock()) {
         return true;
       }
     } else if (const auto* const inline_object =

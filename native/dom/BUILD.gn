@@ -1722,6 +1722,7 @@ executable("dom_test") {
     "//mitto/test/dom/flat_tree_test.cc",
     "//mitto/test/dom/focus_test.cc",
     "//mitto/test/dom/frame_set_layout_test.cc",
+    "//mitto/test/dom/hidden_content_test.cc",
     "//mitto/test/dom/hit_testing_bidi_test.cc",
     "//mitto/test/dom/inline_caret_position_test.cc",
     "//mitto/test/dom/input_event_prediction_test.cc",

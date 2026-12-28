@@ -300,9 +300,9 @@ void ElementInnerTextCollector::ProcessNode(const Node& node) {
   }
 
   // 2. If the node is display locked, then we should not process it or its
-  // children, since they are not visible or accessible via innerText. What a
-  // locked element holds has no box here, and so gives nothing.
-  if (node.IsElementNode() && HidesContent(*style)) {
+  // children, since they are not visible or accessible via innerText.
+  if (node.IsElementNode() &&
+      HidesContent(static_cast<const Element&>(node), *style)) {
     return;
   }
 

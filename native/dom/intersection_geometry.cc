@@ -36,6 +36,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_places.h"
@@ -143,13 +144,17 @@ gfx::RectF InitializeTargetRect(const LayoutObject& target,
   return gfx::RectF(To<LayoutText>(target).PhysicalLinesBoundingBox());
 }
 
-// IntersectionGeometry::GetTargetLayoutObject(): what hides its content, as a
-// closed details does, leaves that no box.
+// IntersectionGeometry::GetTargetLayoutObject(): what is hidden has no box, or
+// one that only a read of its geometry has given it.
 const LayoutObject* GetTargetLayoutObject(const Element& target_element) {
   const LayoutObject* const target =
       target_element.IsConnected() ? target_element.GetLayoutObject() : nullptr;
   if (!target ||
       !(target->IsBoxModelObject() || target->IsText() || target->IsSVG())) {
+    return nullptr;
+  }
+  if (MayBeInHiddenContent(target_element) &&
+      IsInHiddenContentCrossingFrames(const_cast<Element&>(target_element))) {
     return nullptr;
   }
   return target;

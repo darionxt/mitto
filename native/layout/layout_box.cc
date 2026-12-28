@@ -435,7 +435,8 @@ bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
   return style.ContentVisibility() == EContentVisibility::kHidden &&
          (!style.IsDisplayTableType() ||
           style.Display() == EDisplay::kTableCell) &&
-         style.Display() != EDisplay::kRubyText;
+         style.Display() != EDisplay::kRubyText &&
+         !ChildPaintBlockedByDisplayLock();
 }
 
 LayoutUnit LayoutBox::OverrideIntrinsicContentInlineSize() const {

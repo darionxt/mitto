@@ -113,6 +113,7 @@
 #include <vector>
 
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
@@ -359,7 +360,7 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 
 void UpdateStyleAndLayoutForNode(const Node& node) {
   if (node.IsConnected()) {
-    node.GetDocument().UpdateStyleAndLayout();
+    node.GetDocument().UpdateStyleAndLayoutForNode(node);
   }
 }
 
@@ -447,11 +448,11 @@ DOMRect* Element::GetBoundingClientRectForBinding() {
 
 bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
   // content-visibility: auto locks nothing here, as it is as visible, so the
-  // option asks for nothing more, and what an ancestor's hidden hides has no
-  // box.
+  // option asks for nothing more. What an ancestor's hidden hides has no box,
+  // or shows nothing of it.
   UpdateStyleAndLayoutTreeForNode(*this);
 
-  if (!GetLayoutObject()) {
+  if (!GetLayoutObject() || IsInOpenHiddenContent(*this)) {
     return false;
   }
 

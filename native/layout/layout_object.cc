@@ -762,6 +762,11 @@ Element* LayoutObject::GetElement() const {
   return node && node->IsElementNode() ? static_cast<Element*>(node) : nullptr;
 }
 
+bool LayoutObject::ChildPaintBlockedByDisplayLock() const {
+  const Node* const node = GetNode();
+  return node && node->BoxState().is_hidden_content_open;
+}
+
 Document& LayoutObject::GetDocument() const {
   CHECK(node_);
   return node_->GetDocument();

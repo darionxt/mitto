@@ -313,13 +313,46 @@ bool NeedsReinsertLayoutTree(const ComputedStyle& old_style,
 
 }  // namespace
 
-bool HidesContent(const ComputedStyle& style) {
-  return style.ContentVisibility() == EContentVisibility::kHidden &&
-         style.Display() != EDisplay::kContents &&
-         !style.IsNonAtomicInlineDisplayType() &&
-         (!style.IsDisplayTableType() ||
-          style.Display() == EDisplay::kTableCell) &&
-         style.Display() != EDisplay::kRubyText;
+namespace {
+
+// Whether `element` hides its content whatever its `display` is: a replaced
+// element without fallback content, a form control or an element of SVG.
+bool HidesContentWithAnyDisplay(const Element& element) {
+  if (IsSVGElement(&element)) {
+    return true;
+  }
+  if (!element.IsHTMLElement()) {
+    return false;
+  }
+  if (element.HasHTMLTagName(u"object")) {
+    return !static_cast<const HTMLPlugInElement&>(element)
+                .UsesFallbackContent();
+  }
+  return element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"canvas") ||
+         element.HasHTMLTagName(u"audio") || element.HasHTMLTagName(u"video") ||
+         element.HasHTMLTagName(u"iframe") ||
+         element.HasHTMLTagName(u"frame") || element.HasHTMLTagName(u"embed") ||
+         (static_cast<const HTMLElement&>(element).IsFormControlElement() &&
+          !element.HasHTMLTagName(u"output"));
+}
+
+}  // namespace
+
+bool HidesContent(const Element& element, const ComputedStyle& style) {
+  if (style.ContentVisibility() != EContentVisibility::kHidden ||
+      style.Display() == EDisplay::kContents) {
+    return false;
+  }
+  return HidesContentWithAnyDisplay(element) ||
+         (!style.IsNonAtomicInlineDisplayType() &&
+          (!style.IsDisplayTableType() ||
+           style.Display() == EDisplay::kTableCell) &&
+          style.Display() != EDisplay::kRubyText);
+}
+
+bool KeepsContentShut(const Element& element, const ComputedStyle& style) {
+  return HidesContent(element, style) &&
+         !element.BoxState().is_hidden_content_open;
 }
 
 namespace {
@@ -412,6 +445,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_images_);
   visitor->Trace(sized_container_);
   visitor->Trace(fieldsets_);
+  visitor->Trace(opened_);
   visitor->Trace(body_of_root_);
   visitor->Trace(innermost_hiding_element_);
   visitor->Trace(positioned_element_);
@@ -433,6 +467,11 @@ bool BoxTree::Update() {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
+  while (!opened_.empty()) {
+    opened_.back()->BoxState().is_hidden_content_open = false;
+    opened_.pop_back();
+  }
+  has_hidden_content_ = false;
   has_failed_image_ = false;
   has_list_items_ = false;
   has_quotes_ = false;
@@ -485,6 +524,45 @@ void BoxTree::InvalidatePositionTry() {
                             })) {
       object->SetNeedsLayout();
     }
+  }
+}
+
+bool BoxTree::OpenHiddenContentAround(const Node& node, bool includes_self) {
+  if (!has_hidden_content_) {
+    return false;
+  }
+  std::vector<Element*> around;
+  for (Element* element =
+           includes_self && node.IsElementNode()
+               ? const_cast<Element*>(static_cast<const Element*>(&node))
+               : node.FlatTreeParentElement();
+       element; element = element->FlatTreeParentElement()) {
+    around.push_back(element);
+  }
+  bool did_open = false;
+  // From the outermost in, as those in one have a style only once it is open.
+  for (Element* const element : base::Reversed(around)) {
+    const ComputedStyle* const style = element->BoxStyle();
+    if (!style) {
+      // It is in `display: none`, or in a closed <details>.
+      break;
+    }
+    if (KeepsContentShut(*element, *style)) {
+      element->BoxState().is_hidden_content_open = true;
+      opened_.push_back(element);
+      style_engine_->UpdateStylesInHiddenContent(*element, *this);
+      did_open = true;
+    }
+  }
+  return did_open;
+}
+
+void BoxTree::RebuildOpenHiddenContent() {
+  view_->DropHitTestLayers();
+  Rebuild();
+  UpdateGeneratedTexts();
+  if (style_engine_->StyleAffectedByLayout()) {
+    LoadFontsIn(*view_);
   }
 }
 
@@ -626,8 +704,7 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
   return true;
 }
 
-void BoxTree::DidUpdateStylesInLayout(const Element& element) {
-  Rebuild(&element);
+void BoxTree::UpdateGeneratedTexts() {
   Element& root = *document_->DocumentElement();
   if (has_list_items_) {
     list_item_ordinal::Numbering numbering;
@@ -637,7 +714,12 @@ void BoxTree::DidUpdateStylesInLayout(const Element& element) {
     UpdateQuotes(root, /*depth=*/0);
   }
   UpdateCounters(/*is_document_attached=*/false);
-  if (&element == &root) {
+}
+
+void BoxTree::DidUpdateStylesInLayout(const Element& element) {
+  Rebuild(&element);
+  UpdateGeneratedTexts();
+  if (&element == document_->DocumentElement()) {
     PropagateStyleToViewport();
   }
 }
@@ -758,12 +840,12 @@ void BoxTree::FontsDidChange(fonts::FontInvalidationReason reason) {
   }
 }
 
-void BoxTree::Detach() {
+void BoxTree::Detach(DetachKind kind) {
   view_->DropHitTestLayers();
   view_->DisposeScrollableArea();
   if (Element* const root = document_->DocumentElement()) {
     // The hover is the document's, and no hit test has ended it.
-    DetachLayoutTree(*root, DetachKind::kForNewPlace);
+    DetachLayoutTree(*root, kind);
   }
   document_->BoxState().box = nullptr;
 }
@@ -771,7 +853,28 @@ void BoxTree::Detach() {
 void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
-  const bool hides_content = HidesContent(style);
+  if (has_hidden_content_ && pseudo_class_state::IsInTopLayer(element) &&
+      WasHiddenByAncestor(element, kPseudoIdNone)) {
+    // Element::ShouldStoreComputedStyle(): its box would not be in the content
+    // that is hidden, so it gets none when that is opened.
+    DidLoseStyle(element);
+    children.clear();
+    return;
+  }
+  if (HidesContent(element, style)) {
+    has_hidden_content_ = true;
+  } else {
+    // A read may have opened it before a layout gave it this style.
+    element.BoxState().is_hidden_content_open = false;
+  }
+  const bool hides_content = KeepsContentShut(element, style);
+  if (hides_content && element.BoxStyle() &&
+      !HidesContent(element, *element.BoxStyle())) {
+    if (FrameScrolling* const frame_scrolling =
+            document_->ExistingFrameScrolling()) {
+      frame_scrolling->WillHideContentOf(element);
+    }
+  }
   if (element.HasHTMLTagName(u"fieldset")) {
     fieldsets_.push_back(&element);
   }
@@ -1067,7 +1170,7 @@ bool HidesDetailsContent(Element& element) {
   const ComputedStyle* const content_style =
       element.GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
           element, kPseudoIdDetailsContent, /*argument=*/{});
-  return content_style && HidesContent(*content_style);
+  return content_style && HidesContent(element, *content_style);
 }
 
 // The same as the last update of the boxes had it.
@@ -1081,7 +1184,7 @@ bool HidDetailsContentByLastStyle(Element& element) {
           element.GetPseudoElementStyles()) {
     const auto it = styles->find({kPseudoIdDetailsContent, std::u16string()});
     if (it != styles->end() && it->second) {
-      return HidesContent(*it->second);
+      return HidesContent(element, *it->second);
     }
   }
   return HidesDetailsContent(element);
@@ -1091,7 +1194,7 @@ bool HidDetailsContentByLastStyle(Element& element) {
 bool HidesChild(Element& element,
                 const ComputedStyle& style,
                 const Element& child) {
-  return HidesContent(style) ||
+  return HidesContent(element, style) ||
          (HidesDetailsContent(element) &&
           UserAgentPartAround(element, child) == kPseudoIdDetailsContent);
 }
@@ -1108,7 +1211,7 @@ bool IsHiddenByStyles(Element& element,
   for (Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
     if (const ComputedStyle* const style = style_of(*ancestor)) {
-      if ((child || counts) && HidesContent(*style)) {
+      if ((child || counts) && HidesContent(*ancestor, *style)) {
         return true;
       }
       if (child && hides_details_content(*ancestor) &&
@@ -1136,9 +1239,9 @@ const ComputedStyle* LastStyleOf(const Element& element) {
              : nullptr;
 }
 
-// The element that holds the frame of `element`'s document, or null.
-Element* FrameOwnerOf(const Element& element) {
-  const Window* const window = element.GetDocument().DefaultView();
+// The element that holds the frame of `node`'s document, or null.
+Element* FrameOwnerOf(const Node& node) {
+  const Window* const window = node.GetDocument().DefaultView();
   const Frame* const frame = window ? window->GetFrame() : nullptr;
   return frame ? frame->Owner() : nullptr;
 }
@@ -1165,14 +1268,32 @@ bool IsInHiddenContentCrossingFrames(Element& element) {
   // their documents need not have boxes.
   for (Element* owner = FrameOwnerOf(element); owner;
        owner = FrameOwnerOf(*owner)) {
-    // DisplayLockContext::ShouldForceUnlock() lets a frame's element hide it
-    // with any `display`, unlike HidesContent().
-    if (const ComputedStyle* const style = LastStyleOf(*owner);
-        style && style->ContentVisibility() == EContentVisibility::kHidden) {
+    if (IsHiddenByStyles(*owner, /*counts=*/true, &LastStyleOf,
+                         &HidDetailsContentByLastStyle)) {
       return true;
     }
-    if (IsHiddenByStyles(*owner, /*counts=*/false, &LastStyleOf,
-                         &HidDetailsContentByLastStyle)) {
+  }
+  return false;
+}
+
+bool MayBeInHiddenContent(const Node& node) {
+  for (const Node* current = &node; current; current = FrameOwnerOf(*current)) {
+    if (const BoxTree* const box_tree = current->GetDocument().GetBoxTree();
+        box_tree && box_tree->HasHiddenContent()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool IsInOpenHiddenContent(const Node& node) {
+  const BoxTree* const box_tree = node.GetDocument().GetBoxTree();
+  if (!box_tree || !box_tree->HasOpenHiddenContent()) {
+    return false;
+  }
+  for (const Element* element = node.FlatTreeParentElement(); element;
+       element = element->FlatTreeParentElement()) {
+    if (element->BoxState().is_hidden_content_open) {
       return true;
     }
   }
@@ -1243,16 +1364,16 @@ void BoxTree::UpdateStylesInHiddenContent(Element& element) {
 bool BoxTree::EraseHiddenContent(Element& element,
                                  const ComputedStyle& style,
                                  std::vector<Node*>& children) {
-  bool& hides_details_content = element.BoxState().hides_details_content;
-  hides_details_content = false;
-  if (HidesContent(style)) {
+  NodeBoxState& state = element.BoxState();
+  state.hides_details_content = false;
+  if (KeepsContentShut(element, style)) {
     children.clear();
     return true;
   }
   if (!HidesDetailsContent(element)) {
     return false;
   }
-  hides_details_content = true;
+  state.hides_details_content = true;
   std::erase_if(children, [&element](Node* child) {
     return !child->IsElementNode() ||
            UserAgentPartAround(element, static_cast<Element&>(*child)) ==
@@ -1637,10 +1758,11 @@ bool IsInHiddenContent(const Element& element) {
        parent = parent->FlatTreeParentElement()) {
     const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
     if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
-        (style && ((HidesContent(*style) && !IsHiddenUntilFound(*parent)) ||
-                   // LayoutTableColumn::IsChildAllowed().
-                   style->Display() == EDisplay::kTableColumn ||
-                   style->Display() == EDisplay::kTableColumnGroup))) {
+        (style &&
+         ((KeepsContentShut(*parent, *style) && !IsHiddenUntilFound(*parent)) ||
+          // LayoutTableColumn::IsChildAllowed().
+          style->Display() == EDisplay::kTableColumn ||
+          style->Display() == EDisplay::kTableColumnGroup))) {
       return true;
     }
   }
@@ -1651,7 +1773,8 @@ bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   const ComputedStyle& style = box.Style();
   return CanMatchSizeContainerQueries(element, style) &&
          // A display lock keeps styles from it before its container does.
-         !HidesContent(style) && box.ShouldApplyInlineSizeContainment() &&
+         !KeepsContentShut(element, style) &&
+         box.ShouldApplyInlineSizeContainment() &&
          !traversal::IsRenderedInTopLayer(element, style) &&
          // Their boxes are beside the container's, so layout may not make them.
          !style.GetScrollMarkerGroup() &&
@@ -1681,7 +1804,8 @@ bool HasCountersInside(const Element& element) {
       if (static_cast<const PseudoElement&>(child_element).HasCounters()) {
         return true;
       }
-    } else if (!(child_element.GetLayoutObject() && HidesContent(*style)) &&
+    } else if (!(child_element.GetLayoutObject() &&
+                 KeepsContentShut(child_element, *style)) &&
                HasCountersInside(child_element)) {
       return true;
     }
@@ -1710,7 +1834,7 @@ void BoxTree::UpdateCounters(Element& element,
   if (box && context.IsAttaching() && element.GetPseudoId() == kPseudoIdNone) {
     // Element::AttachLayoutTree() comes to EnterObject() only where it goes on
     // to the content.
-    if (HidesContent(box->Style())) {
+    if (HidesContent(element, box->Style())) {
       return;
     }
     if (HasContentThatWaits(element, *box)) {

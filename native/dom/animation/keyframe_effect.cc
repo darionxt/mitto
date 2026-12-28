@@ -59,6 +59,7 @@
 #include "mitto/dom/animation/keyframe.h"
 #include "mitto/dom/animation/timing_calculations.h"
 #include "mitto/dom/animation/timing_input.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_element.h"
@@ -162,9 +163,11 @@ bool IsPropertyForCompositor(const CssPropertyName& property,
 }
 
 // Whether nothing of what is in a box is painted: in what SVG never draws, in
-// an svg without a size or with an empty viewBox, and in an empty scroller.
+// an svg without a size or with an empty viewBox, in an empty scroller, and in
+// what `content-visibility` hides.
 bool HidesContent(const LayoutObject& object) {
-  if (object.IsSVGHiddenContainer()) {
+  if (object.IsSVGHiddenContainer() ||
+      object.ChildPaintBlockedByDisplayLock()) {
     return true;
   }
   if ((object.IsSVGRoot() || object.IsSVGViewportContainer()) &&
@@ -472,6 +475,9 @@ bool KeyframeEffect::IsForCompositor() const {
 // stroke. A box too far outside of the viewport to be painted counts here.
 bool KeyframeEffect::IsTargetPainted() const {
   const LayoutObject* const target = effect_target_->GetLayoutObject();
+  if (IsInOpenHiddenContent(*effect_target_)) {
+    return false;
+  }
   // HTML in a <foreignObject> is in what is around that too.
   for (const LayoutObject* object = target; object && object->Parent();
        object = object->Parent()) {

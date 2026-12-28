@@ -54,7 +54,7 @@ class BoxedDocument {
 
   // An update alone.
   void Update() const { tree_->Update(); }
-  void Detach() const { tree_->Detach(); }
+  void Detach() const { tree_->Detach(DetachKind::kForNewPlace); }
 
   // The box of an element after layout, such as "30x40@8,0", in a view of
   // `width`.
