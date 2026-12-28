@@ -1,0 +1,23 @@
+{
+ "chrome": "Chrome/157.0.8103.79",
+ "cases": {
+  "the text of a summary": "open",
+  "a text field in a summary": "closed",
+  "a search field in a summary": "closed",
+  "a password field in a summary": "closed",
+  "a number field in a summary": "closed",
+  "a date field in a summary": "closed",
+  "a slider in a summary": "closed",
+  "a checkbox in a summary": "closed",
+  "a textarea in a summary": "closed",
+  "a button in a summary": "closed",
+  "text in a button in a summary": "closed",
+  "an output in a summary": "closed",
+  "text in an output in a summary": "open",
+  "a label in a summary": "closed",
+  "a link in a summary": "closed",
+  "a shadow tree in a summary": "open",
+  "a button's text in a shadow tree in a summary": "closed",
+  "a shadow tree in a label in a summary": "closed"
+ }
+}
