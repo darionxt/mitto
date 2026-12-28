@@ -1343,10 +1343,11 @@ TEST(BoxTreeTest, SizeOfContainerThatCannotContainIt) {
   const BoxedDocument document(
       u"<!DOCTYPE html><style>#e { top: 3px }"
       u"@container (width > 100px) { #e { top: 1px } }"
-      u"@container (width <= 100px) { #e { top: 2px } }</style>"
-      u"<div id=o style='width: 200px'>"
+      u"@container (width <= 100px) { #e { top: 2px } }"
+      u".inside #e { left: 1px } .beside #o { left: 1px }</style>"
+      u"<section id=r><div id=o style='width: 200px'>"
       u"<div id=c style='container-type: inline-size'><p><b id=e></b></p></div>"
-      u"</div>");
+      u"</div></section>");
   const auto expect = [&](std::string_view before, std::string_view after) {
     document.Update();
     EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), before), before);
@@ -1380,6 +1381,18 @@ TEST(BoxTreeTest, SizeOfContainerThatCannotContainIt) {
     start();
     document.SetStyle(u"c", base::StrCat({style, u"; color: red"}));
     expect("top: 3px", "top: 3px");
+
+    // A class around the container, for a rule about what is in it or not.
+    start();
+    document.SetStyle(u"c", style);
+    document.SetClass(u"r", u"inside");
+    expect("top: 3px", "top: 3px");
+    document.SetClass(u"r", u"");
+    start();
+    document.SetStyle(u"c", style);
+    document.SetClass(u"r", u"beside");
+    expect("top: 1px", kept);
+    document.SetClass(u"r", u"");
   }
 }
 
