@@ -18,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/time/time.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -63,6 +64,10 @@ class PointerEventFactory {
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events,
       Window* window);
+
+  // CreatePointerCancelEvent(): the mouse gives no more events, as a drag has
+  // it.
+  PointerEvent* CreateCancel(base::TimeTicks time_stamp);
 
   // CreatePointerEventFrom(): an event `type` for `pointer_event`, such as a
   // boundary event.

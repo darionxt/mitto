@@ -365,12 +365,34 @@ void StyleImages::AddRequestsOf(const ComputedStyle& style) {
   std::ranges::move(documents, std::back_inserter(requests_));
 }
 
-bool StyleImages::NamesNew(const ComputedStyle& style) const {
+void StyleImages::KeepImagesOf(const ComputedStyle& old_style,
+                               const ComputedStyle& style) {
+  Requests old_requests;
+  AddAllOf(old_style, old_requests);
   Requests requests;
+  AddAllOf(style, requests);
+  if (old_requests.size() != requests.size()) {
+    return;
+  }
+  for (size_t i = 0; i < requests.size(); ++i) {
+    const CssUriValue& old_url = *old_requests[i].url;
+    if (HasAskedFor(old_url) && !by_value_.contains(requests[i].url.get())) {
+      AddImageOf(requests[i].url, ResourceOf(old_url));
+    }
+  }
+}
+
+void StyleImages::AddAllOf(const ComputedStyle& style,
+                           Requests& requests) const {
   for (const CssPropertyId property : kImageProperties) {
     AddImagesOf(property, style, requests);
   }
   AddFiltersOf(style, requests);
+}
+
+bool StyleImages::NamesNew(const ComputedStyle& style) const {
+  Requests requests;
+  AddAllOf(style, requests);
   return std::ranges::any_of(requests, [this](const Request& request) {
     return !by_value_.contains(request.url.get());
   });
@@ -703,9 +725,14 @@ void StyleImages::Load(const Request& request) {
       resource = Fetch(request, params);
     }
   }
+  AddImageOf(request.url, resource);
+}
+
+void StyleImages::AddImageOf(scoped_refptr<const CssUriValue> url,
+                             Resource* resource) {
+  by_value_[url.get()] = images_.size();
   auto* const image =
-      bindings::MakeGarbageCollected<Image>(request.url, resource);
-  by_value_[request.url.get()] = images_.size();
+      bindings::MakeGarbageCollected<Image>(std::move(url), resource);
   images_.push_back(image);
   if (resource) {
     resource->AddClient(image);

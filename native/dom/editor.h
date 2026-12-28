@@ -127,6 +127,8 @@ class Editor final : public cppgc::GarbageCollected<Editor> {
   // An edit was made, which leaves nothing to make again unless Redo() made it.
   void RegisterUndoStep(UndoStep& step);
   void RegisterRedoStep(UndoStep& step);
+  // A step that is here has another ending selection.
+  static void DidSetEndingSelection(const UndoStep& step);
   // `element`, which an edit that is here was in, leaves its tree, and what was
   // done in it can't be undone, but in design mode, where it may come back.
   void ElementRemoved(Element& element);

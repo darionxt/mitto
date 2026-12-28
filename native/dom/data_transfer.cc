@@ -54,20 +54,33 @@
 
 #include "mitto/dom/data_transfer.h"
 
+#include <algorithm>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/check.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_data_transfer.h"
 #include "mitto/dom/data_object_item.h"
 #include "mitto/dom/data_transfer_item_list.h"
+#include "mitto/dom/drag_operation.h"
+#include "mitto/dom/editing_forward.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/file.h"
 #include "mitto/dom/file_list.h"
+#include "mitto/dom/frame_selection.h"
+#include "mitto/dom/markup_serializer.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/selection_template.h"
+#include "mitto/dom/text_iterator.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
+#include "url/gurl.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -76,6 +89,7 @@ namespace {
 
 constexpr char16_t kMimeTypePlainText[] = u"text/plain";
 constexpr char16_t kMimeTypeUriList[] = u"text/uri-list";
+constexpr char16_t kMimeTypeHtml[] = u"text/html";
 
 // WTF's IsSpaceOrNewline(), which String::StripWhiteSpace() strips: ASCII
 // whitespace, and above it the characters whose bidirectional class is
@@ -139,6 +153,115 @@ std::u16string ConvertURIListToURL(std::u16string_view uri_list) {
     }
   }
   return std::u16string();
+}
+
+// NormalizeLineEndingsToCrLf(), and ReplaceNBSPWithSpace() with it.
+std::u16string NormalizeForClipboard(std::u16string_view text) {
+  std::u16string result;
+  result.reserve(text.size());
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '\r' || text[i] == '\n') {
+      if (text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n') {
+        ++i;
+      }
+      result += u"\r\n";
+    } else {
+      result += text[i] == 0xA0 ? u' ' : text[i];
+    }
+  }
+  return result;
+}
+
+// ConvertEffectAllowedToDragOperationsMask(), and ConvertDragOperationsMask-
+// ToEffectAllowed() below.
+std::optional<DragOperationsMask> ConvertEffectAllowedToDragOperationsMask(
+    std::u16string_view effect) {
+  // Values specified in
+  // https://html.spec.whatwg.org/multipage/dnd.html#dom-datatransfer-effectallowed
+  if (effect == u"uninitialized" || effect == u"all") {
+    return kDragOperationEvery;
+  }
+  if (effect == u"none") {
+    return kDragOperationNone;
+  }
+  if (effect == u"copy") {
+    return kDragOperationCopy;
+  }
+  if (effect == u"link") {
+    return kDragOperationLink;
+  }
+  if (effect == u"move") {
+    return kDragOperationMove;
+  }
+  if (effect == u"copyLink") {
+    return kDragOperationCopy | kDragOperationLink;
+  }
+  if (effect == u"copyMove") {
+    return kDragOperationCopy | kDragOperationMove;
+  }
+  if (effect == u"linkMove") {
+    return kDragOperationLink | kDragOperationMove;
+  }
+  return std::nullopt;
+}
+
+std::u16string ConvertDragOperationsMaskToEffectAllowed(
+    DragOperationsMask operations) {
+  const bool moves = operations & kDragOperationMove;
+  const bool copies = operations & kDragOperationCopy;
+  const bool links = operations & kDragOperationLink;
+  if (moves && copies && links) {
+    return u"all";
+  }
+  if (moves && copies) {
+    return u"copyMove";
+  }
+  if (moves && links) {
+    return u"linkMove";
+  }
+  if (copies && links) {
+    return u"copyLink";
+  }
+  if (moves) {
+    return u"move";
+  }
+  if (copies) {
+    return u"copy";
+  }
+  if (links) {
+    return u"link";
+  }
+  return u"none";
+}
+
+std::u16string ConvertEffectAllowedToDropEffect(
+    std::u16string_view effect_allowed) {
+  const DragOperationsMask mask =
+      ConvertEffectAllowedToDragOperationsMask(effect_allowed)
+          .value_or(kDragOperationNone);
+  // The spec [1] doesn't define a specific order drop effects should be
+  // prioritized in, and leaves it up to user agents to adapt to their
+  // platform's convention.
+  // [1] https://html.spec.whatwg.org/multipage/dnd.html#the-dragevent-interface
+  // For example, if `effectAllowed` is "all", the entry in the spec table
+  // mentions that `dropEffect` should be:
+  // > "copy", or, if appropriate, either "link" or "move"
+  // In desktop platforms, the usual expectation is that when you drag something
+  // within the file system it will be moved (if it's on the same disk).
+  // This ordering matches `DragController::DefaultOperationForDrag`.
+  if (mask == kDragOperationEvery) {
+    return u"copy";
+  }
+  if (mask & kDragOperationMove) {
+    return u"move";
+  }
+  if (mask & kDragOperationCopy) {
+    return u"copy";
+  }
+  if (mask & kDragOperationLink) {
+    return u"link";
+  }
+  return u"none";
 }
 
 }  // namespace
@@ -220,14 +343,7 @@ void DataTransfer::SetEffectAllowed(const std::u16string& effect) {
   // The attribute must ignore any attempts to set it to a value other than
   // none, copy, copyLink, copyMove, link, linkMove, move, all, and
   // uninitialized.
-  static constexpr std::u16string_view kEffects[] = {
-      u"none",     u"copy", u"copyLink", u"copyMove",     u"link",
-      u"linkMove", u"move", u"all",      u"uninitialized"};
-  bool valid = false;
-  for (const std::u16string_view allowed : kEffects) {
-    valid = valid || effect == allowed;
-  }
-  if (!valid) {
+  if (!ConvertEffectAllowedToDragOperationsMask(effect)) {
     return;
   }
 
@@ -329,11 +445,8 @@ FileList* DataTransfer::Files() const {
 void DataTransfer::SetDragImage(Element* image, int32_t, int32_t) {
   DCHECK(image);
 
-  // A drag image is a drag's, which comes with input (roadmap, M9); one
-  // that a page made takes none.
-  if (!IsForDragAndDrop()) {
-    return;
-  }
+  // Nobody sees the image that goes with the mouse, and no script can tell
+  // whether there is one.
 }
 
 bool DataTransfer::CanReadTypes() const {
@@ -349,6 +462,71 @@ bool DataTransfer::CanReadData() const {
 
 bool DataTransfer::CanWriteData() const {
   return policy_ == DataTransferAccessPolicy::kWritable;
+}
+
+void DataTransfer::SetAccessPolicy(DataTransferAccessPolicy policy) {
+  // once you go numb, can never go back
+  DCHECK(policy_ != DataTransferAccessPolicy::kNumb ||
+         policy == DataTransferAccessPolicy::kNumb);
+  policy_ = policy;
+}
+
+DragOperationsMask DataTransfer::SourceOperation() const {
+  const std::optional<DragOperationsMask> operations =
+      ConvertEffectAllowedToDragOperationsMask(effect_allowed_);
+  CHECK(operations);
+  return *operations;
+}
+
+DragOperation DataTransfer::DestinationOperation() const {
+  DCHECK(DropEffectIsInitialized());
+  return static_cast<DragOperation>(
+      ConvertEffectAllowedToDragOperationsMask(drop_effect_)
+          .value_or(kDragOperationNone));
+}
+
+void DataTransfer::SetSourceOperation(DragOperationsMask operations) {
+  effect_allowed_ = ConvertDragOperationsMaskToEffectAllowed(operations);
+}
+
+void DataTransfer::SetDestinationOperationFromEffectAllowed() {
+  SetDropEffect(ConvertEffectAllowedToDropEffect(effect_allowed_));
+}
+
+void DataTransfer::SetDestinationOperation(DragOperation operation) {
+  SetDropEffect(ConvertDragOperationsMaskToEffectAllowed(
+      static_cast<DragOperationsMask>(operation)));
+}
+
+void DataTransfer::WriteUrl(const Node& node, const GURL& url) {
+  DCHECK(!url.is_empty());
+
+  const std::u16string text = base::UTF8ToUTF16(url.possibly_invalid_spec());
+  data_object_->SetData(kMimeTypeUriList, text);
+
+  // The URL can also be used as plain text.
+  data_object_->SetData(kMimeTypePlainText, text);
+
+  // The URL can also be used as an HTML fragment.
+  data_object_->SetData(kMimeTypeHtml, SerializeNodeResolvingUrls(node));
+}
+
+void DataTransfer::DeclareAndWriteDragImage(const Element& element,
+                                            const GURL& link_url,
+                                            const GURL& image_url) {
+  data_object_->SetData(
+      kMimeTypeUriList,
+      base::UTF8ToUTF16((link_url.is_valid() ? link_url : image_url)
+                            .possibly_invalid_spec()));
+
+  // Put img tag on the clipboard referencing the image
+  data_object_->SetData(kMimeTypeHtml, SerializeNodeResolvingUrls(element));
+}
+
+void DataTransfer::WriteSelection(const FrameSelection& selection) {
+  data_object_->SetData(
+      kMimeTypePlainText,
+      NormalizeForClipboard(ClipboardText(selection.GetSelectionInDomTree())));
 }
 
 DataTransferItemList* DataTransfer::Items() {

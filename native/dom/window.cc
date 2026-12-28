@@ -1084,8 +1084,9 @@ void Window::RequestResize(bindings::ExceptionState& exception_state) {
 
 mitto::Performance* Window::Performance() {
   if (!performance_) {
-    performance_ = Performance::Create(TimeOrigin(), &GetDocumentLoadTiming(),
-                                       CrossOriginIsolatedCapability());
+    performance_ =
+        Performance::Create(*this, TimeOrigin(), &GetDocumentLoadTiming(),
+                            CrossOriginIsolatedCapability());
   }
   return performance_.Get();
 }

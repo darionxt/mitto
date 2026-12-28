@@ -4,6 +4,75 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+// reserved.
+//
+// Portions are Copyright (C) 1998 Netscape Communications Corporation.
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@web.de>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation; either
+// version 2.1 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA
+//
+// Alternatively, the contents of this file may be used under the terms
+// of either the Mozilla Public License Version 1.1, found at
+// http://www.mozilla.org/MPL/ (the "MPL") or the GNU General Public
+// License Version 2.0, found at http://www.fsf.org/copyleft/gpl.html
+// (the "GPL"), in which case the provisions of the MPL or the GPL are
+// applicable instead of those above.  If you wish to allow use of your
+// version of this file only under the terms of one of those two
+// licenses (the MPL or the GPL) and not to allow others to use your
+// version of this file under the LGPL, indicate your decision by
+// deletingthe provisions above and replace them with the notice and
+// other provisions required by the MPL or the GPL, as the case may be.
+// If you do not delete the provisions above, a recipient may use your
+// version of this file under any of the LGPL, the MPL or the GPL.
+//
 // The spaces that Chrome paints boxes in, and the clips that it paints them
 // through, for what maps coordinates by them: Blink's paint property trees.
 //
@@ -13,6 +82,11 @@
 // Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper.h
 // Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper_transform_cache.cc
 // Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper_transform_cache.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer_clipper.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/clip_paint_property_node.h
+// Upstream: third_party/blink/renderer/platform/graphics/paint/effect_paint_property_node.h
 
 #ifndef MITTO_LAYOUT_PAINT_PROPERTIES_H_
 #define MITTO_LAYOUT_PAINT_PROPERTIES_H_
@@ -23,6 +97,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/map_coordinates_flags.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/transform.h"
@@ -30,6 +105,7 @@
 
 namespace mitto {
 
+class InkOverflow;
 class LayoutBox;
 class LayoutBoxModelObject;
 class LayoutObject;
@@ -39,9 +115,6 @@ class LayoutView;
 // LocalFrame::OwnerLayoutObject(): the box of the element that holds the frame
 // of `view`'s document, or null for the outermost document.
 const LayoutBox* OwnerLayoutBox(const LayoutView& view);
-// The view of the outermost document around that of `object`, or null if one of
-// the frames between has no box, whose document so has none either.
-const LayoutView* OutermostView(const LayoutObject& object);
 
 // Blink makes the property trees of all boxes before it paints them. A Page
 // paints nothing, so this makes the part of them that something asks for: that
@@ -84,6 +157,10 @@ class PaintProperties {
     raw_ptr<const ClipNode> parent = nullptr;
     raw_ptr<const TransformNode> local_transform_space = nullptr;
     gfx::RectF rect;
+    // PixelMovingFilter(): the box whose filter moves what the clips below this
+    // one leave. Such a clip cuts nothing itself.
+    raw_ptr<const LayoutObject> filter = nullptr;
+    PhysicalOffset filter_paint_offset;
   };
 
   // PropertyTreeState, and where a box is in it.
@@ -112,21 +189,40 @@ class PaintProperties {
   // LayoutObject::MapToVisualRectInAncestorSpace() with kUseGeometryMapper:
   // what of `rect`, in the coordinates of `object`, shows in those of the
   // contents of `ancestor`, which may be in a document around that of `object`.
-  // False where a clip on the way takes it all.
+  // False where a clip on the way takes it all. With `ink_overflow` it is what
+  // the filters on the way make of the rect, as without kIgnoreFilters.
   bool MapToVisualRectInAncestorSpace(const LayoutObject& object,
                                       const LayoutBoxModelObject& ancestor,
                                       gfx::RectF& rect,
-                                      VisualRectFlags visual_rect_flags);
+                                      VisualRectFlags visual_rect_flags,
+                                      InkOverflow* ink_overflow = nullptr);
+
+  // PaintLayerClipper::CalculateBackgroundClipRectInternal() with
+  // kIgnoreOverflowClip: the clips of the boxes around `object`, and its own
+  // but for that of its overflow, in the coordinates of the box `container`
+  // around it, whose clips don't count. nullopt for none. For a box that clips
+  // its overflow it is what of its visual overflow they leave, outside of which
+  // nothing in it paints. It goes by the first fragment of each box.
+  std::optional<PhysicalRect> ClipRectInContainer(const LayoutObject& object,
+                                                  const LayoutObject& container,
+                                                  InkOverflow& ink_overflow);
 
   // The transform from the coordinates of `object` to those of the view of its
   // document, as LayoutObject::MapLocalToAncestor() with kUseGeometryMapper
   // gives it.
   gfx::Transform LocalToViewTransform(const LayoutObject& object);
-  // The transform from the coordinates of a view to those of the view of the
-  // outermost document around it, as LayoutView::MapAncestorToLocal() with
-  // kUseGeometryMapper and kTraverseDocumentBoundaries inverts it. Unlike what
-  // is in the view, it starts between two pixels where its frame's box does.
-  gfx::Transform ViewToOutermostViewTransform(const LayoutView& view);
+  // The transform from the coordinates of a view to those of `ancestor`, the
+  // view of a document around it or itself, as LayoutView::MapAncestorToLocal()
+  // with kUseGeometryMapper and kTraverseDocumentBoundaries inverts it. Unlike
+  // what is in the view, it starts between two pixels where its frame's box
+  // does.
+  gfx::Transform ViewToAncestorViewTransform(const LayoutView& view,
+                                             const LayoutView& ancestor);
+  // Whether between `object` and `view`, that of its document or one around
+  // that, nothing but 2D translations and proportional enlargements transforms
+  // it, as LayoutObject::HasDistortingVisualEffects() asks.
+  bool IsOnlyMovedOrEnlargedIn(const LayoutObject& object,
+                               const LayoutView& view);
   // ObjectPaintProperties::ReplacedContentTransform(): from the coordinates of
   // what is in an outermost svg to those that it is painted in itself.
   gfx::Transform ReplacedContentTransform(const LayoutSVGRoot& svg_root);
@@ -175,7 +271,16 @@ class PaintProperties {
       const ClipNode* descendant_clip,
       const State& ancestor,
       VisualRectFlags visual_rect_flags) const;
-  // GeometryMapper::LocalToAncestorVisualRect().
+  // ClipPaintPropertyNode::NearestPixelMovingFilterClip().
+  static const ClipNode* NearestFilterClip(const ClipNode* clip);
+  // GeometryMapper::LocalToAncestorVisualRect(), with the filters on the way
+  // for `ink_overflow`.
+  bool MapVisualRect(State local,
+                     const State& ancestor,
+                     gfx::RectF& rect,
+                     VisualRectFlags visual_rect_flags,
+                     InkOverflow* ink_overflow) const;
+  // The same without any filter.
   bool LocalToAncestorVisualRect(const State& local,
                                  const State& ancestor,
                                  gfx::RectF& rect,

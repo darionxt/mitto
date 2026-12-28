@@ -589,8 +589,13 @@ class RuleMatcher {
   // StyleResolver::MatchPresentationalHints().
   void MatchPresentationalHints() {
     constexpr CascadeOrigin kOrigin = CascadeOrigin::kAuthorPresentationalHint;
-    collector_.AddElementStyleProperties(PresentationAttributeStyle(element_),
-                                         kOrigin);
+    scoped_refptr<const CssPropertyValueSet> hints =
+        PresentationAttributeStyle(element_);
+    // The others are made anew each time, and have no image to load.
+    if (hints && hints == element_.HintsWithImage()) {
+      result_.DidMatchRule(*hints);
+    }
+    collector_.AddElementStyleProperties(std::move(hints), kOrigin);
     collector_.AddElementStyleProperties(
         AdditionalPresentationAttributeStyle(element_), kOrigin);
     if (HasDirectionAuto(element_)) {
@@ -1306,6 +1311,7 @@ scoped_refptr<const ComputedStyle> ResolveStyleFrom(
   ComputedStyleBuilder& builder = state.builder();
   ApplyInertness(&element, state);
 
+  builder.SetRulesHash(match_result.RulesHash());
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
   if (is_in_display_none || !HasBoxOrContents(element, builder)) {
     builder.SetIsEnsuredInDisplayNone();
@@ -1414,6 +1420,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyleFrom(
                                  engine, positioning, state, cascade)
             : AnimatedStyle::kNotAnimated;
     ApplyInertness(/*element=*/nullptr, state);
+    builder.SetRulesHash(match_result.RulesHash());
 
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,

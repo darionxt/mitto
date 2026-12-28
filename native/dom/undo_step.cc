@@ -64,6 +64,12 @@ void UndoStep::Append(SimpleEditCommand& command) {
   commands_.push_back(&command);
 }
 
+void UndoStep::Append(const UndoStep& step) {
+  for (size_t i = 0; i < step.commands_.size(); ++i) {
+    commands_.push_back(step.commands_[i]);
+  }
+}
+
 void UndoStep::DidChange(InputEvent::Kind kind,
                          const SelectionForUndoStep& selection) {
   DispatchInputEventEditableContentChanged(

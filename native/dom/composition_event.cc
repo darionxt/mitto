@@ -57,4 +57,8 @@ void CompositionEvent::InitCompositionEvent(const std::u16string& type,
   data_ = data;
 }
 
+bool CompositionEvent::IsCompositionEvent() const {
+  return true;
+}
+
 }  // namespace mitto

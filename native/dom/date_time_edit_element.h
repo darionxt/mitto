@@ -74,8 +74,11 @@ class DateTimeEditElement final : public HTMLDivElement {
     bool operator==(const Part&) const = default;
 
     bool is_field = false;
-    // What it has room for, first what it shows.
-    std::vector<std::u16string> texts;
+    // What it shows.
+    std::u16string text;
+    // What it has room for, in the order in which Blink measures it, which is
+    // that of the requests for the page's fonts.
+    std::vector<std::u16string> measured;
   };
 
   static DateTimeEditElement* Create(Document& document);

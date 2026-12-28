@@ -64,8 +64,11 @@ const ComputedStyle& ComputedStyle::Initial() {
 ComputedStyle::ComputedStyle() = default;
 
 ComputedStyle::ComputedStyle(const ComputedStyleGetters& builder,
-                             scoped_refptr<const ComputedStyle> base_style)
-    : ComputedStyleGetters(builder), base_style_(std::move(base_style)) {}
+                             scoped_refptr<const ComputedStyle> base_style,
+                             size_t rules_hash)
+    : ComputedStyleGetters(builder),
+      base_style_(std::move(base_style)),
+      rules_hash_(rules_hash) {}
 
 ComputedStyle::~ComputedStyle() = default;
 
@@ -75,7 +78,7 @@ bool ComputedStyle::operator==(const ComputedStyle& other) const {
 }
 
 ComputedStyleBuilder::ComputedStyleBuilder(const ComputedStyle& style)
-    : ComputedStyleBuilderBase(style) {}
+    : ComputedStyleBuilderBase(style), rules_hash_(style.RulesHash()) {}
 
 ComputedStyleBuilder::ComputedStyleBuilder(const ComputedStyle& initial_style,
                                            const ComputedStyle& parent_style,
@@ -92,7 +95,8 @@ ComputedStyleBuilder::ComputedStyleBuilder(const ComputedStyle& initial_style,
 ComputedStyleBuilder::~ComputedStyleBuilder() = default;
 
 scoped_refptr<const ComputedStyle> ComputedStyleBuilder::BuildStyle() const {
-  return base::WrapRefCounted(new ComputedStyle(*this, base_style_));
+  return base::WrapRefCounted(
+      new ComputedStyle(*this, base_style_, rules_hash_));
 }
 
 void ComputedStyleBuilder::SetBoxOrdinalGroup(unsigned ordinal_group) {

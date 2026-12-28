@@ -244,6 +244,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // Document::RequestResizeResponsiveIframe().
   void RequestResize(bindings::ExceptionState& exception_state);
   mitto::Performance* Performance() override;
+  // The same, or null before the first call.
+  mitto::Performance* ExistingPerformance() const { return performance_.Get(); }
   // The document's.
   CacheStorageHost* GetCacheStorageHost() const override;
   IndexedDbHost* GetIndexedDbHost() const override;

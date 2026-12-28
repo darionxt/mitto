@@ -74,6 +74,11 @@ class ReplaceSelectionCommand final : public CompositeEditCommand {
     // It is a paragraph that an edit moves: it is selected afterwards, and does
     // not join the paragraphs beside it.
     bool moving_paragraph = false;
+    // What goes in is selected afterwards.
+    bool select_replacement = false;
+    // A space parts what goes in from a word beside it, but in the text of a
+    // password.
+    bool smart_replace = false;
   };
 
   // Takes the nodes of `fragment`. `data_transfer` is what its input event has
@@ -168,6 +173,9 @@ class ReplaceSelectionCommand final : public CompositeEditCommand {
                               bool selection_end_was_end_of_paragraph,
                               EditingState& editing_state);
 
+  bool ShouldPerformSmartReplace() const;
+  void AddSpacesForSmartReplace(EditingState& editing_state);
+
   Position PositionAtStartOfInsertedContent() const;
   Position PositionAtEndOfInsertedContent() const;
 
@@ -189,6 +197,8 @@ class ReplaceSelectionCommand final : public CompositeEditCommand {
   const bool match_style_;
   bool prevent_nesting_;
   const bool moving_paragraph_;
+  const bool select_replacement_;
+  const bool smart_replace_;
   // The text of the input event.
   std::optional<std::u16string> input_event_data_;
   StoredPosition start_of_inserted_content_;

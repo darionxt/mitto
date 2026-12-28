@@ -95,10 +95,19 @@ namespace mitto {
 
 class LayoutInline;
 class LayoutObject;
+class PhysicalBoxFragment;
 
 // LayoutObject::OutlineRects() with what overflows a block in it, in the
 // coordinates of the block that holds the lines of `inline_box`.
 std::vector<PhysicalRect> OutlineRects(const LayoutInline& inline_box);
+
+// The bounds of what the outline of `fragment` goes around, in the coordinates
+// of the fragment, or an empty rect if another fragment of the box has the
+// outline. What the style's own outline goes around is less than the above.
+PhysicalRect OutlineBounds(const PhysicalBoxFragment& fragment);
+// Those of what LayoutInline::VisualOverflowRect() adds to the lines of
+// `inline_box`, in the coordinates of the block that holds the lines.
+PhysicalRect OutlineBounds(const LayoutInline& inline_box);
 
 // LayoutObject::AbsoluteBoundingBoxRectHandlingEmptyInline(): the bounds of
 // `object` in the view, which for an inline box are those of the rects above.

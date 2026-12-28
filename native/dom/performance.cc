@@ -72,10 +72,13 @@
 #include "mitto/bindings/v8_performance.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_counts.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/event_timing_queue.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/performance_entry.h"
+#include "mitto/dom/performance_event_timing.h"
 #include "mitto/dom/performance_mark.h"
 #include "mitto/dom/performance_measure.h"
 #include "mitto/dom/performance_navigation.h"
@@ -98,8 +101,9 @@ namespace {
 
 // Blink's kDefaultResourceTimingBufferSize.
 constexpr uint32_t kDefaultResourceTimingBufferSize = 250;
-// Its kDefaultVisibilityStateEntrySize.
+// Its kDefaultVisibilityStateEntrySize and kDefaultEventTimingBufferSize.
 constexpr size_t kMaxVisibilityStateEntries = 50;
+constexpr size_t kMaxEventTimingEntries = 150;
 
 // PerformanceTimelineEntryIdInfo's kMinId and kMaxIdForReset.
 constexpr int kMinNavigationId = 100;
@@ -161,6 +165,17 @@ void InsertEntryIntoSortedBuffer(HeapVector<PerformanceEntry>& entries,
   entries.insert(index, &entry);
 }
 
+// The same for a list that the caller makes.
+void InsertEntryIntoSortedList(std::vector<PerformanceEntry*>& entries,
+                               PerformanceEntry& entry) {
+  auto at = entries.end();
+  while (at != entries.begin() &&
+         (*(at - 1))->StartTime() > entry.StartTime()) {
+    --at;
+  }
+  entries.insert(at, &entry);
+}
+
 std::vector<PerformanceEntry*> Named(
     const HeapVector<PerformanceEntry>& list,
     const std::optional<std::u16string>& name) {
@@ -190,11 +205,12 @@ std::string Utf8(const std::u16string& text) {
 }  // namespace
 
 // static
-Performance* Performance::Create(base::TimeTicks time_origin,
+Performance* Performance::Create(Window& window,
+                                 base::TimeTicks time_origin,
                                  DocumentLoadTiming* timing,
                                  bool cross_origin_isolated_capability) {
   return bindings::MakeGarbageCollected<Performance>(
-      time_origin, timing, cross_origin_isolated_capability);
+      &window, time_origin, timing, cross_origin_isolated_capability);
 }
 
 // static
@@ -202,10 +218,11 @@ Performance* Performance::CreateForWorker(
     base::TimeTicks time_origin,
     bool cross_origin_isolated_capability) {
   return bindings::MakeGarbageCollected<Performance>(
-      time_origin, nullptr, cross_origin_isolated_capability);
+      nullptr, time_origin, nullptr, cross_origin_isolated_capability);
 }
 
-Performance::Performance(base::TimeTicks time_origin,
+Performance::Performance(Window* window,
+                         base::TimeTicks time_origin,
                          DocumentLoadTiming* timing,
                          bool cross_origin_isolated_capability)
     : time_origin_(time_origin),
@@ -214,6 +231,10 @@ Performance::Performance(base::TimeTicks time_origin,
       document_timing_(timing),
       navigation_id_(static_cast<uint64_t>(
           base::RandIntInclusive(kMinNavigationId, kMaxNavigationIdForReset))),
+      event_timings_(
+          window
+              ? bindings::MakeGarbageCollected<EventTimingQueue>(*window, *this)
+              : nullptr),
       resource_timing_buffer_size_limit_(kDefaultResourceTimingBufferSize) {
   // WindowPerformance's AddVisibilityStateEntry() for the page's visibility
   // when it is made, at no time, which reads as 0. A worker has none.
@@ -235,6 +256,9 @@ void Performance::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(timing_);
   visitor->Trace(navigation_);
   visitor->Trace(navigation_timing_);
+  visitor->Trace(event_timings_);
+  visitor->Trace(first_input_timing_);
+  event_timing_buffer_.Trace(visitor);
   resource_timing_buffer_.Trace(visitor);
   resource_timing_secondary_buffer_.Trace(visitor);
   marks_.Trace(visitor);
@@ -246,8 +270,7 @@ void Performance::Trace(cppgc::Visitor* visitor) const {
 }
 
 double Performance::Now() const {
-  return MonotonicTimeToDOMHighResTimeStamp(
-      time_origin_, base::TimeTicks::Now(), cross_origin_isolated_capability_);
+  return ToHighResTimeStamp(base::TimeTicks::Now());
 }
 
 double Performance::TimeOrigin() const {
@@ -274,15 +297,12 @@ Performance::EntryList Performance::EntriesOfFrame(
     const std::optional<std::u16string>& name) {
   EntryList entries =
       Merge(EntryList(), resource_timing_buffer_.ToStdVector(), name);
+  if (first_input_timing_ && HasName(first_input_timing_.Get(), name)) {
+    InsertEntryIntoSortedList(entries, *first_input_timing_);
+  }
   if (PerformanceNavigationTiming* const navigation = NavigationTiming();
       navigation && HasName(navigation, name)) {
-    // InsertEntryIntoSortedBuffer() on a plain list.
-    auto at = entries.end();
-    while (at != entries.begin() &&
-           (*(at - 1))->StartTime() > navigation->StartTime()) {
-      --at;
-    }
-    entries.insert(at, navigation);
+    InsertEntryIntoSortedList(entries, *navigation);
   }
   entries = Merge(entries, visibility_state_buffer_.ToStdVector(), name);
   entries = Merge(entries, Named(marks_, name), std::nullopt);
@@ -322,9 +342,17 @@ Performance::EntryList Performance::EntriesOfKind(
     case PerformanceEntry::kVisibilityState:
       entries = visibility_state_buffer_.ToStdVector();
       break;
+    case PerformanceEntry::kEvent:
+      entries = event_timing_buffer_.ToStdVector();
+      break;
+    case PerformanceEntry::kFirstInput:
+      if (first_input_timing_) {
+        entries.push_back(first_input_timing_.Get());
+      }
+      break;
     default:
-      // Paint, first input, the back/forward cache, soft navigations and long
-      // animation frames never come to a Page.
+      // Paint, the back/forward cache, soft navigations and long animation
+      // frames never come to a Page.
       break;
   }
   if (!name) {
@@ -561,6 +589,14 @@ MemoryInfo* Performance::Memory() const {
                                 : MemoryInfo::Precision::kBucketized);
 }
 
+mitto::EventCounts* Performance::EventCounts() const {
+  return event_timings_->EventCounts();
+}
+
+uint64_t Performance::InteractionCount() const {
+  return event_timings_->InteractionCount();
+}
+
 v8::Local<v8::Object> Performance::ToJSONForBinding() {
   // WindowPerformance::BuildJSONValue(): the timing and the navigation as
   // their objects, which JSON.stringify() turns into JSON in turn.
@@ -672,13 +708,15 @@ double Performance::ClampTimeResolution(base::TimeDelta time,
       .InMillisecondsF();
 }
 
-void Performance::AddVisibilityStateEntry(bool visible) {
+void Performance::PageVisibilityChanged(bool visible) {
+  const base::TimeTicks now = base::TimeTicks::Now();
+  if (!visible) {
+    event_timings_->FlushOnPageHidden(now);
+  }
+  // AddVisibilityStateEntry().
   VisibilityStateEntry* const entry =
       bindings::MakeGarbageCollected<VisibilityStateEntry>(
-          visible ? u"visible" : u"hidden",
-          MonotonicTimeToDOMHighResTimeStamp(time_origin_,
-                                             base::TimeTicks::Now(),
-                                             cross_origin_isolated_capability_),
+          visible ? u"visible" : u"hidden", ToHighResTimeStamp(now),
           navigation_id_);
   // Its observers get it even once the buffer is full.
   if (HasObserverFor(PerformanceEntry::kVisibilityState)) {
@@ -686,6 +724,24 @@ void Performance::AddVisibilityStateEntry(bool visible) {
   }
   if (visibility_state_buffer_.size() < kMaxVisibilityStateEntries) {
     visibility_state_buffer_.push_back(entry);
+  }
+}
+
+void Performance::AddEventTiming(PerformanceEventTiming& entry) {
+  if (!first_input_timing_ && entry.IsInteraction()) {
+    PerformanceEventTiming* const first_input =
+        PerformanceEventTiming::CreateFirstInputTiming(entry);
+    NotifyObserversOfEntry(*first_input);
+    first_input_timing_ = first_input;
+  }
+  NotifyObserversOfEntry(entry);
+  if (entry.Duration() < PerformanceObserver::kDefaultDurationThreshold) {
+    return;
+  }
+  if (event_timing_buffer_.size() < kMaxEventTimingEntries) {
+    InsertEntryIntoSortedBuffer(event_timing_buffer_, entry);
+  } else {
+    ++dropped_event_entries_;
   }
 }
 
@@ -762,8 +818,14 @@ void Performance::DeliverObservations() {
 }
 
 uint64_t Performance::GetDroppedEntriesForTypes(uint32_t types) const {
-  // Blink counts its droppable types, of which a Page makes only resources.
-  return (types & PerformanceEntry::kResource) ? dropped_resource_entries_ : 0;
+  uint64_t dropped = 0;
+  if (types & PerformanceEntry::kResource) {
+    dropped += dropped_resource_entries_;
+  }
+  if (types & PerformanceEntry::kEvent) {
+    dropped += dropped_event_entries_;
+  }
+  return dropped;
 }
 
 std::vector<PerformanceEntry*> Performance::GetBufferedEntriesByType(
@@ -775,6 +837,11 @@ void Performance::NotifyNavigationTimingToObservers() {
   if (PerformanceNavigationTiming* const navigation = NavigationTiming()) {
     NotifyObserversOfEntry(*navigation);
   }
+}
+
+double Performance::ToHighResTimeStamp(base::TimeTicks time) const {
+  return MonotonicTimeToDOMHighResTimeStamp(time_origin_, time,
+                                            cross_origin_isolated_capability_);
 }
 
 // static
