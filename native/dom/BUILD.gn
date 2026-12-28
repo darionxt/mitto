@@ -1807,8 +1807,8 @@ executable("dom_test") {
     "//mitto/test/dom/visible_position_test.cc",
     "//mitto/test/dom/visible_selection_test.cc",
     "//mitto/test/dom/visible_units_test.cc",
-    "//mitto/test/unit_test.cc",
     "//mitto/test/page/input_player_test.cc",
+    "//mitto/test/unit_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
   ]
