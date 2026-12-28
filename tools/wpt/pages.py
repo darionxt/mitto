@@ -62,7 +62,8 @@ def _run_in_page(server: WptServer, machine: Machine, test: str, seconds: float,
         cache: The directory of the Session's HTTP cache, or None for no cache.
     """
     server.forget(test)
-    deadline = time.monotonic() + seconds
+    started = time.monotonic()
+    deadline = started + seconds
     with Session(machine=machine, cache=cache, _settings=server.settings) as session:
         try:
             page = session._open_page(server.url_for(test), timeout=seconds)  # pyright: ignore[reportPrivateUsage]
@@ -94,8 +95,9 @@ def _run_in_page(server: WptServer, machine: Machine, test: str, seconds: float,
                 if not isinstance(text, str):
                     return RunResult(test, TIMEOUT)
                 record = json.loads(text)
+            took = round(time.monotonic() - started, 1)
     try:
-        return result_from_record(test, record)
+        return replace(result_from_record(test, record), seconds=took)
     except ResultsError as error:
         return RunResult(test, "ERROR", str(error))
 
@@ -121,10 +123,8 @@ def run_in_pages(
 
         def run(test: str, seconds: float) -> RunResult:
             cache = caches.get()
-            started = time.monotonic()
             try:
-                result = runner(server, test, seconds, cache)
-                return replace(result, seconds=round(time.monotonic() - started, 1))
+                return runner(server, test, seconds, cache)
             finally:
                 caches.put(cache)
 

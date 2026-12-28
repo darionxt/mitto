@@ -58,6 +58,8 @@ def test_pages_give_what_the_list_says_and_run_out_of_time(tmp_path: Path) -> No
         assert sorted(differences_of(chrome[test], result), key=str) == expected, test
     for result in driven:
         assert (result.harness, {subtest.status for subtest in result.subtests}) == ("OK", {"PASS"}), result
+        assert result.seconds is not None
+        assert 0 < result.seconds < 15
     assert blank.harness == TIMEOUT
     assert blank.subtests == ()
     assert again == results[_TESTS[0]]
