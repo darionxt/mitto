@@ -42,6 +42,17 @@
     w.visualViewport.addEventListener("resize", () => log.push(`visual ${w.visualViewport.width}`));
     if (query) w.matchMedia(query).addEventListener("change", (e) => log.push(`media ${e.matches}`));
   };
+  // Nothing holds the page's frames back until a new document has loaded, in Chrome neither, and one that comes before the
+  // load gives the document its size. So `play` says with its value whether the load came first, and has another try if not:
+  // many, as a busy machine is late in most of them.
+  const untilLoadedInTime = async (play) => {
+    let value;
+    for (let i = 0, isInTime = false; i < 30 && !isInTime; i++) {
+      work.textContent = "";
+      [value, isInTime] = await play();
+    }
+    return value;
+  };
 
   // Sizes.
   const boxes = ["", "width=200 height=100", "width=50%", "width=0 height=0", 'style="border: none"',
@@ -727,7 +738,10 @@
     await build(`<iframe id=a ${srcdoc("<script>parent.report(window)</script>")} width=200 height=100></iframe>`);
     return log.join(", ");
   });
-  await run("resize: the initial empty document", async () => {
+  // Its page is laid out in a task soon after it has come. A frame before that task fires `resize` for the first size,
+  // whose listener then has the page laid out, so another one comes for the new size, in Chrome too. The message comes
+  // after that task.
+  await run("resize: the initial empty document", () => untilLoadedInTime(async () => {
     const element = document.createElement("iframe");
     element.width = 200;
     work.append(element);
@@ -735,9 +749,15 @@
     listen(element.contentWindow, log);
     log.push(view(element.contentWindow));
     element.width = 150;
+    const isInTime = new Promise((resolve) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => resolve(true);
+      channel.port2.postMessage(0);
+      requestAnimationFrame(() => resolve(false));
+    });
     await frames();
-    return log.join(", ");
-  });
+    return [log.join(", "), await isInTime];
+  }));
   await run("resize: a child in a frame that changes", async () => {
     const inner = "<iframe id=b srcdoc='<!DOCTYPE html>' style='width: 50%; height: 40px; border: 0'></iframe>";
     await build(`<iframe id=a ${srcdoc(inner)} width=200 height=100></iframe>`);
@@ -817,17 +837,6 @@
     return results.join("|");
   });
 
-  // Nothing holds the page's frames back until a new document has loaded, in Chrome neither, and one that comes before the
-  // load gives the document its size. So `play` says with its value whether the load came first, and has another try if not:
-  // many, as a busy machine is late in most of them.
-  const untilLoadedInTime = async (play) => {
-    let value;
-    for (let i = 0, isInTime = false; i < 30 && !isInTime; i++) {
-      work.textContent = "";
-      [value, isInTime] = await play();
-    }
-    return value;
-  };
   const loadsBeforeNextFrame = (element) =>
     new Promise((resolve) => requestAnimationFrame(() => {
       const page = element.contentDocument;
