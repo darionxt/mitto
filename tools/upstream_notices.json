@@ -174,10 +174,21 @@
 "flash_embed_rewrite.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
 "chrome/test/chromedriver":{
+"element_commands.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"element_util.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"key_converter.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"keycode_text_conversion_win.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"session.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
 "window_commands.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
+"chrome/test/chromedriver/chrome":{
+"ui_events.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"web_view_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+},
 "chrome/test/chromedriver/js":{
-"get_element_location.js":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
+"focus.js":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"get_element_location.js":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"get_element_region.js":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
 "components":{
 "components_locale_settings.grd":[]
@@ -4738,6 +4749,9 @@
 "third_party/rust/chromium_crates_io/vendor/skrifa-v0_48/src":{
 "instance.rs":[],
 "metrics.rs":[]
+},
+"third_party/selenium-atoms":{
+"atoms.cc":[["a47b5281","Copyright 2011-2014 Software Freedom Conservancy"]]
 },
 "third_party/skia/include/core":{
 "SkColorSpace.h":[["65868f6c","Copyright 2016 Google Inc."]]

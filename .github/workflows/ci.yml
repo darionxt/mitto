@@ -927,14 +927,16 @@ jobs:
       # As the test job installs it, so that the Pages run the Page program of the installed package.
       - *install-the-wheel
       # Against Chrome's results and the list of differences in tests/wpt. docs/wpt.md says how to write the list from
-      # the results that this keeps. Most Pages wait out a timeout with nothing to do, so 12 run at once on 4 cores.
+      # the results that this keeps. Most Pages wait out a timeout with nothing to do, so 12 run at once on 4 cores. Only
+      # the nightly run gives a test that the list has as TIMEOUT more than 3 seconds, and so finds one that now takes 4.
       - name: Run web-platform-tests
         env:
           ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/${{ matrix.environment-python }}
           MILESTONE: ${{ matrix.milestone }}
           SHARD: ${{ matrix.shard }}
+          TIMEOUTS: ${{ inputs.from-nothing && '--full-timeouts' || '' }}
         run: |
-          "$ENVIRONMENT_PYTHON" -m tools.wpt run --milestone "$MILESTONE" --shard "$SHARD" --jobs 12 --results "$RUNNER_TEMP/wpt-results.json"
+          "$ENVIRONMENT_PYTHON" -m tools.wpt run --milestone "$MILESTONE" --shard "$SHARD" --jobs 12 --results "$RUNNER_TEMP/wpt-results.json" $TIMEOUTS
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -2,12 +2,13 @@
 
     MITTO_WORKSPACE=/absolute/path uv run python -m tools.workspace.upstream <old-tag> <new-tag>
 
-Some of mitto is ported from Chromium rather than built from it. A file in native/, src/mitto/, tools/fonts/ or
-tools/release/ that ports code names each file it comes from on a line of its own, beside its prose: `// Upstream: <path from src>` in C++
-and `# Upstream: <path from src>` in Python and GN. This collects those paths, runs tools/workspace/compare on those of
-chromium/src, and then prints the diff of each one between the two tags, so that a run of the release routine sees every
-change that a port may have to follow. A file of a project that DEPS pins at a path of the tree, such as V8, Skia or ICU,
-comes from that project's repository at the two revisions. It fails if a path is missing at either tag, and before it
+Some of mitto is ported from Chromium rather than built from it. A file in native/, src/mitto/, tools/fonts/,
+tools/release/ or tools/wpt/ that ports code names each file it comes from on a line of its own, beside its prose:
+`// Upstream: <path from src>` in C++ and JavaScript and `# Upstream: <path from src>` in Python and GN. This collects
+those paths, runs tools/workspace/compare on those of chromium/src, and then prints the diff of each one between the two
+tags, so that a run of the release routine sees every change that a port may have to follow. A file of a project that
+DEPS pins at a path of the tree, such as V8, Skia or ICU, comes from that project's repository at the two revisions. It
+fails if a path is missing at either tag, and before it
 compares anything if a file that says it is ported names no upstream file, or if a line meant as an Upstream line is not
 in that form.
 
@@ -42,12 +43,21 @@ __all__ = [
 REPO = Path(__file__).resolve().parents[2]
 
 # Where code that ports from Chromium lives, relative to the root of the repository.
-PORT_DIRECTORIES = ("native", "src/mitto", "tools/fonts", "tools/release")
+PORT_DIRECTORIES = ("native", "src/mitto", "tools/fonts", "tools/release", "tools/wpt")
 
 COMPARE = REPO / "tools" / "workspace" / "compare"
 
 # What starts a comment, for each kind of file that can port code.
-_COMMENT_MARKERS = {".c": "//", ".cc": "//", ".h": "//", ".mm": "//", ".gn": "#", ".gni": "#", ".py": "#"}
+_COMMENT_MARKERS = {
+    ".c": "//",
+    ".cc": "//",
+    ".h": "//",
+    ".js": "//",
+    ".mm": "//",
+    ".gn": "#",
+    ".gni": "#",
+    ".py": "#",
+}
 
 _UPSTREAM_PREFIX = "Upstream: "
 
