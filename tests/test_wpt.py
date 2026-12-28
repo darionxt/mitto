@@ -525,13 +525,24 @@ def test_each_listed_difference_is_of_a_test_that_runs() -> None:
 
 
 HARNESS = '<script src="/resources/testharness.js"></script>'
+DRIVER = {
+    "resources/testdriver.js",
+    "resources/testdriver.js.headers",
+    "resources/testdriver-actions.js",
+    "resources/testdriver-actions.js.headers",
+}
+"""What the copy takes from beside the tools rather than from among the tests."""
 
 
 def make_checkout(tmp_path: Path, files: dict[str, str]) -> Path:
     """A checkout's `src` with web-platform-tests of these files and the tools of the repository's copy."""
     checkout = tmp_path / "src"
     wpt = checkout / "third_party" / "blink" / "web_tests" / "external" / "wpt"
-    shutil.copytree(WPT_ROOT / "tools", checkout / "third_party" / "wpt_tools" / "wpt" / "tools")
+    beside_the_tools = checkout / "third_party" / "wpt_tools" / "wpt"
+    shutil.copytree(WPT_ROOT / "tools", beside_the_tools / "tools")
+    (beside_the_tools / "resources").mkdir()
+    for name in DRIVER:
+        shutil.copy(WPT_ROOT / name, beside_the_tools / name)
     for name, text in files.items():
         (wpt / name).parent.mkdir(parents=True, exist_ok=True)
         (wpt / name).write_text(text)
@@ -572,6 +583,7 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
 
     copied = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
     assert copied_tests(destination) == {
+        *DRIVER,
         "LICENSE.md",
         "resources/testharness.js",
         "dom/a.html",
@@ -583,6 +595,7 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "xml/xslt/large-cdata.html",
     }
     assert "tools/serve/serve.py" in copied
+    assert "tools/wptrunner/wptrunner/testdriver-extra.js" in copied
     assert not any("/tests/" in name for name in copied)
     assert tests == [
         ListedTest("dom/a.html", False, ["second window"]),
@@ -634,6 +647,7 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
     tests = copy_tests(checkout, destination)
 
     assert copied_tests(destination) == {
+        *DRIVER,
         "LICENSE.md",
         "resources/testharness.js",
         "css/css-grid/a.html",

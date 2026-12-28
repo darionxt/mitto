@@ -22,6 +22,16 @@ WPT_IN_CHECKOUT = Path("third_party/blink/web_tests/external/wpt")
 
 _TOOLS_IN_CHECKOUT = Path("third_party/wpt_tools/wpt/tools")
 
+_DRIVER_IN_CHECKOUT = Path("third_party/wpt_tools/wpt/resources")
+"""Where the checkout holds testdriver.js, which Chromium keeps with the tools and not among the tests."""
+
+_DRIVER = (
+    "testdriver.js",
+    "testdriver.js.headers",
+    "testdriver-actions.js",
+    "testdriver-actions.js.headers",
+)
+
 _WHOLE = ("resources/", "common/", "interfaces/", *DIRECTORIES)
 """What the copy takes whole: M8's directories, what nearly every test includes, and the Web IDL files that
 idlharness.js fetches by the name of their spec."""
@@ -51,8 +61,11 @@ _TOOLS = (
     "third_party/webencodings",
     "wpt/__init__.py",
     "wpt/utils.py",
+    "wptrunner/wptrunner/executors/message-queue.js",
+    "wptrunner/wptrunner/testdriver-extra.js",
 )
-"""What `wpt serve` and the manifest need of the tools, about 2.5 MB, and what some handlers import."""
+"""What `wpt serve` and the manifest need of the tools, about 2.5 MB, what some handlers import, and the two scripts
+that wptrunner serves with testdriver.js."""
 
 _CHROMIUM_FILES = {"OWNERS", "DIR_METADATA", "META.yml", "WEB_FEATURES.yml", "PRESUBMIT.py"}
 """Files that no test reads: Chromium's own, and upstream's metadata."""
@@ -123,7 +136,7 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
 
     `destination` becomes a small root of web-platform-tests: M8's directories whole, the testharness.js tests that M9's
     parts hold with the support directories beside them, `resources`, `common` and `interfaces` whole, every other file
-    that their files name, and the tools that serve them. What was there goes.
+    that their files name, testdriver.js, and the tools that serve them. What was there goes.
 
     Raises:
         FileNotFoundError: The checkout has no web-platform-tests or no tools.
@@ -131,7 +144,8 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
     """
     source = checkout / WPT_IN_CHECKOUT
     tools = checkout / _TOOLS_IN_CHECKOUT
-    for required in (source, tools):
+    driver = checkout / _DRIVER_IN_CHECKOUT
+    for required in (source, tools, driver):
         if not required.is_dir():
             raise FileNotFoundError(f"{required} is not a directory")
     chosen = set(_files_under(source, _WHOLE, ())) | set(_ROOT_FILES) | _testharness_files(source, tools)
@@ -143,6 +157,8 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
     for name in _TOOLS:
         for path in _files_under(tools, (name,), ("tests",)):
             _copy(tools / path, destination / "tools" / path)
+    for name in _DRIVER:
+        _copy(driver / name, destination / "resources" / name)
     return _list_tests(destination)
 
 
