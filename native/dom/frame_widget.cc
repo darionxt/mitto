@@ -5,6 +5,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Copyright (C) 2014 Google Inc. All rights reserved.
+// Copyright (C) 2011, 2012 Google Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -38,6 +39,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -45,9 +47,16 @@
 #include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
 #include "base/location.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/current_input_event.h"
+#include "mitto/dom/data_object.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/drag_controller.h"
+#include "mitto/dom/drag_operation.h"
+#include "mitto/dom/drop_data.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_loop.h"
@@ -57,6 +66,8 @@
 #include "mitto/dom/keyboard_event_manager.h"
 #include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/page_animator.h"
+#include "mitto/dom/style_version.h"
+#include "mitto/dom/system_drag.h"
 #include "mitto/dom/us_keyboard.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_keyboard_event.h"
@@ -74,6 +85,9 @@ namespace {
 
 using event_handling_util::HasPointerRawUpdateListeners;
 using event_handling_util::LocalRootOf;
+
+// How long before a vsync a frame has to end for the display to show it then.
+constexpr base::TimeDelta kPresentationDeadline = base::Milliseconds(2);
 
 // Whether a frame under `frame` is in another process than its parent.
 bool HasRemoteFrames(const Frame& frame) {
@@ -150,9 +164,10 @@ Frame& FindFrameAt(Frame& top, const gfx::PointF& position) {
   return *frame;
 }
 
-// HitTestResultForRootFramePos(): the innermost frame of the process of
-// `local_root` that has a node at the place of the event, or null.
-Frame* FindLocalFrameAt(Frame& local_root, const WebMouseEvent& event) {
+// HitTestResultForRootFramePos(), and LocalFrame::DocumentAtPoint(): the
+// innermost frame of the process of `local_root` that has a node at `position`
+// of the viewport of that one, or null.
+Frame* FindLocalFrameAt(Frame& local_root, const gfx::PointF& position) {
   Frame* found = nullptr;
   Frame* frame = &local_root;
   while (frame && &LocalRootOf(*frame) == &local_root) {
@@ -160,7 +175,7 @@ Frame* FindLocalFrameAt(Frame& local_root, const WebMouseEvent& event) {
     RunInContextOf(*frame, [&](Document& document) {
       const HitTestResult result =
           event_handling_util::PerformMouseEventHitTest(
-              document, event.position_in_widget,
+              document, position,
               HitTestRequest::kReadOnly | HitTestRequest::kActive);
       if (result.InnerNode()) {
         found = frame;
@@ -229,6 +244,9 @@ void FrameWidget::Close() {
   routed_events_.clear();
   raw_updates_.clear();
   raw_updates_behind_key_.clear();
+  system_drag_.Cancel();
+  ForgetDrag();
+  drag_controller_ = nullptr;
   for (base::OnceCallback<void(bool)>& done :
        std::exchange(when_dispatched_, {})) {
     std::move(done).Run(/*dispatched=*/false);
@@ -237,6 +255,11 @@ void FrameWidget::Close() {
 
 WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
+  if (IsDragging()) {
+    system_drag_.HandleKeyboardEvent(event);
+    return WebInputEventResult::kHandledSuppressed;
+  }
+  WillHandleInput();
   // The browser process decides whether the key hides the cursor as it sends
   // it, and the page hears of that behind what came before the key.
   bool hides_cursor = false;
@@ -248,6 +271,11 @@ WebInputEventResult FrameWidget::HandleKeyboardEvent(
   DispatchRafAlignedInput();
   if (hides_cursor) {
     machine_cursor::Hide();
+  }
+  if (IsDragging()) {
+    // One of the moves that waited has begun it.
+    system_drag_.HandleKeyboardEvent(event);
+    return WebInputEventResult::kHandledSuppressed;
   }
   const CurrentInputEvent::Scope current_input_event(event);
   // The default action of a key may run what takes its realm from the current
@@ -297,6 +325,11 @@ WebInputEventResult FrameWidget::HandleKeyEvent(const WebKeyboardEvent& event) {
     // WebViewImpl::SendContextMenuEvent().
     RunInContextOf(top_->GetFocusController().FocusedOrMainFrame(),
                    [](Document& document) {
+                     // Firefox reveal focus based on "keydown" event but not
+                     // "contextmenu" event, we match FF.
+                     if (Element* const focused = document.FocusedElement()) {
+                       focused->ScrollIntoViewIfNeeded(std::nullopt);
+                     }
                      document.EnsureEventHandler().ShowNonLocatedContextMenu();
                    });
     return WebInputEventResult::kHandledSystem;
@@ -347,6 +380,12 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   if (event.type != WebMouseEvent::Type::kMouseLeave) {
     machine_cursor::Show();
   }
+  last_mouse_event_ = event;
+  if (IsDragging()) {
+    system_drag_.HandleMouseEvent(event);
+    return;
+  }
+  WillHandleInput();
   if (event.type == WebMouseEvent::Type::kMouseMove) {
     if (HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true)) {
       ++queued_raw_update_count_;
@@ -372,6 +411,11 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   // Dispatch the contextmenu event regardless of if the click was swallowed. On
   // Windows, it comes on mouse up.
   const RoutedEvent& routed = events.back();
+  if (IsDragging()) {
+    // One of the moves that waited has begun it.
+    system_drag_.HandleMouseEvent(event);
+    return;
+  }
   if (event.type == WebMouseEvent::Type::kMouseUp &&
       event.button == WebPointerProperties::Button::kRight &&
       routed.local_root) {
@@ -397,7 +441,7 @@ void FrameWidget::SetMouseCapture(Frame& local_root, bool capture) {
 void FrameWidget::MouseContextMenu(Frame& local_root,
                                    const WebMouseEvent& event) {
   // Find the right target frame. See issue 1186900.
-  Frame* target_frame = FindLocalFrameAt(local_root, event);
+  Frame* target_frame = FindLocalFrameAt(local_root, event.position_in_widget);
   if (!target_frame) {
     target_frame = &top_->GetFocusController().FocusedOrMainFrame();
     if (&LocalRootOf(*target_frame) != &local_root) {
@@ -525,7 +569,7 @@ void FrameWidget::DispatchRafAlignedInput() {
 }
 
 void FrameWidget::RunWhenDispatched() {
-  if (!HasQueuedMoves()) {
+  if (!HasUndispatchedInput()) {
     for (base::OnceCallback<void(bool)>& done :
          std::exchange(when_dispatched_, {})) {
       std::move(done).Run(/*dispatched=*/true);
@@ -535,7 +579,7 @@ void FrameWidget::RunWhenDispatched() {
 
 void FrameWidget::CallWhenMovesDispatched(
     base::OnceCallback<void(bool dispatched)> done) {
-  if (!HasQueuedMoves()) {
+  if (!HasUndispatchedInput()) {
     std::move(done).Run(/*dispatched=*/true);
     return;
   }
@@ -543,7 +587,7 @@ void FrameWidget::CallWhenMovesDispatched(
 }
 
 bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
-  if (event.type != WebMouseEvent::Type::kMouseMove) {
+  if (event.type != WebMouseEvent::Type::kMouseMove || IsDragging()) {
     return false;
   }
   RouteQueuedMoves();
@@ -581,6 +625,7 @@ bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
     }
   }
   std::ranges::move(events, std::back_inserter(routed_events_));
+  last_mouse_event_ = event;
   return true;
 }
 
@@ -770,6 +815,10 @@ void FrameWidget::DispatchMouseEvent(
     const WebMouseEvent& event,
     const std::vector<WebMouseEvent>& coalesced_events,
     bool is_raw_update) {
+  // If a drag-and-drop operation is in progress, ignore input events.
+  if (IsDragging()) {
+    return;
+  }
   RunInContextOf(local_root, [&](Document& document) {
     EventHandler& event_handler = document.EnsureEventHandler();
     if (is_raw_update) {
@@ -778,6 +827,194 @@ void FrameWidget::DispatchMouseEvent(
       event_handler.HandleQueuedMouseEvent(event, coalesced_events);
     }
   });
+}
+
+DragController& FrameWidget::GetDragController() {
+  if (!drag_controller_) {
+    drag_controller_ = bindings::MakeGarbageCollected<DragController>();
+  }
+  return *drag_controller_;
+}
+
+void FrameWidget::StartDragging(Frame& source,
+                                DataObject& data,
+                                DragOperationsMask operations) {
+  system_drag_.Start(source, DropData(data), operations, last_mouse_event_);
+}
+
+DragOperation FrameWidget::DragTargetDragEnter(Frame& local_root,
+                                               const DropData& data,
+                                               const SystemDrag::Place& place,
+                                               DragOperationsMask operations,
+                                               uint32_t modifiers) {
+  drag_data_ = data.ToDataObject();
+  return DragTargetDragOver(local_root, place, operations, modifiers);
+}
+
+DragOperation FrameWidget::DragTargetDragOver(Frame& local_root,
+                                              const SystemDrag::Place& place,
+                                              DragOperationsMask operations,
+                                              uint32_t modifiers) {
+  WillHandleInput();
+  drag_operations_ = operations;
+  drag_modifiers_ = modifiers;
+  const DragData drag_data = {
+      .platform_data = drag_data_.Get(),
+      .client_position = PositionIn(local_root, place.client),
+      .global_position = place.screen,
+      .source_operation_mask = operations,
+      .modifiers = modifiers};
+  Frame* const frame = FindLocalFrameAt(local_root, drag_data.client_position);
+  DragOperation operation = DragOperation::kNone;
+  RunInContextOf(local_root, [&](Document& document) {
+    operation = GetDragController().DragEnteredOrUpdated(
+        drag_data, document,
+        frame ? event_handling_util::DocumentOf(*frame) : nullptr);
+  });
+  // Mask the drag operation against the drag source's allowed
+  // operations.
+  if (!(static_cast<DragOperationsMask>(operation) & operations)) {
+    operation = DragOperation::kNone;
+  }
+  drag_operation_ = operation;
+  return operation;
+}
+
+void FrameWidget::DragTargetDragLeave(
+    Frame& local_root,
+    const std::optional<SystemDrag::Place>& place) {
+  if (drag_data_) {
+    WillHandleInput();
+    const DragData drag_data = {
+        .platform_data = drag_data_.Get(),
+        .client_position =
+            place ? PositionIn(local_root, place->client) : gfx::PointF(),
+        .global_position = place ? place->screen : gfx::PointF(),
+        .source_operation_mask = drag_operations_,
+        .modifiers = drag_modifiers_};
+    RunInContextOf(local_root, [&](Document& document) {
+      GetDragController().DragExited(drag_data, document);
+    });
+  }
+  ForgetDrag();
+}
+
+void FrameWidget::DragTargetDrop(Frame& local_root,
+                                 const DropData& data,
+                                 const SystemDrag::Place& place,
+                                 uint32_t modifiers) {
+  if (drag_operation_ == DragOperation::kNone) {
+    DragTargetDragLeave(local_root, place);
+    return;
+  }
+  WillHandleInput();
+  drag_data_ = data.ToDataObject();
+  const DragData drag_data = {
+      .platform_data = drag_data_.Get(),
+      .client_position = PositionIn(local_root, place.client),
+      .global_position = place.screen,
+      .source_operation_mask = drag_operations_,
+      .modifiers = modifiers};
+  Frame* const frame = FindLocalFrameAt(local_root, drag_data.client_position);
+  RunInContextOf(local_root, [&](Document& document) {
+    GetDragController().PerformDrop(
+        drag_data, document,
+        frame ? event_handling_util::DocumentOf(*frame) : nullptr,
+        drag_operation_);
+  });
+  ForgetDrag();
+}
+
+void FrameWidget::DragSourceEndedAt(Frame& local_root,
+                                    const SystemDrag::Place& place,
+                                    DragOperation operation) {
+  WillHandleInput();
+  WebMouseEvent fake_mouse_move;
+  fake_mouse_move.button = WebPointerProperties::Button::kLeft;
+  fake_mouse_move.time_stamp = base::TimeTicks::Now();
+  fake_mouse_move.position_in_widget = PositionIn(local_root, place.client);
+  fake_mouse_move.position_in_screen = place.screen;
+  RunInContextOf(local_root, [&](Document& document) {
+    document.EnsureEventHandler().DragSourceEndedAt(fake_mouse_move, operation);
+  });
+}
+
+void FrameWidget::DragSourceSystemDragEnded() {
+  ForgetDrag();
+  GetDragController().DragEnded();
+}
+
+void FrameWidget::ForgetDrag() {
+  drag_data_ = nullptr;
+  drag_operation_ = DragOperation::kNone;
+}
+
+void FrameWidget::NotifyPresentationTime(PresentationCallback callback) {
+  presentation_callbacks_.push_back(std::move(callback));
+  RequestFrameForPresentation();
+}
+
+void FrameWidget::ScheduleVisualUpdate() {
+  needs_visual_update_ = true;
+  if (AwaitsPresentation()) {
+    top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+  }
+}
+
+void FrameWidget::RequestFrameForPresentation() {
+  if (!AwaitsPresentation()) {
+    return;
+  }
+  top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+  if (!observes_style_changes_) {
+    observes_style_changes_ = true;
+    RunAtNextStyleChange(base::BindOnce(
+        [](base::WeakPtr<FrameWidget> widget) {
+          if (widget) {
+            widget->observes_style_changes_ = false;
+            widget->RequestFrameForPresentation();
+          }
+        },
+        weak_factory_.GetWeakPtr()));
+  }
+}
+
+void FrameWidget::DidFinishFrame(base::TimeTicks frame_time,
+                                 bool needs_commit) {
+  needs_visual_update_ = false;
+  if (!AwaitsPresentation()) {
+    return;
+  }
+  // Without a commit, ProxyMain breaks the promises of the frame at its end.
+  const base::TimeTicks now = base::TimeTicks::Now();
+  base::TimeTicks presentation_time = now;
+  base::TimeDelta delay;
+  if (const Window* const window = top_->DomWindow(); window && needs_commit) {
+    // The display shows it at the first vsync that comes 2 ms or more after its
+    // end, which its process hears at the next. Measured with Chrome 157 on
+    // Windows 11 at 60 Hz, 2026-12.
+    const base::TimeDelta vsync_interval =
+        base::Hertz(window->Start().refresh_rate);
+    presentation_time = (now + kPresentationDeadline)
+                            .SnappedToNextTick(frame_time, vsync_interval);
+    delay = presentation_time + vsync_interval - now;
+  }
+  EventLoop* const event_loop = EventLoop::Get();
+  CHECK(event_loop);
+  for (PresentationCallback& callback :
+       std::exchange(presentation_callbacks_, {})) {
+    event_loop->TaskRunner(TaskType::kInternalDefault)
+        ->PostDelayedTask(
+            FROM_HERE, base::BindOnce(std::move(callback), presentation_time),
+            delay);
+  }
+}
+
+void FrameWidget::WillHandleInput() {
+  if (!AwaitsPresentation()) {
+    needs_visual_update_ = false;
+    top_->GetPageAnimator().AssumeChangesShown();
+  }
 }
 
 }  // namespace mitto

@@ -79,6 +79,8 @@ class CompositeEditCommand : public EditCommand {
   // One that goes on for as long as its user types, and says itself when it
   // applied something.
   virtual bool IsTypingCommand() const;
+  // Whether it only holds the edits of a drop together, to be undone as one.
+  virtual bool IsDragAndDropCommand() const;
 
   // Where the visible selection was as the edit began, and where it is now.
   const SelectionForUndoStep& StartingSelection() const {

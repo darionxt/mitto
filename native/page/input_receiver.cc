@@ -1,6 +1,5 @@
 #include "mitto/page/input_receiver.h"
 
-#include <algorithm>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -8,15 +7,12 @@
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/memory/scoped_refptr.h"
-#include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/dom_rect.h"
-#include "mitto/dom/dom_rect_list.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame_widget.h"
@@ -31,8 +27,6 @@
 #include "mitto/page/page_window.h"
 #include "mitto/page/script_runner.h"
 #include "mitto/page_messages.h"
-#include "ui/gfx/geometry/point.h"
-#include "ui/gfx/geometry/rect.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-local-handle.h"
@@ -115,11 +109,13 @@ void InputReceiver::Take(InputStep step) {
     EventLoop::Get()->DidHandleDiscreteInput();
   } else if (mouse) {
     FrameWidget& widget = window->frame().GetFrameWidget();
+    // The system has the mouse in a drag, and no queue of the page's input.
+    const bool is_for_page = !widget.IsDragging();
     widget.HandleMouseEvent(mouse->event);
     if (mouse->comes_twice) {
       widget.HandleMouseEvent(mouse->event);
     }
-    if (mouse->event.IsButton()) {
+    if (is_for_page && mouse->event.IsButton()) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }
     PostRawUpdates(step.window);
@@ -131,9 +127,6 @@ void InputReceiver::Take(InputStep step) {
   } else if (const auto* const need_focus =
                  std::get_if<InputStep::NeedFocus>(&step.what)) {
     NeedFocus(step.call, *window, need_focus->selector);
-  } else if (const auto* const need_place =
-                 std::get_if<InputStep::NeedPlace>(&step.what)) {
-    NeedPlace(step.call, *window, *need_place);
   } else if (auto* const refuse = std::get_if<InputStep::Refuse>(&step.what)) {
     Fail(step.call, refuse->outcome, std::move(refuse->why));
   } else if (std::holds_alternative<InputStep::End>(step.what)) {
@@ -182,75 +175,30 @@ void InputReceiver::EndCall(uint64_t call, PageWindow& window) {
       weak_factory_.GetWeakPtr(), call));
 }
 
-Element* InputReceiver::FindElement(uint64_t call,
-                                    PageWindow& window,
-                                    const std::string& selector) {
-  v8::Isolate* const isolate = runner_->isolate();
-  const v8::TryCatch try_catch(isolate);
-  bindings::ExceptionState exception_state(isolate);
-  Element* const element =
-      window.frame().DomWindow()->GetDocument().QuerySelector(
-          base::UTF8ToUTF16(selector), exception_state);
-  if (exception_state.HadException()) {
-    Fail(call, PageInputOutcome::kBadSelector,
-         base::StrCat({"'", selector, "' is not a valid selector"}));
-    return nullptr;
-  }
-  if (!element) {
-    Fail(call, PageInputOutcome::kNoElement,
-         base::StrCat({"no element matches '", selector, "'"}));
-  }
-  return element;
-}
-
-void InputReceiver::NeedPlace(uint64_t call,
-                              PageWindow& window,
-                              const InputStep::NeedPlace& place) {
-  // The moves before the call may change where the element is.
-  window.frame().GetFrameWidget().DispatchRafAlignedInput();
-  const v8::Context::Scope context_scope(window.frame().context());
-  Element* const element = FindElement(call, window, place.selector);
-  if (!element) {
-    return;
-  }
-  // WebDriver's in-view center point.
-  const DOMRect* const rect = element->GetClientRects()->Item(0);
-  if (!rect) {
-    Fail(call, PageInputOutcome::kOutsideViewport,
-         base::StrCat(
-             {"the element that matches '", place.selector, "' has no box"}));
-    return;
-  }
-  Window& dom_window = *window.frame().DomWindow();
-  const auto middle = [](double start, double size, int32_t viewport) {
-    return base::ClampFloor(
-        (std::max(start, 0.0) +
-         std::min(start + size, static_cast<double>(viewport))) /
-        2);
-  };
-  const gfx::Point point =
-      gfx::Point(middle(rect->X(), rect->Width(), dom_window.InnerWidth()),
-                 middle(rect->Y(), rect->Height(), dom_window.InnerHeight())) +
-      place.offset;
-  if (!gfx::Rect(dom_window.InnerWidth(), dom_window.InnerHeight())
-           .Contains(point)) {
-    Fail(call, PageInputOutcome::kOutsideViewport,
-         base::StrCat({"the place in the element that matches '",
-                       place.selector, "' is outside the viewport"}));
-    return;
-  }
-  answer_.Run({.call = call, .goes_on = true, .place = point});
-}
-
 void InputReceiver::NeedFocus(uint64_t call,
                               PageWindow& window,
                               const std::string& selector) {
   // The moves before the call may change the element and the focus.
   window.frame().GetFrameWidget().DispatchRafAlignedInput();
-  const v8::Context::Scope context_scope(window.frame().context());
+  v8::Isolate* const isolate = runner_->isolate();
+  const v8::Local<v8::Context> context = window.frame().context();
+  const v8::Context::Scope context_scope(context);
   Document& document = window.frame().DomWindow()->GetDocument();
-  const Element* const element = FindElement(call, window, selector);
+  Element* element = nullptr;
+  {
+    const v8::TryCatch try_catch(isolate);
+    bindings::ExceptionState exception_state(isolate);
+    element =
+        document.QuerySelector(base::UTF8ToUTF16(selector), exception_state);
+    if (exception_state.HadException()) {
+      Fail(call, PageInputOutcome::kBadSelector,
+           base::StrCat({"'", selector, "' is not a valid selector"}));
+      return;
+    }
+  }
   if (!element) {
+    Fail(call, PageInputOutcome::kNoElement,
+         base::StrCat({"no element matches '", selector, "'"}));
     return;
   }
   // The frame's owner while a frame under it has the focus.
@@ -261,7 +209,7 @@ void InputReceiver::NeedFocus(uint64_t call,
                        "' doesn't have the focus"}));
     return;
   }
-  answer_.Run({.call = call, .goes_on = true, .place = std::nullopt});
+  answer_.Run(call, /*goes_on=*/true);
 }
 
 void InputReceiver::Fail(uint64_t call,
@@ -269,7 +217,7 @@ void InputReceiver::Fail(uint64_t call,
                          std::string why) {
   failed_.insert(call);
   Settle(call, outcome, std::move(why));
-  answer_.Run({.call = call, .goes_on = false, .place = std::nullopt});
+  answer_.Run(call, /*goes_on=*/false);
 }
 
 void InputReceiver::Settle(uint64_t call,

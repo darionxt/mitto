@@ -30,7 +30,6 @@
 #include "mitto/page/frame_timer.h"
 #include "mitto/page/precise_timers.h"
 #include "ui/gfx/geometry/point.h"
-#include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
 
@@ -48,12 +47,6 @@ struct InputStep {
   // The player waits until Continue() or Stop() answers.
   struct NeedFocus {
     std::string selector;
-  };
-  // The player waits until GoTo() or Stop() answers where the place is that is
-  // `offset` CSS pixels from the middle of an element.
-  struct NeedPlace {
-    std::string selector;
-    gfx::Vector2d offset;
   };
   // The call can't go on, and nothing of what is left of it comes.
   struct Refuse {
@@ -90,21 +83,11 @@ struct InputStep {
                WebKeyboardEvent,
                SetClipboard,
                NeedFocus,
-               NeedPlace,
                Refuse,
                Mouse,
                Joined,
                End>
       what;
-};
-
-// The main thread's answer to a step that the player waits behind.
-struct InputAnswer {
-  uint64_t call = 0;
-  // Whether the call goes on, or has failed.
-  bool goes_on = false;
-  // Where in the viewport a NeedPlace is, in CSS pixels.
-  std::optional<gfx::Point> place;
 };
 
 class InputPlayer {
@@ -125,9 +108,6 @@ class InputPlayer {
   // The main thread's answers. An element that `call` waits for has the focus,
   // so it goes on, and the next wait counts from now.
   void Continue(uint64_t call);
-  // `place` is where `call` moves the mouse to, in CSS pixels, and the next
-  // wait counts from now.
-  void GoTo(uint64_t call, const gfx::Point& place);
   // `call` has failed, and the page gets nothing of what is left of it.
   void Stop(uint64_t call);
 

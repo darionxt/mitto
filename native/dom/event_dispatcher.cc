@@ -71,6 +71,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_path.h"
+#include "mitto/dom/event_timing.h"
 #include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/node.h"
@@ -251,6 +252,7 @@ DispatchEventResult EventDispatcher::Dispatch() {
   if (path.IsEmpty()) {
     return DispatchEventResult::kNotCanceled;
   }
+  const EventTiming event_timing(node_->GetDocument().GetFrame(), *event_);
   path.EnsureWindowEventContext();
   const bool is_click = event_->IsMouseEvent() && event_->Type() == u"click";
   // A click is the activation event, and Blink's textInput, for the line break

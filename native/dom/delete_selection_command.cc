@@ -137,12 +137,14 @@ Position PositionAfterTextRemoval(const Position& position,
 DeleteSelectionCommand::DeleteSelectionCommand(
     Document& document,
     const DeleteSelectionOptions& options,
-    InputEvent::Kind input_type)
+    InputEvent::Kind input_type,
+    const Position& reference_move_position)
     : CompositeEditCommand(document),
       options_(options),
       has_selection_to_delete_(false),
       input_type_(input_type),
-      merge_blocks_after_delete_(options.merge_blocks_after_delete) {}
+      merge_blocks_after_delete_(options.merge_blocks_after_delete),
+      reference_move_position_(reference_move_position) {}
 
 DeleteSelectionCommand::DeleteSelectionCommand(
     Document& document,
@@ -160,6 +162,7 @@ DeleteSelectionCommand::~DeleteSelectionCommand() = default;
 void DeleteSelectionCommand::Trace(cppgc::Visitor* visitor) const {
   CompositeEditCommand::Trace(visitor);
   visitor->Trace(selection_to_delete_);
+  visitor->Trace(reference_move_position_);
   visitor->Trace(upstream_start_);
   visitor->Trace(downstream_start_);
   visitor->Trace(upstream_end_);
@@ -1094,6 +1097,9 @@ void DeleteSelectionCommand::DoApply(EditingState& editing_state) {
     return;
   }
 
+  const RelocatablePosition relocatable_reference_position(
+      reference_move_position_.ToPosition());
+
   GetDocument().UpdateStyleAndLayout();
 
   // Check to determine if the root will stay open without a placeholder.
@@ -1222,6 +1228,23 @@ void DeleteSelectionCommand::DoApply(EditingState& editing_state) {
 
   RebalanceWhitespaceAt(ending_position_.ToPosition());
   SelectEndingPosition();
+
+  // This deletion command is part of a move operation, we need to cleanup after
+  // deletion.
+  if (Position destination = relocatable_reference_position.GetPosition();
+      destination.IsNotNull()) {
+    // If the node for the destination has been removed as a result of the
+    // deletion, set the destination to the ending point after the deletion.
+    if (!destination.IsConnected()) {
+      destination = EndingVisibleSelection().Start();
+    }
+    // Move selection shouldn't left empty <li> block.
+    CleanupAfterDeletion(editing_state,
+                         CreateVisiblePosition(destination).GetPosition());
+    if (editing_state.IsAborted()) {
+      return;
+    }
+  }
   ClearTransientState();
 }
 

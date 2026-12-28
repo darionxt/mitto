@@ -235,14 +235,6 @@ class Samples {
     writer_.Byte(button);
     return *this;
   }
-  Samples& MoveToElement(int32_t x, int32_t y, std::string_view selector) {
-    writer_.Byte(20);
-    writer_.U32(0);
-    writer_.U32(static_cast<uint32_t>(x));
-    writer_.U32(static_cast<uint32_t>(y));
-    writer_.Sized(selector);
-    return *this;
-  }
   std::string Take() { return writer_.Take(); }
 
  private:
@@ -260,7 +252,6 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
                                   .Move(kMinMousePlace, kMaxMousePlace)
                                   .Button(17, 0)
                                   .Button(18, kMaxMouseButton)
-                                  .MoveToElement(-3, 4, "#button")
                                   .Take();
   EXPECT_FALSE(InputSamplesRefusal(samples));
 
@@ -276,10 +267,6 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
   EXPECT_EQ(move.y, kMaxMousePlace);
   EXPECT_TRUE(reader.Next()->kind == InputSampleKind::kMouseDown);
   EXPECT_EQ(reader.Next()->button, kMaxMouseButton);
-  const InputSample to_element = *reader.Next();
-  EXPECT_EQ(to_element.x, -3);
-  EXPECT_EQ(to_element.y, 4);
-  EXPECT_EQ(to_element.text, "#button");
   EXPECT_TRUE(reader.done());
 }
 
@@ -313,10 +300,6 @@ TEST(InputMessagesTest, SamplesThatAPageRefuses) {
             "an input that moves the mouse to 0,32768");
   EXPECT_EQ(refusal(Samples().Button(17, kMaxMouseButton + 1)),
             "an input of the mouse's unknown button 5");
-  EXPECT_EQ(refusal(Samples().MoveToElement(kMaxMousePlace + 1, 0, "a")),
-            "an input that moves the mouse to 32768,0");
-  EXPECT_EQ(refusal(Samples().MoveToElement(0, 0, "")),
-            "an input whose selector has 0 bytes");
   std::string cut_short = Samples().Move(0, 0).Take();
   cut_short.pop_back();
   EXPECT_EQ(InputSamplesRefusal(cut_short).value_or("none"),
@@ -352,7 +335,6 @@ TEST(InputMessagesTest, TheSamplesThatActivate) {
   EXPECT_EQ(CountActivatingSamples(Samples()
                                        .Pause(5)
                                        .Move(10, 10)
-                                       .MoveToElement(0, 0, "#t")
                                        .Text(4, "text")
                                        .Text(5, "#t")
                                        .Button(18, 0)
