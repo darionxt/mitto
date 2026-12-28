@@ -32,16 +32,23 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/html_data_list_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_opt_group_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/html_span_element.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/option_list.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/member.h"
@@ -109,6 +116,8 @@ void HTMLOptionElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(nearest_ancestor_select_);
   visitor->Trace(nearest_ancestor_optgroup_);
   visitor->Trace(text_observer_);
+  visitor->Trace(label_container_);
+  visitor->Trace(slot_);
 }
 
 // static
@@ -220,6 +229,11 @@ void HTMLOptionElement::AttributeChanged(const QualifiedName& name,
     if (!old_value != !new_value && !is_dirty_) {
       SetSelected(new_value != nullptr);
     }
+  } else if (name.local_name == u"label") {
+    if (HTMLSelectElement* const select = OwnerSelectElement()) {
+      select->OptionElementChildrenChanged(*this);
+    }
+    UpdateLabel();
   }
 }
 
@@ -241,10 +255,12 @@ void HTMLOptionElement::SetMultiSelectFocusedState(bool focused) {
 }
 
 bool HTMLOptionElement::IsDisplayNone() {
-  // Chrome keeps the styles of a drop-down's options for its closed picker,
-  // which is in `display: none`. A Page has them once they are asked for.
+  // The picker is in `display: none` while it is closed, and with the base
+  // look its options only have a style once one asks for it.
   const HTMLSelectElement* const select = OwnerSelectElement();
-  for (Element* element = this; element && element != select;
+  for (Element* element = this;
+       element && element != select &&
+       !HTMLSelectElement::IsPopoverPickerElement(*element);
        element = element->FlatTreeParentElement()) {
     const ComputedStyle* const style = element->EnsureComputedStyle();
     if (!style || style->Display() == EDisplay::kNone) {
@@ -313,7 +329,7 @@ void HTMLOptionElement::SetSelectedState(bool selected,
   }
 
   if (!skip_mutation_observer_update) {
-    UpdateMutationObserver();
+    UpdateMutationObserver(/*in_style_recalc=*/false);
   }
 }
 
@@ -321,20 +337,30 @@ void HTMLOptionElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
+  const bool is_first_element =
+      type == ChildrenChangeType::kElementInserted && !was_element_inserted_;
+  was_element_inserted_ |= is_first_element;
+  if (IsRemovingAllChildren() && FirstChild()) {
+    // Blink hears of them all at once.
+    return;
+  }
   DidChangeTextContent();
 
   // If an element is inserted, We need to use MutationObserver to detect
   // textContent changes.
-  if (type == ChildrenChangeType::kElementInserted && !was_element_inserted_) {
-    was_element_inserted_ = true;
-    UpdateMutationObserver();
+  if (is_first_element) {
+    UpdateMutationObserver(/*in_style_recalc=*/false);
   }
 }
 
-void HTMLOptionElement::UpdateMutationObserver() {
+void HTMLOptionElement::UpdateMutationObserver(bool in_style_recalc) {
   if (NeedsMutationObserver()) {
     if (!text_observer_) {
-      DidChangeTextContent();
+      if (in_style_recalc) {
+        PostLabelUpdate();
+      } else {
+        DidChangeTextContent();
+      }
       text_observer_ =
           bindings::MakeGarbageCollected<OptionTextObserver>(*this);
     }
@@ -355,20 +381,126 @@ bool HTMLOptionElement::NeedsMutationObserver() const {
   }
 
   if (select->UsesMenuList()) {
-    // If this option is selected, then it is being rendered in the
-    // MenuListInnerElement. An author's button of appearance: base-select,
-    // which takes its place, needs style.
-    return Selected();
+    // The author's button may be rendered instead of the MenuListInnerElement.
+    // Otherwise, if this option is selected, then it is being rendered in the
+    // MenuListInnerElement.
+    return !(select->IsAppearanceBase() && select->HasSlottedButton()) &&
+           Selected();
   }
   // If style recalc hasn't been done yet, then don't eagerly create a
-  // MutationObserver, and a Page's never is.
-  return false;
+  // MutationObserver.
+  return select->GetComputedStyle() && !select->IsAppearanceBase();
 }
 
 void HTMLOptionElement::DidChangeTextContent() {
   if (HTMLDataListElement* const data_list = OwnerDataListElement()) {
     data_list->OptionElementChildrenChanged();
   }
+  if (HTMLSelectElement* const select = OwnerSelectElement()) {
+    select->OptionElementChildrenChanged(*this);
+  }
+  UpdateLabel();
+}
+
+void HTMLOptionElement::PostLabelUpdate() {
+  Window* const window = GetDocument().DefaultView();
+  if (is_label_update_posted_ || !window) {
+    return;
+  }
+  is_label_update_posted_ = true;
+  PostWindowTask(
+      window, TaskType::kDOMManipulation,
+      base::BindOnce(
+          [](const cppgc::WeakPersistent<HTMLOptionElement>& option) {
+            if (option) {
+              option->is_label_update_posted_ = false;
+              option->DidChangeTextContent();
+            }
+          },
+          cppgc::WeakPersistent<HTMLOptionElement>(this)));
+}
+
+void HTMLOptionElement::UpdateLabel() {
+  // It hears of each of several nodes that come at once when they are all here,
+  // and of many of them it would read the text as often.
+  const uint64_t version = GetDocument().DomTreeVersion();
+  if (was_element_inserted_ && label_text_version_ != version) {
+    label_text_ = CollapsedText();
+    label_text_version_ = version;
+  }
+  ScheduleShadowTreeUpdate();
+}
+
+void HTMLOptionElement::ScheduleShadowTreeUpdate() {
+  // An option of a drop-down has a style in the closed picker too, and so
+  // would the elements in it without its slot, which hides them.
+  if (label_container_ || was_element_inserted_ || !nearest_ancestor_select_ ||
+      !nearest_ancestor_select_->UsesMenuList()) {
+    GetDocument().ScheduleShadowTreeUpdate(*this,
+                                           is_shadow_tree_update_scheduled_);
+  }
+}
+
+void HTMLOptionElement::DidRecalcStyle(const ComputedStyle& style) {
+  HTMLElement::DidRecalcStyle(style);
+  if (!label_container_ && style.Display() != EDisplay::kNone &&
+      !style.IsEnsuredInDisplayNone() && !IsInClosedPicker()) {
+    GetDocument().ScheduleShadowTreeUpdate(*this,
+                                           is_shadow_tree_update_scheduled_);
+  }
+}
+
+bool HTMLOptionElement::IsInClosedPicker() const {
+  const Element* const picker =
+      nearest_ancestor_select_
+          ? nearest_ancestor_select_->PopoverPickerElement()
+          : nullptr;
+  const ComputedStyle* const style =
+      picker ? picker->LastComputedStyle().get() : nullptr;
+  return style && style->Display() == EDisplay::kNone;
+}
+
+HTMLSlotElement* HTMLOptionElement::UserAgentSlotFor(const Node& child) const {
+  // Slots go by name here, and this one has none.
+  const std::u16string* const name =
+      child.IsElementNode()
+          ? static_cast<const Element&>(child).FindAttribute(u"slot")
+          : nullptr;
+  return name && !name->empty() ? nullptr : slot_.Get();
+}
+
+void HTMLOptionElement::UpdateUserAgentShadowTree() {
+  is_shadow_tree_update_scheduled_ = false;
+  if (!IsConnected()) {
+    return;
+  }
+  if (!label_container_) {
+    // DidAddUserAgentShadowRoot().
+    label_container_ = HTMLSpanElement::Create(GetDocument());
+    label_container_->SetShadowPseudoId(kPseudoOptionLabelContainer);
+    label_container_->SetAttributeWithoutValidation(u"aria-hidden", u"true");
+    slot_ = HTMLSlotElement::Create(GetDocument());
+    slot_->SetShadowPseudoId(kPseudoOptionSlot);
+    ShadowRoot& shadow_root = EnsureUserAgentShadowRoot();
+    shadow_root.ParserAppendChild(label_container_.Get());
+    shadow_root.ParserAppendChild(slot_.Get());
+    // Its children are in the slot from now on.
+    style_invalidation::DidChangeDocument(GetDocument());
+  }
+  const std::u16string* const attribute = FindAttribute(u"label");
+  const std::u16string label =
+      was_element_inserted_ && (!attribute || attribute->empty())
+          ? label_text_
+          : DisplayLabel();
+  if (label_container_->DescendantTextContent() != label) {
+    label_container_->SetTextContent(label);
+  }
+}
+
+void HTMLOptionElement::DidMoveToNewDocument(Document& old_document) {
+  HTMLElement::DidMoveToNewDocument(old_document);
+  is_shadow_tree_update_scheduled_ = false;
+  label_text_version_.reset();
 }
 
 HTMLDataListElement* HTMLOptionElement::OwnerDataListElement() const {
@@ -394,6 +526,10 @@ std::u16string HTMLOptionElement::DisplayLabel() const {
   // value. Otherwise, use inner text.
   const std::u16string* const label = FindAttribute(u"label");
   return label && !label->empty() ? *label : CollapsedText();
+}
+
+std::u16string HTMLOptionElement::TextIndentedToRespectGroupLabel() const {
+  return nearest_ancestor_optgroup_ ? u"    " + DisplayLabel() : DisplayLabel();
 }
 
 void HTMLOptionElement::SetLabel(const std::u16string& label) {
@@ -433,21 +569,7 @@ std::u16string HTMLOptionElement::CollectOptionInnerText() const {
 }
 
 std::u16string HTMLOptionElement::CollapsedText() const {
-  // StripWhiteSpace() and SimplifyWhiteSpace() of HTML spaces.
-  std::u16string collapsed;
-  bool space = false;
-  for (const char16_t c : StripHTMLSpaces(CollectOptionInnerText())) {
-    if (IsHTMLSpace(c)) {
-      space = true;
-      continue;
-    }
-    if (space) {
-      collapsed += u' ';
-      space = false;
-    }
-    collapsed += c;
-  }
-  return collapsed;
+  return CollapseHTMLSpaces(CollectOptionInnerText());
 }
 
 HTMLElement* HTMLOptionElement::FormForBinding() const {
@@ -472,6 +594,7 @@ Node::InsertionNotificationRequest HTMLOptionElement::InsertedInto(
 
   HTMLSelectElement* const old_ancestor_select = nearest_ancestor_select_;
   WalkAncestorsAndUpdate();
+  ScheduleShadowTreeUpdate();
 
   if (nearest_ancestor_select_ &&
       nearest_ancestor_select_ != old_ancestor_select) {

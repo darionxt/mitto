@@ -38,6 +38,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_select_element.h"
@@ -60,9 +61,14 @@
 #include "mitto/dom/platform_locale.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/select_type.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/type_ahead.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -180,6 +186,132 @@ int32_t HTMLSelectElement::DefaultTabIndex() const {
 
 bool HTMLSelectElement::MayTriggerVirtualKeyboard() const {
   return true;
+}
+
+bool HTMLSelectElement::SupportsBaseAppearance(
+    AppearanceValue appearance) const {
+  return appearance == AppearanceValue::kBaseSelect &&
+         !(UsesMenuList() && IsMultiple());
+}
+
+bool HTMLSelectElement::IsAppearanceBase() const {
+  const ComputedStyle* const style = GetComputedStyle();
+  return style && SupportsBaseAppearance(style->EffectiveAppearance());
+}
+
+bool HTMLSelectElement::HasSlottedButton() const {
+  const Element* const child = UsesMenuList() ? FirstElementChild() : nullptr;
+  return child && child->HasHTMLTagName(u"button");
+}
+
+bool HTMLSelectElement::MatchesHasSlottedButton() const {
+  if (!GetLayoutObject()) {
+    had_slotted_button_ = HasSlottedButton();
+  }
+  return had_slotted_button_;
+}
+
+Element* HTMLSelectElement::InnerElement() const {
+  return select_type_->InnerElement();
+}
+
+Element* HTMLSelectElement::PopoverPickerElement() const {
+  return select_type_->PopoverPickerElement();
+}
+
+// static
+bool HTMLSelectElement::IsPopoverPickerElement(const Element& element) {
+  return element.IsInUserAgentShadowRoot() &&
+         element.ShadowPseudoId() == kPseudoPickerSelect;
+}
+
+std::u16string HTMLSelectElement::MultipleOptionsSelectedText(
+    uint32_t selected_count) const {
+  Locale& locale = Locale::DefaultLocale();
+  return locale.QueryString(Locale::StringId::kSelectMenuListText,
+                            locale.ConvertToLocalizedNumber(base::ASCIIToUTF16(
+                                base::NumberToString(selected_count))));
+}
+
+void HTMLSelectElement::OptionElementChildrenChanged(
+    const HTMLOptionElement& option) {
+  // A menu list is as wide as its widest option, but one that isn't selected
+  // makes it no wider or narrower here, as in Blink.
+  if (UsesMenuList() && option.Selected()) {
+    ScheduleShadowTreeUpdate();
+  }
+}
+
+Node::InsertionNotificationRequest HTMLSelectElement::InsertedInto(
+    Node& insertion_point) {
+  const InsertionNotificationRequest request =
+      HTMLFormControlElement::InsertedInto(insertion_point);
+  if (insertion_point.IsConnected()) {
+    ScheduleShadowTreeUpdate();
+  }
+  return request;
+}
+
+void HTMLSelectElement::DidMoveToNewDocument(Document& old_document) {
+  HTMLFormControlElement::DidMoveToNewDocument(old_document);
+  is_shadow_tree_update_scheduled_ = false;
+}
+
+HTMLSlotElement* HTMLSelectElement::UserAgentSlotFor(const Node& child) const {
+  return select_type_->SlotFor(child);
+}
+
+void HTMLSelectElement::ScheduleShadowTreeUpdate() {
+  GetDocument().ScheduleShadowTreeUpdate(*this,
+                                         is_shadow_tree_update_scheduled_);
+}
+
+void HTMLSelectElement::DidChangeLabel() {
+  // UpdateTextStyleAndContent() sets the text at once, which ends an
+  // XPathResult, even for the same text.
+  GetDocument().IncDOMTreeVersion();
+  ScheduleShadowTreeUpdate();
+}
+
+void HTMLSelectElement::UpdateUserAgentShadowTree() {
+  is_shadow_tree_update_scheduled_ = false;
+  if (!IsConnected()) {
+    return;
+  }
+  if (!select_type_->HasCreatedShadowSubtree()) {
+    select_type_->CreateShadowSubtree(EnsureUserAgentShadowRoot());
+    // Its children are in a slot of it from now on.
+    style_invalidation::DidChangeDocument(GetDocument());
+    if (!UsesMenuList()) {
+      for (HTMLOptionElement& option : GetOptionList()) {
+        option.ScheduleShadowTreeUpdate();
+      }
+    }
+  }
+  select_type_->UpdateText();
+}
+
+void HTMLSelectElement::DidRecalcStyle(const ComputedStyle& style) {
+  HTMLFormControlElement::DidRecalcStyle(style);
+  if (style.IsEnsuredInDisplayNone()) {
+    return;
+  }
+  // UpdateOptionMutationObservers(), and what MenuListSelectType does for the
+  // option that it shows.
+  const bool is_base = SupportsBaseAppearance(style.EffectiveAppearance());
+  if (was_appearance_base_ == is_base) {
+    return;
+  }
+  was_appearance_base_ = is_base;
+  if (!UsesMenuList()) {
+    for (HTMLOptionElement& option : GetOptionList()) {
+      option.UpdateMutationObserver(/*in_style_recalc=*/true);
+    }
+    return;
+  }
+  if (last_on_change_option_) {
+    last_on_change_option_->UpdateMutationObserver(/*in_style_recalc=*/true);
+  }
 }
 
 bool HTMLSelectElement::IsInteractiveContent() const {
@@ -334,6 +466,9 @@ void HTMLSelectElement::ResetImpl() {
     option.SetDirty(false);
   }
   ResetToDefaultSelection();
+  if (UsesMenuList()) {
+    DidChangeLabel();
+  }
   ClearUserHasEditedTheField();
 }
 
@@ -361,6 +496,7 @@ void HTMLSelectElement::ParseAttribute(const QualifiedName& name,
       if (FirstChild()) {
         ResetToDefaultSelection();
       }
+      ScheduleShadowTreeUpdate();
       select_type_->SaveListboxActiveSelection();
     }
   } else if (name.local_name == u"multiple") {
@@ -510,6 +646,12 @@ void HTMLSelectElement::SetRecalcListItems() {
   list_items_.clear();
   if (options_) {
     options_->InvalidateCache();
+  }
+  // MaximumOptionWidthMightBeChanged().
+  if (UsesMenuList()) {
+    if (LayoutObject* const box = GetLayoutObject()) {
+      box->SetNeedsLayoutAndIntrinsicWidthsRecalc();
+    }
   }
   InvalidateSelectedItems();
 }
@@ -705,6 +847,8 @@ void HTMLSelectElement::OptionRemoved(HTMLOptionElement& option) {
       ResetToDefaultSelection(kResetReasonOptionInsertedOrRemoved);
     }
   }
+  // As in Chrome, a drop-down that takes several options goes on showing the
+  // text for those that were chosen until then.
   if (last_on_change_option_ == &option) {
     last_on_change_option_ = nullptr;
   }
@@ -902,7 +1046,7 @@ void HTMLSelectElement::SelectOption(HTMLOptionElement* element,
   select_type_->DidSelectOption(element, flags);
 
   if (element) {
-    element->UpdateMutationObserver();
+    element->UpdateMutationObserver(/*in_style_recalc=*/false);
   }
 }
 
@@ -950,6 +1094,7 @@ void HTMLSelectElement::ParseMultipleAttribute(const std::u16string* value) {
       ResetToDefaultSelection();
     }
   }
+  ScheduleShadowTreeUpdate();
 }
 
 int32_t HTMLSelectElement::ListIndexForOption(
@@ -967,6 +1112,10 @@ void HTMLSelectElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLFormControlElement::ChildrenChanged(type, child, by_parser);
+  if (child.IsElementNode() &&
+      static_cast<Element&>(child).HasHTMLTagName(u"button")) {
+    had_slotted_button_ = HasSlottedButton();
+  }
   if (type == ChildrenChangeType::kElementRemoved &&
       static_cast<Element&>(child).HasHTMLTagName(u"option")) {
     auto& option = static_cast<HTMLOptionElement&>(child);
@@ -989,6 +1138,14 @@ void HTMLSelectElement::ChildrenChanged(ChildrenChangeType type,
       OptionRemoved(*option);
     }
     options_removed_with_all_children_.clear();
+  }
+  // As ManuallyAssignSlots() does once a button that a menu list may show in
+  // place of its option becomes its first element or no longer is that. An
+  // option that has left is no longer this one's by then and keeps its
+  // observer.
+  if (last_on_change_option_ && child.IsElementNode() &&
+      !(IsRemovingAllChildren() && FirstChild())) {
+    last_on_change_option_->UpdateMutationObserver(/*in_style_recalc=*/true);
   }
 }
 
@@ -1141,8 +1298,17 @@ void HTMLSelectElement::ChangeRendering() {
   UpdateUsesMenuList();
   if (UsesMenuList() != old_uses_menu_list) {
     select_type_ = SelectType::Create(*this);
-    SetNeedsNewBoxes();
+    if (ShadowRoot* const shadow_root = UserAgentShadowRoot()) {
+      shadow_root->RemoveChildren();
+    }
+    was_appearance_base_.reset();
+    // The parts of the new tree have no style yet, so theirs goes by the button
+    // that is there now.
+    had_slotted_button_ = HasSlottedButton();
+    ScheduleShadowTreeUpdate();
   }
+  // How many rows it shows, or how many options it takes, is another too.
+  SetNeedsNewBoxes();
 }
 
 // static

@@ -48,14 +48,6 @@ LogicalToPhysical<bool> GetOverflowConverter(const ComputedStyle& style) {
                            inline_end, block_start, block_end);
 }
 
-// Whether the drop-down `select` takes its children as a box of
-// `appearance: base-select` does, as the factory makes its box.
-bool SupportsBaseAppearance(const HTMLSelectElement& select,
-                            const ComputedStyle& style) {
-  return style.EffectiveAppearance() == AppearanceValue::kBaseSelect &&
-         !(select.UsesMenuList() && select.IsMultiple());
-}
-
 }  // namespace
 
 bool LayoutFlexibleBox::HasTopOverflow() const {
@@ -79,14 +71,12 @@ bool LayoutFlexibleBox::IsChildAllowed(LayoutObject* child,
     const auto& select = static_cast<const HTMLSelectElement&>(*node);
     // `style` has the wrong appearance value. `select.GetComputedStyle()` is
     // up to date.
-    const ComputedStyle* const select_style = select.GetComputedStyle();
-    if (select.UsesMenuList() &&
-        (!select_style || !SupportsBaseAppearance(select, *select_style))) {
-      // Blink lets only the select's inner element, which shows the label of
-      // the selected option, have a box, so that the options and the other
-      // children are hidden while they still have a style. The select here
-      // has no inner element yet, so none of its children has a box.
-      return false;
+    if (select.UsesMenuList() && !select.IsAppearanceBase()) {
+      // For a size=1 appearance:auto <select>, we only render the active option
+      // label through the InnerElement. We do not allow adding layout objects
+      // for options, optgroups, or any other child nodes in order to hide them
+      // while still allowing them to have a ComputedStyle.
+      return child->GetNode() && child->GetNode() == select.InnerElement();
     }
   }
   return LayoutBlock::IsChildAllowed(child, style);

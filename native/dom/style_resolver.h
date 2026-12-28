@@ -75,6 +75,13 @@ struct StyleParents {
 // outlines and gap rules where lengths have that zoom.
 void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder);
 
+// StyleResolver::CreateComputedStyleBuilderInheritingFrom() of `host_style`,
+// that of the host of a shadow tree of the user agent's: what a style in the
+// tree has beside what it inherits.
+void SetUpStyleInShadowTree(const ComputedStyle& host_style,
+                            const StyleEngine& engine,
+                            ComputedStyleBuilder& builder);
+
 // What layout knows about a positioned box when it asks for the style again, as
 // Blink's StyleRecalcContext has it.
 struct PositioningContext {

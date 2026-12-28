@@ -8,6 +8,7 @@
 
 #include "base/check.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space_builder.h"
@@ -105,7 +106,8 @@ bool ShouldBlockContainerChildStretchAutoInlineSize(const BlockNode& child) {
     // Base appearance elements shouldn't have any special layout behavior
     // applied to them.
     return element->HasHTMLTagName(u"select") &&
-           child.Style().EffectiveAppearance() == AppearanceValue::kBaseSelect;
+           static_cast<const HTMLSelectElement*>(element)
+               ->SupportsBaseAppearance(child.Style().EffectiveAppearance());
   }
   return true;
 }

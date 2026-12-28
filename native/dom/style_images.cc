@@ -323,10 +323,17 @@ void StyleImages::AddFinal(Element& element,
                            PseudoId pseudo_id,
                            const ComputedStyle& style) {
   AddAftersBefore(&element);
-  if (pseudo_id == kPseudoIdAfter) {
-    // What it shares with a descendant loads for that one.
-    after_elements_.push_back(&element);
-    after_styles_.push_back(base::WrapRefCounted(&style));
+  if (pseudo_id == kPseudoIdAfter || pseudo_id == kPseudoIdPickerIcon) {
+    // What it shares with a descendant loads for that one. The last of the list
+    // loads first, and a ::picker-icon comes after the ::after of its element.
+    size_t place = after_elements_.size();
+    if (pseudo_id == kPseudoIdPickerIcon && place > 0 &&
+        after_elements_.back() == &element) {
+      --place;
+    }
+    after_elements_.insert(place, &element);
+    after_styles_.insert(after_styles_.begin() + place,
+                         base::WrapRefCounted(&style));
     return;
   }
   AddRequestsOf(style);

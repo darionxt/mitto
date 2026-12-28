@@ -72,8 +72,7 @@ NOINLINE void CreateAlgorithmAndRun(const LayoutAlgorithmParams& params,
   callback(&algorithm);
 }
 
-// Whether the min-content size of the control goes by its percentage. Blink's
-// `select`, which is of the kind too, has no size here yet.
+// Whether the min-content size of the control goes by its percentage.
 bool IsCompressible(const BlockNode& block_node, EFieldSizing field_sizing) {
   const bool is_fixed_size = field_sizing == EFieldSizing::kFixed;
   if (block_node.IsTextControl()) {
@@ -84,6 +83,9 @@ bool IsCompressible(const BlockNode& block_node, EFieldSizing field_sizing) {
     return false;
   }
   const auto& element = static_cast<const Element&>(*node);
+  if (element.HasHTMLTagName(u"select")) {
+    return is_fixed_size;
+  }
   if (!element.HasHTMLTagName(u"input")) {
     return false;
   }

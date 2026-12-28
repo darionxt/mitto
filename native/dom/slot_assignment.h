@@ -76,6 +76,11 @@
 // in a SlotNameMap: from then on its slots' renaming, a host's child's slot
 // attribute and the fallback of its slots signal as in Chrome.
 //
+// In a user agent's shadow tree the host says which slot takes a child
+// (Element::UserAgentSlotFor()), where Blink's host assigns them all anew at
+// each change (ManuallyAssignSlots()). No slot there signals a change, as no
+// one hears it.
+//
 // Upstream: third_party/blink/renderer/core/dom/slot_assignment.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/tree_ordered_map.cc

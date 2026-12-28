@@ -352,6 +352,11 @@ bool CountersMayChange(const ComputedStyle* old_style,
 
 // ComputedStyle::CanGeneratePseudoElement().
 bool CanGeneratePseudoElement(const ComputedStyle& style, PseudoId pseudo_id) {
+  // Element::CanGeneratePseudoElement(): the options of other selects do
+  // without the cost of a mark's style.
+  if (pseudo_id == kPseudoIdCheckMark && !style.InBaseAppearance()) {
+    return false;
+  }
   return pseudo_id == kPseudoIdMarker ? style.IsDisplayListItem()
                                       : style.HasPseudoElementStyle(pseudo_id);
 }

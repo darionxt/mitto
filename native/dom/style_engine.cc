@@ -338,9 +338,7 @@ void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(web_font_fetches_);
   animation_updates_.Trace(visitor);
   missed_animation_updates_.Trace(visitor);
-  for (const cppgc::Member<Element>& part : user_agent_parts_) {
-    visitor->Trace(part);
-  }
+  visitor->Trace(user_agent_part_);
 }
 
 const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
@@ -380,13 +378,16 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
     PseudoId pseudo_id,
     std::u16string_view argument) {
   DCHECK_NE(pseudo_id, kPseudoIdNone);
-  // The placeholder and a file input's button are elements, which a script may
-  // ask about before the control has boxes.
+  // The placeholder, a file input's button and a select's picker are elements,
+  // which a script may ask about before the control has boxes.
   const bool is_element = (pseudo_id == kPseudoIdPlaceholder ||
-                           pseudo_id == kPseudoIdFileSelectorButton) &&
+                           pseudo_id == kPseudoIdFileSelectorButton ||
+                           pseudo_id == kPseudoIdPickerSelect) &&
                           element.IsConnected();
   if (is_element && element.HasHTMLTagName(u"input")) {
     static_cast<HTMLInputElement&>(element).EnsureShadowSubtree();
+  } else if (is_element && element.HasHTMLTagName(u"select")) {
+    element.UpdateUserAgentShadowTree();
   }
   if (!EnsureComputedStyle(element)) {
     return nullptr;
@@ -1338,9 +1339,9 @@ KleeneValue StyleEngine::EvaluateContainerStyleFeature(
         .parent = parent,
         .layout_parent = StyleWithBox(&container, parent),
         .root = document_->DocumentElement()->ComputedStyleOf(version_)};
-    answer = mitto::EvaluateContainerStyleFeature(
-        *user_agent_parts_[part - kPseudoIdDetailsContent], &user_agent_part,
-        part_style, parents, feature, *this);
+    answer = mitto::EvaluateContainerStyleFeature(*user_agent_part_,
+                                                  &user_agent_part, part_style,
+                                                  parents, feature, *this);
   }
   if (is_outermost) {
     container_answers_.clear();
@@ -1364,12 +1365,8 @@ const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
   scoped_refptr<const ComputedStyle>& style =
       host.EnsurePseudoElementStyles()[{pseudo_id, std::u16string()}];
   if (!style) {
-    cppgc::Member<Element>& stand_in =
-        user_agent_parts_[pseudo_id - kPseudoIdDetailsContent];
-    if (!stand_in) {
-      // It is in no tree, so its attributes, which no script sees, change no
-      // style that this update has.
-      stand_in = CreateUserAgentPart(*document_, pseudo_id);
+    if (!user_agent_part_) {
+      user_agent_part_ = CreateUserAgentPart(*document_, pseudo_id);
     }
     const ComputedStyle& parent = *host.ComputedStyleOf(version_);
     const UserAgentPart part{.host = host, .id = pseudo_id};
@@ -1377,7 +1374,7 @@ const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
         .parent = parent,
         .layout_parent = StyleWithBox(&host, parent),
         .root = document_->DocumentElement()->ComputedStyleOf(version_)};
-    style = ResolveStyle(*stand_in, &part, parents,
+    style = ResolveStyle(*user_agent_part_, &part, parents,
                          parent.IsEnsuredInDisplayNone(), *this);
   }
   return *style;

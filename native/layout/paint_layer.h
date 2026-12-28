@@ -192,6 +192,7 @@
 
 namespace mitto {
 
+class HitTestRequest;
 class HitTestResult;
 class HitTestingTransformState;
 class LayoutBox;
@@ -443,8 +444,7 @@ class PaintLayer final : public cppgc::GarbageCollected<PaintLayer> {
       HitTestResult& result,
       const HitTestRecursionData& recursion_data,
       HitTestingTransformState* container_transform_state,
-      double* z_offset,
-      ShouldRespectOverflowClipType clip_behavior);
+      double* z_offset);
   PaintLayer* HitTestLayerByApplyingTransform(
       const PaintLayer& transform_container,
       const PaintLayerFragment* container_fragment,
@@ -509,7 +509,7 @@ class PaintLayer final : public cppgc::GarbageCollected<PaintLayer> {
   std::vector<PaintLayerFragment> CollectFragments(
       const PaintLayer& root_layer,
       const PaintLayerFragment* root_fragment,
-      ShouldRespectOverflowClipType respect_overflow_clip) const;
+      const HitTestRequest& request) const;
   // PaintLayerClipper::CalculateBackgroundClipRectInternal(): the clips of
   // the boxes that contain this layer's, from it up to `root_layer`, whose
   // own clips count with kRespectOverflowClip, in the space of `root_layer`.
