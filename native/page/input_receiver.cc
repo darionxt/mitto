@@ -253,6 +253,12 @@ void InputReceiver::Locate(uint64_t call,
   }
   if (locate.deadline.is_null()) {
     locate.deadline = base::TimeTicks::Now() + kLongestScroll;
+    // The answer holds no more of a larger viewport, whatever is there.
+    locate.viewport.SetToMin(
+        gfx::Size(kMaxLocatedViewport, kMaxLocatedViewport));
+    if (locate.mouse && !gfx::Rect(locate.viewport).Contains(*locate.mouse)) {
+      locate.mouse.reset();
+    }
   }
   std::optional<PageLocated> found = FindPlace(*page_window, locate);
   if (!found) {
@@ -274,10 +280,8 @@ void InputReceiver::Locate(uint64_t call,
   located.outcome = found->outcome;
   located.places = found->places;
   located.message = std::move(found->message);
-  located.places.viewport.x =
-      std::min(locate.viewport.width(), kMaxLocatedViewport);
-  located.places.viewport.y =
-      std::min(locate.viewport.height(), kMaxLocatedViewport);
+  located.places.viewport.x = locate.viewport.width();
+  located.places.viewport.y = locate.viewport.height();
   if (locate.mouse) {
     located.places.mouse.x = locate.mouse->x();
     located.places.mouse.y = locate.mouse->y();

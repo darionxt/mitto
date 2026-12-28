@@ -7,6 +7,7 @@
 // The mouse of the Machine that a Page is on: what Chrome on Windows makes of
 // each report that it moved, and of each press of a button.
 //
+// Upstream: content/browser/devtools/protocol/input_handler.cc
 // Upstream: content/browser/renderer_host/render_widget_host_view_event_handler.cc
 // Upstream: content/browser/renderer_host/render_widget_host_view_aura.cc
 // Upstream: ui/events/blink/web_input_event.cc

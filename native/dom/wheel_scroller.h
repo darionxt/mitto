@@ -14,6 +14,7 @@
 // mouse. Those are other processes and threads than the page's script; here it
 // all runs between the tasks of the main thread, which can't tell.
 //
+// Upstream: content/browser/devtools/protocol/input_handler.cc
 // Upstream: content/browser/renderer_host/input/mouse_wheel_phase_handler.cc
 // Upstream: components/input/mouse_wheel_event_queue.cc
 // Upstream: third_party/blink/renderer/platform/widget/input/input_handler_proxy.cc
