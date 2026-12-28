@@ -498,8 +498,8 @@ TEST(PresentationalHintsTest, LinkColors) {
   EXPECT_EQ(ColorOf(document), "color: rgb(0, 0, 238)");
 }
 
-// What an attribute stands for is the same until one changes, if it may be an
-// image.
+// What an attribute stands for is the same until one is written, if it may be
+// an image.
 TEST(PresentationalHintsTest, KeepsImages) {
   const StyledDocument document(PageOf(
       u"<table id=a background=a.png></table><table id=b width=1></table>"
@@ -522,9 +522,11 @@ TEST(PresentationalHintsTest, KeepsImages) {
       PresentationAttributeStyle(table);
   EXPECT_FALSE(hints == others);
   EXPECT_TRUE(others == PresentationAttributeStyle(table));
+  table.SetAttributeWithoutValidation(u"background", u"b.png");
+  EXPECT_FALSE(others == PresentationAttributeStyle(table));
   table.RemoveAttribute(QualifiedName{.local_name = u"background"});
-  EXPECT_FALSE(PresentationAttributeStyle(table));
   EXPECT_FALSE(table.HintsWithImage());
+  EXPECT_FALSE(PresentationAttributeStyle(table));
   PresentationAttributeStyle(document.ById(u"b"));
   EXPECT_FALSE(document.ById(u"b").HintsWithImage());
 }

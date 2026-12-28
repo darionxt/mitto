@@ -106,10 +106,8 @@
     rules.forEach(() => sheet.deleteRule(0));
     rules.forEach((rule, i) => sheet.insertRule(rule, i));
   });
-  await run("the same text of the sheet", ({ document }) => {
-    const style = document.querySelector("style");
-    style.textContent = style.textContent;
-  });
+  await run("another sheet of the same text", ({ document }) =>
+    add(document, document.querySelector("style").textContent));
   await run("a declaration more in the rules that changes nothing", ({ document }) => {
     for (const rule of document.styleSheets[0].cssRules) rule.style.float = "none";
   });
@@ -127,6 +125,23 @@
   await run("the width of what is around", ({ $ }) => ($("around").style.width = "30px"));
   await run("another element", ({ document }) => document.body.append(document.createElement("p")));
   await run("another text", ({ each }) => each((p) => (p.textContent = "ab")));
+  // The attribute that names an image.
+  await run("the same background attribute", ({ $ }) => {
+    $("attribute").setAttribute("background", $("attribute").getAttribute("background"));
+  });
+  await run("a background attribute taken off and put back", async ({ $ }) => {
+    const value = $("attribute").getAttribute("background");
+    $("attribute").removeAttribute("background");
+    await rest();
+    $("attribute").setAttribute("background", value);
+  });
+  await run("a background attribute taken off and put back at once", ({ $ }) => {
+    const value = $("attribute").getAttribute("background");
+    $("attribute").removeAttribute("background");
+    $("attribute").setAttribute("background", value);
+  });
+  await run("another attribute that stands for a style", ({ $ }) => $("attribute").setAttribute("bgcolor", "red"));
+  await run("an attribute that stands for none", ({ $ }) => $("attribute").setAttribute("title", "a"));
   // The document and its frame.
   await run("the language", ({ document }) => (document.documentElement.lang = "en"));
   await run("the target", ({ window }) => (window.location.hash = "#last"));

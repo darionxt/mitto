@@ -2829,8 +2829,20 @@ void Element::FindAnimationIn(const QualifiedName& name,
 void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
                                     const std::u16string* value) {
-  // Element::AttributeChanged(): a value that stays the same changes nothing.
-  if (old_value && value && *old_value == *value) {
+  const bool is_same = old_value && value && *old_value == *value;
+  // As in Blink, each write of an attribute that may stand for an image makes
+  // the hints anew, also of the value that is there.
+  if (hints_with_image_ &&
+      ((value && MayStandForImage(*this, name, *value)) ||
+       (old_value && MayStandForImage(*this, name, *old_value)))) {
+    hints_with_image_ = nullptr;
+    if (is_same) {
+      style_invalidation::DidChangeStyleOf(*this);
+    }
+  }
+  // Element::AttributeChanged(): a value that stays the same changes nothing
+  // else.
+  if (is_same) {
     return;
   }
   if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement()) {
