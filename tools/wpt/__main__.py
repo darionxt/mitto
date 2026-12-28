@@ -208,6 +208,9 @@ def _run(args: argparse.Namespace) -> int:
         )
     if outcome.changes:
         print(outcome.changes)
+    if outcome.finished:
+        print(f"Tests that no longer run out of time ({len(outcome.finished)}):")
+        print("\n".join(outcome.finished))
     if outcome.unrecorded:
         print(f"No result of Chrome for {len(outcome.unrecorded)} tests: {', '.join(outcome.unrecorded[:20])}")
     changes = outcome.changes

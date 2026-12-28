@@ -7,6 +7,7 @@ import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from pathlib import Path
 
 from mitto import Machine, MittoError, RequestError, Session
@@ -120,8 +121,10 @@ def run_in_pages(
 
         def run(test: str, seconds: float) -> RunResult:
             cache = caches.get()
+            started = time.monotonic()
             try:
-                return runner(server, test, seconds, cache)
+                result = runner(server, test, seconds, cache)
+                return replace(result, seconds=round(time.monotonic() - started, 1))
             finally:
                 caches.put(cache)
 

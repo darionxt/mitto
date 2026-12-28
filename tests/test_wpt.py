@@ -1401,6 +1401,29 @@ def test_a_run_with_full_timeouts_finds_a_test_that_no_longer_takes_its_own() ->
     assert runner.seconds == [(TEST, 10.0), (TEST, 15.0)]
 
 
+def test_a_run_says_what_to_do_with_a_timeout_that_finishes() -> None:
+    passes, fails, only_here, still = "a/a.html", "a/b.html", "a/c.html", "a/d.html"
+    recorded = {test: [dataclasses.replace(chrome(*passing("a")), test=test)] for test in (passes, fails, still)}
+    recorded[only_here] = [ChromeResult(only_here, "TIMEOUT")]
+    listed = [Difference(test, None, "OK", "TIMEOUT") for test in (passes, fails, still)]
+    good = RunResult(passes, "OK", None, passing("a"), seconds=5.8)
+    results = [
+        good,
+        RunResult(fails, "OK", None, (Subtest("a", "FAIL", "why"),), seconds=7.2),
+        dataclasses.replace(good, test=only_here, seconds=None),
+        RunResult(still, "TIMEOUT", seconds=10.1),
+    ]
+    runner = FakeRunner({result.test: [result, result] for result in results})
+
+    outcome = check([ListedTest(test, False, []) for test in recorded], recorded, listed, 1, runner, full_timeouts=True)
+
+    assert outcome.finished == [
+        f"{passes}: listed as a timeout, passes in 6 s: take the line away",
+        f"{fails}: listed as a timeout, finishes in 7 s with other differences: write its lines again",
+        f"{only_here}: runs out of time in Chrome, finishes in a Page: give it a line",
+    ]
+
+
 def test_a_test_that_disagrees_twice_fails_the_run() -> None:
     recorded = {TEST: [chrome(*passing("a"))], "a/b.html": []}
     runner = FakeRunner({TEST: [RunResult(TEST, "TIMEOUT"), RunResult(TEST, "TIMEOUT")]})
