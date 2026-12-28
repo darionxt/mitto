@@ -146,13 +146,16 @@ def check(
     listed: Sequence[Difference],
     jobs: int,
     runner: Runner = _in_pages,
+    *,
+    full_timeouts: bool = False,
 ) -> Check:
     """Run tests and hold them to Chrome's results and the list.
 
     A busy machine can make a test late, so each test that disagrees with the list runs again, with more time, and its
-    second result counts if that one agrees.
+    second result counts if that one agrees. `full_timeouts` gives a test that the list has as TIMEOUT its own timeout
+    too, and not SHORT_SECONDS, so that one which has come to finish between the two no longer agrees with the list.
     """
-    short = expected_timeouts(chrome, listed)
+    short = set[str]() if full_timeouts else expected_timeouts(chrome, listed)
     results = {result.test: result for result in run_tests(tests, jobs, short=short, runner=runner)}
     _, changes = _hold_to_the_list(results, chrome, listed)
     agreed: list[str] = []

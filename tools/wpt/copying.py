@@ -10,6 +10,7 @@ import sys
 import tempfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from tools.wpt.needs import needs_of
 from tools.wpt.parts import DIRECTORIES, milestone_of
@@ -324,7 +325,9 @@ def _list_tests(root: Path) -> list[ListedTest]:
         test = url.removeprefix("/")
         if milestone_of(test) is None or any(variant in test for variant in _NOT_RUN_VARIANTS):
             continue
-        tests.append(ListedTest(test, timeout == "long", needs_of(root, source, scripts, testdriver)))
+        tests.append(
+            ListedTest(test, timeout == "long", needs_of(root, source, scripts, testdriver, urlsplit(url).query))
+        )
     return sorted(tests, key=lambda entry: entry.test)
 
 

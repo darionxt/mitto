@@ -12,9 +12,12 @@ from pathlib import Path
 from mitto import Machine, MittoError, RequestError, Session
 from mitto._errors import PageEndedError, PageTimeoutError, ScriptError
 from tools.wpt.display import loads_display, machine_with
+from tools.wpt.driving import Driver
+from tools.wpt.driving_page import PageWindow
 from tools.wpt.files import DISPLAY_FILE
 from tools.wpt.results import CRASH, TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import WptServer
+from tools.wpt.tests import driving_tests
 
 __all__ = ["READ_SECONDS", "run_in_page", "run_in_pages"]
 
@@ -46,8 +49,9 @@ def _run_in_page(server: WptServer, machine: Machine, test: str, seconds: float,
     """Run one test in a new Page on a new Session, and return its result.
 
     The Page loads the test's URL, as a caller's Page loads a page, and the test posts its results to the server once it
-    completes. At the deadline, the runner reads them through evaluate() instead, for a page whose Content Security
-    Policy refused the post. A test that has given nothing by then ran out of time, as wptrunner has it.
+    completes. Until then, a test that drives the browser has its actions performed. At the deadline, the runner reads
+    the results through evaluate() instead, for a page whose Content Security Policy refused the post. A test that has
+    given nothing by then ran out of time, as wptrunner has it.
 
     Args:
         server: The server, which is running.
@@ -68,8 +72,16 @@ def _run_in_page(server: WptServer, machine: Machine, test: str, seconds: float,
         except RequestError as error:
             return RunResult(test, "ERROR", f"the navigation failed: {error}")
         with page:
-            while (record := server.posted(test)) is None and time.monotonic() < deadline:
-                time.sleep(_POLL_SECONDS)
+            driver = Driver(PageWindow(page, deadline)) if test in driving_tests() else None
+            try:
+                while (record := server.posted(test)) is None and time.monotonic() < deadline:
+                    if driver is None or not driver.step():
+                        time.sleep(_POLL_SECONDS)
+            except PageEndedError as error:
+                return RunResult(test, CRASH, str(error))
+            except PageTimeoutError:
+                # The page did not answer until the deadline, though it may have posted what it had.
+                record = server.posted(test)
             if record is None:
                 try:
                     text = page.evaluate("self.__mittoResults ?? null", timeout=READ_SECONDS)
