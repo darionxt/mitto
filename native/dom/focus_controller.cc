@@ -179,11 +179,15 @@ Element* InvokerForOpenPopover(const Node* node) {
   return invoker;
 }
 
-// OpenPopoverInvokerRestrictToSameTreeScope is experimental, so the popover
-// may be in a tree around the element's.
+// The popover is in the element's own tree: a host or a slot within a popover
+// is the owner of a scope between the two.
 const Element* InclusiveAncestorOpenPopoverWithInvoker(const Element* element) {
+  const Node& root = element->TreeRoot();
   for (const Element* current = element; current;
        current = current->FlatTreeParentElement()) {
+    if (&current->TreeRoot() != &root) {
+      break;
+    }
     if (InvokerForOpenPopover(current)) {
       return current;
     }

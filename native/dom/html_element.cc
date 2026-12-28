@@ -426,26 +426,30 @@ HTMLDetailsElement* DetailsOfSummary(const HTMLElement& summary) {
   return nullptr;
 }
 
+bool IsFormControl(const Element* element) {
+  return element && element->IsHTMLElement() &&
+         static_cast<const HTMLElement*>(element)->IsFormControlElement();
+}
+
 // Blink's Element::IsClickableControl(): whether a click at `node` is one
-// on a control of its own, a form control, or a node between it and `summary`
+// on a control of its own, a form control or an element of its shadow tree,
+// such as the inner editor of a text field, or a node between it and `summary`
 // with activation behaviour, an embed or a label.
-bool IsClickableControl(const Element& summary, Node* node) {
+bool IsClickableControl(const Element& summary, const Node* node) {
   if (!node || !node->IsElementNode()) {
     return false;
   }
-  for (const std::u16string_view name :
-       {u"button", u"fieldset", u"input", u"output", u"select", u"textarea"}) {
-    if (static_cast<Element*>(node)->HasHTMLTagName(name)) {
-      return true;
-    }
+  if (IsFormControl(static_cast<const Element*>(node)) ||
+      IsFormControl(node->OwnerShadowHost())) {
+    return true;
   }
-  for (; node && node != &summary; node = node->ParentNode()) {
+  for (; node && node != &summary; node = node->ParentOrShadowHostNode()) {
     if (node->HasActivationBehavior()) {
       return true;
     }
     if (node->IsElementNode() &&
-        (static_cast<Element*>(node)->HasHTMLTagName(u"embed") ||
-         static_cast<Element*>(node)->HasHTMLTagName(u"label"))) {
+        (static_cast<const Element*>(node)->HasHTMLTagName(u"embed") ||
+         static_cast<const Element*>(node)->HasHTMLTagName(u"label"))) {
       return true;
     }
   }
