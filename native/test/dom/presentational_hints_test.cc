@@ -6,7 +6,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/color.h"
@@ -14,6 +16,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
@@ -495,6 +498,88 @@ TEST(PresentationalHintsTest, LinkColors) {
   EXPECT_EQ(ColorOf(document), "color: rgb(0, 255, 0)");
   body.RemoveAttribute(QualifiedName{.local_name = u"link"});
   EXPECT_EQ(ColorOf(document), "color: rgb(0, 0, 238)");
+}
+
+// What an attribute stands for is the same until one is written, if it may be
+// an image.
+TEST(PresentationalHintsTest, KeepsImages) {
+  const StyledDocument document(PageOf(
+      u"<table id=a background=a.png></table><table id=b width=1></table>"
+      u"<svg><g id=c filter='url(a.svg#f)' /></svg>"));
+  for (const std::u16string_view id : {u"a", u"c"}) {
+    SCOPED_TRACE(id);
+    Element& element = document.ById(id);
+    const scoped_refptr<const CssPropertyValueSet> hints =
+        PresentationAttributeStyle(element);
+    ASSERT_TRUE(hints);
+    EXPECT_TRUE(hints == PresentationAttributeStyle(element));
+    element.SetAttributeWithoutValidation(u"title", u"x");
+    EXPECT_TRUE(hints == PresentationAttributeStyle(element));
+  }
+  Element& table = document.ById(u"a");
+  const scoped_refptr<const CssPropertyValueSet> hints =
+      PresentationAttributeStyle(table);
+  table.SetAttributeWithoutValidation(u"background", u"b.png");
+  const scoped_refptr<const CssPropertyValueSet> others =
+      PresentationAttributeStyle(table);
+  EXPECT_FALSE(hints == others);
+  EXPECT_TRUE(others == PresentationAttributeStyle(table));
+  table.SetAttributeWithoutValidation(u"background", u"b.png");
+  EXPECT_FALSE(others == PresentationAttributeStyle(table));
+  table.RemoveAttribute(QualifiedName{.local_name = u"background"});
+  EXPECT_FALSE(table.HintsWithImage());
+  EXPECT_FALSE(PresentationAttributeStyle(table));
+  PresentationAttributeStyle(document.ById(u"b"));
+  EXPECT_FALSE(document.ById(u"b").HintsWithImage());
+}
+
+// Each write of such an attribute counts as another rule, though the style is
+// equal, and nothing else does.
+TEST(PresentationalHintsTest, CountsWritesOfImages) {
+  const StyledDocument document(
+      PageOf(u"<table id=a background=a.png width=1></table>"));
+  Element& table = document.ById(u"a");
+  const QualifiedName name{.local_name = u"background"};
+  scoped_refptr<const ComputedStyle> last(&document.StyleOf(table));
+  const auto is_as_before = [&document, &table, &last] {
+    scoped_refptr<const ComputedStyle> style(&document.StyleOf(table));
+    EXPECT_FALSE(style == last);
+    EXPECT_TRUE(*style == *last);
+    return std::exchange(last, style)->RulesHash() == style->RulesHash();
+  };
+  IncrementStyleVersion();
+  EXPECT_TRUE(is_as_before());
+  table.SetAttributeWithoutValidation(u"width", u"1");
+  EXPECT_TRUE(is_as_before());
+
+  table.SetAttributeWithoutValidation(name, u"a.png");
+  EXPECT_FALSE(is_as_before());
+  table.RemoveAttribute(name);
+  table.SetAttributeWithoutValidation(name, u"a.png");
+  EXPECT_FALSE(is_as_before());
+  IncrementStyleVersion();
+  EXPECT_TRUE(is_as_before());
+}
+
+// Not every element has an image in its `background`.
+TEST(PresentationalHintsTest, NamesNoImage) {
+  const StyledDocument document(
+      PageOf(u"<div id=a align=center background=a.png></div>"
+             u"<table id=b width=1 background=' '></table>"));
+  const QualifiedName name{.local_name = u"background"};
+  for (const std::u16string_view id : {u"a", u"b"}) {
+    SCOPED_TRACE(id);
+    Element& element = document.ById(id);
+    const std::u16string value = *element.FindAttribute(u"background");
+    EXPECT_FALSE(MayStandForImage(element, name, value));
+    const scoped_refptr<const ComputedStyle> last(&document.StyleOf(element));
+    EXPECT_FALSE(element.HintsWithImage());
+    element.SetAttributeWithoutValidation(name, value);
+    const ComputedStyle& style = document.StyleOf(element);
+    EXPECT_FALSE(last.get() == &style);
+    EXPECT_TRUE(last->RulesHash() == style.RulesHash());
+  }
+  EXPECT_TRUE(MayStandForImage(document.ById(u"b"), name, u"a.png"));
 }
 
 TEST(PresentationalHintsTest, NoHints) {
