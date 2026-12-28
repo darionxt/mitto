@@ -48,8 +48,9 @@ std::string Describe(const LayoutObject& object) {
                           : base::StrCat({description, "(", children, ")"});
 }
 
-BoxedDocument::BoxedDocument(std::u16string_view markup)
-    : document_(markup),
+BoxedDocument::BoxedDocument(std::u16string_view markup,
+                             const StyledDocumentOptions& options)
+    : document_(markup, options),
       tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
                                                     document_.Engine())) {}
 

@@ -52,7 +52,7 @@ class CssPropertyValueSet;
 class Element;
 class StyleEngine;
 struct ContainerSizeValues;
-struct UserAgentPart;
+struct ScrollbarState;
 
 // The styles that the style of an element or a pseudo-element goes by.
 struct StyleParents {
@@ -95,13 +95,11 @@ struct PositioningContext {
   const CssPropertyValueSet* try_tactics_set = nullptr;
 };
 
-// StyleResolver::ResolveStyle(). `part` says what `element` stands for, and is
-// null where it is itself. `is_in_display_none` is whether the element is in an
-// element with no box for it, and its style is only there to be read.
+// StyleResolver::ResolveStyle(). `is_in_display_none` is whether the element is
+// in an element with no box for it, and its style is only there to be read.
 // `positioning` is null outside of layout.
 scoped_refptr<const ComputedStyle> ResolveStyle(
     Element& element,
-    const UserAgentPart* part,
     const StyleParents& parents,
     bool is_in_display_none,
     StyleEngine& engine,
@@ -117,6 +115,13 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine,
     const PositioningContext* positioning = nullptr);
+
+// The style that `element`'s ::-webkit-scrollbar gives `scrollbar`.
+scoped_refptr<const ComputedStyle> ResolveScrollbarStyle(
+    Element& element,
+    const ScrollbarState& scrollbar,
+    const StyleParents& parents,
+    StyleEngine& engine);
 
 // StyleResolver::StyleForInterpolations(): the style of `element`, or of its
 // pseudo-element that is not kPseudoIdNone, with `interpolations` in place of
@@ -170,11 +175,9 @@ scoped_refptr<const CssValue> ComputeValue(Element& element,
                                            StyleEngine& engine);
 
 // The style of a slot in a shadow tree of the user agent's that no rule names,
-// where `parent` is that of the part that it is in, or of the host for
-// ShadowBoundary::kCrossed: `display: contents` and what it inherits.
+// where `host` is that of its host: `display: contents` and what it inherits.
 scoped_refptr<const ComputedStyle> ResolveUserAgentSlotStyle(
-    const ComputedStyle& parent,
-    ComputedStyleBuilder::ShadowBoundary shadow_boundary,
+    const ComputedStyle& host,
     const StyleEngine& engine);
 
 // ComputeFont(): what a script asks of a font by `font`, what a value of the
@@ -193,9 +196,8 @@ bool TakesBoxOfPseudoElement(const Element& element,
                              PseudoId pseudo_id);
 
 // What a style() in @container comes to for `container`, whose style is
-// `style`, and which `part` may say what it stands for.
+// `style`.
 KleeneValue EvaluateContainerStyleFeature(Element& container,
-                                          const UserAgentPart* part,
                                           const ComputedStyle& style,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,

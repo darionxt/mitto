@@ -26,7 +26,8 @@ std::string Describe(const LayoutObject& object);
 
 class BoxedDocument {
  public:
-  explicit BoxedDocument(std::u16string_view markup);
+  explicit BoxedDocument(std::u16string_view markup,
+                         const StyledDocumentOptions& options = {});
   BoxedDocument(const BoxedDocument&) = delete;
   BoxedDocument& operator=(const BoxedDocument&) = delete;
   ~BoxedDocument();

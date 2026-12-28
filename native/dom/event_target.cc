@@ -129,6 +129,9 @@ std::u16string_view LegacyTypeOf(const Event& event) {
   if (type == u"transitionend") {
     return u"webkitTransitionEnd";
   }
+  if (type == u"wheel") {
+    return u"mousewheel";
+  }
   return {};
 }
 
@@ -874,6 +877,16 @@ void EventTarget::RemoveMarkedListener(const std::u16string& type,
       return;
     }
   }
+}
+
+bool EventTarget::HasBlockingWheelListeners() const {
+  for (const EventListenerEntry* entry = first_listener_.Get(); entry;
+       entry = entry->next()) {
+    if (!entry->passive() && IsWheelScrollBlockingEvent(entry->type())) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool EventTarget::HasEventListeners(std::u16string_view type) const {

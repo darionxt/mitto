@@ -35,6 +35,8 @@
 
 #include <algorithm>
 #include <ranges>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/check.h"
@@ -45,9 +47,11 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/element.h"
 #include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/layout_counter.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/counter_style.h"
 #include "mitto/text/text_offset_map.h"
 
 namespace mitto {
@@ -241,6 +245,12 @@ void InlineItemsBuilder::AppendText(LayoutText& layout_text) {
     return;
   }
   const std::u16string& text = layout_text.TransformedText();
+  const bool is_symbol = layout_text.Symbol() != SymbolMarker::kNone;
+  // The text of one symbol has one character, and in a marker a suffix.
+  if (is_symbol && layout_text.IsCounter() && text.size() > 1) {
+    AppendSymbolsOfCounter(To<LayoutCounter>(layout_text));
+    return;
+  }
   std::vector<uint32_t> length_map;
   if (const text::TextOffsetMap* const offset_map =
           layout_text.GetTextOffsetMap()) {
@@ -249,6 +259,37 @@ void InlineItemsBuilder::AppendText(LayoutText& layout_text) {
         base::checked_cast<uint32_t>(text.size()));
   }
   AppendText(TransformedString(text, length_map), layout_text);
+  if (is_symbol) {
+    SetIsSymbolMarker();
+  }
+}
+
+void InlineItemsBuilder::AppendSymbolsOfCounter(LayoutCounter& counter) {
+  // The text must be in the following form:
+  // Symbol, separator, symbol, separator, symbol, ...
+  // `text-transform` may have made the separators longer. Chrome still goes by
+  // their length before that, and shows symbols for characters of their rest.
+  const std::u16string_view text = counter.TransformedText();
+  const std::u16string separator =
+      counter.Counter().Separator().value_or(std::u16string());
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (i && !separator.empty()) {
+      AppendText(TransformedString(separator), counter);
+      i += separator.size();
+      if (i >= text.size()) {
+        break;
+      }
+    }
+    AppendText(TransformedString(text.substr(i, 1)), counter);
+    SetIsSymbolMarker();
+  }
+}
+
+void InlineItemsBuilder::SetIsSymbolMarker() {
+  // A line break in the suffix of a counter style is an item of its own.
+  if (InlineItem& item = *items_.back(); item.Type() == InlineItem::kText) {
+    item.SetTextType(TextItemType::kSymbolMarker);
+  }
 }
 
 void InlineItemsBuilder::AppendText(const TransformedString& string,

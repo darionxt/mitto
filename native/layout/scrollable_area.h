@@ -203,6 +203,7 @@
 
 namespace mitto {
 
+class CompositorScroll;
 class Element;
 class FrameScrolling;
 class LayoutBox;
@@ -217,6 +218,7 @@ class SnapContainerData;
 class SnapSelectionStrategy;
 struct ScrollIntoViewParams;
 struct SerializedAnchor;
+struct TargetSnapAreaIds;
 
 using ScrollOffset = gfx::Vector2dF;
 
@@ -285,6 +287,13 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // What runs as a scroll ends. A script's that goes nowhere drops it.
   using ScrollCallback = base::OnceCallback<void(ScrollCompletionMode)>;
 
+  // A frame of the compositor.
+  struct CompositorFrame {
+    base::TimeTicks time;
+    // The time from one frame of the display to the next.
+    base::TimeDelta interval;
+  };
+
   // What moves the box in a smooth scroll in Chrome.
   enum class ScrollThread {
     // ShouldScrollOnMainThread().
@@ -349,9 +358,17 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
                   ScrollDirectionPhysical direction,
                   ScrollCallback on_finish);
 
+  // InputHandler::FindNodeToLatch(): whether a sequence of wheel events whose
+  // first is one of `delta` scrolls this box, and not one around it: if it can
+  // go that way, or keeps the user's scrolls to itself.
+  bool LatchesTo(const gfx::Vector2dF& delta);
+  // The scroll of the wheel, for a box that is not disposed of.
+  CompositorScroll& EnsureCompositorScroll();
+
   // A scroll is over: other content may be under the mouse, and with
   // `enqueue_scrollend` the page hears of it.
   void OnScrollFinished(bool enqueue_scrollend);
+
   // Scrolls so that `absolute_rect`, which is in the coordinates of the box's
   // frame, shows where `params` have it. Returns the rect as it then is, or
   // will be: what of it shows in the box, or all of it if nothing does. That of
@@ -446,6 +463,7 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   gfx::Vector2d MaximumScrollOffset() const;
 
  private:
+  friend class CompositorScroll;
   friend class ProgrammaticScrollAnimator;
   friend class ScrollAnimator;
 
@@ -465,6 +483,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   gfx::Vector2d ComputeScrollableSize() const;
   gfx::Vector2d ClampNonScrollableAxesOffsets(gfx::Vector2d offset) const;
 
+  // The box has moved by `adjustment`, but for a smooth scroll of the user's
+  // that runs, which goes on by as much as it had left.
+  void AdjustAnimations(const gfx::Vector2d& adjustment);
+
   // Whether the box is the viewport of the top-level frame, which Blink scrolls
   // together with a pinch zoom, in its RootFrameViewport.
   bool IsRootFrameViewport() const;
@@ -480,6 +502,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // whether a box around it scrolls on where its own content ends.
   bool ScrollsOverflow() const;
   bool CanPropagateScroll() const;
+  // The same for one axis, as the compositor's scroll node has it.
+  bool CanPropagateScroll(Axis axis) const;
+  // NeedsScrollAndScrollTranslation(): whether the compositor knows of the box.
+  bool HasScrollNode() const;
   ScrollThread GetScrollThread() const;
   // Returns whether there was something to tell of.
   bool EnqueueScrollEventIfNeeded();
@@ -496,7 +522,12 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   ScrollOffset SnapEndOffset(const ScrollOffset& offset);
   // Queue the event if the box is snapped to other areas than at the last one.
   void UpdateSnappedTargetsAndEnqueueScrollSnapChange();
-  void UpdateSnapTargetsAndEnqueueScrollSnapChanging();
+  void UpdateSnapTargetsAndEnqueueScrollSnapChanging(
+      const TargetSnapAreaIds& target_ids);
+  // EnqueueScrollSnapChangingEventFromImplIfNeeded(): the compositor scrolls,
+  // and will snap by `strategy`.
+  void EnqueueScrollSnapChangingFromCompositor(
+      const SnapSelectionStrategy& strategy);
 
   // GetElementForScrollStart(): what keeps whether the box has been scrolled.
   Element* ElementForScrollStart() const;
@@ -518,6 +549,8 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   cppgc::Member<ScrollAnimator> scroll_animator_;
   // Null while the box has no `scroll-snap-type`.
   cppgc::Member<SnapContainer> snap_container_;
+  // Null until the first scroll of the wheel.
+  cppgc::Member<CompositorScroll> compositor_scroll_;
   ScrollOffset scroll_offset_;
   // The offset that the last `scroll` event was for.
   ScrollOffset last_committed_scroll_offset_;

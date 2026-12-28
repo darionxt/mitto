@@ -94,6 +94,7 @@
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/scroll_anchor.h"
 #include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/scrollbars.h"
 #include "mitto/layout/svg/svg_layout_info.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/style/computed_style.h"
@@ -106,12 +107,23 @@ namespace mitto {
 
 namespace {
 
+// Whether a rule for ::-webkit-scrollbar has come or gone. Two styles are equal
+// all the same.
+bool HasScrollbarRuleChanged(const ComputedStyle& old_style,
+                             const ComputedStyle& new_style) {
+  return old_style.HasPseudoElementStyle(kPseudoIdScrollbar) !=
+         new_style.HasPseudoElementStyle(kPseudoIdScrollbar);
+}
+
 // Whether a box is to be laid out after the change, as
 // ComputedStyle::VisualInvalidationDiff() says. The colors and shadows of a
 // box, which pages change most, are for paint alone, with what the style tells
 // of where they come from; any other change counts.
 bool NeedsLayoutAfter(const ComputedStyle& old_style,
                       const ComputedStyle& new_style) {
+  if (HasScrollbarRuleChanged(old_style, new_style)) {
+    return true;
+  }
   ComputedStyleBuilder builder(old_style);
   builder.SetColor(new_style.Color());
   builder.SetColorIsCurrentColor(new_style.ColorIsCurrentColor());
@@ -190,8 +202,7 @@ bool NeedsLayoutInBlinkAfter(const ComputedStyle& old_style,
   }
 
   // The scrollbars.
-  if (old_style.HasPseudoElementStyle(kPseudoIdScrollbar) !=
-          new_style.HasPseudoElementStyle(kPseudoIdScrollbar) ||
+  if (HasScrollbarRuleChanged(old_style, new_style) ||
       !old_style.ScrollbarColor() != !new_style.ScrollbarColor()) {
     return true;
   }
@@ -772,16 +783,35 @@ Document& LayoutObject::GetDocument() const {
   return node_->GetDocument();
 }
 
+namespace {
+
+// Whether `object`, or for a fieldset its content, has scrollbars that
+// ::-webkit-scrollbar gives it, of which the rules can say something else while
+// the style of the box stays the same.
+bool HasCustomScrollbars(const LayoutObject& object,
+                         const ComputedStyle& style) {
+  if (object.IsFieldset()) {
+    return style.HasCustomScrollbarStyle();
+  }
+  const auto* const box = DynamicTo<LayoutBox>(object);
+  return box && box->GetScrollbars() && box->GetScrollbars()->HasCustom();
+}
+
+}  // namespace
+
 void LayoutObject::SetStyle(scoped_refptr<const ComputedStyle> new_style,
                             ApplyStyleChanges apply_changes) {
   if (style_ == new_style) {
     return;
   }
   // Only layout can tell what anchors make of a style, so one that looks like
-  // the old one can give another place.
+  // the old one can give another place. A text has its element's style, whose
+  // scrollbars are not its own.
   if (apply_changes == ApplyStyleChanges::kNo ||
       (style_ && *style_ == *new_style &&
-       !new_style->HasAnchorFunctionsWithoutEvaluator())) {
+       !new_style->HasAnchorFunctionsWithoutEvaluator() &&
+       (IsText() || (!HasScrollbarRuleChanged(*style_, *new_style) &&
+                     !HasCustomScrollbars(*this, *new_style))))) {
     style_ = std::move(new_style);
     return;
   }

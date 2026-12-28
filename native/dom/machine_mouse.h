@@ -1,12 +1,14 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2012 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // The mouse of the Machine that a Page is on: what Chrome on Windows makes of
 // each report that it moved, and of each press of a button.
 //
+// Upstream: content/browser/devtools/protocol/input_handler.cc
 // Upstream: content/browser/renderer_host/render_widget_host_view_event_handler.cc
 // Upstream: content/browser/renderer_host/render_widget_host_view_aura.cc
 // Upstream: ui/events/blink/web_input_event.cc
@@ -25,9 +27,12 @@
 #include "base/time/time.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 
@@ -85,6 +90,23 @@ class MachineMouse {
   // `button`, which is down, comes up.
   std::vector<Report> Release(Button button, uint32_t modifiers);
 
+  // Whether the mouse is in the viewport of `window`, whose page has the events
+  // of the wheel.
+  bool IsIn(uint64_t window) const;
+  // Where it is there, in the pixels of the display, or nothing if it is not.
+  std::optional<gfx::Point> PlaceIn(uint64_t window) const;
+  // The size of each window's viewport in the pixels of the display, with those
+  // at its end that are in it only in part.
+  gfx::Size ViewportInPixels() const;
+  // The wheel turns by `delta`, positive to the right and down, in the 120th
+  // parts of a notch that Windows counts. A turn both ways is an event for
+  // each.
+  std::vector<WebMouseWheelEvent> Turn(const gfx::Vector2d& delta,
+                                       uint32_t modifiers) const;
+  // The wheel of WebDriver, which scrolls by CSS pixels.
+  WebMouseWheelEvent TurnByPixels(const gfx::Vector2d& delta,
+                                  uint32_t modifiers) const;
+
   // Whether the last press or release has a move behind it that Settle() gives,
   // kSettleDelay later, unless another event comes before.
   bool NeedsSettling() const { return needs_settling_; }
@@ -110,6 +132,11 @@ class MachineMouse {
   bool IsInViewport(const gfx::Point& place) const;
   // An event where the mouse is.
   WebMouseEvent EventOf(WebMouseEvent::Type type, uint32_t modifiers) const;
+  // MakeWebMouseWheelEvent(): the same of the wheel, which turns by so many CSS
+  // pixels and notches to the right and down.
+  WebMouseWheelEvent WheelEventOf(const gfx::Vector2dF& delta,
+                                  const gfx::Vector2dF& ticks,
+                                  uint32_t modifiers) const;
   // WebMouseEventBuilder::Build(): gives a press, a release or a move, before
   // it goes to the page, its count of the clicks in a row.
   void CountClicks(WebMouseEvent& event);

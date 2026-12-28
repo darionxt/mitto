@@ -110,8 +110,6 @@ struct NodeBoxState {
   bool child_needs_reattach = false;
   // The data of a text have changed, which its box still has as they were.
   bool text_changed = false;
-  // The last update left out the content of a <details>, which was hidden.
-  bool hides_details_content : 1 = false;
   // The element hides its content, which has styles and boxes even so, until
   // the next change: BoxTree::OpenHiddenContentAround().
   bool is_hidden_content_open : 1 = false;
@@ -301,9 +299,9 @@ class Node : public EventTarget {
   // Blink's FlatTreeTraversal::Parent() and ParentElement(): a host's child
   // goes up to the slot that takes it, and is in no flat tree if none does; a
   // slot's own child, to the slot, unless the slot is in a shadow tree and
-  // takes slottables; a shadow root's child, to the host. The user agent's
-  // shadow trees are not there (user_agent_part.h): what one of them has a slot
-  // for goes up to its host, and what it has none for is in no flat tree.
+  // takes slottables; a shadow root's child, to the host. Where a tree of the
+  // user agent's is not made (user_agent_part.h), what it has a slot for goes
+  // up to its host, and what it has none for is in no flat tree.
   Node* FlatTreeParent() const;
   Element* FlatTreeParentElement() const;
   // Whether the insertion or removing steps that run now are those of the

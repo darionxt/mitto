@@ -54,6 +54,7 @@
 #include <stdint.h>
 
 #include <optional>
+#include <variant>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -66,6 +67,8 @@
 #include "mitto/dom/system_drag.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
+#include "mitto/dom/wheel_scroller.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -96,11 +99,26 @@ class FrameWidget {
   // window, with those that came before it, and any other event goes out at
   // once behind them.
   void HandleMouseEvent(const WebMouseEvent& event);
-  // DispatchRafAlignedInput(): the moves that wait, as a frame begins.
+  // The wheel has turned: the event waits for the next frame too, and scrolls
+  // what is under the mouse unless a listener cancels it.
+  void HandleWheelEvent(const WebMouseWheelEvent& event);
+  // DispatchRafAlignedInput(): the moves and the turns of the wheel that wait,
+  // as a frame begins.
   void DispatchRafAlignedInput();
-  bool HasQueuedMoves() const {
-    return !queued_moves_.empty() || !routed_events_.empty() ||
-           !raw_updates_.empty();
+  bool HasQueuedInput() const {
+    return HasQueuedForFrame() || wheel_scroller_.HasQueuedEvents();
+  }
+  // Whether `matches` is true of the frame of one of the moves and turns of the
+  // wheel that no frame has got yet, as FrameAt() has it.
+  bool HasQueuedInputFor(base::FunctionRef<bool(const Frame&)> matches) const;
+
+  // A frame of Chrome's compositor begins, right before the main thread's.
+  void BeginCompositorFrame(base::TimeTicks frame_time) {
+    wheel_scroller_.BeginFrame(frame_time);
+  }
+  // Whether anything here asks for a frame.
+  bool NeedsFrame() const {
+    return HasQueuedForFrame() || wheel_scroller_.NeedsFrame();
   }
   // QueuedWebInputEvent's FilterNewEvent(): `event`, which came behind the key
   // that HandleKeyboardEvent() gets next, waits with the moves before the key
@@ -115,9 +133,9 @@ class FrameWidget {
     return !raw_updates_behind_key_.empty();
   }
   void QueueRawUpdatesBehindKey();
-  // Whether `matches` is true of the frame of one of the moves that no frame
-  // has got yet, as FrameAt() has it.
-  bool HasQueuedMoveFor(base::FunctionRef<bool(const Frame&)> matches) const;
+  // The same of a turn of the wheel that came behind other input, which goes
+  // to the frame that the last one that waits goes to.
+  bool JoinQueuedWheels(const WebMouseWheelEvent& event);
 
   // SetMouseCapture(): the topmost frame of a process, `local_root`, gets the
   // mouse while a button is down, wherever it is, if the last button went down
@@ -137,8 +155,9 @@ class FrameWidget {
   }
   void DispatchRawUpdates();
 
-  // Runs `done` with true once no move waits, or with false in Close().
-  void CallWhenMovesDispatched(base::OnceCallback<void(bool dispatched)> done);
+  // Runs `done` with true once no move and no turn of the wheel waits, or with
+  // false in Close().
+  void CallWhenInputDispatched(base::OnceCallback<void(bool dispatched)> done);
 
   // InputHandlerProxy::PerformEventAttribution(): the innermost frame, of any
   // process, that an event of the mouse at `position` is for. Where frames are
@@ -212,14 +231,20 @@ class FrameWidget {
     // where the frames are now, as the browser process works it out, whatever
     // a script moves before the event goes out.
     RoutedEvent(Frame& target, const WebMouseEvent& sent);
+    // A turn of the wheel, whose target may have gone.
+    RoutedEvent(base::WeakPtr<Frame> target, const WebMouseWheelEvent& sent);
     RoutedEvent(const RoutedEvent&);
     RoutedEvent(RoutedEvent&&);
     RoutedEvent& operator=(const RoutedEvent&);
     RoutedEvent& operator=(RoutedEvent&&);
     ~RoutedEvent();
 
+    // Makes this stand for `later` too, an event of the same kind for the same
+    // process, if it may.
+    bool Join(const RoutedEvent& later);
+
     base::WeakPtr<Frame> local_root;
-    WebMouseEvent event;
+    std::variant<WebMouseEvent, WebMouseWheelEvent> event;
     // The innermost frame at the place of the mouse, of any process, if that
     // was looked for.
     base::WeakPtr<Frame> frame;
@@ -278,18 +303,32 @@ class FrameWidget {
   void RouteQueuedMoves();
   // Whether the process that gets `routed` gets a raw update of it.
   static bool GivesRawUpdate(const RoutedEvent& routed);
-  // Whether those of CallWhenMovesDispatched() still wait.
+  // Whether those of CallWhenInputDispatched() still wait.
   bool HasUndispatchedInput() const {
-    return HasQueuedMoves() || system_drag_.IsStarting();
+    return HasQueuedInput() || system_drag_.IsStarting();
   }
   // Tells them if they do not.
   void RunWhenDispatched();
   // Hands `events` out. Each process has a queue of its own, where one event
   // stands for the moves that follow each other, with the place and the time of
-  // the last, whatever the others got between them, as
-  // MainThreadEventQueueTask's CoalesceWith() has it.
+  // the last, and one for the turns of the wheel, whatever the others got or
+  // came of the other kind between them, as MainThreadEventQueueTask's
+  // CoalesceWith() has it.
   void DispatchRoutedEvents(const std::vector<RoutedEvent>& events,
                             bool is_raw_update);
+  // The innermost frame at the place of `routed`, or null if it has gone.
+  base::WeakPtr<Frame> FrameOf(const RoutedEvent& routed) const;
+  // What wheel_scroller_ sends.
+  void QueueWheelEvent(const WebMouseWheelEvent& event,
+                       base::WeakPtr<Frame> target);
+
+  bool HasQueuedForFrame() const {
+    return !queued_moves_.empty() || !routed_events_.empty() ||
+           !raw_updates_.empty();
+  }
+  // The turn of the wheel in the document of `local_root`, and of those in it,
+  // or in none if that has gone, and the answer to it.
+  void DispatchWheelEvent(Frame* local_root, const WebMouseWheelEvent& event);
   // The event in the document of `local_root`, and of those in it.
   void DispatchMouseEvent(Frame& local_root,
                           const WebMouseEvent& event,
@@ -307,13 +346,13 @@ class FrameWidget {
   // How many of queued_moves_, its last ones, also give a raw update.
   size_t queued_raw_update_count_ = 0;
   // Those of the moves that are routed, with what the frames get that the mouse
-  // went out of or into on the way.
+  // went out of or into on the way, and the turns of the wheel.
   std::vector<RoutedEvent> routed_events_;
   // The raw updates that wait, and those of QueueRawUpdatesBehindKey().
   std::vector<RoutedEvent> raw_updates_;
   std::vector<RoutedEvent> raw_updates_behind_key_;
-  // The frames of the moves that DispatchRoutedEvents() has yet to hand out,
-  // the next at the end.
+  // The frames of the moves and the turns of the wheel that
+  // DispatchRoutedEvents() has yet to hand out, the next at the end.
   std::vector<base::WeakPtr<Frame>> undelivered_targets_;
   // MainThreadEventQueue's raf_fallback_timer_.
   base::OneShotTimer raf_fallback_timer_;
@@ -325,6 +364,7 @@ class FrameWidget {
   base::WeakPtr<Frame> last_mouse_down_target_;
   base::WeakPtr<Frame> mouse_capture_target_;
   WebMouseEvent last_mouse_event_;
+  WheelScroller wheel_scroller_;
 
   SystemDrag system_drag_{*this};
   cppgc::Persistent<DragController> drag_controller_;

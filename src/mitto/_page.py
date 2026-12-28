@@ -16,14 +16,16 @@ import json
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Self
 
 from mitto._arguments import require_type
-from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
-from mitto._input import Typist, button_samples, key_samples, move_samples
+from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError
+from mitto._gestures import Gesture, Gestures, Locate, Play, Target, require_played
+from mitto._hand import Hand
+from mitto._input import Typist, button_samples, key_samples, move_samples, wheel_samples
 from mitto._native import (
     OWN_WINDOW,
     ConsoleMessage,
@@ -33,9 +35,9 @@ from mitto._native import (
     PageEnded,
     PageErrorCode,
     PageEvaluated,
-    PageInputOutcome,
     PageInputPlayed,
     PageLoaded,
+    PageLocated,
     PageNavigated,
     PageNavigationStarted,
     PageUrlChanged,
@@ -52,7 +54,9 @@ __all__ = [
     "KEPT_REPORTS",
     "KEPT_REPORT_TEXT",
     "OPENING_PASSED",
+    "CallResult",
     "ConsoleMessage",
+    "InputTurns",
     "Keyboard",
     "Page",
     "PageNavigation",
@@ -63,8 +67,13 @@ __all__ = [
     "navigation_of",
     "outcome_of",
     "popup_loaded",
+    "start_step",
+    "step_result",
     "take_waiting_events",
 ]
+
+type CallResult = PageEvaluated | PageInputPlayed | PageLocated
+"""What a call to a Page gets."""
 
 # How many console messages, and how many uncaught errors, a Page keeps: the last ones, and at most this many characters of
 # their text, so that a Page that writes long messages cannot fill the caller's memory. The native core lets as many wait.
@@ -284,7 +293,7 @@ class PageRecord:
 
     def __init__(self) -> None:
         # The calls that a caller waits for, with their results once they have arrived.
-        self._results: dict[int, PageEvaluated | PageInputPlayed | None] = {}
+        self._results: dict[int, CallResult | None] = {}
         self.console_messages: LastReports[ConsoleMessage] = LastReports(lambda message: message.text)
         self.uncaught_errors: LastReports[str] = LastReports(str)
         self.known_gaps: LastReports[str] = LastReports(str)
@@ -299,6 +308,10 @@ class PageRecord:
         """The URL of the document of the Page's own window, once a navigation has given it one."""
         return self.own.document_url
 
+    def has_closed(self, window: int) -> bool:
+        """Return whether the window of that number, which a caller has had, has closed, or the Page has ended."""
+        return self.ended is not None or (window != OWN_WINDOW and window not in self._popups)
+
     @property
     def popups(self) -> list[WindowRecord]:
         """The Popups that are open, in the order they opened, and none once the Page has ended."""
@@ -312,7 +325,7 @@ class PageRecord:
         """Stop keeping the result of `call`, which nobody waits for any longer, and drop it if it has arrived."""
         self._results.pop(call, None)
 
-    def take(self, call: int) -> PageEvaluated | PageInputPlayed | None:
+    def take(self, call: int) -> CallResult | None:
         """Return the result of `call` if it has arrived, which forget() then drops, or its failure once the Page has ended.
 
         Each call that has no result when the Page ends fails as the Page ended, and its own event may come later, or with
@@ -328,7 +341,9 @@ class PageRecord:
         """Sort an event of the Page. A result that nobody waits for any longer goes, and so does an event of a window
         that has closed."""
         match event:
-            case PageEvaluated(call=call) | PageInputPlayed(call=call) if call in self._results:
+            case PageEvaluated(call=call) | PageInputPlayed(call=call) | PageLocated(call=call) if (
+                call in self._results
+            ):
                 self._results[call] = event
             case ConsoleMessage():
                 self.console_messages.append(event)
@@ -351,7 +366,7 @@ class PageRecord:
                 if (popup := self._popups.pop(number, None)) is not None:
                     popup.closed = event
                     self._bound_new_popups()
-            case PageEvaluated() | PageInputPlayed():
+            case PageEvaluated() | PageInputPlayed() | PageLocated():
                 pass
 
     def _bound_new_popups(self) -> None:
@@ -387,6 +402,55 @@ class PageRecord:
         if popup.blank:
             return self.ended or popup.closed or PageLoaded(window=popup.number)
         return popup.load_outcome() or self.ended or popup.closed
+
+
+@dataclass(slots=True, eq=False)
+class InputTurn:
+    """What stands for a call that uses the mouse or the keyboard.
+
+    Attributes:
+        alone: Whether the call has several steps, each of which counts on what the one before has seen.
+        has_sent: Whether the Page has got a step of it.
+    """
+
+    alone: bool
+    has_sent: bool = False
+
+
+class InputTurns:
+    """The calls that use a Page's mouse and keyboard, of which it has one each for all its windows, in their order.
+
+    Those of one step share them, as the Page plays what comes to it in order, also while a script holds its main thread:
+    each begins once those before it have sent theirs. One of several steps has them alone. This neither waits nor locks.
+    """
+
+    def __init__(self) -> None:
+        self._turns: deque[InputTurn] = deque()
+
+    def enter(self, *, alone: bool) -> InputTurn:
+        """Return what stands for a new call, behind all the others."""
+        turn = InputTurn(alone)
+        self._turns.append(turn)
+        return turn
+
+    def send(self, turn: InputTurn, start: Callable[[], int]) -> int:
+        """Send a step of a call with `start`, and return its number. Another call may begin after it."""
+        call = start()
+        turn.has_sent = True
+        return call
+
+    def leave(self, turn: InputTurn) -> None:
+        """Forget a call that has ended, or that waits no longer."""
+        self._turns.remove(turn)
+
+    def has_come(self, turn: InputTurn) -> bool:
+        """Return whether a call can begin."""
+        for other in self._turns:
+            if other is turn:
+                return True
+            if other.alone or turn.alone or not other.has_sent:
+                return False
+        return False
 
 
 def take_waiting_events(native: NativePage, record: PageRecord, limit: int = EVENTS_PER_TURN) -> bool:
@@ -476,7 +540,27 @@ def navigation_of(native: NativePage, outcome: _OwnNavigation | PageEnded | Page
             raise AssertionError("a navigation that has not ended")
 
 
-def outcome_of(result: PageEvaluated | PageInputPlayed) -> Any:
+def start_step(native: NativePage, step: Locate | Play, window: int) -> int:
+    """Send a step of a gesture in `window`, and return its call's number."""
+    match step:
+        case Locate(selector=selector):
+            return native.locate(selector, window)
+        case Play(samples=samples, after=after):
+            return native.play_input(samples, window, after=after)
+
+
+def step_result(result: CallResult) -> PageLocated | PageInputPlayed:
+    """Return what a step of a gesture has got.
+
+    Raises:
+        PageEndedError: If the Page has ended.
+    """
+    if isinstance(result, PageEvaluated) or result.error is not PageErrorCode.NONE:
+        raise PageEndedError(result.message)
+    return result
+
+
+def outcome_of(result: CallResult) -> Any:
     """Return the result of a call, as Python's json reads a script's, with None for what JSON.stringify() writes nothing
     for and for an input that has been played.
 
@@ -484,7 +568,6 @@ def outcome_of(result: PageEvaluated | PageInputPlayed) -> Any:
         PageInputError: If an input found no element that its selector matches, or would press a button of the mouse
             outside the window's viewport.
         ValueError: If an input's selector is none, or it presses a button that is down or releases one that is up.
-        NotImplementedError: If an input needs a click first, which it does not make itself yet.
         PageError: If the window of an input closed first.
         ScriptError: If the script threw, the promise that it gave was rejected, or its result cannot be read as JSON,
             such as an array nested deeper than Python's json reads.
@@ -492,7 +575,7 @@ def outcome_of(result: PageEvaluated | PageInputPlayed) -> Any:
     """
     match result:
         case PageInputPlayed(error=PageErrorCode.NONE, outcome=outcome, message=message):
-            _require_played(outcome, message)
+            require_played(outcome, message)
         case PageEvaluated(error=PageErrorCode.NONE, result=text):
             if not text:
                 return None
@@ -503,25 +586,8 @@ def outcome_of(result: PageEvaluated | PageInputPlayed) -> Any:
                 raise ScriptError(f"the result of the script cannot be read as JSON: {error}") from None
         case PageEvaluated(error=PageErrorCode.SCRIPT, message=message):
             raise ScriptError(message)
-        case PageEvaluated(message=message) | PageInputPlayed(message=message):
+        case PageEvaluated(message=message) | PageInputPlayed(message=message) | PageLocated(message=message):
             raise PageEndedError(message)
-
-
-def _require_played(outcome: PageInputOutcome, message: str) -> None:
-    """Return if an input has been played, or raise why it has not, as outcome_of() says."""
-    match outcome:
-        case PageInputOutcome.PLAYED:
-            pass
-        case PageInputOutcome.NO_ELEMENT | PageInputOutcome.OUTSIDE_VIEWPORT:
-            raise PageInputError(message)
-        case PageInputOutcome.BAD_SELECTOR | PageInputOutcome.BUTTON_STATE:
-            raise ValueError(message)
-        case PageInputOutcome.NEEDS_POINTER:
-            raise NotImplementedError(
-                f"{message}, and typing does not click it yet: click it with the mouse, or focus it with a script"
-            )
-        case PageInputOutcome.WINDOW_CLOSED:
-            raise PageError(message)
 
 
 class Keyboard:
@@ -649,6 +715,30 @@ class Mouse:
         """
         self._play(button_samples(button, down=False, after=after), timeout, after is not None)
 
+    def wheel(self, dx: float = 0, dy: float = 0, *, after: float | None = None, timeout: float | None = None) -> None:
+        """Turn the wheel of the mouse where that is, and block until the Page's scripts have had its event.
+
+        What is under the mouse then scrolls, unless a script cancels the event, smoothly as in Chrome, which this does
+        not wait for. Turns up to half a second apart go on scrolling the same thing.
+
+        Args:
+            dx: How far to scroll to the right in CSS pixels, as WheelEvent.deltaX has it. A notch of a mouse's wheel is
+                100, and less is a finer wheel's.
+            dy: How far to scroll down, as WheelEvent.deltaY has it.
+            after: How many seconds after the end of the input before it turns, or None for now.
+            timeout: How many seconds to wait for its end, or None to wait for as long as it takes.
+
+        Raises:
+            TypeError: If `dx` or `dy` is no number, or `after` or `timeout` is neither a number nor None.
+            ValueError: If both are 0 or nearly so, one is over 100,000, `after` is negative or over an hour, and as
+                Page.type() does.
+            PageInputError: If the mouse is not in the window's viewport, where move() takes it.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+        """
+        self._play(wheel_samples(dx, dy, after=after), timeout, after is not None)
+
 
 @dataclass(frozen=True, slots=True)
 class _PopupCalls:
@@ -664,6 +754,8 @@ class _PopupCalls:
         scale: The display's pixels to a CSS pixel.
         play: Plays the samples of an input in a window, with a timeout, after a wait that counts from the end of the
             input before if the last argument says so.
+        gestures: Works out the steps of what a caller does with the mouse.
+        carry_out: Carries out the steps of a gesture in a window, with a timeout.
     """
 
     url: Callable[[WindowRecord], str]
@@ -674,6 +766,8 @@ class _PopupCalls:
     typist: Typist
     scale: float
     play: Callable[[bytes, float | None, int, bool], None]
+    gestures: Gestures
+    carry_out: Callable[[Gesture, float | None, int], None]
 
 
 class PagePopup:
@@ -765,6 +859,68 @@ class PagePopup:
         """The mouse, in the Popup's viewport."""
         return self._mouse
 
+    def click(
+        self,
+        target: Target,
+        *,
+        button: str = "left",
+        count: int = 1,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Move the mouse to `target` in the Popup's viewport and click it there, as Page.click() does.
+
+        Raises:
+            TypeError: As Page.click() does.
+            ValueError: As Page.click() does.
+            PageInputError: As Page.click() does.
+            PageError: As Page.click() does.
+            PageEndedError: As Page.click() does.
+            PageTimeoutError: As Page.click() does.
+        """
+        self._calls.carry_out(
+            self._calls.gestures.click(target, button=button, count=count, hold=hold), timeout, self._record.number
+        )
+
+    def hover(self, target: Target, *, timeout: float | None = None) -> None:
+        """Move the mouse to `target` in the Popup's viewport, as Page.hover() does.
+
+        Raises:
+            TypeError: As Page.hover() does.
+            ValueError: As Page.hover() does.
+            PageInputError: As Page.hover() does.
+            PageError: As Page.hover() does.
+            PageEndedError: As Page.hover() does.
+            PageTimeoutError: As Page.hover() does.
+        """
+        self._calls.carry_out(self._calls.gestures.hover(target), timeout, self._record.number)
+
+    def drag(self, start: Target, end: Target, *, timeout: float | None = None) -> None:
+        """Drag from `start` to `end` in the Popup's viewport, as Page.drag() does.
+
+        Raises:
+            TypeError: As Page.drag() does.
+            ValueError: As Page.drag() does.
+            PageInputError: As Page.drag() does.
+            PageError: As Page.drag() does.
+            PageEndedError: As Page.drag() does.
+            PageTimeoutError: As Page.drag() does.
+        """
+        self._calls.carry_out(self._calls.gestures.drag(start, end), timeout, self._record.number)
+
+    def scroll(self, notches: int, *, at: Target | None = None, timeout: float | None = None) -> None:
+        """Turn the mouse's wheel in the Popup's viewport, as Page.scroll() does.
+
+        Raises:
+            TypeError: As Page.scroll() does.
+            ValueError: As Page.scroll() does.
+            PageInputError: As Page.scroll() does.
+            PageError: As Page.scroll() does.
+            PageEndedError: As Page.scroll() does.
+            PageTimeoutError: As Page.scroll() does.
+        """
+        self._calls.carry_out(self._calls.gestures.scroll(notches, at=at), timeout, self._record.number)
+
     def type(
         self,
         selector: str,
@@ -779,14 +935,13 @@ class PagePopup:
         Raises:
             TypeError: As Page.type() does.
             ValueError: As Page.type() does.
-            NotImplementedError: As Page.type() does.
             PageInputError: As Page.type() does.
             PageError: As Page.type() does.
             PageEndedError: As Page.type() does.
             PageTimeoutError: As Page.type() does.
         """
-        samples = self._calls.typist.type_into(selector, text, gaps=gaps, hold=hold)
-        self._calls.play(samples, timeout, self._record.number, False)
+        typed = self._calls.gestures.type(selector, text, gaps=gaps, hold=hold)
+        self._calls.carry_out(typed, timeout, self._record.number)
 
     def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
         """Press a key or a chord in the Popup, as Page.press() does in the Page's own window.
@@ -817,13 +972,14 @@ class Page:
     """A Page on a Session, whose scripts run in a process of its own. Close it with close() or a with statement.
 
     Several threads may use one Page at once: one of them at a time waits in the native core for the Page's events, and
-    hands each the result it waits for.
+    hands each the result it waits for. Calls that use the mouse or the keyboard take turns, as InputTurns says.
     """
 
-    def __init__(self, native: NativePage, url: str, typist: Typist, scale: float) -> None:
+    def __init__(self, native: NativePage, url: str, typist: Typist, hand: Hand, scale: float) -> None:
         self._native = native
         self._url = url
         self._typist = typist
+        self._gestures = Gestures(hand, typist, scale)
         self._keyboard = Keyboard(
             typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
         )
@@ -832,6 +988,7 @@ class Page:
         self._record = PageRecord()
         self._lock = threading.Lock()
         self._event_taken = threading.Condition(self._lock)
+        self._turns = InputTurns()
         # Whether a thread waits in the native core, which close() waits for.
         self._taking = False
         self._closed = False
@@ -847,6 +1004,8 @@ class Page:
             typist=typist,
             scale=scale,
             play=self._play,
+            gestures=self._gestures,
+            carry_out=self._carry_out,
         )
 
     def __enter__(self) -> Self:
@@ -985,6 +1144,91 @@ class Page:
         """The mouse, in the viewport of the Page's own window."""
         return self._mouse
 
+    def click(
+        self,
+        target: Target,
+        *,
+        button: str = "left",
+        count: int = 1,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Move the mouse to `target` as a hand does, click it there, and block until the last release has been handled.
+
+        A target that does not show is scrolled into view with the wheel first. The way, the times and the place in an
+        element are drawn in the habits of the person at the Session's Machine, which its seed fixes, and differ from call
+        to call. The first move comes in from an edge of the viewport. The page's scripts see the events that Chrome on
+        Windows gives a mouse, and a press gives the page user activation.
+
+        Args:
+            target: A CSS selector, for the first element that it matches, or a place as its x and y, in CSS pixels from the
+                viewport's top left corner.
+            button: "left", "middle" or "right".
+            count: How many clicks in a row, 2 for a double click.
+            hold: The seconds that the button stays down each time, or None to draw them.
+            timeout: How many seconds to wait for the end, or None to wait for as long as it takes. What the mouse does at
+                that moment, such as one move, is played to its end, and nothing after it.
+
+        Raises:
+            TypeError: If an argument is not of its type.
+            ValueError: If `target` is no selector or a place that no mouse can be at, `button` is no button, `count` is not
+                from 1 to 10, `hold` is negative or not finite, `timeout` is not a positive number of at most 2,000,000
+                seconds, or this Page has been closed, also by another thread while this waited.
+            PageInputError: If no element matches the selector, it can't be scrolled into view, something else covers the
+                middle of what shows of it, it keeps moving away, or the place is outside the viewport.
+            PageError: If the window has closed first.
+            PageEndedError: If the Page has ended.
+            PageTimeoutError: If `timeout` passed first.
+        """
+        self._carry_out(self._gestures.click(target, button=button, count=count, hold=hold), timeout)
+
+    def hover(self, target: Target, *, timeout: float | None = None) -> None:
+        """Move the mouse to `target` as click() does, and press nothing.
+
+        Raises:
+            TypeError: As click() does.
+            ValueError: As click() does.
+            PageInputError: As click() does.
+            PageError: As click() does.
+            PageEndedError: As click() does.
+            PageTimeoutError: As click() does.
+        """
+        self._carry_out(self._gestures.hover(target), timeout)
+
+    def drag(self, start: Target, end: Target, *, timeout: float | None = None) -> None:
+        """Move the mouse to `start` as click() does, press the left button, move to `end` and let go.
+
+        Nothing scrolls while the button is down, so `end` has to show together with `start`. What covers `end` ends
+        nothing, since what is dragged often does.
+
+        Raises:
+            TypeError: As click() does.
+            ValueError: As click() does.
+            PageInputError: As click() does.
+            PageError: As click() does.
+            PageEndedError: As click() does.
+            PageTimeoutError: As click() does.
+        """
+        self._carry_out(self._gestures.drag(start, end), timeout)
+
+    def scroll(self, notches: int, *, at: Target | None = None, timeout: float | None = None) -> None:
+        """Turn the mouse's wheel, and block until the page has handled the last notch, whose scroll may still run.
+
+        Args:
+            notches: How many notches down, or up below 0, each of which scrolls 100 CSS pixels with Windows' defaults.
+            at: Where the mouse moves first, as click() takes it, or None for where it is.
+            timeout: As click() takes it.
+
+        Raises:
+            TypeError: As click() does.
+            ValueError: As click() does.
+            PageInputError: As click() does.
+            PageError: As click() does.
+            PageEndedError: As click() does.
+            PageTimeoutError: As click() does.
+        """
+        self._carry_out(self._gestures.scroll(notches, at=at), timeout)
+
     def type(
         self,
         selector: str,
@@ -998,8 +1242,8 @@ class Page:
 
         Each character is the press of its key on a US keyboard, with Shift where it takes it, a line feed the Enter key's
         and a tab the Tab key's. The Page's scripts see the events that Chrome on Windows gives those keys, and a key does
-        what it does there. The element has to have the focus, since nothing gives a Page a click yet that would give it
-        to it: page.evaluate("document.querySelector('#name').focus()") does.
+        what it does there. If the element does not have the focus, click() clicks it first, which puts the caret where the
+        mouse is.
 
         Args:
             selector: A CSS selector.
@@ -1016,13 +1260,13 @@ class Page:
                 more than an hour or 65,536 presses, releases and pauses to type, `selector` is no selector, the gaps are
                 not as many as they have to be, a time is negative or not finite, `timeout` is not a positive number of at
                 most 2,000,000 seconds, or this Page has been closed, also by another thread while this waited.
-            NotImplementedError: If the element does not have the focus.
-            PageInputError: If no element matches `selector`.
+            PageInputError: If no element matches `selector`, or it gets no focus from a click, or the mouse can't click it
+                as click() says.
             PageError: If the window has closed first.
             PageEndedError: If the Page has ended.
             PageTimeoutError: If `timeout` passed first.
         """
-        self._play(self._typist.type_into(selector, text, gaps=gaps, hold=hold), timeout)
+        self._carry_out(self._gestures.type(selector, text, gaps=gaps, hold=hold), timeout)
 
     def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
         """Press a key, or several at once, in what has the focus, and block until the last is up.
@@ -1066,32 +1310,27 @@ class Page:
         Raises:
             ValueError: If the actions are not WebDriver's, press a key that no US keyboard has, or have a selector that is
                 not valid, and as type() does.
-            NotImplementedError: If a source is a wheel, or a pointer that is no mouse.
-            PageInputError: If no element matches the selectors that a pointer moves from, or it has no box, or the pointer
-                goes to a place outside the viewport. What came before that has been played.
+            NotImplementedError: If a source is a pointer that is no mouse.
+            PageInputError: If no element matches the selectors that a pointer moves from or a wheel turns at, or it has no
+                box, or the place is outside the viewport. What came before that has been played.
             PageError: As type() does.
             PageEndedError: As type() does.
             PageTimeoutError: If the timeout passes before the last tick is over. What comes after the action that is
                 played then is not.
         """
-        seconds = to_seconds(timeout)
-        deadline = None if seconds is None else time.monotonic() + seconds
         steps = self._typist.perform(sources, self._scale)
         answer: object = None
-        while True:
-            try:
-                step = steps.send(answer)
-            except StopIteration:
-                return
-            if isinstance(step, str):
-                start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
-            else:
-                start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
-            result = self._result_by(deadline, start)
-            if result is None:
-                assert seconds is not None
-                raise PageTimeoutError(seconds, INPUT_END)
-            answer = outcome_of(result)
+        with self._using_hands(timeout, OWN_WINDOW, alone=True) as result_of:
+            while True:
+                try:
+                    step = steps.send(answer)
+                except StopIteration:
+                    return
+                if isinstance(step, str):
+                    start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
+                else:
+                    start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
+                answer = outcome_of(result_of(start))
 
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""
@@ -1100,8 +1339,68 @@ class Page:
 
     def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
         """Play the samples of an input in `window`, and block until it has ended."""
-        timed_out = functools.partial(PageTimeoutError, what=INPUT_END)
-        self._call(lambda: self._native.play_input(samples, window, after=after), timeout, timed_out)
+        with self._using_hands(timeout, window, alone=False) as result_of:
+            outcome_of(result_of(functools.partial(self._native.play_input, samples, window, after=after)))
+
+    def _carry_out(self, gesture: Gesture, timeout: float | None, window: int = OWN_WINDOW) -> None:
+        """Carry out the steps of `gesture` in `window`, one after the other, and block until the last has its result."""
+        answer: PageLocated | PageInputPlayed | None = None
+        with self._using_hands(timeout, window, alone=True) as result_of:
+            while True:
+                try:
+                    step = next(gesture) if answer is None else gesture.send(answer)
+                except StopIteration:
+                    return
+                answer = step_result(result_of(functools.partial(start_step, self._native, step, window)))
+
+    @contextlib.contextmanager
+    def _using_hands(
+        self, timeout: float | None, window: int, *, alone: bool
+    ) -> Generator[Callable[[Callable[[], int]], CallResult]]:
+        """Have the mouse and the keyboard for a call for `window`, `alone` or with others that share them, and give what
+        sends each step and returns its result.
+
+        A call whose window closes waits for no turn, since the Page ends it at once.
+
+        Raises:
+            ValueError: If this Page has been closed.
+            PageTimeoutError: If `timeout` passes, before or in a step.
+        """
+        seconds = to_seconds(timeout)
+        deadline = None if seconds is None else time.monotonic() + seconds
+
+        def timed_out() -> PageTimeoutError:
+            assert seconds is not None
+            return PageTimeoutError(seconds, what=INPUT_END)
+
+        def send(start: Callable[[], int]) -> int:
+            # _result_by() has the lock.
+            call = self._turns.send(turn, start)
+            self._event_taken.notify_all()
+            return call
+
+        def result_of(start: Callable[[], int]) -> CallResult:
+            result = self._result_by(deadline, functools.partial(send, start))
+            if result is None:
+                raise timed_out()
+            return result
+
+        with self._lock:
+            turn = self._turns.enter(alone=alone)
+        try:
+            with self._lock:
+                while not self._turns.has_come(turn) and not self._record.has_closed(window):
+                    self._require_open()
+                    remaining = None if deadline is None else deadline - time.monotonic()
+                    if remaining is not None and remaining <= 0:
+                        raise timed_out()
+                    # Some thread takes the Page's events as long as the calls before wait for their results.
+                    self._event_taken.wait(remaining)
+            yield result_of
+        finally:
+            with self._lock:
+                self._turns.leave(turn)
+                self._event_taken.notify_all()
 
     def _call(self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]) -> Any:
         """Send the call that `start` starts, which returns its number, and block until its result has arrived."""
@@ -1112,8 +1411,8 @@ class Page:
             raise timed_out(seconds)
         return outcome_of(result)
 
-    def _result_by(self, deadline: float | None, start: Callable[[], int]) -> PageEvaluated | PageInputPlayed | None:
-        """Send the call that `start` starts, and block until its result has arrived, or return None at `deadline`."""
+    def _result_by(self, deadline: float | None, start: Callable[[], int]) -> CallResult | None:
+        """Send the call that `start` starts, and return its result once it has arrived, or None at `deadline`."""
         with self._lock:
             self._require_open()
             # Under the lock, so that no thread that takes events can take this result before it is expected.

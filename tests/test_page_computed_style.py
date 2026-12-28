@@ -171,9 +171,7 @@ def test_an_offset_by_a_grid_items_former_area_is_a_known_gap() -> None:
     ("markup", "is_gap"),
     [
         ("<input type=date style='display: flex'>", True),
-        ("<details style='display: flex'><summary>a</summary></details>", True),
         ("<input type=date style='display: grid'>", True),
-        ("<details style='display: grid'><summary>a</summary></details>", True),
         # tests/control_part_cases.js has the sizes of these.
         ("<input type=range>", False),
         ("<meter style='display: flex; width: auto'></meter>", False),
@@ -187,6 +185,9 @@ def test_an_offset_by_a_grid_items_former_area_is_a_known_gap() -> None:
         ("<option style='display: flex'>a</option>", False),
         ("<optgroup label=a style='display: flex'></optgroup>", False),
         ("<option style='display: grid'>a</option>", False),
+        # And tests/details_cases.js those of these.
+        ("<details style='display: flex'><summary>a</summary></details>", False),
+        ("<details style='display: grid'><summary>a</summary></details>", False),
     ],
 )
 def test_a_flexible_box_or_grid_is_a_known_gap_if_its_parts_have_no_boxes(markup: str, is_gap: bool) -> None:
@@ -237,33 +238,29 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
 
 
 @pytest.mark.parametrize(
-    ("markup", "pseudo_element", "is_gap"),
+    ("markup", "pseudo_element"),
     [
-        # A ::before has its box, so its used width is no gap.
-        ("<style>p::before { content: 'a' }</style><p></p>", "::before", False),
-        ("<p></p>", "::before", False),
+        ("<style>p::before { content: 'a' }</style><p></p>", "::before"),
+        ("<p></p>", "::before"),
         # Nothing shows what an image's rules put before or after it.
-        ("<style>img::before { content: 'a' }</style><img>", "::before", False),
-        # A marker has its box, but a symbol does not have Chrome's size yet.
-        ("<li></li>", "::marker", True),
-        ("<li style='list-style-type: decimal'></li>", "::marker", False),
-        ("<li style='list-style-type: none'></li>", "::marker", False),
-        ("<li style='list-style: none url(a)'></li>", "::marker", False),
-        ("<style>li::marker { content: 'a' }</style><li style='list-style-type: none'></li>", "::marker", False),
-        ("<style>li::marker { content: none }</style><li></li>", "::marker", False),
+        ("<style>img::before { content: 'a' }</style><img>", "::before"),
+        ("<li></li>", "::marker"),
+        ("<li style='list-style-type: decimal'></li>", "::marker"),
+        ("<li style='list-style-type: none'></li>", "::marker"),
+        ("<li style='list-style: none url(a)'></li>", "::marker"),
+        ("<style>li::marker { content: 'a' }</style><li style='list-style-type: none'></li>", "::marker"),
+        ("<style>li::marker { content: none }</style><li></li>", "::marker"),
         # A modal dialog's backdrop has a box in the top layer, laid out as Chrome's.
-        ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", False),
+        ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop"),
         # The parts of a control that are elements have their boxes.
-        ("<input placeholder=a>", "::placeholder", False),
-        ("<input placeholder=a style='display: none'>", "::placeholder", False),
-        ("<input type=file>", "::file-selector-button", False),
+        ("<input placeholder=a>", "::placeholder"),
+        ("<input placeholder=a style='display: none'>", "::placeholder"),
+        ("<input type=file>", "::file-selector-button"),
         # There is none without a group of them.
-        ("<p></p>", "::scroll-marker", False),
+        ("<p></p>", "::scroll-marker"),
     ],
 )
-def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
-    markup: str, pseudo_element: str, is_gap: bool
-) -> None:
+def test_what_chrome_reads_off_a_pseudo_elements_box_is_no_known_gap(markup: str, pseudo_element: str) -> None:
     arguments = ", ".join(json.dumps(argument) for argument in (markup, pseudo_element))
     _, known_gaps = _evaluate(
         f"""((markup, pseudoElement) => {{
@@ -275,7 +272,7 @@ def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
           return JSON.stringify(getComputedStyle(element, pseudoElement).width);
         }})({arguments})"""
     )
-    assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+    assert "Window.prototype.getComputedStyle" not in known_gaps
 
 
 @pytest.mark.parametrize(

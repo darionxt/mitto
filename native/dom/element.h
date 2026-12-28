@@ -827,12 +827,16 @@ class Element : public Node {
     bool has_left_tree = false;
     // Whether attr() in a rule has read an attribute of it.
     bool reads_attributes = false;
+    // Whether a scrollbar of its box has had a style from ::-webkit-scrollbar
+    // that goes by the metrics of a font.
+    bool do_scrollbars_depend_on_fonts = false;
     // The versions from which on the styles of its children and those of all
     // that is in it, in the flat tree, go by something else than before.
     uint64_t children_outdated_from = 0;
     uint64_t descendants_outdated_from = 0;
   };
   StyleMarks& GetStyleMarks() { return style_marks_; }
+  const StyleMarks& GetStyleMarks() const { return style_marks_; }
   // The last version that the style was brought up to date for, or 0.
   uint64_t ComputedStyleVersion() const { return computed_style_version_; }
   // The style of any version, or null.

@@ -20,6 +20,7 @@ from typing import Any, Self, TypedDict
 
 from mitto._body import StreamBody
 from mitto._errors import NativeLibraryError, RequestError, request_error
+from mitto._hand import Area, Place
 from mitto._timeout import NO_TIMEOUT, Timeout
 
 __all__ = [
@@ -63,6 +64,7 @@ __all__ = [
     "PageInputOutcome",
     "PageInputPlayed",
     "PageLoaded",
+    "PageLocated",
     "PageMediaDevices",
     "PageNavigated",
     "PageNavigationStarted",
@@ -92,7 +94,7 @@ __all__ = [
 ]
 
 # The MITTO_ABI_VERSION of the C header this module is written against. Change it together with the declarations below.
-ABI_VERSION = 15
+ABI_VERSION = 16
 
 # The MITTO_SETTINGS_VERSION of the C header this module is written against.
 SETTINGS_VERSION = 1
@@ -202,6 +204,7 @@ class PageEventType(enum.IntEnum):
     WINDOW_OPENED = 10
     WINDOW_CLOSED = 11
     INPUT_PLAYED = 12
+    LOCATED = 13
 
 
 class PageInputOutcome(enum.IntEnum):
@@ -214,6 +217,7 @@ class PageInputOutcome(enum.IntEnum):
     WINDOW_CLOSED = 4
     OUTSIDE_VIEWPORT = 5
     BUTTON_STATE = 6
+    COVERED = 7
 
 
 class ConsoleLevel(enum.IntEnum):
@@ -275,6 +279,26 @@ class MittoEvent(ctypes.Structure):
     )
 
 
+class MittoPagePlace(ctypes.Structure):
+    """Where an element and the mouse are, laid out like the C struct of the same name."""
+
+    _fields_ = tuple(
+        (name, ctypes.c_int32)
+        for name in (
+            "viewport_width",
+            "viewport_height",
+            "mouse_x",
+            "mouse_y",
+            "area_x",
+            "area_y",
+            "area_width",
+            "area_height",
+            "scroll_x",
+            "scroll_y",
+        )
+    )
+
+
 class MittoPageEvent(ctypes.Structure):
     """One event of a Page, laid out like the C struct of the same name.
 
@@ -297,6 +321,7 @@ class MittoPageEvent(ctypes.Structure):
         ("restored", ctypes.c_int32),
         ("window", ctypes.c_uint64),
         ("outcome", ctypes.c_int32),
+        ("place", MittoPagePlace),
     )
 
 
@@ -433,6 +458,8 @@ def load_library() -> ctypes.CDLL:
             ctypes.POINTER(ctypes.c_uint64),
         )
         library.mitto_page_input.restype = ctypes.c_int32
+        library.mitto_page_locate.argtypes = library.mitto_page_evaluate.argtypes
+        library.mitto_page_locate.restype = ctypes.c_int32
         library.mitto_page_next_event.argtypes = (page_pointer, ctypes.c_int64, ctypes.POINTER(MittoPageEvent))
         library.mitto_page_next_event.restype = ctypes.c_int32
         library.mitto_page_event_free.argtypes = (ctypes.POINTER(MittoPageEvent),)
@@ -781,6 +808,39 @@ class PageInputPlayed:
     window: int = OWN_WINDOW
 
 
+_OUTSIDE = Place(-1, -1)
+_NO_AREA = Area(0, 0, 0, 0)
+
+
+@dataclass(frozen=True, slots=True)
+class PageLocated:
+    """What NativePage.locate() looked for has been found, or has not, or its Page has ended. Every length is in the
+    display's pixels.
+
+    Attributes:
+        call: The number of the call, as NativePage.locate() returned it.
+        error: PageErrorCode.NONE, or why the Page ended before.
+        outcome: PageInputOutcome.PLAYED if the element is there, COVERED if the mouse is in what shows of it, but over
+            something else, or why it can't be reached.
+        message: Why it can't be reached, what covers it or why the Page ended, or empty.
+        window: The window that it was for: OWN_WINDOW, or the number that a PageWindowOpened gave.
+        viewport: The size of the window's viewport.
+        mouse: Where the mouse is, from the viewport's top left corner, or outside the viewport if nothing has moved it.
+        area: What shows of the element, or of the box that has to scroll to show it.
+        scroll: How far that box has to scroll to the right and down, 0 both ways if none does.
+    """
+
+    call: int
+    error: PageErrorCode
+    outcome: PageInputOutcome = PageInputOutcome.PLAYED
+    message: str = ""
+    window: int = OWN_WINDOW
+    viewport: tuple[int, int] = (0, 0)
+    mouse: Place = _OUTSIDE
+    area: Area = _NO_AREA
+    scroll: tuple[int, int] = (0, 0)
+
+
 @dataclass(frozen=True, slots=True)
 class PageEnded:
     """The Page has ended, and each later call fails with the same error.
@@ -935,6 +995,7 @@ class PageWindowClosed:
 NativePageEvent = (
     PageEvaluated
     | PageInputPlayed
+    | PageLocated
     | PageEnded
     | ConsoleMessage
     | UncaughtError
@@ -1023,6 +1084,33 @@ class NativePage:
         if result != 0 and self._handle:
             raise ValueError(
                 f"a Page refuses the samples of the input, or no event of it has given the window {window}"
+            )
+        if result != 0:
+            raise ValueError("this Page has been closed")
+        return call.value
+
+    def locate(self, selector: str, window: int = OWN_WINDOW) -> int:
+        """Ask the Page where the first element that `selector` matches in `window` is, and the mouse, without waiting. It
+        answers once no scroll by the wheel runs, and no script of the page can tell.
+
+        Returns:
+            The number of the call, which the PageLocated event of its answer holds.
+
+        Raises:
+            ValueError: If `selector` is empty, longer than 65,536 bytes of UTF-8 or holds a lone surrogate, no event gave
+                `window`, or this Page has been closed.
+        """
+        try:
+            encoded = selector.encode()
+        except UnicodeEncodeError:
+            # Its own message shows the character, which is part of the selector.
+            raise ValueError("selector holds a lone surrogate, which UTF-8 cannot encode") from None
+        call = ctypes.c_uint64()
+        result: int = self._library.mitto_page_locate(self._handle, window, encoded, len(encoded), ctypes.byref(call))
+        if result != 0 and self._handle:
+            raise ValueError(
+                f"selector has to be 1 to 65536 bytes of UTF-8, not {len(encoded)}, or no event of this Page has given "
+                f"the window {window}"
             )
         if result != 0:
             raise ValueError("this Page has been closed")
@@ -2004,6 +2092,19 @@ def _copy_page_event(native: MittoPageEvent) -> NativePageEvent:
                 outcome=PageInputOutcome(native.outcome),
                 message=message,
                 window=native.window,
+            )
+        case PageEventType.LOCATED:
+            place = native.place
+            return PageLocated(
+                call=native.call,
+                error=PageErrorCode(native.error),
+                outcome=PageInputOutcome(native.outcome),
+                message=message,
+                window=native.window,
+                viewport=(place.viewport_width, place.viewport_height),
+                mouse=Place(place.mouse_x, place.mouse_y),
+                area=Area(place.area_x, place.area_y, place.area_width, place.area_height),
+                scroll=(place.scroll_x, place.scroll_y),
             )
         case PageEventType.ENDED:
             return PageEnded(error=PageErrorCode(native.error), message=message)

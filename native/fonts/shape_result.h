@@ -71,6 +71,7 @@ namespace mitto::fonts {
 class Font;
 class ShapeResultExpansion;
 class ShapeResultSpacing;
+class SimpleFontData;
 struct ShapeResultSegment;
 
 using text::TextDirection;
@@ -169,6 +170,13 @@ class ShapeResult {
                                                    float position,
                                                    uint32_t start_index,
                                                    uint32_t length);
+  // `length` spaces from `start_index` on, the first of which from the left
+  // takes all of `width`.
+  static ShapeResult CreateForSpaces(const Font& font,
+                                     TextDirection direction,
+                                     uint32_t start_index,
+                                     uint32_t length,
+                                     float width);
 
   uint32_t StartIndex() const { return start_index_; }
   uint32_t EndIndex() const { return start_index_ + num_characters_; }
@@ -277,6 +285,15 @@ class ShapeResult {
 
  private:
   friend class ShapeResultBuilder;
+
+  // `length` spaces from `start_index` on, the first of which from the left has
+  // a width of its own.
+  static ShapeResult OfSpaces(const SimpleFontData& font_data,
+                              TextDirection direction,
+                              uint32_t start_index,
+                              uint32_t length,
+                              float width_of_first,
+                              float width_of_others);
 
   // What a position falls on: the characters left and right of the group of
   // glyphs there, and the group's place and width.

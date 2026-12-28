@@ -343,11 +343,6 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // AddImages() of the backdrop of `element`, which come before those of its
   // other pseudo-elements, as in Element::RecalcStyle().
   void AddImagesOfBackdrop(Element& element, const ComputedStyle& style);
-  // Takes what `element` hides out of `children`, and returns whether it hides
-  // any.
-  bool EraseHiddenContent(Element& element,
-                          const ComputedStyle& style,
-                          std::vector<Node*>& children);
   // DetachLayoutTree(), after which no container in `node` has a size, nor has
   // `node`, so the styles that went by one are out of date.
   void DetachWithSizes(Node& node, DetachKind kind = DetachKind::kForGood);

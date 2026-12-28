@@ -23,12 +23,37 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_details_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/platform_locale.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether `child`, a child of a <details>, is its first summary.
+bool IsFirstSummary(const Node& child) {
+  if (!child.IsElementNode() ||
+      !static_cast<const Element&>(child).HasHTMLTagName(u"summary")) {
+    return false;
+  }
+  for (const Element* before =
+           static_cast<const Element&>(child).PreviousElementSibling();
+       before; before = before->PreviousElementSibling()) {
+    if (before->HasHTMLTagName(u"summary")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
 
 // static
 HTMLDetailsElement* HTMLDetailsElement::Create(Document& document) {
@@ -51,6 +76,9 @@ bool HTMLDetailsElement::IsInteractiveContent() const {
 
 void HTMLDetailsElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
+  visitor->Trace(default_summary_);
+  visitor->Trace(summary_slot_);
+  visitor->Trace(content_slot_);
   visitor->Trace(pending_toggle_event_);
 }
 
@@ -73,7 +101,12 @@ Element* HTMLDetailsElement::MainSummary() const {
       return child;
     }
   }
-  return nullptr;
+  return default_summary_.Get();
+}
+
+// static
+bool HTMLDetailsElement::IsContentSlot(const Element& element) {
+  return element.ShadowPseudoId() == kIdDetailsContent;
 }
 
 Node::InsertionNotificationRequest HTMLDetailsElement::InsertedInto(
@@ -81,7 +114,54 @@ Node::InsertionNotificationRequest HTMLDetailsElement::InsertedInto(
   const InsertionNotificationRequest request =
       HTMLElement::InsertedInto(insertion_point);
   MaybeCloseForExclusivity();
+  if (!content_slot_) {
+    GetDocument().ScheduleShadowTreeUpdate(*this,
+                                           is_shadow_tree_update_scheduled_);
+  }
   return request;
+}
+
+void HTMLDetailsElement::DidMoveToNewDocument(Document& old_document) {
+  HTMLElement::DidMoveToNewDocument(old_document);
+  is_shadow_tree_update_scheduled_ = false;
+}
+
+HTMLSlotElement* HTMLDetailsElement::UserAgentSlotFor(const Node& child) const {
+  return IsFirstSummary(child) ? summary_slot_.Get() : content_slot_.Get();
+}
+
+void HTMLDetailsElement::UpdateUserAgentShadowTree() {
+  is_shadow_tree_update_scheduled_ = false;
+  if (content_slot_ || !IsConnected()) {
+    return;
+  }
+  // DidAddUserAgentShadowRoot(). A <style> in Blink's tree gives the summary
+  // its look (UpdateStylesOfParts()), which no other element there goes by.
+  Document& document = GetDocument();
+  default_summary_ = HTMLElement::Create(document, u"summary");
+  default_summary_->SetTextContent(Locale::DefaultLocale().QueryString(
+      Locale::StringId::kDetailsWithoutSummaryLabel));
+  summary_slot_ = HTMLSlotElement::Create(document);
+  summary_slot_->ParserAppendChild(default_summary_.Get());
+  content_slot_ = HTMLSlotElement::Create(document);
+  content_slot_->SetShadowPseudoId(kIdDetailsContent);
+  UpdateStylesOfParts();
+  ShadowRoot& shadow_root = EnsureUserAgentShadowRoot();
+  shadow_root.ParserAppendChild(summary_slot_.Get());
+  shadow_root.ParserAppendChild(content_slot_.Get());
+  // Its children are in the slots from now on.
+  style_invalidation::DidChangeDocument(document);
+}
+
+void HTMLDetailsElement::UpdateStylesOfParts() {
+  content_slot_->SetInlineStyleProperties(
+      IsOpen() ? u"display: block;"
+               : u"content-visibility: hidden; display: block;");
+  default_summary_->SetInlineStyleProperties(
+      IsOpen() ? u"display: list-item; counter-increment: list-item 0; "
+                 u"list-style: disclosure-open inside;"
+               : u"display: list-item; counter-increment: list-item 0; "
+                 u"list-style: disclosure-closed inside;");
 }
 
 void HTMLDetailsElement::AttributeChanged(const QualifiedName& name,
@@ -97,6 +177,9 @@ void HTMLDetailsElement::AttributeChanged(const QualifiedName& name,
       return;
     }
     QueueToggleEvent(is_open);
+    if (content_slot_) {
+      UpdateStylesOfParts();
+    }
     // Opening it closes the others of its name. Blink does so for a change
     // that is not the parser's or a copy's, whose element is in no tree with
     // others yet.

@@ -119,6 +119,36 @@ TEST(ScrollOffsetAnimationCurveTest, UpdateTarget) {
   EXPECT_TRUE(curve.GetValue(base::Milliseconds(200)) == place);
 }
 
+ScrollOffsetAnimationCurve MakeWheelCurve(float distance,
+                                          base::TimeDelta delayed_by = {}) {
+  ScrollOffsetAnimationCurve curve(
+      gfx::PointF(0, distance),
+      ScrollOffsetAnimationCurve::ScrollType::kMouseWheel);
+  curve.SetInitialValue(gfx::PointF(), delayed_by);
+  return curve;
+}
+
+// The further it goes the less it takes, as cc's InverseDelta test has it.
+TEST(ScrollOffsetAnimationCurveTest, AWheelsScrollIsFasterTheFurtherItGoes) {
+  const auto duration = [](float distance) {
+    return MakeWheelCurve(distance).Duration().InMilliseconds();
+  };
+  EXPECT_EQ(duration(1), 200);
+  EXPECT_EQ(duration(120), 200);
+  EXPECT_EQ(duration(-200), 177);
+  EXPECT_EQ(duration(480), 100);
+  EXPECT_EQ(duration(5000), 100);
+}
+
+// How long the notch waited is taken off its scroll.
+TEST(ScrollOffsetAnimationCurveTest, AWheelsScrollMakesUpForItsDelay) {
+  EXPECT_EQ(
+      MakeWheelCurve(100, base::Milliseconds(20)).Duration().InMilliseconds(),
+      180);
+  EXPECT_EQ(MakeWheelCurve(100, base::Seconds(1)).Duration().InMilliseconds(),
+            0);
+}
+
 }  // namespace
 
 }  // namespace mitto

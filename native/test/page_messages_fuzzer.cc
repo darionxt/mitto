@@ -46,6 +46,10 @@ void ReadAsFromSession(uint32_t type, const std::string& payload) {
   if (frame->type == mitto::PageMessage::kFontTables) {
     CHECK_EQ(mitto::EncodeFontAnswer(frame->font_tables), payload);
   }
+  if (frame->type == mitto::PageMessage::kLocate) {
+    CHECK_EQ(mitto::EncodeLocate(frame->locate).substr(mitto::kFrameHeaderSize),
+             payload);
+  }
   // An input, whose samples the player walks once more.
   if (frame->type == mitto::PageMessage::kInput) {
     CHECK_EQ(mitto::EncodeInput(frame->input).substr(mitto::kFrameHeaderSize),
@@ -130,6 +134,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kInputPlayed:
           CHECK_EQ(mitto::EncodeInputPlayed(frame->input_played)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
+          break;
+        case mitto::PageMessage::kLocated:
+          CHECK_EQ(mitto::EncodeLocated(frame->located)
                        .substr(mitto::kFrameHeaderSize),
                    payload);
           break;
@@ -570,6 +579,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kStart:
         case mitto::PageMessage::kEvaluate:
         case mitto::PageMessage::kInput:
+        case mitto::PageMessage::kLocate:
         case mitto::PageMessage::kResponseStarted:
         case mitto::PageMessage::kResponseBody:
         case mitto::PageMessage::kResponseEnded:

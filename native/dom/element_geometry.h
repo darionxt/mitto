@@ -4,7 +4,9 @@
 #define MITTO_DOM_ELEMENT_GEOMETRY_H_
 
 #include <string_view>
+#include <vector>
 
+#include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/size.h"
 
 namespace mitto {
@@ -17,6 +19,10 @@ class Node;
 // to date for a read of `node`, which a node outside the document skips, as it
 // has no box to read.
 void UpdateStyleAndLayoutForNode(const Node& node);
+
+// Element::ClientQuads(): the border boxes of `element`, whose layout is up to
+// date, in the viewport, in layout's pixels.
+std::vector<gfx::QuadF> ClientQuads(const Element& element);
 
 // The size of the content box of `element` after a layout, in CSS pixels
 // rounded as Blink's ImageInputType rounds it, or an empty one without a box,

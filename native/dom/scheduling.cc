@@ -91,7 +91,7 @@ bool HasPendingMouseEvent(Frame& frame,
              IsInSameProcess(shown->Process(), window.Process()) &&
              Window::CanAccess(window, *shown);
     };
-    return (include_continuous && widget.HasQueuedMoveFor(may_know)) ||
+    return (include_continuous && widget.HasQueuedInputFor(may_know)) ||
            std::ranges::any_of(
                PendingUserInput::Positions(page->SessionStorageNamespace(),
                                            include_continuous),

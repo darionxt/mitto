@@ -351,7 +351,11 @@ PhysicalBoxStrut LayoutBox::ComputeScrollbars() const {
   }
 
   if (HasScrollbarGutter()) {
-    const LayoutUnit gutter_size(Scrollbars::Thickness(*this));
+    // HypotheticalScrollbarThickness(): a box that never scrolls, such as that
+    // of an image, has the theme's.
+    const LayoutUnit gutter_size(scrollbars_
+                                     ? scrollbars_->GutterThickness(*this)
+                                     : Scrollbars::Thickness(*this));
     const LayoutUnit other_gutter_size =
         Style().IsScrollbarGutterBothEdges() ? gutter_size : LayoutUnit();
     if (!IsHorizontalWritingMode()) {

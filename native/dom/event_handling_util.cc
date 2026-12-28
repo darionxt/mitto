@@ -56,12 +56,16 @@
 
 #include "mitto/dom/event_handling_util.h"
 
+#include <stddef.h>
+
 #include <algorithm>
+#include <vector>
 
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -81,6 +85,9 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto::event_handling_util {
 namespace {
@@ -332,6 +339,69 @@ Frame* GetTargetSubframe(const HitTestResult& result) {
                       .Contains(result.LocalPoint())
              ? frame
              : nullptr;
+}
+
+void RunInContextOf(const Frame& frame,
+                    base::FunctionRef<void(Document&)> run) {
+  Document* const document = DocumentOf(frame);
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!document ||
+      !ExecutionContext::V8ContextOf(isolate, document->DefaultView())
+           .ToLocal(&context)) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context);
+  run(*document);
+}
+
+bool HasRemoteFrames(const Frame& frame) {
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    Frame* const child = frame.ChildAt(i);
+    if (child && (IsLocalRoot(*child) || HasRemoteFrames(*child))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+gfx::PointF PositionIn(Frame& local_root, const gfx::PointF& place) {
+  // The innermost comes last, once those around it have their places.
+  std::vector<const Frame*> parents;
+  for (const Frame* parent = local_root.Parent(); parent;
+       parent = parent->Parent()) {
+    parents.push_back(parent);
+  }
+  while (!parents.empty()) {
+    RunInContextOf(*parents.back(),
+                   [](Document& document) { document.UpdateStyleAndLayout(); });
+    parents.pop_back();
+  }
+  return ConvertFromWindow(local_root, place);
+}
+
+Frame& FindFrameAt(Frame& top, const gfx::PointF& place) {
+  Frame* frame = &top;
+  while (frame->ChildCount() > 0) {
+    const gfx::PointF place_in_root_frame =
+        PositionIn(LocalRootOf(*frame), place);
+    Frame* subframe = nullptr;
+    RunInContextOf(*frame, [&](Document& document) {
+      subframe = GetTargetSubframe(PerformMouseEventHitTest(
+          document, place_in_root_frame,
+          HitTestRequest::kReadOnly | HitTestRequest::kMove));
+    });
+    if (!subframe) {
+      break;
+    }
+    frame = subframe;
+  }
+  return *frame;
+}
+
+Frame& FindLocalRootAt(Frame& top, const gfx::PointF& place) {
+  return HasRemoteFrames(top) ? LocalRootOf(FindFrameAt(top, place)) : top;
 }
 
 }  // namespace mitto::event_handling_util

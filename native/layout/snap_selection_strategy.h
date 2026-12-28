@@ -39,11 +39,14 @@ class SnapSelectionStrategy {
       const gfx::PointF& position,
       bool scrolled_x,
       bool scrolled_y);
-  // A small step from `current_position`: the first position on that way.
+  // A small step from `current_position`: the first position on that way, or
+  // one that is a whole pixel away at least, unless `uses_fractional_offsets`,
+  // as the compositor's position does.
   static std::unique_ptr<SnapSelectionStrategy> CreateForDirection(
       const gfx::PointF& current_position,
       const gfx::Vector2dF& step,
-      StopAlwaysFilter filter = StopAlwaysFilter::kIgnore);
+      StopAlwaysFilter filter = StopAlwaysFilter::kIgnore,
+      bool uses_fractional_offsets = false);
   // A scroll by a distance, such as scrollBy(): the nearest position to its end
   // on the same side of where it starts.
   static std::unique_ptr<SnapSelectionStrategy> CreateForDisplacement(
@@ -78,6 +81,8 @@ class SnapSelectionStrategy {
   virtual bool HasIntendedDirection() const;
   // Whether the scroll stops at an area with `scroll-snap-stop: always`.
   virtual bool ShouldRespectSnapStop() const;
+  // Whether `current_position` has fractions of pixels.
+  virtual bool UsesFractionalOffsets() const;
   // The final choice between the area that lines up the nearest and one that
   // covers the snapport where the scroll ends.
   virtual const std::optional<SnapSearchResult>& PickBestResult(

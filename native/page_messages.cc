@@ -227,7 +227,7 @@ bool IsKnown(uint32_t type) {
          (type >= static_cast<uint32_t>(PageMessage::kGetFontTables) &&
           type <= static_cast<uint32_t>(PageMessage::kFontTables)) ||
          (type >= static_cast<uint32_t>(PageMessage::kInput) &&
-          type <= static_cast<uint32_t>(PageMessage::kInputPlayed)) ||
+          type <= static_cast<uint32_t>(PageMessage::kLocated)) ||
          type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
          type == static_cast<uint32_t>(PageMessage::kRequestPriority) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
@@ -3144,6 +3144,14 @@ std::string EncodeInputPlayed(const PageInputPlayed& played) {
                      EncodeInputPlayedPayload(played));
 }
 
+std::string EncodeLocate(const PageLocate& locate) {
+  return EncodeFrame(PageMessage::kLocate, EncodeLocatePayload(locate));
+}
+
+std::string EncodeLocated(const PageLocated& located) {
+  return EncodeFrame(PageMessage::kLocated, EncodeLocatedPayload(located));
+}
+
 std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer) {
   return EncodeFrame(PageMessage::kStorageBucketsAnswer,
                      EncodeStorageBucketAnswer(answer));
@@ -3254,10 +3262,10 @@ std::string EncodeDocumentOpened(uint64_t document, uint64_t opener) {
 
 std::string EncodeWindowOpened(const PageWindowOpened& opened) {
   const char flags = static_cast<char>(opened.flags);
-  return EncodeFrame(PageMessage::kWindowOpened,
-                     base::StrCat({EncodeUint64(opened.window),
-                                   EncodeUint64(opened.opener),
-                                   std::string_view(&flags, 1)}));
+  return EncodeFrame(
+      PageMessage::kWindowOpened,
+      base::StrCat({EncodeUint64(opened.window), EncodeUint64(opened.opener),
+                    std::string_view(&flags, 1)}));
 }
 
 std::string EncodeWindowClosed(uint64_t window) {
@@ -3724,6 +3732,15 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.input_played = *std::move(played);
       return frame;
     }
+    case PageMessage::kLocated: {
+      base::expected<PageLocated, std::string> located =
+          ReadLocatedPayload(payload);
+      if (!located.has_value()) {
+        return base::unexpected(std::move(located).error());
+      }
+      frame.located = *std::move(located);
+      return frame;
+    }
     case PageMessage::kRequestBodyPart: {
       base::expected<PageRequestBodyPart, std::string> part =
           ReadRequestBodyPart(std::move(payload));
@@ -4044,6 +4061,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kMixedContentFound:
     case PageMessage::kFontTables:
     case PageMessage::kInput:
+    case PageMessage::kLocate:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -4217,6 +4235,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       frame.input = *std::move(input);
       return frame;
     }
+    case PageMessage::kLocate: {
+      base::expected<PageLocate, std::string> locate =
+          ReadLocatePayload(payload);
+      if (!locate.has_value()) {
+        return base::unexpected(std::move(locate).error());
+      }
+      frame.locate = *std::move(locate);
+      return frame;
+    }
     case PageMessage::kRequestBodyCredit: {
       base::expected<PageCredit, std::string> credit = ReadCredit(payload);
       if (!credit.has_value()) {
@@ -4379,6 +4406,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kWindowClosed:
     case PageMessage::kGetFontTables:
     case PageMessage::kInputPlayed:
+    case PageMessage::kLocated:
       return base::unexpected(WrongWay(type, "a Session"));
   }
   NOTREACHED();

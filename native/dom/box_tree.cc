@@ -179,6 +179,7 @@
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -197,7 +198,6 @@
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
-#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/whitespace_attacher.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
@@ -220,8 +220,10 @@
 #include "mitto/style/computed_value_layout.h"
 #include "mitto/style/content_data.h"
 #include "mitto/style/counter_style_map.h"
+#include "mitto/style/fill_layers.h"
 #include "mitto/style/list_style_type_data.h"
 #include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_color.h"
 #include "mitto/style/style_tree_id.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
@@ -252,6 +254,26 @@ bool WillReattachChildLayoutObject(const Element& parent) {
     }
   }
   return false;
+}
+
+// What the viewport takes of the root element's background, or of the body's.
+FillLayers BackgroundLayersForViewport(FillLayers layers) {
+  for (FillLayer& layer : layers.MutableLayers()) {
+    // Only the values count, and not which of them a page gave.
+    layer.set_properties = FillLayer::Properties::All();
+    // http://www.w3.org/TR/css3-background/#root-background
+    // The root element background always have painting area of the whole
+    // canvas.
+    layer.clip = CssValueId::kBorderBox;
+    layer.clips_to_text_too = false;
+    // The root element doesn't scroll. It always propagates its layout overflow
+    // to the viewport. Positioning background against either box is equivalent
+    // to positioning against the scrolled box of the viewport.
+    if (layer.attachment == CssValueId::kScroll) {
+      layer.attachment = CssValueId::kLocal;
+    }
+  }
+  return layers;
 }
 
 // StyleResolver::StyleForViewport(), before the document's elements have a say
@@ -887,7 +909,9 @@ void BoxTree::DidUpdateStyle(Element& element,
     }
   }
   const bool reattach = UpdateOwnStyle(element, style);
-  const bool has_hidden = EraseHiddenContent(element, style, children);
+  if (hides_content) {
+    children.clear();
+  }
   for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
     if (pseudo_id != kPseudoIdNone) {
       UpdatePseudoElement(element, style, pseudo_id, !hides_content, reattach);
@@ -912,7 +936,7 @@ void BoxTree::DidUpdateStyle(Element& element,
     }
   }
 
-  DetachFormerChildren(element, children, has_hidden);
+  DetachFormerChildren(element, children, hides_content);
   for (Node* const child : children) {
     NodeBoxState& state = child->BoxState();
     const bool is_new = state.parent.Get() != &element;
@@ -1183,65 +1207,19 @@ void BoxTree::AddImagesOfBackdrop(Element& element,
 
 namespace {
 
-// Whether `element` is a <details> whose content is hidden, which is in a box
-// of the user agent's.
-bool HidesDetailsContent(Element& element) {
-  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
-    return false;
-  }
-  const ComputedStyle* const content_style =
-      element.GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
-          element, kPseudoIdDetailsContent, /*argument=*/{});
-  return content_style && HidesContent(element, *content_style);
-}
-
-// The same as the last update of the boxes had it.
-bool HidDetailsContent(Element& element) {
-  return element.BoxState().hides_details_content;
-}
-
-// The same by the style that was last asked for, if `element` still has it.
-bool HidDetailsContentByLastStyle(Element& element) {
-  if (const Element::PseudoElementStyles* const styles =
-          element.GetPseudoElementStyles()) {
-    const auto it = styles->find({kPseudoIdDetailsContent, std::u16string()});
-    if (it != styles->end() && it->second) {
-      return HidesContent(element, *it->second);
-    }
-  }
-  return HidesDetailsContent(element);
-}
-
-// Whether `element`, which has `style`, hides its child `child`.
-bool HidesChild(Element& element,
-                const ComputedStyle& style,
-                const Element& child) {
-  return HidesContent(element, style) ||
-         (HidesDetailsContent(element) &&
-          UserAgentPartAround(element, child) == kPseudoIdDetailsContent);
-}
-
 // Whether the content of something that `element` is in is hidden, by the
-// styles that `style_of` gives and by what `hides_details_content` says of a
-// <details>, or that of `element` if it `counts` too. An element in
-// `display: none` hides nothing, and has no style there.
-bool IsHiddenByStyles(Element& element,
+// styles that `style_of` gives, or that of `element` if it `counts` too. An
+// element in `display: none` hides nothing, and has no style there.
+bool IsHiddenByStyles(const Element& element,
                       bool counts,
-                      const ComputedStyle* (*style_of)(const Element&),
-                      bool (*hides_details_content)(Element&)) {
-  const Element* child = nullptr;
-  for (Element* ancestor = &element; ancestor;
-       ancestor = ancestor->FlatTreeParentElement()) {
-    if (const ComputedStyle* const style = style_of(*ancestor)) {
-      if ((child || counts) && HidesContent(*ancestor, *style)) {
-        return true;
-      }
-      if (child && hides_details_content(*ancestor) &&
-          UserAgentPartAround(*ancestor, *child) == kPseudoIdDetailsContent) {
-        return true;
-      }
+                      const ComputedStyle* (*style_of)(const Element&)) {
+  for (const Element* ancestor = counts ? &element
+                                        : element.FlatTreeParentElement();
+       ancestor; ancestor = ancestor->FlatTreeParentElement()) {
+    const ComputedStyle* const style = style_of(*ancestor);
+    if (style && HidesContent(*ancestor, *style)) {
+      return true;
     }
-    child = ancestor;
   }
   return false;
 }
@@ -1271,13 +1249,12 @@ Element* FrameOwnerOf(const Node& node) {
 }  // namespace
 
 bool IsContentHidden(Element& element) {
-  return IsHiddenByStyles(element, /*counts=*/true, &BoxStyleOf,
-                          &HidesDetailsContent);
+  return IsHiddenByStyles(element, /*counts=*/true, &BoxStyleOf);
 }
 
 bool WasHiddenByAncestor(Element& element, PseudoId pseudo_id) {
   return IsHiddenByStyles(element, /*counts=*/pseudo_id != kPseudoIdNone,
-                          &BoxStyleOf, &HidDetailsContent);
+                          &BoxStyleOf);
 }
 
 bool IsInHiddenContentCrossingFrames(Element& element) {
@@ -1290,8 +1267,7 @@ bool IsInHiddenContentCrossingFrames(Element& element) {
   // their documents need not have boxes.
   for (Element* owner = FrameOwnerOf(element); owner;
        owner = FrameOwnerOf(*owner)) {
-    if (IsHiddenByStyles(*owner, /*counts=*/true, &LastStyleOf,
-                         &HidDetailsContentByLastStyle)) {
+    if (IsHiddenByStyles(*owner, /*counts=*/true, &LastStyleOf)) {
       return true;
     }
   }
@@ -1340,7 +1316,7 @@ void BoxTree::UpdateStylesInHiddenContent(Element& element) {
     if (!style || style->IsEnsuredInDisplayNone()) {
       break;
     }
-    if (HidesChild(ancestor, *style, *path[i - 1])) {
+    if (HidesContent(ancestor, *style)) {
       hiding.push_back(&ancestor);
       outermost = outermost ? outermost : &ancestor;
     }
@@ -1372,8 +1348,9 @@ void BoxTree::UpdateStylesInHiddenContent(Element& element) {
     }
     std::vector<Node*> children = FlatTreeChildren(current);
     // What another one in there hides stays as it is.
-    if (!std::ranges::contains(hiding, &current)) {
-      EraseHiddenContent(current, *style, children);
+    if (KeepsContentShut(current, *style) &&
+        !std::ranges::contains(hiding, &current)) {
+      children.clear();
     }
     for (Node* const child : base::Reversed(children)) {
       if (child->IsElementNode() && !static_cast<Element*>(child)->BoxStyle()) {
@@ -1381,27 +1358,6 @@ void BoxTree::UpdateStylesInHiddenContent(Element& element) {
       }
     }
   }
-}
-
-bool BoxTree::EraseHiddenContent(Element& element,
-                                 const ComputedStyle& style,
-                                 std::vector<Node*>& children) {
-  NodeBoxState& state = element.BoxState();
-  state.hides_details_content = false;
-  if (KeepsContentShut(element, style)) {
-    children.clear();
-    return true;
-  }
-  if (!HidesDetailsContent(element)) {
-    return false;
-  }
-  state.hides_details_content = true;
-  std::erase_if(children, [&element](Node* child) {
-    return !child->IsElementNode() ||
-           UserAgentPartAround(element, static_cast<Element&>(*child)) ==
-               kPseudoIdDetailsContent;
-  });
-  return true;
 }
 
 void BoxTree::DetachFormerChildren(Element& element,
@@ -1509,7 +1465,10 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   LayoutObject& box = *element.GetLayoutObject();
   scoped_refptr<const ComputedStyle> layout_style;
   if (&element == document_->DocumentElement()) {
-    if (old_style == style && body_of_root_ == document_->FirstBodyElement()) {
+    if (old_style == style &&
+        old_style.HasPseudoElementStyle(kPseudoIdScrollbar) ==
+            style.HasPseudoElementStyle(kPseudoIdScrollbar) &&
+        body_of_root_ == document_->FirstBodyElement()) {
       // Blink does not come here, so what the body or the root has got since
       // does not count.
       return;
@@ -1642,6 +1601,10 @@ void BoxTree::PropagateStyleToViewport() {
       body_style && from_root.IsOverflowVisibleAlongBothAxes() ? *body_style
                                                                : from_root;
 
+  // A root element without a background takes that of the body.
+  const ComputedStyle& background_style =
+      body_style && !from_root.HasBackground() ? *body_style : from_root;
+
   ComputedStyleBuilder builder(view_->Style());
   builder.SetWritingMode(direction_style.GetWritingMode());
   builder.SetDirection(direction_style.Direction());
@@ -1658,6 +1621,7 @@ void BoxTree::PropagateStyleToViewport() {
                                 : overflow_style.OverflowAnchor());
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
+  builder.SetScrollbarColor(from_root.ScrollbarColor());
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
@@ -1667,10 +1631,42 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
   builder.SetScrollPaddingLeft(from_root.ScrollPaddingLeft());
+  // No layout reads the rest. But a viewport that gets another style also asks
+  // again how thick ::-webkit-scrollbar wants its scrollbars.
+  builder.SetBackgroundColor(StyleColor(
+      background_style.ResolvedColor(background_style.BackgroundColor())));
+  builder.SetBackgroundLayers(
+      BackgroundLayersForViewport(background_style.BackgroundLayers()));
+  builder.SetImageRendering(background_style.ImageRendering());
+  builder.SetColor(StyleColor(from_root.GetCurrentColor()));
+  builder.SetEffectiveTouchAction(from_root.GetTouchAction());
+  builder.SetDarkColorScheme(from_root.DarkColorScheme());
+  builder.SetColorSchemeForced(from_root.ColorSchemeForced());
+  builder.SetColorSchemeFlagsIsNormal(from_root.ColorSchemeFlagsIsNormal());
+  builder.SetForcedColorAdjust(from_root.ForcedColorAdjust());
+  builder.SetScrollAxisLock(from_root.ScrollAxisLock());
   // StyleResolver::StyleForViewport(), from the initial style of an element.
   builder.SetUserModify(document_->InDesignMode() ? EUserModify::kReadWrite
                                                   : EUserModify::kReadOnly);
-  view_->SetStyle(builder.BuildStyle());
+  scoped_refptr<const ComputedStyle> style = builder.BuildStyle();
+  const ComputedStyle& old_style = view_->Style();
+  const bool is_equal = *style == old_style;
+  // Two styles are equal whatever their color schemes are.
+  const bool has_same_color_scheme =
+      style->DarkColorScheme() == old_style.DarkColorScheme() &&
+      style->ColorSchemeForced() == old_style.ColorSchemeForced() &&
+      style->ColorSchemeFlagsIsNormal() == old_style.ColorSchemeFlagsIsNormal();
+  if (!is_equal || !has_same_color_scheme) {
+    view_->SetStyle(std::move(style));
+  }
+  // Without a change, only the element whose overflow the viewport has makes
+  // Blink ask for the scrollbars again. In forced colors mode Blink always
+  // finds one, as it compares the color of the root element's text with that of
+  // text without a contrast theme.
+  if (is_equal && (!has_same_color_scheme || from_root.InForcedColorsMode() ||
+                   (root && overflow_style.HasCustomScrollbarStyle()))) {
+    view_->ReapplyStyle();
+  }
 }
 
 bool BoxTree::ForbidsScrollbars() const {
@@ -1781,7 +1777,8 @@ bool IsInHiddenContent(const Element& element) {
     const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
     if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
         (style &&
-         ((KeepsContentShut(*parent, *style) && !IsHiddenUntilFound(*parent)) ||
+         ((KeepsContentShut(*parent, *style) && !IsHiddenUntilFound(*parent) &&
+           !HTMLDetailsElement::IsContentSlot(*parent)) ||
           // LayoutTableColumn::IsChildAllowed().
           style->Display() == EDisplay::kTableColumn ||
           style->Display() == EDisplay::kTableColumnGroup))) {

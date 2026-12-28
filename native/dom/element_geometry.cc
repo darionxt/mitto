@@ -280,32 +280,6 @@ std::optional<gfx::Size> ClientSizeOfViewport(const Document& document) {
                    AdjustForAbsoluteZoom::AdjustInt(size.height(), zoom));
 }
 
-// Element::ClientQuads().
-std::vector<gfx::QuadF> ClientQuads(const Element& element) {
-  std::vector<gfx::QuadF> quads;
-  const LayoutObject* const layout_object = element.GetLayoutObject();
-  if (!layout_object) {
-    return quads;
-  }
-  // A foreignObject goes as any other box.
-  if (layout_object->IsSVGChild() && !layout_object->IsSVGForeignObject()) {
-    // Get the bounding rectangle from the SVG model.
-    const auto& svg_element = static_cast<const SVGElement&>(element);
-    if (svg_element.IsSVGGraphicsElement() &&
-        !static_cast<const SVGGraphicsElement&>(svg_element).IsNonRendered()) {
-      quads.push_back(LocalToAbsoluteQuad(
-          *layout_object, gfx::QuadF(layout_object->ObjectBoundingBox())));
-    }
-    return quads;
-  }
-
-  // FIXME: Handle table/inline-table with a caption.
-  if (layout_object->IsBoxModelObject() || layout_object->IsBR()) {
-    AbsoluteQuads(*layout_object, quads);
-  }
-  return quads;
-}
-
 // Element::OffsetParent(): the offset parent that sees into every shadow
 // tree, from which HTMLElement's members add up offsets.
 Element* OffsetParentOf(Element& element) {
@@ -357,6 +331,31 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 }
 
 }  // namespace
+
+std::vector<gfx::QuadF> ClientQuads(const Element& element) {
+  std::vector<gfx::QuadF> quads;
+  const LayoutObject* const layout_object = element.GetLayoutObject();
+  if (!layout_object) {
+    return quads;
+  }
+  // A foreignObject goes as any other box.
+  if (layout_object->IsSVGChild() && !layout_object->IsSVGForeignObject()) {
+    // Get the bounding rectangle from the SVG model.
+    const auto& svg_element = static_cast<const SVGElement&>(element);
+    if (svg_element.IsSVGGraphicsElement() &&
+        !static_cast<const SVGGraphicsElement&>(svg_element).IsNonRendered()) {
+      quads.push_back(LocalToAbsoluteQuad(
+          *layout_object, gfx::QuadF(layout_object->ObjectBoundingBox())));
+    }
+    return quads;
+  }
+
+  // FIXME: Handle table/inline-table with a caption.
+  if (layout_object->IsBoxModelObject() || layout_object->IsBR()) {
+    AbsoluteQuads(*layout_object, quads);
+  }
+  return quads;
+}
 
 void UpdateStyleAndLayoutForNode(const Node& node) {
   if (node.IsConnected()) {

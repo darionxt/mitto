@@ -21,6 +21,7 @@
 #include "base/synchronization/lock.h"
 #include "base/thread_annotations.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/page/input_player.h"
 
 namespace mitto {
@@ -39,15 +40,18 @@ class InputQueue {
   InputStep Pop();
 
   // MainThreadEventQueueTaskList::Enqueue(): a move joins the last event of the
-  // mouse that waits, whatever else has come between them, such as a key. So
-  // while such an event of `window` waits for its frame, and other input is to
-  // go out behind it, the events of the mouse behind that go to `join` first,
-  // up to one that joins nothing, for which it returns none. In the place of
-  // each that does stays what it returns.
-  void JoinMoves(
+  // mouse that waits, whatever else has come between them, such as a key, and a
+  // turn of the wheel the last one of the wheel. So while such events of
+  // `window` wait for their frame, and other input is to go out behind them,
+  // those of the mouse behind that go to `join_move` first and those of the
+  // wheel to `join_wheel`, each up to one that joins nothing, for which
+  // they return none and false. In the place of each that does stays an
+  // InputStep::Joined, which `join_move` returns.
+  void JoinInput(
       uint64_t window,
       base::FunctionRef<std::optional<InputStep::Joined>(const WebMouseEvent&)>
-          join);
+          join_move,
+      base::FunctionRef<bool(const WebMouseWheelEvent&)> join_wheel);
 
  private:
   void TakePushed();

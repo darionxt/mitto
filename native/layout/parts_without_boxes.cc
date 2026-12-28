@@ -18,8 +18,7 @@ bool HasPartsWithoutBoxes(const LayoutBox& box) {
         .GetInputType()
         .IsBaseTemporalInputType();
   }
-  return element.HasHTMLTagName(u"details") ||
-         element.HasHTMLTagName(u"marquee");
+  return element.HasHTMLTagName(u"marquee");
 }
 
 }  // namespace mitto

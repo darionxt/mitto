@@ -9,6 +9,7 @@
     mitto_page_evaluate;
     mitto_page_event_free;
     mitto_page_input;
+    mitto_page_locate;
     mitto_page_next_event;
     mitto_page_open;
     mitto_page_process_id;

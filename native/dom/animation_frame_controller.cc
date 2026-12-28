@@ -382,8 +382,8 @@ void AnimationFrameController::ServiceScriptedAnimations(
   }
   const base::WeakPtr<AnimationFrameController> self =
       weak_factory_.GetWeakPtr();
+  ApplyCompositorScrolls(frame_time);
   UpdateAnimationTime(frame_time);
-  ApplyCompositorScrolls();
   DispatchEvents(EventStep::kPageReveal);
   // A listener may have ended the window's context, which stopped this.
   if (!self) {
@@ -493,11 +493,12 @@ FrameScrolling* AnimationFrameController::GetFrameScrolling() const {
   return document ? document->ExistingFrameScrolling() : nullptr;
 }
 
-void AnimationFrameController::ApplyCompositorScrolls() {
+void AnimationFrameController::ApplyCompositorScrolls(
+    base::TimeTicks frame_time) {
   const v8::HandleScope handle_scope(isolate_);
   if (FrameScrolling* const frame_scrolling = GetFrameScrolling()) {
     const v8::Context::Scope context_scope(context_->Get(isolate_));
-    frame_scrolling->ApplyCompositorUpdate(frame_time_);
+    frame_scrolling->ApplyCompositorUpdate(frame_time);
   }
 }
 

@@ -57,6 +57,7 @@ void mitto_event_free(void* event) {{}}
 int32_t mitto_page_open(void* session, const char* options, unsigned long size, void** page) {{ return -2; }}
 int32_t mitto_page_process_id(void* page, int64_t* process_id) {{ return -2; }}
 int32_t mitto_page_evaluate(void* page, uint64_t window, const char* script, unsigned long size, uint64_t* call) {{ return -2; }}
+int32_t mitto_page_locate(void* page, uint64_t window, const char* selector, unsigned long size, uint64_t* call) {{ return -2; }}
 int32_t mitto_page_input(void* page, uint64_t window, uint32_t flags, const char* samples, unsigned long size,
                          uint64_t* call) {{ return -2; }}
 int32_t mitto_page_next_event(void* page, int64_t timeout_ms, void* event) {{ return -2; }}
@@ -1644,6 +1645,26 @@ def test_page_input_refuses_samples_that_a_page_would_or_a_window_that_no_event_
     assert error == 0
     assert next_page_event(native_library, page_handle)[:3] == (
         _native.PageEventType.INPUT_PLAYED,
+        _native.PageErrorCode.NONE,
+        call,
+    )
+
+
+def test_page_locate_refuses_a_selector_that_a_page_would_or_a_window_that_no_event_gave(
+    native_library: ctypes.CDLL, page_handle: Any
+) -> None:
+    def locate(selector: bytes, window: int = _native.OWN_WINDOW) -> tuple[int, int]:
+        call = ctypes.c_uint64(99)
+        error: int = native_library.mitto_page_locate(page_handle, window, selector, len(selector), ctypes.byref(call))
+        return error, call.value
+
+    for selector in (b"", b"a" * 65_537, b"\xc3"):
+        assert locate(selector) == (ERR_INVALID_ARGUMENT, 0)
+    assert locate(b"html", window=1) == (ERR_INVALID_ARGUMENT, 0)
+    error, call = locate(b"html")
+    assert error == 0
+    assert next_page_event(native_library, page_handle)[:3] == (
+        _native.PageEventType.LOCATED,
         _native.PageErrorCode.NONE,
         call,
     )

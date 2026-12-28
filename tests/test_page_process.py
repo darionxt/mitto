@@ -121,9 +121,10 @@ def test_a_killed_page_fails_each_call_and_its_session_goes_on(program: Path, se
 
 
 def test_a_page_plays_the_keys_that_its_caller_presses(program: Path) -> None:
-    assert _run(program, "page-input").splitlines()[1:3] == [
+    assert _run(program, "page-input").splitlines()[1:4] == [
         "played with outcome 0",
         'evaluated "keydown a,keypress a,keyup a"',
+        "located with outcome 1 and the mouse at -1,-1",
     ]
 
 

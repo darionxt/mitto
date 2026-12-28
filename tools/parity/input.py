@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Final, Protocol, cast
 
 from mitto import Machine, Session
-from mitto._input import button_samples
+from mitto._input import button_samples, wheel_samples
 from mitto._native import PrivateSettings
 from mitto._persona import WINDOWS_PERSONAS
 from tools.capture import CaptureServer
@@ -196,9 +196,9 @@ def replay(page: object, steps: Sequence[Step]) -> None:
     """Give a Page the input of a Baseline, as the driver gave it to Chrome.
 
     Each run of moves is one call with the samples and their times, in seconds from the call's start; every other step
-    is a call whose `after` is the seconds since the last sample or event of the call before it; and each notch of the
-    wheel is a call of its own, of the Persona's pixels a notch. But two clicks in a row are one input of a Page, as the
-    page counts them by the time between them, which a busy machine would stretch between calls.
+    is a call whose `after` is the seconds since the last sample or event of the call before it, with the Persona's pixels
+    for a notch of the wheel. But two clicks in a row are one input of a Page, and so are two notches, as the page counts
+    clicks and goes on with a scroll by the time between them, which a busy machine would stretch between calls.
 
     Raises:
         MissingInputError: The Page lacks the method that the next step needs.
@@ -220,13 +220,17 @@ def replay(page: object, steps: Sequence[Step]) -> None:
                 target.mouse.move([(move.x, move.y, round(move.at - end, 4)) for move in moves])
                 end = moves[-1].at
                 continue
-            case Press(down=True) if hasattr(page, "_play") and (clicks := _clicks_in_a_row(steps[index:])):
+            case Press(down=True) | Notch() if hasattr(page, "_play") and (row := _in_a_row(steps[index:])):
                 samples: list[bytes] = []
-                for press in clicks:
-                    samples.append(button_samples(press.button.value, down=press.down, after=round(press.at - end, 4)))
-                    end = press.at
+                for item in row:
+                    wait = round(item.at - end, 4)
+                    if isinstance(item, Notch):
+                        samples.append(wheel_samples(0, item.notches * WHEEL_PIXELS, after=wait))
+                    else:
+                        samples.append(button_samples(item.button.value, down=item.down, after=wait))
+                    end = item.at
                 cast(Any, page)._play(b"".join(samples), None, after=True)
-                index += len(clicks)
+                index += len(row)
                 continue
             case Press(down=True):
                 _need(page, "mouse", "down")
@@ -247,14 +251,15 @@ def replay(page: object, steps: Sequence[Step]) -> None:
         index += 1
 
 
-def _clicks_in_a_row(steps: Sequence[Step]) -> list[Press]:
-    """Return the presses and releases that `steps` start with, or none if they are a single click."""
-    presses: list[Press] = []
+def _in_a_row(steps: Sequence[Step]) -> list[Press | Notch]:
+    """Return the presses and releases, or the notches, that `steps` start with, or none if they are a single click or
+    notch."""
+    row: list[Press | Notch] = []
     for step in steps:
-        if not isinstance(step, Press):
+        if not isinstance(step, (Press, Notch)) or type(step) is not type(steps[0]):
             break
-        presses.append(step)
-    return presses if sum(press.down for press in presses) > 1 else []
+        row.append(step)
+    return row if sum(isinstance(step, Notch) or step.down for step in row) > 1 else []
 
 
 def record_input(item: ReleaseInputBaseline, play: Callable[[object, Sequence[Step]], None] = replay) -> InputRecording:

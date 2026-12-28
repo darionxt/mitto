@@ -223,6 +223,8 @@ class LayoutBox : public LayoutBoxModelObject {
   // The room that they take on each side of it, or that `scrollbar-gutter`
   // keeps for them.
   PhysicalBoxStrut ComputeScrollbars() const;
+  // Whether that keeps room for the scrollbar along the block axis.
+  bool HasScrollbarGutter() const;
   BoxStrut ComputeLogicalScrollbars() const;
 
   // The scroll container's scrolled state, or null for one that nothing has
@@ -346,10 +348,6 @@ class LayoutBox : public LayoutBoxModelObject {
   // Marks the grid that contains it where a change of its style can move it.
   void UpdateGridPositionAfterStyleChange(const ComputedStyle* old_style);
   void UpdateScrollSnapMappingAfterStyleChange(const ComputedStyle& old_style);
-
-  // Whether `scrollbar-gutter` keeps room for the scrollbar along the block
-  // axis.
-  bool HasScrollbarGutter() const;
 
   void SetScrollableOverflowFromLayoutResults();
   PhysicalRect ComputeScrollableOverflowFromFragments() const;

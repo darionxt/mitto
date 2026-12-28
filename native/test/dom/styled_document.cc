@@ -41,7 +41,7 @@ StyledDocument::StyledDocument(std::u16string_view markup,
   media.preferred_color_scheme =
       options.prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
   document_->EnsureStyleEngine(start, media);
-  UpdateSelectTrees(*document_);
+  UpdateUserAgentTrees(*document_);
 }
 
 StyledDocument::~StyledDocument() = default;
