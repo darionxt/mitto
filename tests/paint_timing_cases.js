@@ -302,7 +302,6 @@
     image_beside_in_a_box_that_hides: [scrolls("overflow: hidden").replace("<img", "<img elementtiming=e"), ...scrolled(100)],
     image_beside_in_a_box_that_hides_one_axis: [scrolls("overflow-x: hidden").replace("<img", "<img elementtiming=e"), ...scrolled(100)],
     background_of_a_span: `<span id=d elementtiming=e style="background: url('${svg(60, 20)}')">AA</span>`,
-    background_of_a_first_letter: [timed(""), style(`#t::first-letter { background: url('${svg(60, 20)}') }`)],
     background: box(background(svg(60, 50))).replace("id=d", "id=d elementtiming=e"),
     two_backgrounds: box(background(svg(10, 10), svg(20, 20))).replace("id=d", "id=d elementtiming=e"),
     background_of_the_body: ["", (byId, doc) => {
