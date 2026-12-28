@@ -824,6 +824,12 @@ bool LayoutBox::IsInAnotherSpaceSince(const LayoutResult& last_result) {
   if (layout_results_.empty()) {
     return true;
   }
+  // PaintLayerScrollableArea::UpdateAfterOverflowRecalc() has the box laid out
+  // for a scrollbar that comes or goes, whatever made it do so.
+  if (GetPhysicalFragment(0)->Scrollbar() !=
+      To<PhysicalBoxFragment>(last_result.GetPhysicalFragment()).Scrollbar()) {
+    return true;
+  }
   // As CachedLayoutResult() compares the two for a box that needs no layout.
   std::optional<FragmentGeometry> fragment_geometry;
   return CalculateSizeBasedLayoutCacheStatus(

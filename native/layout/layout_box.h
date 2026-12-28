@@ -289,8 +289,9 @@ class LayoutBox : public LayoutBoxModelObject {
       std::optional<FragmentGeometry>* initial_fragment_geometry,
       LayoutCacheStatus* out_cache_status);
 
-  // Whether the box would have been laid out since `last_result` even if nothing
-  // in it had changed, as its size may be another in the space that it has now.
+  // Whether the box would have been laid out since `last_result` even if
+  // nothing in it had changed, as its size may be another in the space that it
+  // has now, or its scrollbars take another part of that.
   bool IsInAnotherSpaceSince(const LayoutResult& last_result);
 
   // What is left to do on the box once its last fragment is there.

@@ -98,9 +98,10 @@ keyCases.add((() => {
   });
   const item = (id, order) => `<div id="${id}" tabindex="0" style="order: ${order}">${id}</div>`;
   // Three columns fit i1 and i2 in the first row and i3 and i4 in the second, two i1 alone, then i2 and i4, then i3.
-  const DENSE = `<div id="around" style="width: 150px"><div style="display: grid; reading-flow: grid-rows; ` +
-    `grid: auto-flow dense / repeat(auto-fill, 50px)">${[["i1", 2], ["i2", 1], ["i3", 2], ["i4", 1]].map(
-      ([id, span]) => `<div id="${id}" tabindex="0" style="grid-column: span ${span}">${id}</div>`).join("")}</div></div>`;
+  const DENSE = (style = "", more = "") => `<div id="around" style="width: 150px"><div style="display: grid; ` +
+    `reading-flow: grid-rows; grid: auto-flow dense / repeat(auto-fill, 50px); ${style}">` +
+    `${[["i1", 2], ["i2", 1], ["i3", 2], ["i4", 1]].map(([id, span]) =>
+      `<div id="${id}" tabindex="0" style="grid-column: span ${span}">${id}</div>`).join("")}${more}</div></div>`;
   // The container's own layout takes several passes there.
   const IN_COLUMN = (inside) => `<div style="display: flex; flex-direction: column">${inside}</div>`;
   const wider = () => {
@@ -142,7 +143,12 @@ keyCases.add((() => {
     "Tab through a grid in a column after a positioned item gets another width":
       reached(IN_COLUMN(READING(GRID)), Array(7).fill("Tab"), wider),
     "Tab through a grid that gets narrower at a focus":
-      as_second_gets_it(DENSE, 5, () => { find("around").style.width = "100px"; }),
+      as_second_gets_it(DENSE(), 5, () => { find("around").style.width = "100px"; }),
+    // A transform alone needs no layout, but a scrollbar does.
+    "Tab through a grid that gets a scrollbar at a focus":
+      as_second_gets_it(DENSE("position: relative; overflow: auto; height: 60px",
+        `<div id="far" style="position: absolute; top: 0; width: 10px; height: 10px"></div>`), 5,
+        () => { find("far").style.transform = "translateY(200px)"; }),
     "Tab through a grid that gets an item at a focus":
       as_second_gets_it(READING(GRID), 8, () => find("box").insertAdjacentHTML("beforeend", item("i4", 3))),
     "Tab through a grid that loses an item at a focus": as_second_gets_it(READING(GRID), 6, () => find("i3").remove()),
