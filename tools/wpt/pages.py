@@ -72,9 +72,10 @@ def _run_in_page(server: WptServer, machine: Machine, test: str, seconds: float,
         except RequestError as error:
             return RunResult(test, "ERROR", f"the navigation failed: {error}")
         with page:
-            driver = Driver(PageWindow(page, deadline)) if test in driving_tests() else None
+            window = PageWindow(page, deadline)
+            driver = Driver(window) if test in driving_tests() else None
             try:
-                while (record := server.posted(test)) is None and time.monotonic() < deadline:
+                while (record := server.posted(test)) is None and time.monotonic() < window.deadline:
                     if driver is None or not driver.step():
                         time.sleep(_POLL_SECONDS)
             except PageEndedError as error:

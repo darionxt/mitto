@@ -7,11 +7,12 @@ from typing import Any, cast
 
 import pytest
 
-from tools.wpt import driving_chrome
+from tools.wpt import driving_chrome, driving_page
 from tools.wpt.chrome_keys import ALT, CONTROL, META, SHIFT, action_event, stroke_events, uses_clipboard
 from tools.wpt.debugging import ChromeError, DetachedError, RefusedError
 from tools.wpt.driving import ActionError, Driver, Source, UnsupportedError, Window, strokes
 from tools.wpt.driving_chrome import ChromeWindow
+from tools.wpt.driving_page import PageWindow
 from tools.wpt.server import WptServer
 
 # What ChromeDriver's key_converter_unittest.cc expects for each text on a US keyboard: the event, Windows' key code, the
@@ -521,3 +522,50 @@ def test_a_test_loads_wptrunner_s_testdriver(tmp_path: Path) -> None:
 
     served = (tmp_path / "testdriver.js").read_text(encoding="utf-8")
     assert served.index("window.test_driver_internal") < served.index("__wptrunner_message_queue")
+
+
+# In a Page
+
+
+class ScriptedPage:
+    """A stand-in for a Page, which notes when it gets each input."""
+
+    def __init__(self, clock: Clock) -> None:
+        self.input: list[tuple[float, str]] = []
+        self._clock = clock
+
+    def _perform_actions(self, sources: Sequence[Source], *, popup: object, timeout: float) -> None:
+        assert popup is None
+        assert timeout > 0
+        self.input += [(self._clock.now, action["type"]) for source in sources for action in source["actions"]]
+
+
+def test_a_click_that_counts_anew_waits_on_the_runner_s_time(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(driving_page, "time", clock)
+    page = ScriptedPage(clock)
+    window = PageWindow(cast(Any, page), 110.0)
+
+    def click(x: int) -> None:
+        window.release()
+        for action in ({"type": "pointerMove", "x": x, "y": 50}, _PRESS, _PRESS | {"type": "pointerUp"}):
+            window.perform([_pointer(action)])
+
+    for x in (50, 50, 400, 402, 402):
+        click(x)
+
+    presses = [at for at, kind in page.input if kind == "pointerDown"]
+    # Only a press near the last one waits, and the test gets that time again.
+    assert presses == pytest.approx([100.0, 100.51, 100.51, 101.02, 101.53])
+    assert window.deadline == pytest.approx(111.53)
+
+
+def test_a_press_of_one_sequence_counts_on_without_a_wait(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(driving_page, "time", clock)
+    page = ScriptedPage(clock)
+    window = PageWindow(cast(Any, page), 110.0)
+
+    for action in (_PRESS, _RELEASE, _PRESS, _RELEASE):
+        window.perform([_pointer(action)])
+
+    assert {at for at, _ in page.input} == {100.0}
+    assert window.deadline == 110.0

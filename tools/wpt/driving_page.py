@@ -32,6 +32,7 @@ class _Hands:
         last_press: The button, the place and the time of the last press, or None before the first.
         sequence: The number of the sequence, which is part of its sources' names, since a new one's pointers start in
             the viewport's corner.
+        waited: How many seconds the presses have waited, which are the runner's and not the test's.
     """
 
     held: list[tuple[str, str, str | int]] = field(default_factory=list[tuple[str, str, str | int]])
@@ -39,6 +40,7 @@ class _Hands:
     counts_on: bool = False
     last_press: tuple[int, tuple[float, float], float] | None = None
     sequence: int = 0
+    waited: float = 0.0
 
 
 class PageWindow:
@@ -52,6 +54,11 @@ class PageWindow:
         self._deadline = deadline
         self._popup = popup
         self._hands = hands or _Hands()
+
+    @property
+    def deadline(self) -> float:
+        """When the test has run out of time, which each wait for a click to count anew puts off by its length."""
+        return self._deadline + self._hands.waited
 
     def ask(self, name: str, arguments: Mapping[str, object]) -> Any:
         """What driving.js answers here.
@@ -155,7 +162,8 @@ class PageWindow:
             left = at + _CLICK_SECONDS + _CLICK_MARGIN - time.monotonic()
             is_near = math.dist(place, last_place) <= math.hypot(_CLICK_PIXELS, _CLICK_PIXELS)
             if button == last_button and is_near and left > 0:
-                time.sleep(min(left, self._left()))
+                time.sleep(left)
+                hands.waited += left
         hands.counts_on = True
         hands.last_press = button, place, time.monotonic()
 
@@ -169,4 +177,4 @@ class PageWindow:
 
     def _left(self) -> float:
         """How many seconds the test has, or a moment more."""
-        return max(self._deadline - time.monotonic(), 0.05)
+        return max(self.deadline - time.monotonic(), 0.05)
