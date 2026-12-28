@@ -15,6 +15,8 @@
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_layout_algorithm.h"
 #include "mitto/layout/column_layout_algorithm.h"
@@ -70,16 +72,37 @@ NOINLINE void CreateAlgorithmAndRun(const LayoutAlgorithmParams& params,
   callback(&algorithm);
 }
 
+// Whether the min-content size of the control goes by its percentage. Blink's
+// `select`, which is of the kind too, has no size here yet.
+bool IsCompressible(const BlockNode& block_node, EFieldSizing field_sizing) {
+  const bool is_fixed_size = field_sizing == EFieldSizing::kFixed;
+  if (block_node.IsTextControl()) {
+    return is_fixed_size;
+  }
+  const Node* const node = block_node.GetDOMNode();
+  if (!node || !node->IsElementNode()) {
+    return false;
+  }
+  const auto& element = static_cast<const Element&>(*node);
+  if (!element.HasHTMLTagName(u"input")) {
+    return false;
+  }
+  const InputType::Type type =
+      static_cast<const HTMLInputElement&>(element).GetInputType().type();
+  return type == InputType::Type::kRange ||
+         (type == InputType::Type::kFile && is_fixed_size);
+}
+
 // What the min-content size of a control is that a percentage of its container
-// makes as narrow as that is. Blink's other controls of the kind, a `select`, a
-// file input and a range, and a horizontal `marquee`, have no sizes here yet.
+// makes as narrow as that is. Blink's horizontal `marquee`, which is of the
+// kind too, has no size here yet.
 std::optional<LayoutUnit> ContentMinimumInlineSize(
     const BlockNode& block_node,
     const BoxStrut& border_padding) {
   const ComputedStyle& style = block_node.Style();
   const Length& main_inline_size = style.LogicalWidth();
-  if (!main_inline_size.HasPercent() || !block_node.IsTextControl() ||
-      style.FieldSizing() != EFieldSizing::kFixed) {
+  if (!main_inline_size.HasPercent() ||
+      !IsCompressible(block_node, style.FieldSizing())) {
     return std::nullopt;
   }
 

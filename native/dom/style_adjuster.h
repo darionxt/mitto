@@ -32,14 +32,10 @@ namespace mitto {
 class ComputedStyleBuilder;
 class Element;
 class StyleResolverState;
-struct UserAgentPart;
 
 // StyleAdjuster::AdjustComputedStyle(). `element` is the one whose style it is,
-// or whose pseudo-element's, or else the one that stands for `part`, which is
-// null for any other. The parents' styles of the state must be current.
-void AdjustComputedStyle(const Element& element,
-                         const UserAgentPart* part,
-                         StyleResolverState& state);
+// or whose pseudo-element's. The parents' styles of the state must be current.
+void AdjustComputedStyle(const Element& element, StyleResolverState& state);
 
 // StyleAdjuster::AdjustStyleForEditing(): keeps white space where only plain
 // text can be edited, as collapsing it is harmful there.

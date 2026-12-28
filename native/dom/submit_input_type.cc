@@ -47,13 +47,13 @@ void SubmitInputType::AppendToFormData(FormData& form_data) const {
   InputType::AppendToFormData(form_data);
   if (GetElement().IsActivatedSubmit()) {
     const std::u16string* const name = GetElement().FindAttribute(u"name");
-    // ValueOrDefaultLabel().
-    const std::u16string* const value = GetElement().FindAttribute(u"value");
     form_data.AppendFromElement(name ? *name : std::u16string(),
-                                value ? *value
-                                      : Locale::DefaultLocale().QueryString(
-                                            Locale::StringId::kSubmitLabel));
+                                GetElement().ValueOrDefaultLabel());
   }
+}
+
+std::optional<std::u16string> SubmitInputType::DefaultLabel() const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kSubmitLabel);
 }
 
 void SubmitInputType::HandleDOMActivateEvent(Event& event) {

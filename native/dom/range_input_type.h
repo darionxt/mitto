@@ -56,6 +56,8 @@ class RangeInputType final : public InputType {
   void WarnIfValueIsInvalid(std::u16string_view value) const override;
   void SanitizeValueInResponseToMinOrMaxAttributeChange() override;
   void StepAttributeChanged() override;
+  void UpdateView() override;
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
   StepRange CreateStepRange(AnyStepHandling any_step_handling) const override;
   Decimal ParseToNumber(std::u16string_view value,
                         const Decimal& default_value) const override;
@@ -68,6 +70,8 @@ class RangeInputType final : public InputType {
       const override;
 
  protected:
+  // InputType: its thumb, on its track, in a box of its own.
+  void CreateShadowSubtree(ShadowRoot& root) override;
   // InputType: the messages of a range.
   std::u16string ValueNotEqualText(const Decimal& value) const override;
   std::u16string RangeOverflowText(const Decimal& maximum) const override;

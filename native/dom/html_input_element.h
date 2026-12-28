@@ -96,6 +96,7 @@
 
 namespace mitto {
 
+class Decimal;
 class FileList;
 class FormData;
 class HTMLDataListElement;
@@ -342,12 +343,23 @@ class HTMLInputElement final : public TextControlElement {
   std::u16string InnerEditorValue() const override;
   uint32_t InnerEditorValueLength() const override;
   bool SupportsPlaceholder() const override;
-  // UpdateView(): the inner editor, if it is there, holds the value, but where
-  // it has what the user typed for it, which may be no value, and the
-  // placeholder shows without one.
-  void UpdateInnerEditor();
-  // Element: what the type lets a command insert.
+  // What the element's tree, if it is there, shows of the value: the inner
+  // editor holds it, but where it has what the user typed for it, which may be
+  // no value, and the placeholder shows without one.
+  void UpdateView();
+  // The user agent's shadow root with the parts of the element, which this
+  // makes if they are not there, or null for one that has none.
+  ShadowRoot* EnsureShadowSubtree();
+  // The value of a button, or what its type shows without a value attribute.
+  std::u16string ValueOrDefaultLabel() const;
+  // Where a range's value is between its minimum, 0, and its maximum, 1.
+  Decimal RatioValue() const;
+  // Element:
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
+  // What the type lets a command insert.
   std::u16string FilterBeforeTextInserted(const std::u16string& text) override;
+  // ListedElement: a file input's button is disabled with it.
+  void DisabledAttributeChanged() override;
   // Document::ProcessScheduledShadowTreeCreationsNow(): a text field gets its
   // shadow tree with its boxes. One that no one lays out or gives the focus
   // needs none.
@@ -439,7 +451,7 @@ class HTMLInputElement final : public TextControlElement {
   void EnsurePrimaryContent();
   // What an image button is without its image: the alt attribute, else title,
   // else value, else the locale's text, which is never empty.
-  std::u16string AltText() const;
+  std::optional<std::u16string> AltText() const override;
   // Whether its type is image.
   bool IsImageButton() const;
   // The attachment of a layout object that Blink makes for a connected

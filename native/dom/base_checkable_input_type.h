@@ -55,6 +55,7 @@ class BaseCheckableInputType : public InputType {
                 TextFieldEventBehavior event_behavior,
                 TextControlSetValueSelection selection) override;
   bool IsCheckable() const override;
+  bool NeedsShadowSubtree() const override;
   // Space holds it down, and does not scroll.
   void HandleKeydownEvent(KeyboardEvent& event) override;
   void HandleKeypressEvent(KeyboardEvent& event) override;

@@ -55,6 +55,11 @@ class ColorInputType final : public InputType {
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   void WarnIfValueIsInvalid(std::u16string_view value) const override;
   bool SupportsRequired() const override;
+  void UpdateView() override;
+
+ protected:
+  // InputType: the swatch of its color, in a box of its own.
+  void CreateShadowSubtree(ShadowRoot& root) override;
 };
 
 }  // namespace mitto
