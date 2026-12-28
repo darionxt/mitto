@@ -4,6 +4,7 @@ early, as when the machine restarted, goes on from there."""
 import json
 import os
 import threading
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -25,6 +26,7 @@ class Recording:
         display: What a test's page saw of the display.
         results: Each test's result, in no order.
         hidden: The tests that reported from a page that was not visible.
+        unsupported: What each test asked of the browser that the recorder does not do, for each that did.
     """
 
     tests: dict[str, float]
@@ -33,6 +35,15 @@ class Recording:
     display: Display
     results: list[RunResult] = field(default_factory=list[RunResult])
     hidden: list[str] = field(default_factory=list[str])
+    unsupported: dict[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
+
+    def add(self, result: RunResult, *, hidden: bool, unsupported: Sequence[str] = ()) -> None:
+        """Add a test's result, and what there is to say of it."""
+        self.results.append(result)
+        if hidden:
+            self.hidden.append(result.test)
+        if unsupported:
+            self.unsupported[result.test] = tuple(unsupported)
 
 
 class RecordingFile:
@@ -67,20 +78,19 @@ class RecordingFile:
             for line in lines:
                 result = result_from_entry(line["result"])
                 left.remove(result.test)  # A KeyError for a second result, or one of another test.
-                recording.results.append(result)
-                if line["hidden"]:
-                    recording.hidden.append(result.test)
+                recording.add(result, hidden=line["hidden"], unsupported=line["unsupported"])
         except (ValueError, TypeError, KeyError, DisplayError) as error:
             raise ResultsError(f"{self._path} is not a recording: {error!r}") from error
         return recording
 
     def begin(self, recording: Recording) -> None:
         """Write what the recording is of, before any result."""
-        self._append({name: value for name, value in asdict(recording).items() if name not in ("results", "hidden")})
+        of_tests = ("results", "hidden", "unsupported")
+        self._append({name: value for name, value in asdict(recording).items() if name not in of_tests})
 
-    def add(self, result: RunResult, *, hidden: bool) -> None:
-        """Write a test's result."""
-        self._append({"result": asdict(result), "hidden": hidden})
+    def add(self, result: RunResult, *, hidden: bool, unsupported: Sequence[str] = ()) -> None:
+        """Write a test's result, and what there is to say of it."""
+        self._append({"result": asdict(result), "hidden": hidden, "unsupported": unsupported})
 
     def _append(self, line: dict[str, Any]) -> None:
         with self._lock, self._path.open("ab") as file:

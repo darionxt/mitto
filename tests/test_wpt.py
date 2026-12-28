@@ -36,6 +36,7 @@ from tools.wpt.check import (
 from tools.wpt.chrome import ChromeError, Tile, WindowRun, cascade, record
 from tools.wpt.copying import copy_tests
 from tools.wpt.counts import change_report, count_by, count_by_owner, owner_table, table
+from tools.wpt.debugging import RefusedError
 from tools.wpt.differences import (
     Difference,
     DifferencesError,
@@ -171,6 +172,56 @@ def test_needs_come_from_the_test_and_the_scripts_it_includes(tmp_path: Path) ->
     assert needs_of(tmp_path, "a/test.html", [], testdriver=True) == [TESTDRIVER, "layout", "second window"]
     assert needs_of(tmp_path, "a/plain.html", ["/a/helper.js"], testdriver=False) == ["second window"]
     assert needs_of(tmp_path, "a/plain.html", ["../../outside.js"], testdriver=False) == []
+
+
+def test_a_script_that_includes_testdriver_js_drives_the_browser(tmp_path: Path) -> None:
+    (tmp_path / "a.window.js").write_text(
+        "// META: script=/resources/testdriver.js\ntest_driver.set_permission({}, 'granted')"
+    )
+    (tmp_path / "b.window.js").write_text("// META: script=/resources/testdriver-vendor.js\n1")
+
+    # The manifest looks for testdriver.js in markup alone.
+    assert needs_of(tmp_path, "a.window.js", ["/resources/testdriver.js"], testdriver=False) == [
+        TESTDRIVER,
+        "permission",
+    ]
+    assert needs_of(tmp_path, "b.window.js", ["/resources/testdriver-vendor.js"], testdriver=False) == []
+
+
+def test_a_test_that_opens_a_page_which_drives_the_browser_drives_it_too() -> None:
+    directory = "html/browsers/browsing-the-web/navigating-across-documents"
+    source = f"{directory}/same-origin-top-navigation-without-user-activation.window.js"
+    assert needs_of(WPT_ROOT, source, [], testdriver=False)[0] == TESTDRIVER
+
+
+def test_what_a_test_asks_of_the_browser_is_in_its_own_text(tmp_path: Path) -> None:
+    files = {
+        "helper.html": '<script src="helper.js"></script><script>test_driver.click(a)</script>',
+        "helper.js": "test_driver.minimize_window(); sendPasteShortcutKey(); test_driver.set_permission({}, 'granted')",
+        "pastes.html": "<script>await utils.sendPasteShortcutKey();</script>",
+        "chord.html": "<script>test_driver.send_keys(target, control + 'v');</script>",
+        "touches.html": "<script>new test_driver.Actions().addPointer('one', 'touch')</script>",
+        "points.html": "<script>const kind = location.search.slice(1); actions.addPointer(kind, 'pen')</script>",
+        "hides.html": "<script>await test_driver.minimize_window();</script>",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+
+    def asked(name: str, query: str = "", *, testdriver: bool = True) -> list[str]:
+        return needs_of(tmp_path, name, [], testdriver, query)
+
+    assert asked("helper.html") == [TESTDRIVER]
+    assert asked("pastes.html") == asked("chord.html") == [TESTDRIVER, "clipboard"]
+    assert asked("pastes.html", testdriver=False) == []
+    assert asked("touches.html") == [TESTDRIVER, "touch"]
+    # A variant that names its pointer uses that one alone.
+    assert [asked("points.html", query) for query in ("mouse", "touch", "pen", "")] == [
+        [TESTDRIVER],
+        [TESTDRIVER, "touch"],
+        [TESTDRIVER, "pen"],
+        [TESTDRIVER, "pen"],
+    ]
+    assert asked("hides.html") == [TESTDRIVER, "window state"]
 
 
 def test_media_is_needed_by_an_element_of_the_pages_markup_or_a_script_that_makes_media(tmp_path: Path) -> None:
@@ -525,13 +576,24 @@ def test_each_listed_difference_is_of_a_test_that_runs() -> None:
 
 
 HARNESS = '<script src="/resources/testharness.js"></script>'
+DRIVER = {
+    "resources/testdriver.js",
+    "resources/testdriver.js.headers",
+    "resources/testdriver-actions.js",
+    "resources/testdriver-actions.js.headers",
+}
+"""What the copy takes from beside the tools rather than from among the tests."""
 
 
 def make_checkout(tmp_path: Path, files: dict[str, str]) -> Path:
     """A checkout's `src` with web-platform-tests of these files and the tools of the repository's copy."""
     checkout = tmp_path / "src"
     wpt = checkout / "third_party" / "blink" / "web_tests" / "external" / "wpt"
-    shutil.copytree(WPT_ROOT / "tools", checkout / "third_party" / "wpt_tools" / "wpt" / "tools")
+    beside_the_tools = checkout / "third_party" / "wpt_tools" / "wpt"
+    shutil.copytree(WPT_ROOT / "tools", beside_the_tools / "tools")
+    (beside_the_tools / "resources").mkdir()
+    for name in DRIVER:
+        shutil.copy(WPT_ROOT / name, beside_the_tools / name)
     for name, text in files.items():
         (wpt / name).parent.mkdir(parents=True, exist_ok=True)
         (wpt / name).write_text(text)
@@ -572,6 +634,7 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
 
     copied = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
     assert copied_tests(destination) == {
+        *DRIVER,
         "LICENSE.md",
         "resources/testharness.js",
         "dom/a.html",
@@ -583,6 +646,7 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "xml/xslt/large-cdata.html",
     }
     assert "tools/serve/serve.py" in copied
+    assert "tools/wptrunner/wptrunner/testdriver-extra.js" in copied
     assert not any("/tests/" in name for name in copied)
     assert tests == [
         ListedTest("dom/a.html", False, ["second window"]),
@@ -634,6 +698,7 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
     tests = copy_tests(checkout, destination)
 
     assert copied_tests(destination) == {
+        *DRIVER,
         "LICENSE.md",
         "resources/testharness.js",
         "css/css-grid/a.html",
@@ -695,11 +760,15 @@ class ScriptedChrome:
 
     script: ClassVar[dict[str, list[WindowRun | ChromeError]]]
     runs: ClassVar[list[tuple[str, str]]]
+    headless: ClassVar[dict[str, Display | None]]
     closes_badly = False
     version = "Chrome/157.0.8103.39"
 
-    def __init__(self, executable: Path, user_data_directory: Path, *, port: int) -> None:
+    def __init__(
+        self, executable: Path, user_data_directory: Path, *, port: int, headless_on: Display | None = None
+    ) -> None:
         self._directory = user_data_directory
+        self.headless[user_data_directory.name] = headless_on
 
     def __enter__(self) -> "ScriptedChrome":
         assert (self._directory / "Local State").exists()
@@ -734,6 +803,7 @@ def scripted_chrome(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedChrome]:
     class Scripted(ScriptedChrome):
         script: ClassVar[dict[str, list[WindowRun | ChromeError]]] = {}
         runs: ClassVar[list[tuple[str, str]]] = []
+        headless: ClassVar[dict[str, Display | None]] = {}
 
     def seeded(executable: Path, directory: Path) -> str:
         directory.mkdir(parents=True)
@@ -763,7 +833,7 @@ class ScriptedBrowser:
                 page = params["targetId"]
                 if page == "gone":
                     self.pages.remove(page)
-                    raise wpt_chrome._RefusedError("No target with given id found")  # pyright: ignore[reportPrivateUsage]
+                    raise RefusedError("No target with given id found")
                 if page != "stays":
                     self.pages.remove(page)
                 self.calls.append(f"close {page}")
@@ -832,6 +902,61 @@ def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(
 
     assert scripted_chrome.runs == [("1", "loops.html"), ("1-2", "b.html"), ("1-2", "c.html")]
     assert [result.harness for result in recording.results] == ["OK", "OK", "OK"]
+
+
+def test_the_tests_that_copy_run_apart_in_a_chrome_without_windows(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_chrome, "clipboard_tests", lambda: frozenset({"copies.html", "not chosen.html"}))
+
+    recording = record(Path("chrome"), tmp_path, [("copies.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "b.html"), ("1-2", "copies.html")]
+    assert scripted_chrome.headless == {"1": None, "1-2": DISPLAY}
+    assert [result.test for result in recording.results] == ["b.html", "copies.html"]
+
+
+def test_only_a_chrome_of_tests_takes_input_before_its_page_shows(tmp_path: Path) -> None:
+    for_tests, for_the_seed = (
+        wpt_chrome.Chrome(Path("chrome"), tmp_path, recording=recording) for recording in (True, False)
+    )
+
+    assert "--allow-pre-commit-input" in for_tests._flags  # pyright: ignore[reportPrivateUsage]
+    assert "--allow-pre-commit-input" not in for_the_seed._flags  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_chrome_without_windows_has_the_recording_s_screen(tmp_path: Path) -> None:
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path, headless_on=DISPLAY)
+
+    flags = chrome._flags  # pyright: ignore[reportPrivateUsage]
+    assert "--headless" in flags
+    assert (
+        "--screen-info={3840x2160 devicePixelRatio=2 workAreaLeft=0 workAreaTop=0 workAreaRight=0 workAreaBottom=96}"
+        in flags
+    )
+
+
+def test_a_changed_clipboard_ends_the_recording(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_chrome, "clipboard_changes", lambda: int(("1", "b.html") in scripted_chrome.runs))
+
+    with pytest.raises(ChromeError, match=r"clipboard changed by the end of b\.html"):
+        record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1), ("c.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "a.html"), ("1", "b.html")]
+
+
+def test_a_recording_names_what_it_did_not_do_for_a_test(scripted_chrome: type[ScriptedChrome], tmp_path: Path) -> None:
+    asks = dataclasses.replace(passes("a.html"), unsupported=("the action set_permission",))
+    scripted_chrome.script = {"a.html": [asks]}
+    tests = [("a.html", 1.0), ("b.html", 1.0)]
+
+    recording = record(Path("chrome"), tmp_path, tests, 1)
+    # The same command goes on from the file, which has it too.
+    again = record(Path("chrome"), tmp_path, tests, 1)
+
+    assert recording.unsupported == again.unsupported == {"a.html": ("the action set_permission",)}
 
 
 def test_a_test_that_reads_reports_gets_a_new_chrome(
@@ -1087,6 +1212,25 @@ def test_the_command_writes_chrome_s_results_once_every_recording_has_them(
     assert loads_display(files["DISPLAY_FILE"].read_text(encoding="utf-8")) == DISPLAY
 
 
+def test_a_test_that_asked_for_what_no_recording_gives_gets_no_result_of_chrome(
+    scripted_chrome: type[ScriptedChrome], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asks, other = "dom/nodes/Node-textContent.html", "dom/nodes/Node-nodeValue.html"
+    # Only once, as a test may ask for it in one run and not in another.
+    scripted_chrome.script = {asks: [dataclasses.replace(passes(asks), unsupported=("the action set_permission",))]}
+    for name in ("CHROME_FILE", "DISPLAY_FILE"):
+        monkeypatch.setattr(wpt_main, name, tmp_path / name)
+    arguments = argparse.Namespace(
+        tests=[asks, other], milestone=None, times=2, chrome=Path("chrome"), user_data_dirs=tmp_path / "data", windows=1
+    )
+
+    assert wpt_main._record(arguments) == 0  # pyright: ignore[reportPrivateUsage]
+
+    assert list(loads_chrome_results((tmp_path / "CHROME_FILE").read_text(encoding="utf-8"))) == [other]
+    named = (tmp_path / "data" / "unsupported-1.txt").read_text(encoding="utf-8")
+    assert named == f"{asks}: the action set_permission\n"
+
+
 @pytest.mark.parametrize("extra", ["a.html", "c.html"])
 def test_a_second_result_or_one_of_another_test_is_no_recording(tmp_path: Path, extra: str) -> None:
     file = RecordingFile(tmp_path / "results.jsonl")
@@ -1272,6 +1416,48 @@ def test_a_test_that_is_to_run_out_of_time_gets_no_more_time_when_it_runs_again(
 
     assert not check([ListedTest(TEST, False, [])], recorded, [], 1, runner)
     assert runner.seconds == [(TEST, SHORT_SECONDS), (TEST, SHORT_SECONDS)]
+
+
+def test_a_run_with_full_timeouts_finds_a_test_that_no_longer_takes_its_own() -> None:
+    recorded = {TEST: [chrome(*passing("a"))]}
+    listed = [Difference(TEST, None, "OK", "TIMEOUT")]
+    good = RunResult(TEST, "OK", None, passing("a"))
+    runner = FakeRunner({TEST: [good, good]})
+
+    outcome = check([ListedTest(TEST, False, [])], recorded, listed, 1, runner, full_timeouts=True)
+
+    assert outcome.changes.gone == listed
+    assert runner.seconds == [(TEST, 10.0), (TEST, 15.0)]
+
+
+def test_a_run_says_what_to_do_with_a_timeout_that_finishes() -> None:
+    passes, fails, only_here, still = "a/a.html", "a/b.html", "a/c.html", "a/d.html"
+    varies, lost = "a/e.html", "a/f.html"
+    in_list = (passes, fails, still, varies, lost)
+    recorded = {test: [dataclasses.replace(chrome(*passing("a")), test=test)] for test in in_list}
+    recorded[only_here] = [ChromeResult(only_here, "TIMEOUT")]
+    listed = [Difference(test, None, "OK", "TIMEOUT") for test in in_list]
+    good = RunResult(passes, "OK", None, passing("a"), seconds=5.8)
+    bad = RunResult(fails, "OK", None, (Subtest("a", "FAIL", "why"),), seconds=7.2)
+    results = [
+        good,
+        bad,
+        dataclasses.replace(good, test=only_here, seconds=None),
+        RunResult(still, "TIMEOUT"),
+        RunResult(lost, "ERROR", "the navigation failed: why"),
+    ]
+    each = {result.test: [result, result] for result in results}
+    each[varies] = [dataclasses.replace(good, test=varies), dataclasses.replace(bad, test=varies)]
+    runner = FakeRunner(each)
+
+    outcome = check([ListedTest(test, False, []) for test in recorded], recorded, listed, 1, runner, full_timeouts=True)
+
+    assert outcome.finished == [
+        f"{passes}: listed as a timeout, passes in 6 s: take the line away",
+        f"{fails}: listed as a timeout, finishes in 7 s with other differences: write its lines again",
+        f"{only_here}: runs out of time in Chrome, finishes in a Page: give it a line",
+        f"{varies}: finishes in 6 s, with another result each time: give it a FLAKY line",
+    ]
 
 
 def test_a_test_that_disagrees_twice_fails_the_run() -> None:

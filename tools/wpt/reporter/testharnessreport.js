@@ -4,6 +4,8 @@
   // The address that the test started at, before it can push state or change its fragment.
   var startUrl = location.href;
   setup({ output: false, explicit_timeout: true });
+  // testdriver-extra.js queues the actions of the test's own window for the runner, and sends it those of any other.
+  if (typeof window !== "undefined") window.__wptrunner_is_test_context = true;
   add_completion_callback(function (tests, status) {
     var record = {
       url: startUrl,

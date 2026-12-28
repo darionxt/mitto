@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import cast
 
 from tools.shards import Shard
-from tools.wpt.check import check, list_differences, run_tests, update_list
+from tools.wpt.check import SHORT_SECONDS, check, list_differences, run_tests, update_list
 from tools.wpt.chrome import ChromeError, record
 from tools.wpt.copying import copy_tests, write_tests
 from tools.wpt.counts import change_report, count_by, count_by_owner, owner_table, table
@@ -57,6 +57,12 @@ def main() -> int:
         type=Shard.parse,
         metavar="K/N",
         help="only the K-th of N equal parts of those tests, as CI's jobs run",
+    )
+    run.add_argument(
+        "--full-timeouts",
+        action="store_true",
+        help=f"give a test that the list has as TIMEOUT its own timeout too, and not {SHORT_SECONDS:g} seconds, as "
+        f"CI's nightly run does",
     )
 
     _run_arguments(
@@ -193,7 +199,7 @@ def _run(args: argparse.Namespace) -> int:
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
     shard: Shard = args.shard or Shard(1, 1)
     tests = [test for test in _selected(args.tests, args.milestone) if shard.holds(test.test)]
-    outcome = check(tests, chrome, listed, args.jobs)
+    outcome = check(tests, chrome, listed, args.jobs, full_timeouts=args.full_timeouts)
     if args.results is not None:
         args.results.write_text(dumps_results(outcome.results), encoding="utf-8")
     if outcome.agreed_again:
@@ -202,6 +208,9 @@ def _run(args: argparse.Namespace) -> int:
         )
     if outcome.changes:
         print(outcome.changes)
+    if outcome.finished:
+        print(f"Tests that no longer run out of time ({len(outcome.finished)}):")
+        print("\n".join(outcome.finished))
     if outcome.unrecorded:
         print(f"No result of Chrome for {len(outcome.unrecorded)} tests: {', '.join(outcome.unrecorded[:20])}")
     changes = outcome.changes
@@ -333,6 +342,7 @@ def _record(args: argparse.Namespace) -> int:
         )
         return 1
     recorded: list[ChromeResult] = []
+    unsupported = set[str]()
     first: Recording | None = None
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
@@ -343,6 +353,15 @@ def _record(args: argparse.Namespace) -> int:
             hidden = args.user_data_dirs / f"hidden-{number}.txt"
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
+        if recording.unsupported:
+            path = args.user_data_dirs / f"unsupported-{number}.txt"
+            lines = (f"{test}: {'; '.join(asked)}\n" for test, asked in sorted(recording.unsupported.items()))
+            path.write_text("".join(lines), encoding="utf-8")
+            print(
+                f"{len(recording.unsupported)} tests asked for input that no recording gives, and get no line in "
+                f"{CHROME_FILE.name}: see {path}."
+            )
+            unsupported |= recording.unsupported.keys()
         recorded += [ChromeResult.of(result) for result in recording.results]
         recording.results.clear()  # They are on the disk, and a million subtests take much memory.
         first = first or recording
@@ -356,7 +375,7 @@ def _record(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    recorded = kept + recorded
+    recorded = kept + [result for result in recorded if result.test not in unsupported]
     _write_recording(recorded, display)
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")
