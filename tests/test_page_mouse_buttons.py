@@ -248,11 +248,13 @@ CASES: Mapping[str, Case] = {
         [(50, 250), "+left", (50, 50), "-left"],
         [*_down("a"), *_in_frame("pointerup inside 0,0,0", "mouseup inside 0,0,0")],
     ),
-    # An object with nothing to show has the mouse until a button is up, and gives no click.
+    # An object with nothing to show has the mouse until a button is up, and gives no click. Chrome for Testing
+    # 157.0.8103.79 on Windows gave both logs for its own synthetic mouse, chrome.gpuBenchmarking's, headless and in a
+    # window. Input.dispatchMouseEvent goes around the window, which ends a capture at each release.
     "a right click elsewhere while an object has the mouse": Case(
         _OBJECT,
         [(50, 50), "+left", (50, 250), "+right", "-right", "-left"],
-        [*_down("o"), "mousedown o 2,3,1", "mouseup o 2,1,1", *_up("a"), "click body 0,0,1"],
+        [*_down("o"), "focus o", "mousedown o 2,3,1", "mouseup o 2,1,1", *_up("a"), "click body 0,0,1"],
     ),
     # The capture that the script ends is the object's too, so the release goes to what is under the mouse. In its own
     # process the object has the mouse until then.
@@ -262,7 +264,14 @@ CASES: Mapping[str, Case] = {
           o.onpointerdown = ({pointerId}) => { o.setPointerCapture(pointerId); o.releasePointerCapture(pointerId); };
         </script>""",
         [(50, 50), "+left", (250, 50), "-left", (50, 250), *_CLICK],
-        [*_down("o"), *_click("a"), *_in_frame("pointerup inside 0,0,0", "mouseup inside 0,0,0")],
+        [
+            *_down("o"),
+            "focus o",
+            *_down("a"),
+            "blur o",
+            *_click("a")[2:],
+            *_in_frame("pointerup inside 0,0,0", "mouseup inside 0,0,0"),
+        ],
     ),
     "a click outside a popover": Case(
         '<div id="a"></div><div id="p" popover style="inset: auto; top: 200px"></div><script>p.showPopover();</script>',
