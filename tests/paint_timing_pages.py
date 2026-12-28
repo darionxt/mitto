@@ -109,14 +109,14 @@ const post = (task) => {
   port1.onmessage = task;
   port2.postMessage(0);
 };
-const next = async (change, is_within = false) => {
+const next = async (change, is_within = false, length = 40) => {
   const change_with_text = () => { add("n", "AAAA", "position: absolute; top: 0"); change(); };
   await pause(0);
   if (!is_within) change_with_text();
   await new Promise((resolve) => requestAnimationFrame(() => {
     if (is_within) change_with_text();
     post(resolve);
-    for (const end = performance.now() + 40; performance.now() < end;);
+    for (const end = performance.now() + length; performance.now() < end;);
   }));
   const order = [];
   post(() => order.push("task"));
@@ -124,6 +124,10 @@ const next = async (change, is_within = false) => {
   await settled();
   return order.join(" ");
 };
+"""
+_CHANGES_WITHIN = """const a = document.getElementById("a"); const orders = [];
+for (const change of [() => {}, () => { a.style.color = "red"; }, () => getSelection().selectAllChildren(a),
+                      () => document.body.append(document.createElement("input"))]) orders.push(await next(change, true));
 """
 # What only the first layout of an element makes: the trees inside of form controls and details, the copy of a <use>, the
 # boxes of markers and generated content, the parts of a scrollbar, a frame's document. None that starts an animation: the
@@ -562,14 +566,29 @@ for (const [name, markup] of Object.entries({json.dumps(_FIRST_LAYOUTS)}))
   orders[name] = await next(() => {{ box.innerHTML = markup; }});
 return orders;""",
     ),
-    # Without a font: in a document that names one, a Page asks for a frame at each change, also within a frame.
     "a_task_before_the_next_frame_after_changes_within_one": PaintedPage(
+        _TEXT, _NEXT_FRAME + _CHANGES_WITHIN + "return [...orders, heard.element.length];", has_font=False
+    ),
+    # A font that the page names is one more thing that waits for changes.
+    "a_task_before_the_next_frame_after_changes_within_one_beside_a_font": PaintedPage(
+        _TEXT, _NEXT_FRAME + _CHANGES_WITHIN + "return [...orders, heard.element.length];"
+    ),
+    # So are observers. One that begins to observe asks for the next frame itself, which comes before the task unless the
+    # long one ends right behind a vsync, so that it gets several lengths.
+    "a_task_before_the_next_frame_after_changes_within_one_beside_observers": PaintedPage(
         _TEXT,
         _NEXT_FRAME
-        + """const a = document.getElementById("a"); const orders = [];
-for (const change of [() => {}, () => { a.style.color = "red"; }, () => getSelection().selectAllChildren(a),
-                      () => document.body.append(document.createElement("input"))]) orders.push(await next(change, true));
-return [...orders, heard.element.length];""",
+        + """const observers = [new ResizeObserver(() => {}), new IntersectionObserver(() => {})];
+for (const observer of observers) observer.observe(document.getElementById("a"));
+"""
+        + _CHANGES_WITHIN
+        + """for (const observer of observers) {
+  const observe = () => { observer.disconnect(); observer.observe(a); };
+  let order;
+  for (let length = 40; length < 70 && order != "frame task"; length += 3) order = await next(observe, true, length);
+  orders.push(order);
+}
+return orders;""",
         has_font=False,
     ),
     "a_white_page": PaintedPage("<style>body { background: white }</style>"),

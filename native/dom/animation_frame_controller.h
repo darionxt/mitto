@@ -206,6 +206,9 @@ class AnimationFrameController {
   void NotifyPaintFinished();
   // The same for the document's PaintTiming.
   void MarkPaintTiming();
+  // LocalFrameView::RunPrePaintLifecyclePhase(), after each layout of a frame:
+  // finds what is not where it was.
+  void TrackLayoutShifts();
 
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.

@@ -74,6 +74,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder.h
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
@@ -85,11 +89,14 @@
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_legend_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_shift_tracker.cc
 
 #include "mitto/dom/layout_tree_builder.h"
 
 #include <algorithm>
+#include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -107,6 +114,7 @@
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -121,12 +129,14 @@
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_object_factory.h"
+#include "mitto/layout/layout_shifts.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/svg/layout_svg_inline_text.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -631,8 +641,77 @@ void UpdateFirstLetterPseudoElement(Element& element, StyleUpdatePhase phase) {
   first_letter->GetLayoutObject()->SetStyle(std::move(pseudo_style));
 }
 
+// LayoutShiftTracker::ReattachHookScope: while a node gets another box in place
+// of the one it has, and so does what is in it, where the old ones were is
+// handed on to the new ones, as nothing need have moved.
+class ReattachHookScope {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  explicit ReattachHookScope(const Node& node) : outer_(top_) {
+    LayoutShiftTracker* const tracker =
+        node.GetDocument().GetLayoutShiftTracker();
+    LayoutShifts* const shifts = tracker ? tracker->GetShifts() : nullptr;
+    if (shifts && node.GetLayoutObject()) {
+      shifts_ = shifts;
+      top_ = this;
+    }
+  }
+  ReattachHookScope(const ReattachHookScope&) = delete;
+  ReattachHookScope& operator=(const ReattachHookScope&) = delete;
+  ~ReattachHookScope() { top_ = outer_; }
+
+  static void NotifyDetach(const Node& node) {
+    if (!node.GetLayoutObject()) {
+      return;
+    }
+    const Document& document = node.GetDocument();
+    LayoutShiftTracker* const tracker = document.GetLayoutShiftTracker();
+    if (tracker && document.StatePreservingAtomicMoveInProgress()) {
+      tracker->WillMoveBox(node);
+      return;
+    }
+    if (!top_) {
+      return;
+    }
+    if (const std::optional<LayoutShifts::Geometry> geometry =
+            top_->shifts_->GeometryOf(*node.GetLayoutObject())) {
+      top_->geometries_before_detach_.insert_or_assign(&node, *geometry);
+    }
+  }
+
+  static void NotifyAttach(const Node& node) {
+    if (!node.GetLayoutObject() || !node.GetLayoutObject()->IsBox()) {
+      return;
+    }
+    if (LayoutShiftTracker* const tracker =
+            node.GetDocument().GetLayoutShiftTracker()) {
+      tracker->DidAttachMovedBox(node);
+    }
+    if (!top_) {
+      return;
+    }
+    const auto found = top_->geometries_before_detach_.find(&node);
+    if (found != top_->geometries_before_detach_.end()) {
+      top_->shifts_->SetGeometry(*node.GetLayoutObject(), found->second);
+    }
+  }
+
+ private:
+  static ReattachHookScope* top_;
+
+  ReattachHookScope* const outer_;
+  LayoutShifts* shifts_ = nullptr;
+  // The nodes stay where they are in the tree.
+  std::unordered_map<const Node*, LayoutShifts::Geometry>
+      geometries_before_detach_;
+};
+
+ReattachHookScope* ReattachHookScope::top_ = nullptr;
+
 void DestroyBoxOf(Node& node) {
   if (LayoutObject* const layout_object = node.GetLayoutObject()) {
+    ReattachHookScope::NotifyDetach(node);
     layout_object->DestroyAndCleanupAnonymousWrappers();
     node.BoxState().box = nullptr;
   }
@@ -842,6 +921,7 @@ bool NeedsRebuildChildLayoutTrees(
 
 // Node::ReattachLayoutTree().
 void ReattachLayoutTree(Node& node, AttachContext& context) {
+  const ReattachHookScope reattach_scope(node);
   DestroyBoxesIn(node);
   AttachLayoutTree(node, context);
 }
@@ -898,6 +978,7 @@ void AttachLayoutTree(Node& node, AttachContext& context) {
   }
   node.BoxState().child_needs_reattach = false;
   node.BoxState().text_changed = false;
+  ReattachHookScope::NotifyAttach(node);
 }
 
 void ReattachLayoutTreeChildren(Element& element) {

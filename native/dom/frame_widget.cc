@@ -1,6 +1,7 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -65,6 +66,7 @@
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/keyboard_event_manager.h"
+#include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/style_version.h"
@@ -252,6 +254,15 @@ WebInputEventResult FrameWidget::HandleKeyboardEvent(
   if (event.type != WebKeyboardEvent::Type::kKeyUp) {
     NotifyInputObservers(
         LocalRootOf(top_->GetFocusController().FocusedOrMainFrame()));
+  }
+  if (event.type == WebKeyboardEvent::Type::kRawKeyDown) {
+    // WidgetEventHandler::HandleInputEvent(), of the widget that has the focus.
+    const Document* const document = event_handling_util::DocumentOf(
+        LocalRootOf(top_->GetFocusController().FocusedOrMainFrame()));
+    if (LayoutShiftTracker* const tracker =
+            document ? document->GetLayoutShiftTracker() : nullptr) {
+      tracker->NotifyKeyDown(event.time_stamp);
+    }
   }
   // The default action of a key may run what takes its realm from the current
   // context, such as a navigation: that of the window which gets the event.
@@ -864,6 +875,14 @@ void FrameWidget::DispatchMouseEvent(
     NotifyInputObservers(local_root);
   }
   RunInContextOf(local_root, [&](Document& document) {
+    // The release that ends a drag is the system's, so that the tracker takes
+    // the button for pressed after it, as Blink's does.
+    // It counts the buttons before the document renders, too.
+    if (event.type == WebMouseEvent::Type::kMouseDown) {
+      document.EnsureLayoutShiftTracker().NotifyMouseDown(event.time_stamp);
+    } else if (event.type == WebMouseEvent::Type::kMouseUp) {
+      document.EnsureLayoutShiftTracker().NotifyMouseUp(event.time_stamp);
+    }
     EventHandler& event_handler = document.EnsureEventHandler();
     if (is_raw_update) {
       event_handler.HandlePointerRawUpdate(event, coalesced_events);

@@ -179,6 +179,7 @@
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/intersection_observer_controller.h"
+#include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/lazy_load_media_observer.h"
 #include "mitto/dom/mathml_element.h"
@@ -473,6 +474,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
   visitor->Trace(paint_timing_);
+  visitor->Trace(layout_shift_tracker_);
   visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
   visitor->Trace(lazy_loaded_auto_sized_img_observer_);
@@ -2502,6 +2504,22 @@ void Document::IncFlatTreeVersion() {
 }
 
 void Document::RequestLayoutInFrame(LayoutReason reason) {
+  // Nothing in Blink asks for a frame for these two.
+  const bool goes_by_changes = reason == LayoutReason::kPaintTiming ||
+                               reason == LayoutReason::kLayoutShift;
+  RequestLayout(reason, goes_by_changes ? LayoutRequest::kForChange
+                                        : LayoutRequest::kInFrame);
+}
+
+void Document::RequestLayoutForObserver(LayoutReason reason) {
+  if (window_ && WaitsForLayoutInFrame(reason)) {
+    window_->RequestLayoutInFrame(base::DoNothing());
+  } else {
+    RequestLayoutInFrame(reason);
+  }
+}
+
+void Document::RequestLayout(LayoutReason reason, LayoutRequest request) {
   // The window of a document that is still being made has no frames yet, and
   // drops what is asked for.
   if (!window_ || !window_->GetAnimationFrames() ||
@@ -2519,10 +2537,10 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
         cppgc::WeakPersistent<Document>(this));
   }
   layout_reasons_.Put(reason);
-  if (reason == LayoutReason::kPaintTiming) {
+  // Also if there is one for another reason, which may have asked for no frame.
+  if (request == LayoutRequest::kForChange) {
     window_->RequestLayoutForChange(std::move(update));
   } else {
-    // Also if there is one for another reason, which may have asked for none.
     window_->RequestLayoutInFrame(std::move(update));
   }
 }
@@ -2554,7 +2572,7 @@ void Document::RequestLayoutAtNextChange(LayoutReason reason) {
           }
           for (const LayoutReason reason :
                std::exchange(document->layout_reasons_at_next_change_, {})) {
-            document->RequestLayoutInFrame(reason);
+            document->RequestLayout(reason, LayoutRequest::kForChange);
           }
         },
         cppgc::WeakPersistent<Document>(this)));
@@ -2594,6 +2612,9 @@ bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
 
 void Document::DidAnimateStyle() {
   RequestLayoutForReasonsOfPlaces();
+  // A frame may have another size by it.
+  RequestLooksInFrames(
+      {LayoutReason::kPaintTiming, LayoutReason::kLayoutShift});
   if (window_ && !layout_reasons_.Has(LayoutReason::kSizesOfFrames) &&
       HasFrameThatAwaitsResize(*window_, FramesIn::kDocumentAndFrames)) {
     RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
@@ -2677,6 +2698,9 @@ void Document::UpdateLayoutInFrame() {
   }
   if (reasons.Has(LayoutReason::kPaintTiming)) {
     paint_timing_->DidUpdateLayoutInFrame();
+  }
+  if (reasons.Has(LayoutReason::kLayoutShift)) {
+    layout_shift_tracker_->DidUpdateLayoutInFrame();
   }
   if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
       MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
@@ -2800,19 +2824,21 @@ void Document::DidScroll() {
     }
   }
   RequestLayoutForReasonsOfPlaces();
+  // What a frame in the document would paint goes by where the frame is.
+  RequestLooksInFrames({LayoutReason::kPaintTiming});
 }
 
 void Document::RequestLayoutForReasonsOfPlaces() {
   for (const LayoutReason reason :
-       {LayoutReason::kIntersectionObservers, LayoutReason::kPaintTiming}) {
+       {LayoutReason::kIntersectionObservers, LayoutReason::kPaintTiming,
+        LayoutReason::kLayoutShift}) {
     if (layout_reasons_at_next_change_.Has(reason)) {
       RequestLayoutInFrame(reason);
     }
   }
-  RequestPaintLooksInFrames();
 }
 
-void Document::RequestPaintLooksInFrames() {
+void Document::RequestLooksInFrames(LayoutReasons reasons) {
   const Frame* const frame = GetFrame();
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
     const Window* const child = frame->ChildAt(i)->DomWindow();
@@ -2820,17 +2846,17 @@ void Document::RequestPaintLooksInFrames() {
       continue;
     }
     Document& document = child->GetDocument();
-    if (document.layout_reasons_at_next_change_.Has(
-            LayoutReason::kPaintTiming)) {
-      document.RequestLayoutInFrame(LayoutReason::kPaintTiming);
+    for (const LayoutReason reason :
+         base::Intersection(document.layout_reasons_at_next_change_, reasons)) {
+      document.RequestLayoutInFrame(reason);
     }
-    document.RequestPaintLooksInFrames();
+    document.RequestLooksInFrames(reasons);
   }
 }
 
 void Document::RequireIntersectionUpdate() {
   requires_intersection_update_ = true;
-  RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+  RequestLayoutForObserver(LayoutReason::kIntersectionObservers);
 }
 
 void Document::UpdateLayoutForRequiredIntersections() {
@@ -2883,6 +2909,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kResizeObservers:
     case LayoutReason::kIntersectionObservers:
     case LayoutReason::kPaintTiming:
+    case LayoutReason::kLayoutShift:
       return true;
     case LayoutReason::kLoadingImages:
       return fetcher_ && fetcher_->NeedsLayoutForImages();
@@ -4545,10 +4572,19 @@ void Document::BeginLifecycleUpdatesIfRenderingReady() {
   if (!paint_timing_) {
     paint_timing_ = bindings::MakeGarbageCollected<PaintTiming>(*this);
     paint_timing_->DidBeginRendering();
+    EnsureLayoutShiftTracker();
     if (had_input_before_rendering_) {
       paint_timing_->NotifyInputEvent();
     }
   }
+}
+
+LayoutShiftTracker& Document::EnsureLayoutShiftTracker() {
+  if (!layout_shift_tracker_) {
+    layout_shift_tracker_ =
+        bindings::MakeGarbageCollected<LayoutShiftTracker>(*this);
+  }
+  return *layout_shift_tracker_;
 }
 
 void Document::DidGetInput() {

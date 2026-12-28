@@ -185,6 +185,7 @@
 #define MITTO_LAYOUT_SCROLLABLE_AREA_H_
 
 #include <optional>
+#include <utility>
 
 #include "base/functional/callback.h"
 #include "base/time/time.h"
@@ -450,6 +451,13 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // The scroll of the anchor, to `offset` or as near as the content reaches. No
   // smooth scroll ends with it, and what is anchored stays so.
   void SetAnchoringScrollOffset(const ScrollOffset& offset);
+  // PaintLayerScrollableArea's: whether the user can scroll to something.
+  bool ScrollsOverflow() const;
+  // PendingScrollAnchorAdjustment() and ClearPendingScrollAnchorAdjustment():
+  // how far the anchor has scrolled the box since the last call.
+  gfx::Vector2dF TakePendingScrollAnchorAdjustment() {
+    return std::exchange(pending_scroll_anchor_adjustment_, gfx::Vector2dF());
+  }
   // Goes to where the box was in an earlier document. Returns false if what
   // showed there is not found.
   bool RestoreScrollAnchor(const SerializedAnchor& serialized_anchor);
@@ -541,9 +549,8 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   bool RegisterForAnimation();
   void DidCompositorScroll(const ScrollOffset& offset,
                            ScrollSourceType source_type);
-  // PaintLayerScrollableArea's: whether the user can scroll to something, and
-  // whether a box around it scrolls on where its own content ends.
-  bool ScrollsOverflow() const;
+  // PaintLayerScrollableArea's: whether a box around it scrolls on where its
+  // own content ends.
   bool CanPropagateScroll() const;
   // The same for one axis, as the compositor's scroll node has it.
   bool CanPropagateScroll(Axis axis) const;
@@ -601,6 +608,7 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   ContainerEdges last_scrolled_;
   // The offset that the last `scroll` event was for.
   ScrollOffset last_committed_scroll_offset_;
+  ScrollOffset pending_scroll_anchor_adjustment_;
   bool has_last_committed_scroll_offset_ = false;
 };
 

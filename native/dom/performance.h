@@ -94,6 +94,7 @@ namespace mitto {
 class EventCounts;
 class EventTimingQueue;
 class LargestContentfulPaint;
+class LayoutShift;
 class MemoryInfo;
 class Node;
 class PerformanceElementTiming;
@@ -198,6 +199,7 @@ class Performance final : public EventTarget {
   void AddPaintTiming(PerformancePaintTiming& entry);
   // It has painted a text or an image larger than any before.
   void AddLargestContentfulPaint(LargestContentfulPaint& entry);
+  void AddLayoutShift(LayoutShift& entry);
   // It has painted a text or an image of an element with the attribute
   // `elementtiming`.
   void AddElementTiming(PerformanceElementTiming& entry);
@@ -300,6 +302,7 @@ class Performance final : public EventTarget {
   HeapVector<PerformanceEntry> paint_timing_buffer_;
   HeapVector<PerformanceEntry> largest_contentful_paint_buffer_;
   HeapVector<PerformanceEntry> element_timing_buffer_;
+  HeapVector<PerformanceEntry> layout_shift_buffer_;
   HeapVector<PerformanceEntry> resource_timing_buffer_;
   HeapVector<PerformanceEntry> resource_timing_secondary_buffer_;
   uint32_t resource_timing_buffer_size_limit_;
@@ -321,6 +324,7 @@ class Performance final : public EventTarget {
   uint64_t dropped_resource_entries_ = 0;
   uint64_t dropped_event_entries_ = 0;
   uint64_t dropped_largest_contentful_paint_entries_ = 0;
+  uint64_t dropped_layout_shift_entries_ = 0;
 };
 
 }  // namespace mitto

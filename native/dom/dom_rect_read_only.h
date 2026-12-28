@@ -14,6 +14,8 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-object.h"
 
 namespace mitto {
 
@@ -43,6 +45,8 @@ class DOMRectReadOnly : public bindings::ScriptWrappable {
   double Right() const;
   double Bottom() const;
   double Left() const;
+  // toJSON(): an object with these members.
+  v8::Local<v8::Object> ToJSONForBinding() const;
 
  protected:
   double x_;

@@ -867,21 +867,6 @@ mitto_bindings_interfaces = [
     name = "DOMRectReadOnly"
     file = "dom_rect_read_only"
     made_by_known_gaps = true
-
-    # toJSON() gives what Web IDL's default toJSON steps read, as a Known Gap
-    # does.
-    implemented = [
-      "constructor",
-      "x",
-      "y",
-      "width",
-      "height",
-      "top",
-      "right",
-      "bottom",
-      "left",
-      "fromRect",
-    ]
   },
   {
     name = "DirectoryEntry"
@@ -2312,6 +2297,14 @@ mitto_bindings_interfaces = [
   {
     name = "LargestContentfulPaint"
     file = "largest_contentful_paint"
+  },
+  {
+    name = "LayoutShift"
+    file = "layout_shift"
+  },
+  {
+    name = "LayoutShiftAttribution"
+    file = "layout_shift_attribution"
   },
   {
     name = "Location"

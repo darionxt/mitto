@@ -68,6 +68,7 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/keyboard_event_manager.h"
+#include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/node_list.h"
@@ -1572,6 +1573,10 @@ void Node::UnlinkChild(Node& child) {
           GetDocument().ExistingFrameScrolling();
       frame_scrolling && GetDocument().StatePreservingAtomicMoveInProgress()) {
     frame_scrolling->WillMoveInDocument(child);
+  }
+  if (LayoutShiftTracker* const tracker = GetDocument().GetLayoutShiftTracker();
+      tracker && !GetDocument().StatePreservingAtomicMoveInProgress()) {
+    tracker->WillRemoveMovedNodes(child);
   }
   // Blink's keeps the boxes of a node that moveBefore() moves.
   DetachLayoutTree(child, GetDocument().StatePreservingAtomicMoveInProgress()

@@ -721,7 +721,9 @@ bool ScrollableArea::IsScrolledAlongBlockAxis() const {
 }
 
 void ScrollableArea::SetAnchoringScrollOffset(const ScrollOffset& offset) {
-  ScrollForLayout(ClampScrollOffset(offset), ScrollType::kAnchoring);
+  const ScrollOffset clamped_offset = ClampScrollOffset(offset);
+  pending_scroll_anchor_adjustment_ += clamped_offset - scroll_offset_;
+  ScrollForLayout(clamped_offset, ScrollType::kAnchoring);
 }
 
 bool ScrollableArea::RestoreScrollAnchor(

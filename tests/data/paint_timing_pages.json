@@ -44,6 +44,8 @@
   "a_task_before_the_next_frame_of_two_documents": ["task frame", "task frame", 2],
   "a_task_before_the_next_frame_after_first_layouts": {"a text field": "task frame", "a button of a form": "task frame", "a file input": "task frame", "a text area": "task frame", "a select": "task frame", "a list box": "task frame", "a select that the page styles": "task frame", "details": "task frame", "details without a summary": "task frame", "a copy in SVG": "task frame", "a marker": "task frame", "a marker with content": "task frame", "generated content": "task frame", "a first letter": "task frame", "a scrollbar": "task frame", "a scrollbar that the page styles": "task frame", "a frame": "task frame"},
   "a_task_before_the_next_frame_after_changes_within_one": ["task frame", "task frame", "task frame", "task frame", 5],
+  "a_task_before_the_next_frame_after_changes_within_one_beside_a_font": ["task frame", "task frame", "task frame", "task frame", 5],
+  "a_task_before_the_next_frame_after_changes_within_one_beside_observers": ["task frame", "task frame", "task frame", "task frame", "frame task", "frame task"],
   "a_white_page": {"paint": "", "largest": [], "element": []},
   "a_half_white_page": {"paint": "", "largest": [], "element": []},
   "a_red_page": {"paint": "first-paint", "largest": [], "element": []},
