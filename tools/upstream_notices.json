@@ -300,6 +300,9 @@
 "content/browser/cpu_performance":{
 "cpu_performance.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]]
 },
+"content/browser/devtools/protocol":{
+"input_handler.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+},
 "content/browser/dom_storage":{
 "dom_storage_context_wrapper.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
