@@ -547,16 +547,20 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
     current.paint_offset += box->PhysicalLocation();
   }
 
-  // UpdateForPaintOffsetTranslation(), UpdatePaintOffsetTranslation() and
-  // UpdateStickyTranslation(). Blink also starts a space for a scroller and
-  // others, whose offset goes on as a whole, so that it changes nothing. That
-  // of an outermost svg must not get into the units of its viewBox.
+  // UpdateForPaintOffsetTranslation(), UpdatePaintOffsetTranslation(),
+  // UpdateStickyTranslation() and UpdateAnchorPositionScrollTranslation(). The
+  // last does not round, and is no part of the paint offset. It has its space
+  // before anything has scrolled too. Blink also starts a space for a scroller
+  // and others, whose offset goes on as a whole, so that it changes nothing.
+  // That of an outermost svg must not get into the units of its viewBox.
   const PhysicalOffset sticky_offset = StickyPositionOffset(object);
+  const PhysicalOffset anchor_offset = AnchorPositionScrollOffset(object);
   const std::optional<gfx::Transform> layer_transform = LayerTransform(object);
   const bool isolates = NeedsIsolationNodes(object);
   const bool prevents_accumulation = PreventsSubpixelAccumulation(object);
   if (object.IsLayoutView() || IsA<LayoutSVGRoot>(object) || layer_transform ||
-      isolates || prevents_accumulation) {
+      isolates || prevents_accumulation ||
+      NeedsAnchorPositionScrollAdjustment(object)) {
     gfx::Vector2d translation = ToRoundedVector2d(current.paint_offset);
     current.paint_offset -= PhysicalOffset(translation);
     // Don't propagate subpixel accumulation through paint isolation.
@@ -569,10 +573,12 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
         ToRoundedVector2d(current.paint_offset);
     current.paint_offset -= PhysicalOffset(sticky_translation);
     translation += sticky_translation;
-    current.transform = AddTransform(
-        current.transform,
-        gfx::Transform::MakeTranslation(translation.x(), translation.y()),
-        context.should_flatten_inherited_transform);
+    current.transform =
+        AddTransform(current.transform,
+                     gfx::Transform::MakeTranslation(
+                         translation.x() + anchor_offset.left.ToFloat(),
+                         translation.y() + anchor_offset.top.ToFloat()),
+                     context.should_flatten_inherited_transform);
     if (object.IsLayoutView()) {
       context.fixed_position.transform = current.transform;
     }

@@ -17,6 +17,18 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -183,6 +195,7 @@
 #include "mitto/dom/performance.h"
 #include "mitto/dom/performance_timing_confidence.h"
 #include "mitto/dom/permissions_policy.h"
+#include "mitto/dom/post_layout_snapshot_client.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/qualified_name.h"
@@ -479,6 +492,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
+  post_layout_snapshot_clients_.Trace(visitor);
   dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
   elements_with_outdated_shadow_trees_.Trace(visitor);
@@ -2273,12 +2287,39 @@ void Document::UpdateSVGDocumentsInFrames() {
 void Document::LayOutBoxTree() {
   UpdateSVGDocumentsInFrames();
   const PhysicalSize size = style_engine_->InitialContainingBlockSize();
-  did_lay_out_ |= box_tree_->Layout(size);
+  const bool did_lay_out = box_tree_->Layout(size);
+  did_lay_out_ |= did_lay_out;
   last_layout_ = AnimationClock::CurrentMoment();
-  // Chrome has laid out the same at the last frame, if nothing has changed
-  // since then, so what fitted there counts by now.
-  if (layout_reasons_.Has(LayoutReason::kPositionFallbacks) &&
-      window_->HadFrameSinceStyleChange()) {
+  if (is_updating_layout_in_frame_) {
+    return;
+  }
+  const bool awaits_snapshots =
+      did_lay_out && !post_layout_snapshot_clients_.empty();
+  if (!awaits_snapshots && !box_tree_->HasNewScrollOffsets() &&
+      !layout_reasons_.Has(LayoutReason::kPositionFallbacks)) {
+    return;
+  }
+  if (!window_->HadFrameSinceStyleChange()) {
+    if (awaits_snapshots) {
+      RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
+    }
+    if (box_tree_->HasNewScrollOffsets()) {
+      RequestLayoutInFrame(LayoutReason::kPositionFallbacks);
+    }
+    return;
+  }
+  // Chrome has laid out the same at the last frame, as nothing has changed
+  // since then. So the snapshots of that frame, the scroll offsets that it used
+  // and what fitted there count by now.
+  if (awaits_snapshots && !has_scrolled_since_snapshots_) {
+    if (UpdatePostLayoutSnapshots()) {
+      box_tree_->Layout(size);
+    }
+    RequestLayoutAtNextChange(LayoutReason::kPostLayoutSnapshots);
+    RequestNextPostLayoutSnapshots();
+  }
+  if (box_tree_->HasNewScrollOffsets() ||
+      layout_reasons_.Has(LayoutReason::kPositionFallbacks)) {
     while (box_tree_->UpdateLastSuccessfulFallbacks()) {
       did_lay_out_ |= box_tree_->Layout(size);
     }
@@ -2527,6 +2568,8 @@ void Document::DidAnimateStyle() {
 }
 
 void Document::UpdateLayoutInFrame() {
+  const base::AutoReset<bool> is_updating_layout_in_frame(
+      &is_updating_layout_in_frame_, true);
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
   if (reasons == LayoutReasons{LayoutReason::kMediaQueriesOfFrames}) {
     // They go by the styles of a few elements, and every style of a large page
@@ -2547,13 +2590,19 @@ void Document::UpdateLayoutInFrame() {
     }
     UpdateStyleAndLayoutTree();
   }
-  if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
+  if (!post_layout_snapshot_clients_.empty() ||
+      std::ranges::any_of(reasons, [this](LayoutReason reason) {
         return NeedsLayoutFor(reason);
       })) {
     // It begins with the documents around again, as the styles may have given
     // this one another size: an `object` goes by the width of its SVG document,
     // which can be in `em`.
     UpdateStyleAndLayout();
+  }
+  if (!post_layout_snapshot_clients_.empty()) {
+    updates_post_layout_snapshots_ = true;
+    // As Chrome lays out each frame, one after a change sees it.
+    RequestLayoutAtNextChange(LayoutReason::kPostLayoutSnapshots);
   }
   if (reasons.Has(LayoutReason::kFontFaces)) {
     if (style_engine_) {
@@ -2582,7 +2631,9 @@ void Document::UpdateLayoutInFrame() {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
     }
   }
-  if (reasons.Has(LayoutReason::kPositionFallbacks)) {
+  if (reasons.Has(LayoutReason::kPositionFallbacks) ||
+      layout_reasons_.Has(LayoutReason::kPositionFallbacks) ||
+      (box_tree_ && box_tree_->HasNewScrollOffsets())) {
     updates_position_fallbacks_ = true;
   }
   if (reasons.Has(LayoutReason::kIntersectionObservers)) {
@@ -2634,7 +2685,62 @@ bool Document::UpdatePositionFallbacksInFrame() {
   return false;
 }
 
+// Upstream: third_party/blink/renderer/core/frame/local_frame.cc
+void Document::AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client) {
+  post_layout_snapshot_clients_.PushBackInPlaceOfGone(&client);
+}
+
+void Document::RemovePostLayoutSnapshotClient(
+    const PostLayoutSnapshotClient& client) {
+  post_layout_snapshot_clients_.EraseIf(
+      [&client](const PostLayoutSnapshotClient* each) {
+        return !each || each == &client;
+      });
+}
+
+bool Document::UpdatePostLayoutSnapshots() {
+  has_scrolled_since_snapshots_ = false;
+  bool is_invalidated = false;
+  // Those that are there now, as one may make the boxes of another go.
+  for (const cppgc::Member<PostLayoutSnapshotClient>& client :
+       post_layout_snapshot_clients_.ToVector()) {
+    is_invalidated |= client && client->UpdateSnapshot();
+  }
+  return is_invalidated;
+}
+
+bool Document::UpdatePostLayoutSnapshotsInFrame() {
+  if (!updates_post_layout_snapshots_ || !UpdatePostLayoutSnapshots()) {
+    return false;
+  }
+  RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
+  return true;
+}
+
+void Document::ScheduleNextPostLayoutSnapshots() {
+  if (std::exchange(updates_post_layout_snapshots_, false)) {
+    RequestNextPostLayoutSnapshots();
+  }
+}
+
+void Document::RequestNextPostLayoutSnapshots() {
+  for (size_t i = 0; i < post_layout_snapshot_clients_.size(); ++i) {
+    const PostLayoutSnapshotClient* const client =
+        post_layout_snapshot_clients_[i];
+    if (client && client->ShouldScheduleNextService()) {
+      RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
+      return;
+    }
+  }
+}
+
 void Document::DidScroll() {
+  if (!post_layout_snapshot_clients_.empty()) {
+    has_scrolled_since_snapshots_ = true;
+    if (!is_updating_layout_in_frame_) {
+      RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
+    }
+  }
   if (layout_reasons_at_next_change_.Has(
           LayoutReason::kIntersectionObservers)) {
     RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
@@ -2689,6 +2795,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kUseShadowTrees:
       return false;
     case LayoutReason::kPositionFallbacks:
+    case LayoutReason::kPostLayoutSnapshots:
     case LayoutReason::kScrollOffsets:
     case LayoutReason::kResize:
     case LayoutReason::kSizesOfFrames:

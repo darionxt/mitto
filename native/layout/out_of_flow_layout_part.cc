@@ -28,6 +28,7 @@
 #include "mitto/layout/absolute_utils.h"
 #include "mitto/layout/anchor_evaluator_impl.h"
 #include "mitto/layout/anchor_map.h"
+#include "mitto/layout/anchor_position_scroll_data.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/column_layout_algorithm.h"
@@ -36,6 +37,7 @@
 #include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/fragment_geometry.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/geometry/scroll_offset_range.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/inline_containing_block_utils.h"
@@ -48,6 +50,7 @@
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/logical_fragment_link.h"
+#include "mitto/layout/non_overflowing_scroll_range.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
 #include "mitto/layout/replaced_size_utils.h"
@@ -55,6 +58,7 @@
 #include "mitto/layout/simplified_oof_layout_algorithm.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/length.h"
 #include "mitto/style/style_anchor_types.h"
 
 namespace mitto {
@@ -111,12 +115,15 @@ class OOFCandidateStyleIterator {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  OOFCandidateStyleIterator(const LayoutBox& box,
-                            AnchorEvaluatorImpl& anchor_evaluator)
+  OOFCandidateStyleIterator(
+      const LayoutBox& box,
+      const OutOfFlowData::RememberedScrollOffsets* remembered_scroll_offsets,
+      AnchorEvaluatorImpl& anchor_evaluator)
       : box_(box),
         element_(box.GetElement()),
         fallbacks_(element_ ? box.Style().GetPositionTryFallbacks() : nullptr),
         anchor_evaluator_(anchor_evaluator) {
+    anchor_evaluator_.SetRememberedScrollOffsets(remembered_scroll_offsets);
     // If the base styles contain anchor*() queries, or depend on other
     // information produced by the AnchorEvaluator, then the ComputedStyle
     // produced by the main style recalc pass (which has no AnchorEvaluator) is
@@ -146,8 +153,16 @@ class OOFCandidateStyleIterator {
     return false;
   }
 
+  // Begins again with its own style, and goes by the scroll offsets of now.
+  void Reset() {
+    anchor_evaluator_.SetRememberedScrollOffsets(nullptr);
+    index_ = std::nullopt;
+    UpdateStyle(/*fallback=*/nullptr);
+  }
+
   // For where nothing fits.
   void MoveToLastSuccessfulOrStyleWithoutFallbacks() {
+    anchor_evaluator_.SetRememberedScrollOffsets(nullptr);
     std::optional<size_t> index;
     if (OutOfFlowData* const data = element_->GetOutOfFlowData()) {
       data->ClearPendingFallback();
@@ -200,8 +215,13 @@ class OOFCandidateStyleIterator {
 
   // Returns false if `fallback` has no rule.
   bool UpdateStyle(const PositionTryFallback* fallback) {
+    OutOfFlowData::RememberedScrollOffsets* const used_offsets =
+        anchor_evaluator_.UsedScrollOffsets();
+    anchor_evaluator_.SetUsedScrollOffsets(nullptr);
     if (!box_.View()->GetBoxTree()->UpdateForOutOfFlow(*element_, fallback,
                                                        anchor_evaluator_)) {
+      // The box still has the style that went by these.
+      anchor_evaluator_.SetUsedScrollOffsets(used_offsets);
       return false;
     }
     // In order to avoid invalid cache hits, as the style isn't part of the
@@ -228,13 +248,34 @@ class OOFCandidateStyleIterator {
 // fallbacks list applied.
 constexpr unsigned kMaxTryAttempts = 5 + 1;
 
-// CalculateNonOverflowingRangeInOneAxis(), without the range of scrolling.
+// CalculateNonOverflowingRangeInOneAxis(). Returns whether the box fits. The
+// range is how far a scroll can move it until its margin box hits the edge of
+// the container at a side where its inset is `auto`.
 bool FitsInOneAxis(LayoutUnit margin_box_start,
                    LayoutUnit margin_box_end,
                    LayoutUnit imcb_start,
-                   LayoutUnit imcb_end) {
-  return margin_box_start - imcb_start >= LayoutUnit() &&
-         imcb_end - margin_box_end >= LayoutUnit();
+                   LayoutUnit imcb_end,
+                   bool has_non_auto_inset_start,
+                   bool has_non_auto_inset_end,
+                   std::optional<LayoutUnit>* out_scroll_min,
+                   std::optional<LayoutUnit>* out_scroll_max) {
+  const LayoutUnit start_available_space = margin_box_start - imcb_start;
+  const LayoutUnit end_available_space = imcb_end - margin_box_end;
+  if (!has_non_auto_inset_start) {
+    *out_scroll_max = start_available_space;
+  }
+  if (!has_non_auto_inset_end) {
+    *out_scroll_min = -end_available_space;
+  }
+  return start_available_space >= LayoutUnit() &&
+         end_available_space >= LayoutUnit();
+}
+
+// ComputedStyle::IsTopInsetNonAuto() and the like, for the inset at `side`.
+bool IsInsetNonAuto(const Length& inset,
+                    const std::optional<PositionAreaOffsets>& area,
+                    PositionAreaOffsets::Side PositionAreaOffsets::* side) {
+  return !inset.IsAuto() || (area && !((*area).*side).behaves_as_auto);
 }
 
 // A style with which the box fits.
@@ -242,6 +283,8 @@ struct NonOverflowingCandidate {
   // Nullopt for the style without a fallback.
   std::optional<size_t> try_fallback_index;
   PhysicalSize imcb_size;
+  // Which of the ranges is its one.
+  size_t range_index;
 };
 
 // https://drafts.csswg.org/css-anchor-position-1/#position-try-order-property
@@ -1305,7 +1348,12 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
   // writing-mode/position-anchor.
   AnchorEvaluatorImpl anchor_evaluator =
       CreateAnchorEvaluator(node_info, is_inside_fragmentation_context);
-  const OffsetInfo offset_info = CalculateOffset(node_info, anchor_evaluator);
+  const OffsetInfo offset_info = CalculateOffset(
+      node_info, is_inside_fragmentation_context, anchor_evaluator);
+  if (Element* const element = node_info.box->GetElement()) {
+    node_info.box->View()->GetBoxTree()->SetUsedScrollOffsets(
+        *element, anchor_evaluator.UsedScrollOffsets());
+  }
   if (anchor_evaluator.DidResolveAnchorWithRunningTransformAnimation()) {
     container_builder_.SetHasRunningAnchorTransformAnimation();
   }
@@ -1314,59 +1362,97 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
 
 OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
     const NodeInfo& node_info,
+    bool is_inside_fragmentation_context,
     AnchorEvaluatorImpl& anchor_evaluator) {
   const LayoutBox& box = *node_info.box;
-  OOFCandidateStyleIterator iter(box, anchor_evaluator);
+  const Element* const element = box.GetElement();
+  const OutOfFlowData* const oof_data =
+      element ? element->GetOutOfFlowData() : nullptr;
+  OOFCandidateStyleIterator iter(
+      box, oof_data ? oof_data->GetRememberedScrollOffsets() : nullptr,
+      anchor_evaluator);
   if (!iter.Fallbacks()) {
-    return *TryCalculateOffset(node_info, box.Style(), anchor_evaluator,
-                               /*try_fit_available_space=*/false);
+    return *TryCalculateOffset(node_info, box.Style(), anchor_evaluator);
   }
 
   // Unless `position-try-fallbacks` has changed, prefer the last successful
   // option.
-  const OutOfFlowData* const oof_data = box.GetElement()->GetOutOfFlowData();
-  const bool has_last_successful_option =
+  bool finds_last_successful_option =
       oof_data && oof_data->HasLastSuccessfulFallback(box.Style());
   const EPositionTryOrder position_try_order = box.Style().PositionTryOrder();
 
   // If position-try-order is non-normal, then we collect *all* successfully
   // placed candidates, and sort them according to position-try-order.
   std::vector<NonOverflowingCandidate> candidates;
-  bool is_last_successful_option_found = false;
-  unsigned attempts_left = kMaxTryAttempts;
-  do {
-    const std::optional<OffsetInfo> offset_info =
-        TryCalculateOffset(node_info, box.Style(), anchor_evaluator,
-                           /*try_fit_available_space=*/true);
-    if (offset_info) {
-      const NonOverflowingCandidate candidate = {
-          iter.TryFallbackIndex(), *offset_info->imcb_size_for_try_order};
-      if (has_last_successful_option &&
-          candidate.try_fallback_index == oof_data->LastSuccessfulIndex()) {
-        // The last successful option still fits.
-        candidates = {candidate};
-        is_last_successful_option_found = true;
-        break;
+  HeapValueVector<NonOverflowingScrollRange> ranges;
+  while (true) {
+    unsigned attempts_left = kMaxTryAttempts;
+    do {
+      NonOverflowingScrollRange range;
+      const std::optional<OffsetInfo> offset_info =
+          TryCalculateOffset(node_info, box.Style(), anchor_evaluator, &range);
+      // The scroll-range is currently just a delta from the current scroll
+      // offset, adjust it so we can directly compare to total offset later.
+      if (const OutOfFlowData::RememberedScrollOffsets* const used_offsets =
+              anchor_evaluator.UsedScrollOffsets()) {
+        range.containing_block_range.Move(used_offsets->GetOffset(
+            range.anchor_element.Get(),
+            RememberedScrollOffsetType::kRangeAdjustment,
+            anchor_evaluator.NeedsScrollAdjustmentInX(),
+            anchor_evaluator.NeedsScrollAdjustmentInY()));
       }
-      candidates.push_back(candidate);
+      ranges.push_back(range);
+      if (offset_info) {
+        const NonOverflowingCandidate candidate = {
+            iter.TryFallbackIndex(), *offset_info->imcb_size_for_try_order,
+            ranges.size() - 1};
+        if (finds_last_successful_option &&
+            candidate.try_fallback_index == oof_data->LastSuccessfulIndex()) {
+          // The last successful option still fits.
+          candidates = {candidate};
+          finds_last_successful_option = false;
+          break;
+        }
+        candidates.push_back(candidate);
+      }
+    } while ((candidates.empty() || finds_last_successful_option ||
+              position_try_order != EPositionTryOrder::kNormal) &&
+             --attempts_left != 0 && iter.MoveToNextStyle());
+    if (!finds_last_successful_option) {
+      break;
     }
-  } while ((candidates.empty() || has_last_successful_option ||
-            position_try_order != EPositionTryOrder::kNormal) &&
-           --attempts_left != 0 && iter.MoveToNextStyle());
 
-  if (!is_last_successful_option_found) {
-    SortNonOverflowingCandidates(position_try_order,
-                                 node_info.container_info.writing_direction,
-                                 candidates);
+    // We were trying to fit the last successful option, but it would no longer
+    // fit. Go through the options over again, but this time using the current
+    // scroll offset (not the last remembered scroll offset).
+    finds_last_successful_option = false;
+    candidates.clear();
+    ranges.clear();
+    iter.Reset();
   }
+
+  SortNonOverflowingCandidates(position_try_order,
+                               node_info.container_info.writing_direction,
+                               candidates);
   if (candidates.empty()) {
     // None of the fallbacks worked out.
     iter.MoveToLastSuccessfulOrStyleWithoutFallbacks();
   } else {
     iter.MoveToChosenTryFallbackIndex(candidates.front().try_fallback_index);
+    // We only want to invalidate when this candidate becomes invalid.
+    const NonOverflowingScrollRange range =
+        ranges[candidates.front().range_index];
+    ranges.clear();
+    ranges.push_back(range);
   }
-  return *TryCalculateOffset(node_info, box.Style(), anchor_evaluator,
-                             /*try_fit_available_space=*/false);
+  OffsetInfo offset_info =
+      *TryCalculateOffset(node_info, box.Style(), anchor_evaluator);
+  // Scrolling cannot affect anchor positioning for elements inside a
+  // fragmentation context, since scrollable containers are monolithic.
+  if (!is_inside_fragmentation_context) {
+    offset_info.non_overflowing_scroll_ranges = ranges;
+  }
+  return offset_info;
 }
 
 std::optional<OutOfFlowLayoutPart::OffsetInfo>
@@ -1374,14 +1460,15 @@ OutOfFlowLayoutPart::TryCalculateOffset(
     const NodeInfo& node_info,
     const ComputedStyle& style,
     const AnchorEvaluatorImpl& anchor_evaluator,
-    bool try_fit_available_space) {
+    NonOverflowingScrollRange* out_range) {
   const BlockNode node = node_info.Node();
   const ContainingBlockInfo& container_info = node_info.container_info;
 
   // If we have a valid default anchor, we use the scrollable containing-block:
   // https://drafts.csswg.org/css-position-4/#scrollable-containing-block
-  const bool has_default_anchor =
+  const LayoutObject* const default_anchor =
       anchor_evaluator.DefaultAnchor(style.GetDefaultAnchorData());
+  const bool has_default_anchor = default_anchor;
   const LogicalRect base_rect = has_default_anchor && container_info.scroll_rect
                                     ? *container_info.scroll_rect
                                     : container_info.rect;
@@ -1529,19 +1616,42 @@ OutOfFlowLayoutPart::TryCalculateOffset(
       replaced_size, overflow_limit_insets, block_auto_size_behavior,
       container_writing_direction, &node_dimensions);
 
-  if (try_fit_available_space) {
+  if (out_range) {
     const InsetModifiedContainingBlock imcb_for_position_fallback =
         ComputeIMCBForPositionFallback(
             space.AvailableSize(), alignment, insets, static_position,
             container_writing_direction, candidate_writing_direction);
-    if (!FitsInOneAxis(node_dimensions.MarginBoxInlineStart(),
-                       node_dimensions.MarginBoxInlineEnd(),
-                       imcb_for_position_fallback.inline_start,
-                       imcb_for_position_fallback.InlineEndOffset()) ||
-        !FitsInOneAxis(node_dimensions.MarginBoxBlockStart(),
-                       node_dimensions.MarginBoxBlockEnd(),
-                       imcb_for_position_fallback.block_start,
-                       imcb_for_position_fallback.BlockEndOffset())) {
+    const std::optional<PositionAreaOffsets>& area =
+        style.PositionAreaOffsets();
+    const PhysicalToLogical<bool> has_non_auto_inset(
+        candidate_writing_direction,
+        IsInsetNonAuto(style.Top(), area, &PositionAreaOffsets::top),
+        IsInsetNonAuto(style.Right(), area, &PositionAreaOffsets::right),
+        IsInsetNonAuto(style.Bottom(), area, &PositionAreaOffsets::bottom),
+        IsInsetNonAuto(style.Left(), area, &PositionAreaOffsets::left));
+    LogicalScrollRange scroll_range;
+    const bool fits_inline = FitsInOneAxis(
+        node_dimensions.MarginBoxInlineStart(),
+        node_dimensions.MarginBoxInlineEnd(),
+        imcb_for_position_fallback.inline_start,
+        imcb_for_position_fallback.InlineEndOffset(),
+        has_non_auto_inset.InlineStart(), has_non_auto_inset.InlineEnd(),
+        &scroll_range.inline_min, &scroll_range.inline_max);
+    const bool fits_block = FitsInOneAxis(
+        node_dimensions.MarginBoxBlockStart(),
+        node_dimensions.MarginBoxBlockEnd(),
+        imcb_for_position_fallback.block_start,
+        imcb_for_position_fallback.BlockEndOffset(),
+        has_non_auto_inset.BlockStart(), has_non_auto_inset.BlockEnd(),
+        &scroll_range.block_min, &scroll_range.block_max);
+    // Even if we fail to fit in within the IMCB, we need to provide the
+    // scroll-range for which we might need to re-calculate the geometry of the
+    // element as it may fit again at that point.
+    out_range->containing_block_range =
+        scroll_range.ToPhysical(candidate_writing_direction);
+    out_range->anchor_element =
+        default_anchor ? default_anchor->GetElement() : nullptr;
+    if (!fits_inline || !fits_block) {
       return std::nullopt;
     }
     offset_info.imcb_size_for_try_order =
@@ -1577,6 +1687,16 @@ OutOfFlowLayoutPart::TryCalculateOffset(
   offset_info.insets_for_get_computed_style =
       insets_to_store.ConvertToPhysical(candidate_writing_direction)
           .ConvertToLogical(default_writing_direction);
+
+  bool is_anchor_center_x = anchor_center_position.inline_offset.has_value();
+  bool is_anchor_center_y = anchor_center_position.block_offset.has_value();
+  if (!candidate_writing_direction.IsHorizontal()) {
+    std::swap(is_anchor_center_x, is_anchor_center_y);
+  }
+  offset_info.needs_scroll_adjustment_in_x =
+      is_anchor_center_x || anchor_evaluator.NeedsScrollAdjustmentInX();
+  offset_info.needs_scroll_adjustment_in_y =
+      is_anchor_center_y || anchor_evaluator.NeedsScrollAdjustmentInY();
   return offset_info;
 }
 
@@ -1603,6 +1723,13 @@ const LayoutResult* OutOfFlowLayoutPart::Layout(
 
   layout_result->SetOutOfFlowPosition(
       offset_info.offset, offset_info.insets_for_get_computed_style);
+  const Element* const element = oof_node_to_layout.node_info.box->GetElement();
+  if (AnchorPositionScrollData* const scroll_data =
+          element ? element->GetAnchorPositionScrollData() : nullptr) {
+    scroll_data->DidLayout(offset_info.needs_scroll_adjustment_in_x,
+                           offset_info.needs_scroll_adjustment_in_y,
+                           offset_info.non_overflowing_scroll_ranges);
+  }
   return layout_result;
 }
 

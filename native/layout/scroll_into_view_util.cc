@@ -50,6 +50,7 @@
 #include <algorithm>
 
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/remote_window.h"
@@ -57,6 +58,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/anchor_position_scroll_data.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
@@ -146,11 +148,18 @@ ScrollableArea* ScrollableAreaOf(LayoutBox& box) {
   return box.IsScrollContainer() ? &box.EnsureScrollableArea() : nullptr;
 }
 
-// Whether no scroll of its frame moves `box`. One that moves with an anchor
-// does not count, which no box does yet.
+// Whether no scroll of its frame moves `box`. One that is anchored moves with
+// its anchor when the frame scrolls:
+// https://www.w3.org/TR/css-anchor-position/#scroll
 bool IsFixedToFrame(const LayoutBox& box) {
-  return box.Style().GetPosition() == EPosition::kFixed &&
-         box.Container() == box.View();
+  if (box.Style().GetPosition() != EPosition::kFixed ||
+      box.Container() != box.View()) {
+    return false;
+  }
+  const Element* const element = box.GetElement();
+  const AnchorPositionScrollData* const data =
+      element ? element->GetAnchorPositionScrollData() : nullptr;
+  return !data || !data->NeedsScrollAdjustmentSinceLayout();
 }
 
 void AdjustRectToNotEmpty(PhysicalRect& rect) {

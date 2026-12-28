@@ -209,6 +209,9 @@ class LayoutBox : public LayoutBoxModelObject {
     return scrollable_overflow_ ? *scrollable_overflow_
                                 : PhysicalPaddingBoxRect();
   }
+  bool HasScrollableOverflow() const {
+    return scrollable_overflow_.has_value();
+  }
 
   // Marks the positioned boxes that the last layout placed in this one, or of
   // those only the ones inside `stay_within`, for one that places them
