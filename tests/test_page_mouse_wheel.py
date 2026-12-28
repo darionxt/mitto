@@ -1,7 +1,8 @@
 """The wheel of a Page's mouse from Python, through both APIs: its events, who can cancel them, what they scroll and when
 that ends, as Chrome 157 has it.
 
-What Chrome on Windows gave for the wheel is in its Baseline, tests/baselines/157/input/wheel.json, which is replayed here.
+What Chrome on Windows gave for the wheel is in its Baselines, such as tests/baselines/157/input/wheel.json, which
+tests/parity/test_input_parity.py replays.
 docs/runtime.md, "Input", says what a Page does.
 """
 
@@ -20,10 +21,6 @@ from mitto._errors import PageInputError
 from mitto._input import button_samples, key_samples, wheel_samples
 from tests.local_server import QuietServer
 from tests.page_tasks import start_task
-from tools.capture.input_form import input_normal_form
-from tools.parity import BASELINES_DIRECTORY
-from tools.parity import input as input_check
-from tools.parity.input import load_input_baselines, record_input
 
 _TIMEOUT = 30
 
@@ -67,7 +64,12 @@ _PAGE = """<!DOCTYPE html><title>t</title>
   // Waits until so many scrolls have ended.
   function ended(count) {
     return new Promise((resolve) => {
-      check = () => { if (ends >= count) resolve(log.splice(0)); };
+      check = () => {
+        if (ends < count) return;
+        // The next end is for who waits then.
+        check = () => {};
+        resolve(log.splice(0));
+      };
       check();
     });
   }
@@ -243,22 +245,6 @@ def test_a_notch_scrolls_what_chrome_scrolls(session: mitto.Session, url: str, n
         page.mouse.wheel(*case.turn, timeout=_TIMEOUT)
         assert _evaluate(page, f"ended({ends + 1})") == case.log
         assert _evaluate(page, case.place) == case.at
-
-
-def test_the_wheel_is_as_recorded(page_program: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(input_check, "Session", mitto.Session)
-    [baseline] = [
-        item
-        for item in load_input_baselines(BASELINES_DIRECTORY)
-        if item.release == "157" and item.baseline.case == "wheel"
-    ]
-
-    record = record_input(baseline).record
-
-    assert record is not None
-    form = input_normal_form(record)
-    assert form["events"] == baseline.baseline.form["events"]
-    assert form["end"] == baseline.baseline.form["end"]
 
 
 def test_an_event_of_the_wheel_has_what_chromes_has(page: Any) -> None:
@@ -497,7 +483,7 @@ def test_the_wheel_turns_in_the_viewport_alone(page: Any) -> None:
         _notch(page)
     page.mouse.move([(100, 100, 0)], timeout=_TIMEOUT)
     _notch(page)
-    assert _evaluate(page, "log") == ["wheel tall 0,100"]
+    assert _evaluate(page, "turns()") == ["wheel tall 0,100"]
 
 
 def test_webdrivers_wheel_scrolls_at_once(session: mitto.Session, url: str) -> None:

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 import mitto
-from mitto._input import button_samples
+from mitto._input import button_samples, wheel_samples
 from mitto._persona import WINDOWS_PERSONAS
 from tools.capture.input_form import InputBaseline, dumps_input_baseline, input_normal_form
 from tools.capture.input_gestures import Button, Key, Move, Notch, Press, Step
@@ -135,8 +135,7 @@ def test_the_replay_gives_the_page_each_run_of_moves_at_once_and_each_other_step
         ("down", "left", 0.284),
         ("up", "left", 0.09),
         ("move", [(310, 100, 0.11)]),
-        ("wheel", 0, 100, 0.5),
-        ("wheel", 0, -100, 0.12),
+        ("_play", wheel_samples(0, 100, after=0.5) + wheel_samples(0, -100, after=0.12), {"after": True}),
         ("keydown", "Shift", 0.88),
         ("keydown", "h", 0.06),
         ("keyup", "h", 0.085),
@@ -169,12 +168,19 @@ def test_a_page_takes_the_input_up_to_the_first_method_that_it_lacks() -> None:
     assert len(page.mouse.calls) == 6
 
 
-def test_a_page_that_plays_no_samples_gets_each_press_of_clicks_in_a_row_as_a_call() -> None:
+def test_a_page_that_plays_no_samples_gets_each_step_of_a_row_as_a_call() -> None:
     page = _OnlyMouse()
+    presses = [Press(at, Button.LEFT, down) for at, down in ((0, True), (0.08, False), (0.2, True))]
 
-    replay(page, [Press(at, Button.LEFT, down) for at, down in ((0, True), (0.08, False), (0.2, True))])
+    replay(page, [*presses, Notch(0.5, 1), Notch(0.62, -1)])
 
-    assert page.mouse.calls == [("down", "left", 0), ("up", "left", 0.08), ("down", "left", 0.12)]
+    assert page.mouse.calls == [
+        ("down", "left", 0),
+        ("up", "left", 0.08),
+        ("down", "left", 0.12),
+        ("wheel", 0, 100, 0.3),
+        ("wheel", 0, -100, 0.12),
+    ]
 
 
 _ONE: dict[str, RecordValue] = {

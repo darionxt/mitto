@@ -247,6 +247,7 @@ For each Baseline, it:
 | A press and a release | `page.mouse.down(button=B, after=s)` and `page.mouse.up(button=B, after=s)`, `B` being `"left"`, `"right"` or `"middle"` |
 | Two clicks in a row | One input, which the replay puts together itself: the page counts the clicks by the time between their presses, which a busy machine would stretch between calls |
 | Each notch of the wheel | `page.mouse.wheel(0, 100, after=s)` down, `-100` up: the Persona's 100 pixels a notch, at the notch's time |
+| Two notches in a row | One input, as two clicks: a page goes on with a scroll by the time between them |
 | A key going down and up | `page.keyboard.down(key, after=s)` and `page.keyboard.up(key, after=s)`, with US key names such as `"Shift"`, `"h"`, `"Enter"` and `"ArrowLeft"`: a letter's own key, with Shift pressed apart, as the driver pressed them |
 
 `after` is the seconds since the end of the call before: its last sample, or its event.
