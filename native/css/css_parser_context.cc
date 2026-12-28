@@ -119,6 +119,12 @@ void CssParserContext::DidNameScrollSnapping() const {
   }
 }
 
+void CssParserContext::DidNameScrollState() const {
+  if (options_.on_scroll_state) {
+    options_.on_scroll_state.Run();
+  }
+}
+
 void CssParserContext::DidNameImage() const {
   if (options_.image_names) {
     options_.image_names->DidNameImage();

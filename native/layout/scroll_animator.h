@@ -79,10 +79,15 @@ class ScrollAnimator final : public cppgc::GarbageCollected<ScrollAnimator> {
   // Scrolls that much. Returns whether a scroll runs then. `on_finish` runs
   // once, as the scroll ends or another takes its place, or at once if none
   // runs.
-  bool UserScroll(const ScrollOffset& delta, ScrollCallback on_finish);
+  bool UserScroll(const ScrollOffset& delta,
+                  ScrollSourceType source_type,
+                  ScrollCallback on_finish);
   // The area has moved by `adjustment` for another reason than this scroll.
   void AdjustAnimation(const gfx::Vector2d& adjustment);
   void CancelAnimation();
+
+  // That of the last scroll.
+  ScrollSourceType GetScrollSourceType() const { return source_type_; }
 
   bool HasRunningAnimation() const;
   // Whether a frame has something to do here.
@@ -130,6 +135,7 @@ class ScrollAnimator final : public cppgc::GarbageCollected<ScrollAnimator> {
   const cppgc::Member<ScrollableArea> scrollable_area_;
   RunState run_state_ = RunState::kIdle;
   ScrollOffset target_offset_;
+  ScrollSourceType source_type_ = ScrollSourceType::kNone;
   std::optional<ScrollOffsetAnimationCurve> animation_curve_;
   base::TimeTicks start_time_;
   std::optional<CompositorAnimation> compositor_animation_;

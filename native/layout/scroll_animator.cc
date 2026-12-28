@@ -58,6 +58,7 @@ ScrollOffset ScrollAnimator::ComputeDeltaToConsume(
 }
 
 bool ScrollAnimator::UserScroll(const ScrollOffset& delta,
+                                ScrollSourceType source_type,
                                 ScrollCallback on_finish) {
   // We only store `on_finish_` when running an animation, and it should be
   // invoked as soon as the animation is finished. If we don't animate the
@@ -72,6 +73,7 @@ bool ScrollAnimator::UserScroll(const ScrollOffset& delta,
 
   if (WillAnimateToOffset(DesiredTargetOffset() +
                           ComputeDeltaToConsume(delta))) {
+    source_type_ = source_type;
     RunOnFinish(ScrollCompletionMode::kInterruptedByScroll);
     on_finish_ = std::move(on_finish);
     if (!NeedsFrames()) {
@@ -156,7 +158,7 @@ void ScrollAnimator::ApplyCompositorUpdate(base::TimeTicks frame_time) {
                                animation.committed_offset);
   // KeyframeModel::IsFinishedAt().
   animation.is_finished = elapsed_time >= animation.curve.Duration();
-  scrollable_area_->DidCompositorScroll(offset);
+  scrollable_area_->DidCompositorScroll(offset, ScrollSourceType::kNone);
 }
 
 void ScrollAnimator::TickAnimation(base::TimeTicks frame_time) {
@@ -319,7 +321,8 @@ void ScrollAnimator::RunOnFinish(ScrollCompletionMode mode) {
 
 void ScrollAnimator::ScrollOffsetChanged(const ScrollOffset& offset) {
   scrollable_area_->ScrollOffsetChanged(
-      scrollable_area_->ClampScrollOffset(offset), ScrollType::kUser);
+      scrollable_area_->ClampScrollOffset(offset), ScrollType::kUser,
+      source_type_);
 }
 
 }  // namespace mitto

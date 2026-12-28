@@ -540,6 +540,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return (ContainerType() & kContainerTypeSize) &&
            StyleType() == kPseudoIdNone;
   }
+  // The same for whether it is stuck, snapped, scrollable or scrolled.
+  bool IsContainerForScrollStateContainerQueries() const {
+    return (ContainerType() & kContainerTypeScrollState) &&
+           StyleType() == kPseudoIdNone;
+  }
   // The same for the fallback of `position-try-fallbacks` that it is at.
   bool IsContainerForAnchoredContainerQueries() const {
     return (ContainerType() & kContainerTypeAnchored) &&

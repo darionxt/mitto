@@ -22,12 +22,15 @@ void ProgrammaticScrollAnimator::Trace(cppgc::Visitor* visitor) const {
 }
 
 void ProgrammaticScrollAnimator::ScrollToOffsetWithoutAnimation(
-    const ScrollOffset& offset) {
+    const ScrollOffset& offset,
+    ScrollSourceType source_type) {
   CancelAnimation();
+  source_type_ = source_type;
   ScrollOffsetChanged(offset);
 }
 
 void ProgrammaticScrollAnimator::AnimateToOffset(const ScrollOffset& offset,
+                                                 ScrollSourceType source_type,
                                                  ScrollCallback on_finish) {
   if (run_state_ == RunState::kPostAnimationCleanup) {
     ResetAnimationState();
@@ -41,6 +44,7 @@ void ProgrammaticScrollAnimator::AnimateToOffset(const ScrollOffset& offset,
   // at rest from where it has come to.
   start_time_ = base::TimeTicks();
   target_offset_ = offset;
+  source_type_ = source_type;
   animation_curve_.emplace(
       scrollable_area_->ScrollOffsetToPosition(target_offset_));
   if (!scrollable_area_->RegisterForAnimation()) {
@@ -111,7 +115,7 @@ void ProgrammaticScrollAnimator::ApplyCompositorUpdate(
   last_compositor_frame_time_ = frame_time;
   // KeyframeModel::IsFinishedAt().
   animation.is_finished = elapsed_time >= animation.curve.Duration();
-  scrollable_area_->DidCompositorScroll(offset);
+  scrollable_area_->DidCompositorScroll(offset, ScrollSourceType::kNone);
 }
 
 void ProgrammaticScrollAnimator::TickAnimation(base::TimeTicks frame_time) {
@@ -223,7 +227,8 @@ void ProgrammaticScrollAnimator::RunOnMainThread() {
 void ProgrammaticScrollAnimator::ScrollOffsetChanged(
     const ScrollOffset& offset) {
   scrollable_area_->ScrollOffsetChanged(
-      scrollable_area_->ClampScrollOffset(offset), ScrollType::kProgrammatic);
+      scrollable_area_->ClampScrollOffset(offset), ScrollType::kProgrammatic,
+      source_type_);
 }
 
 }  // namespace mitto

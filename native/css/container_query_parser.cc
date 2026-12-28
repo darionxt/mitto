@@ -148,7 +148,8 @@ std::unique_ptr<ConditionalExpNode> ConsumeFeatureQuery(
 class ContainerConditionParser final : public ConditionalParser {
  public:
   explicit ContainerConditionParser(const CssParserContext& context)
-      : features_(MediaQueryFeatures::From(context.features())) {}
+      : context_(context),
+        features_(MediaQueryFeatures::From(context.features())) {}
 
  private:
   // ( <size-feature> )
@@ -168,6 +169,7 @@ class ContainerConditionParser final : public ConditionalParser {
       case CssValueId::kStyle:
         return ConsumeFeatureFunction(stream, StyleFeatureSet(), u"style");
       case CssValueId::kScrollState:
+        context_->DidNameScrollState();
         return ConsumeFeatureFunction(
             stream, StateFeatureSet(features_.scrolled_container_queries),
             u"scroll-state");
@@ -196,6 +198,7 @@ class ContainerConditionParser final : public ConditionalParser {
     return ConditionalExpNode::Function(std::move(query), std::move(name));
   }
 
+  const raw_ref<const CssParserContext> context_;
   const MediaQueryFeatures features_;
 };
 
