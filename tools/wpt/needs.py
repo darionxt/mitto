@@ -3,11 +3,11 @@
 This is darionxt/mitto#260's scan. It reads text, so it finds a need a little too often: a test that only mentions
 `getComputedStyle()` in a branch it never takes counts as needing layout. It only labels the differences that a test
 has, and decides nothing about whether the test runs, except for what a test asks of the browser through testdriver.js,
-which the manifest names.
+which the manifest or the test itself names.
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Sequence
 from pathlib import Path
 
 __all__ = ["CLIPBOARD", "LEFT_OUT", "TESTDRIVER", "needs_of"]
@@ -89,17 +89,20 @@ data, such as editing's, and an animation's `play()` is no media's."""
 _SCRIPT_ELEMENT = re.compile(r"<script\b.*?</script\s*>", re.IGNORECASE | re.DOTALL)
 _MARKUP = (".html", ".htm", ".xhtml", ".xht", ".svg")
 
+_TESTDRIVER_SCRIPT = "/resources/testdriver.js"
+
 _SCRIPT_SRC = re.compile(r"<script[^>]*\bsrc\s*=\s*['\"]?([^'\" >]+)", re.IGNORECASE)
 
 
-def needs_of(root: Path, source: str, scripts: Iterable[str], testdriver: bool, query: str = "") -> list[str]:
+def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, query: str = "") -> list[str]:
     """What a test needs that a Page cannot give in M8, in a fixed order.
 
     Args:
         root: The root of web-platform-tests.
         source: The test's file, from the root, such as "dom/nodes/Node-textContent.html".
         scripts: The scripts that its `// META: script=` lines include.
-        testdriver: Whether the manifest says that it uses testdriver.js.
+        testdriver: Whether the manifest says that it uses testdriver.js, which it knows of markup alone. A test that is
+            a script says so in `scripts`.
         query: The query of its address, which may name the one pointer that this variant of the test uses.
     """
     text = _read(root / source)
@@ -109,6 +112,7 @@ def needs_of(root: Path, source: str, scripts: Iterable[str], testdriver: bool, 
         if local is not None:
             parts.append(_read(root / local))
     whole = "\n".join(parts)
+    testdriver = testdriver or _TESTDRIVER_SCRIPT in scripts
     found = [TESTDRIVER] if testdriver else []
     markup = _SCRIPT_ELEMENT.sub("", text) if source.endswith(_MARKUP) else ""
     for need, pattern in _SCANNED.items():

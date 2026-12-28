@@ -174,6 +174,20 @@ def test_needs_come_from_the_test_and_the_scripts_it_includes(tmp_path: Path) ->
     assert needs_of(tmp_path, "a/plain.html", ["../../outside.js"], testdriver=False) == []
 
 
+def test_a_script_that_includes_testdriver_js_drives_the_browser(tmp_path: Path) -> None:
+    (tmp_path / "a.window.js").write_text(
+        "// META: script=/resources/testdriver.js\ntest_driver.set_permission({}, 'granted')"
+    )
+    (tmp_path / "b.window.js").write_text("// META: script=/resources/testdriver-vendor.js\n1")
+
+    # The manifest looks for testdriver.js in markup alone.
+    assert needs_of(tmp_path, "a.window.js", ["/resources/testdriver.js"], testdriver=False) == [
+        TESTDRIVER,
+        "permission",
+    ]
+    assert needs_of(tmp_path, "b.window.js", ["/resources/testdriver-vendor.js"], testdriver=False) == []
+
+
 def test_what_a_test_asks_of_the_browser_is_in_its_own_text(tmp_path: Path) -> None:
     files = {
         "helper.html": '<script src="helper.js"></script><script>test_driver.click(a)</script>',
