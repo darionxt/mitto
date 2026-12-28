@@ -6,9 +6,9 @@
 """The input that a test asks for through testdriver.js, in Chrome: driving.py says what to do, and the Input domain of
 Chrome's debugging port does it, with the events that ChromeDriver sends there.
 
-A drag that a page starts goes to Windows, with the machine's real mouse, unless the debugging port has it, which it does
-only between a press and its release. So a second session, the guard, takes every drag that Chrome hands on, and one that
-comes after the release fails the run, which a new Chrome then repeats.
+A drag that a page starts goes to Windows, with the machine's real mouse, unless the session that pressed the button
+takes it, which it does only until the release. So each page has a second session, the guard, which takes what the first
+one leaves. A drag that comes to it started too late, and fails the run, which a new Chrome then repeats.
 """
 
 # Upstream: chrome/test/chromedriver/chrome/ui_events.cc
@@ -310,17 +310,24 @@ class ChromeWindow:
                 raise UnsupportedError(f"the action {kind}")
 
     def _release_button(self, event: Mapping[str, Any]) -> None:
-        """Release a button of the mouse, and make sure that no drag starts after that: the debugging port would leave it
-        to Windows, but for the guard, and the test would see no end of it.
+        """Release a button of the mouse.
 
         Raises:
-            ChromeError: One did.
+            ChromeError: A drag started after that.
         """
-        self._shared.connection.take_events(_DRAG, self._guard)
         self._mouse("mouseReleased", **event)
         self.ask("viewport", {})
-        if self._shared.connection.take_events(_DRAG, self._guard):
-            raise ChromeError("a drag started after its button's release")
+        self.check_drags()
+
+    def check_drags(self) -> None:
+        """Make sure that no drag has come to a guard: Windows would have had it, and the test sees no end of it.
+
+        Raises:
+            ChromeError: One has.
+        """
+        for window in self._shared.windows.values():
+            if window._guard and self._shared.connection.take_events(_DRAG, window._guard):
+                raise ChromeError("a drag started after its button's release")
 
     def _mouse(self, kind: str, x: int, y: int, **event: object) -> None:
         """WebViewImpl::DispatchMouseEvents()"""
@@ -360,6 +367,7 @@ class ChromeWindow:
         return cast(dict[str, Any], answer["result"])
 
     def _start_guard(self) -> str:
+        """Attach the guard, after the session that presses the buttons, since Chrome asks the two in that order."""
         guard = str(self._shared.call("Target.attachToTarget", targetId=self._target, flatten=True)["sessionId"])
         self._shared.call("Input.setInterceptDrags", guard, enabled=True)
         return guard

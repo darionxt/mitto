@@ -381,7 +381,7 @@ class Chrome:
                     browser.call("Page.bringToFront", session=session)
                 server.forget(test)
                 deadline = time.monotonic() + seconds
-                driver = None
+                driver, window = None, None
                 if test in driving_tests():
                     ignored = frozenset({self._first_page})
                     window = ChromeWindow.of_test(
@@ -394,6 +394,8 @@ class Chrome:
                     while server.posted(test) is None and time.monotonic() < deadline:
                         if driver is None or not driver.step():
                             time.sleep(_POLL_SECONDS)
+                if window is not None:
+                    window.check_drags()
                 record = server.posted(test)
                 if record is None:
                     record = _read_results(browser, session)

@@ -273,7 +273,7 @@ class ScriptedPort:
         self.sessions: list[str] = []
         self.answers: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self.drags: list[str] = []
-        self.starts_drag_at: str | None = None
+        self.late_drag_at: str | None = None
 
     def call(self, method: str, *, session: str | None = None, seconds: float = 0, **params: Any) -> dict[str, Any]:
         if (answer := self.answers.get(method)) is not None:
@@ -288,7 +288,7 @@ class ScriptedPort:
                 return {"result": {"value": {"width": 800, "height": 600}}}
             case "Input.dispatchMouseEvent" | "Input.dispatchKeyEvent":
                 self.input.append({"session": session, **params})
-                if params["type"] == self.starts_drag_at:
+                if params["type"] == self.late_drag_at:
                     self.drags.append(self.sessions[0])
                 return {}
             case _:
@@ -426,19 +426,9 @@ def test_a_release_takes_back_what_is_pressed_last_first() -> None:
 
 
 @pytest.mark.usefixtures("clock")
-def test_a_drag_that_starts_in_time_is_chrome_s_own() -> None:
-    port = ScriptedPort()
-    port.starts_drag_at = "mouseMoved"
-
-    _perform(_window(port), _PRESS, {"type": "pointerMove", "x": 50, "y": 50}, _RELEASE)
-
-    assert port.input[-1]["type"] == "mouseReleased"
-
-
-@pytest.mark.usefixtures("clock")
 def test_a_drag_after_its_button_s_release_fails_the_run() -> None:
     port = ScriptedPort()
-    port.starts_drag_at = "mouseReleased"
+    port.late_drag_at = "mouseReleased"
     window = _window(port)
 
     with pytest.raises(ChromeError, match="a drag started after") as raised:
@@ -446,6 +436,7 @@ def test_a_drag_after_its_button_s_release_fails_the_run() -> None:
 
     # The run is no answer to the test, which would go on.
     assert not isinstance(raised.value, ActionError)
+    window.check_drags()
 
 
 @pytest.mark.usefixtures("clock")
