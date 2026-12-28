@@ -8,6 +8,8 @@
   "a_click_in_a_frame": {"page": {"paint": "first-paint first-contentful-paint", "largest": [["a", 800]], "element": [["a", [0, 0, 40, 20]], ["b", [0, 20, 80, 20]], ["c", [0, 40, 100, 20]]]}, "inside": {"paint": "first-paint first-contentful-paint", "largest": [["a", 800]], "element": [["a", [0, 0, 40, 20]], ["d", [0, 20, 60, 20]]]}},
   "two_clicks_in_a_frame": {"page": {"paint": "first-paint first-contentful-paint", "largest": [["a", 800]], "element": [["a", [0, 0, 40, 20]]]}, "inside": {"paint": "first-paint first-contentful-paint", "largest": [["a", 800]], "element": [["a", [0, 0, 40, 20]], ["d", [0, 20, 60, 20]]]}},
   "a_blank_frame": [{"paint": "first-paint first-contentful-paint", "largest": [["a", 800]], "element": [["a", [0, 0, 40, 20]]]}, "first-paint first-contentful-paint"],
+  "frames_whose_page_never_comes": [[true, "first-paint first-contentful-paint", "a"], [true, "first-paint first-contentful-paint", "a"]],
+  "windows_that_their_opener_fills": [[true, "first-paint first-contentful-paint", "a"], [false, "", ""]],
   "a_click_in_a_frame_of_another_origin": {"page": {"paint": "first-paint first-contentful-paint", "largest": [["a", 800], ["c", 2000]], "element": [["a", [0, 0, 40, 20]], ["b", [0, 20, 80, 20]], ["c", [0, 40, 100, 20]]]}, "inside": {"paint": "first-paint first-contentful-paint", "largest": [["a", 800]], "element": [["a", [0, 0, 40, 20]], ["d", [0, 20, 60, 20]]]}},
   "asked_late": {"paint": "first-paint first-contentful-paint", "largest": [["b", 1600]], "element": []},
   "texts_before_the_load": [{"paint": "first-paint first-contentful-paint", "largest": [["a", 800], ["b", 1600], ["c", 2000]], "element": []}, true, true, true],

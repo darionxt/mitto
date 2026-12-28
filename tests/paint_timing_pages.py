@@ -158,6 +158,18 @@ _LAST = {"/last.svg": _image(1, 1, hold="last")}
 # An image that is there before its element has a box, and no frame between them.
 _KNOWN_IMAGE = """const image = new Image(60, 50); image.id = "i"; image.src = "/image.svg"; await image.decode();
 document.body.append(image); const end = performance.now() + 20; while (performance.now() < end); performance.mark("f");"""
+# Fills the document that a window has, and tells whether it then had a frame, and its entries.
+_FILLED = """const filled = async (view) => {
+  let framed = false;
+  view.requestAnimationFrame(() => { framed = true; });
+  view.document.body.innerHTML = "<p id=a>AAAA</p>";
+  await pause(500);
+  const largest = [];
+  new view.PerformanceObserver((list) => largest.push(...list.getEntries())).observe({ type: "largest-contentful-paint", buffered: true });
+  await pause(300);
+  return [framed, view.performance.getEntriesByType("paint").map(({ name }) => name).join(" "), largest.map(({ id }) => id).join(" ")];
+};
+"""
 _BEFORE_LOAD = """const [{ loadEventStart }] = performance.getEntriesByType("navigation");
 const first = performance.getEntriesByName("first-contentful-paint")[0].startTime;
 const before = (id) => { const entry = largest(id); return !!entry && first < entry.startTime && entry.startTime < loadEventStart; };"""
@@ -190,6 +202,33 @@ PAGES: dict[str, PaintedPage] = {
         frames(2).then(() => { document.querySelector("iframe").contentDocument.body.textContent = "AAAA"; });</script>""",
         """await settled(); const { performance } = document.querySelector("iframe").contentWindow;
         return [said(), performance.getEntriesByType("paint").map(({ name }) => name).join(" ")];""",
+    ),
+    # The one that a frame shows until its page comes, which never does here. It is filled at once, and after some frames.
+    "frames_whose_page_never_comes": PaintedPage(
+        _TEXT,
+        "await settled();"
+        + _FILLED
+        + """const waiting = async (count) => {
+  const frame = document.createElement("iframe"); frame.src = "/never"; document.body.append(frame);
+  await frames(count);
+  return filled(frame.contentWindow);
+};
+return [await waiting(0), await waiting(3)];""",
+        routes={"/never": Route("", _HTML, hold="never")},
+    ),
+    # A window of no page, filled at once, and one whose page never comes, filled after some time, which has no frames.
+    "windows_that_their_opener_fills": PaintedPage(
+        _TEXT
+        + "<script>"
+        + _FILLED
+        + """const windows = []; const size = "popup,width=300,height=200";
+onclick = () => {
+  if (windows.length) { const later = open("/never", "", size); windows.push(pause(300).then(() => filled(later))); }
+  else windows.push(filled(open("", "", size)));
+};</script>""",
+        "await pause(1500); return Promise.all(windows);",
+        ("click 50 50", "click 50 50"),
+        routes={"/never": Route("", _HTML, hold="never")},
     ),
     # The page hears of neither, as the frame is of another process, which hears of the release once it has the focus.
     "a_click_in_a_frame_of_another_origin": PaintedPage(

@@ -6439,6 +6439,12 @@ void PageFrame::AttachWindow(const PageConnection& connection,
     // that a new window has until its own one comes, would take the vsync at
     // which the next document can have its first.
     window.GetDocument().RequestLayoutAtNextChange(LayoutReason::kPaintTiming);
+    // WebViewImpl::DidAttachLocalMainFrame(): a page has no frames until its
+    // main frame's document has a body that the parser made, as the
+    // about:blank of an open() without a URL has at once.
+    if (!parent_) {
+      window.DeferLifecycleUpdates();
+    }
     // The tab's initial entry, which the first navigation replaces, and a
     // child frame's own about:blank, which has none in the session history
     // until frames have entries of their own.
