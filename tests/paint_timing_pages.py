@@ -126,8 +126,8 @@ const next = async (change, is_within = false) => {
 };
 """
 # What only the first layout of an element makes: the trees inside of form controls and details, the copy of a <use>, the
-# boxes of markers and generated content, the parts of a scrollbar, a frame's document. The last ones start an animation,
-# which has the next frame come itself.
+# boxes of markers and generated content, the parts of a scrollbar, a frame's document. None that starts an animation: the
+# frame that this asks for comes before the task or after it, by where between two vsyncs the long one ends.
 _FIRST_LAYOUTS = {
     "a text field": "<input value=x>",
     "a button of a form": "<input type=submit>",
@@ -147,9 +147,6 @@ _FIRST_LAYOUTS = {
     "a scrollbar that the page styles": "<style>.s { overflow: scroll; height: 50px } .s::-webkit-scrollbar { width: 9px }"
     "</style><div class=s><p style='height: 90px'></div>",
     "a frame": "<iframe></iframe>",
-    "an animation": "<style>@keyframes k { to { width: 9px } }</style><p style='animation: k 1ms'>x</p>",
-    "a transition from a starting style": "<style>.t { transition: width 1ms; width: 9px; @starting-style { width: 0 } }"
-    "</style><p class=t>x</p>",
 }
 _FRAME = "<iframe src=/frame style='position: absolute; $STYLE'></iframe>"
 _TELL_BOTH = _ASK_FRAME + "return { page: said(), inside };"
