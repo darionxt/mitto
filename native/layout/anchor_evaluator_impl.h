@@ -10,10 +10,13 @@
 #include <optional>
 #include <string>
 
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/writing_direction_mode.h"
@@ -51,6 +54,30 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
                       const LogicalRect& container_rect,
                       const std::optional<LogicalRect>& scroll_rect);
   ~AnchorEvaluatorImpl();
+
+  // Returns true if any anchor reference in the axis is in the same scroll
+  // container for that axis as the default anchor, in which case we need scroll
+  // adjustment in the axis after layout.
+  bool NeedsScrollAdjustmentInX() const {
+    return needs_scroll_adjustment_in_x_;
+  }
+  bool NeedsScrollAdjustmentInY() const {
+    return needs_scroll_adjustment_in_y_;
+  }
+
+  // The scroll offsets by which it takes the place of an anchor, or null for
+  // those of now.
+  void SetRememberedScrollOffsets(
+      const OutOfFlowData::RememberedScrollOffsets* offsets) {
+    remembered_scroll_offsets_ = offsets;
+  }
+  // Those that it went by, or null for none.
+  OutOfFlowData::RememberedScrollOffsets* UsedScrollOffsets() const {
+    return used_scroll_offsets_;
+  }
+  void SetUsedScrollOffsets(OutOfFlowData::RememberedScrollOffsets* offsets) {
+    used_scroll_offsets_ = offsets;
+  }
 
   // AnchorEvaluator:
   std::optional<LayoutUnit> Evaluate(
@@ -100,12 +127,20 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
       CssValueId side,
       float percentage,
       const DefaultAnchorData& default_anchor,
-      const std::optional<PositionAreaOffsets>& area) const;
+      const std::optional<PositionAreaOffsets>& area);
   // `size` is kInvalid where the query names none.
   std::optional<LayoutUnit> EvaluateAnchorSize(
       const ScopedCssName* name,
       CssValueId size,
+      const DefaultAnchorData& default_anchor);
+  bool ShouldUseScrollAdjustmentFor(
+      const LayoutObject& anchor,
+      PhysicalAxis axis,
       const DefaultAnchorData& default_anchor) const;
+  // Where the anchor is with the scrollers around it scrolled as far as the
+  // layout goes by.
+  PhysicalRect CalculateAnchorRectWithScrollOffset(
+      const AnchorReference& reference);
   // How far the area is from a side of the containing block: `outer` is the
   // region at that side, and `inner` the one at the other.
   PositionAreaOffsets::Side OffsetOfArea(
@@ -132,6 +167,11 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   const LogicalRect container_rect_;
   const std::optional<LogicalRect> scroll_rect_;
   mutable bool did_resolve_anchor_with_running_transform_animation_ = false;
+  bool needs_scroll_adjustment_in_x_ = false;
+  bool needs_scroll_adjustment_in_y_ = false;
+  const OutOfFlowData::RememberedScrollOffsets* remembered_scroll_offsets_ =
+      nullptr;
+  OutOfFlowData::RememberedScrollOffsets* used_scroll_offsets_ = nullptr;
 };
 
 }  // namespace mitto

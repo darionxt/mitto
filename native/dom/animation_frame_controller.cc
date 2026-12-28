@@ -665,14 +665,26 @@ bool AnimationFrameController::MayHaveHadFrameSince(
 // static
 void AnimationFrameController::UpdateLifecyclePhases(
     base::span<const base::WeakPtr<AnimationFrameController>> controllers) {
-  bool needs_to_repeat = true;
-  while (needs_to_repeat) {
-    needs_to_repeat = false;
+  const auto run_style_and_layout = [&controllers] {
     for (const base::WeakPtr<AnimationFrameController>& controller :
          controllers) {
       if (controller) {
         controller->RunStyleAndLayout();
       }
+    }
+  };
+  while (true) {
+    run_style_and_layout();
+    bool needs_to_repeat = false;
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         controllers) {
+      if (controller && controller->UpdatePostLayoutSnapshots()) {
+        needs_to_repeat = true;
+      }
+    }
+    // Once, and then again only after what the observers may have changed.
+    if (std::exchange(needs_to_repeat, false)) {
+      run_style_and_layout();
     }
     for (const base::WeakPtr<AnimationFrameController>& controller :
          controllers) {
@@ -686,11 +698,15 @@ void AnimationFrameController::UpdateLifecyclePhases(
         needs_to_repeat = true;
       }
     }
+    if (!needs_to_repeat) {
+      break;
+    }
   }
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
       controller->ClearResizeObserverLimit();
+      controller->ScheduleNextPostLayoutSnapshots();
     }
   }
 }
@@ -701,6 +717,23 @@ void AnimationFrameController::RunStyleAndLayout() {
   style_change_count_of_frame_ = StyleChangeCount();
   lifecycle_time_ = base::TimeTicks::Now();
   RunInContext(layout_updates_);
+}
+
+bool AnimationFrameController::UpdatePostLayoutSnapshots() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  Window& window = Window::Current();
+  return window.HasDocument() &&
+         window.GetDocument().UpdatePostLayoutSnapshotsInFrame();
+}
+
+void AnimationFrameController::ScheduleNextPostLayoutSnapshots() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  Window& window = Window::Current();
+  if (window.HasDocument()) {
+    window.GetDocument().ScheduleNextPostLayoutSnapshots();
+  }
 }
 
 void AnimationFrameController::UpdateLayoutForResizeObservers() {

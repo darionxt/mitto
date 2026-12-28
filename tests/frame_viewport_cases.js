@@ -45,17 +45,25 @@
   // Nothing holds the page's frames back until a new document has loaded, in Chrome neither, and one that comes before the
   // load gives the document its size. An initial empty document has loaded at once, but its page is laid out only in a task
   // soon after, which such a frame may precede too. So `play` says with its value whether both came first, and has another
-  // try if not: many, as a busy machine is late in most of them.
+  // try if not: many, as a busy machine is late in most of them. The late tries of all cases have a minute together. A
+  // case that is late to the end says so, as its value is of another order, which nobody asked Chrome for.
+  let timeForLateTries = 60000;
   const untilLoadedInTime = async (play) => {
-    let value;
-    for (let i = 0, isInTime = false; i < 30 && !isInTime; i++) {
+    for (let tries = 1; ; tries++) {
+      const start = performance.now();
       work.textContent = "";
-      [value, isInTime] = await play();
+      const [value, isInTime] = await play();
+      if (isInTime) return value;
+      timeForLateTries -= performance.now() - start;
+      if (timeForLateTries < 0) return `the load was late in each of ${tries} tries`;
     }
-    return value;
   };
   const loadsBeforeNextFrame = (element) =>
     new Promise((resolve) => {
+      // A load that takes as long as a frame is late too, even if none came: a Page then takes it that Chrome had one.
+      const start = performance.now();
+      let loaded = start;
+      element.addEventListener("load", () => (loaded = performance.now()), { once: true });
       // Its message comes after that task.
       const channel = new MessageChannel();
       let isAfterTask = false;
@@ -63,7 +71,8 @@
       channel.port2.postMessage(0);
       requestAnimationFrame(() => {
         const page = element.contentDocument;
-        resolve(isAfterTask && page.readyState === "complete" && (!element.srcdoc || page.URL === "about:srcdoc"));
+        resolve(isAfterTask && loaded - start < 16 && page.readyState === "complete" &&
+          (!element.srcdoc || page.URL === "about:srcdoc"));
       });
     });
 
@@ -872,10 +881,11 @@
       const isInTime = loadsBeforeNextFrame(work.lastChild);
       for (let i = 1; i < 5; i++) {
         await frame();
+        if (!(await isInTime)) return [null, false];
         log.push(i);
         if (i === 2) later?.(element);
       }
-      return [log.join(" "), await isInTime];
+      return [log.join(" "), true];
     }));
   const appended = (attributes, listen) => {
     const element = document.createElement(attributes.data ? "object" : "iframe");
