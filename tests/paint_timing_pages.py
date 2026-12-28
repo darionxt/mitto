@@ -5,6 +5,7 @@ tests/data/paint_timing_pages.json. Chrome had the steps from its DevTools Proto
 """
 
 import base64
+import json
 from dataclasses import dataclass, field
 
 from tests.page_fonts import font
@@ -96,24 +97,56 @@ document.body.append(frame);
 _LATE_TEXT = "<script>settled().then(() => add('a', '$TEXT'));</script>"
 _ASK_OTHER_ORIGIN = "await loaded; await pause(800);" + _ASK_FRAME + "return { page: said(), inside };"
 # Whether the frame after one that paints comes behind a task that was posted before anybody asked for the frame. The one
-# that paints takes longer than from one vsync to the next, so another that nobody asked for would come before the task.
+# that paints takes longer than from one vsync to the next, so another that nobody asked for would come right behind it:
+# after the message that it posted itself, and before the task that this one posts. The change comes in a task of its own,
+# as settled() ends within a frame, which would lay it out itself. The text makes the page no longer, as one that gets
+# scrollbars has the next frame come in Chrome.
 _NEXT_FRAME = """await settled();
+const post = (task) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = task;
+  port2.postMessage(0);
+};
 const next = async (change, change_within = () => {}) => {
-  add("n", "AAAA"); change();
+  await pause(0);
+  add("n", "AAAA", "position: absolute; top: 0"); change();
   await new Promise((resolve) => requestAnimationFrame(() => {
-    change_within();
+    change_within(); post(resolve);
     for (const end = performance.now() + 40; performance.now() < end;);
-    setTimeout(resolve);
   }));
   const order = [];
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = () => order.push("task");
-  port2.postMessage(0);
+  post(() => order.push("task"));
   await new Promise((resolve) => requestAnimationFrame(() => resolve(order.push("frame"))));
   await settled();
   return order.join(" ");
 };
 """
+# What only the first layout of an element makes: the trees inside of form controls and details, the copy of a <use>, the
+# boxes of markers and generated content, the parts of a scrollbar, a frame's document. The last ones start an animation,
+# which has the next frame come itself.
+_FIRST_LAYOUTS = {
+    "a text field": "<input value=x>",
+    "a button of a form": "<input type=submit>",
+    "a file input": "<input type=file>",
+    "a text area": "<textarea>x</textarea>",
+    "a select": "<select><option>x</select>",
+    "a list box": "<select size=2><option>x</select>",
+    "a select that the page styles": "<select style='appearance: base-select'><option>x</select>",
+    "details": "<details open><summary>s</summary>x</details>",
+    "details without a summary": "<details open>x</details>",
+    "a copy in SVG": "<svg width=9 height=9><defs><rect id=r width=5 height=5 /></defs><use href=#r /></svg>",
+    "a marker": "<ul><li>x</ul>",
+    "a marker with content": "<style>.m::marker { content: 'm' }</style><ul><li class=m>x</ul>",
+    "generated content": "<q>x</q>",
+    "a first letter": "<style>.f::first-letter { color: red }</style><p class=f>xy</p>",
+    "a scrollbar": "<div style='overflow: scroll; height: 50px'><p style='height: 90px'></div>",
+    "a scrollbar that the page styles": "<style>.s { overflow: scroll; height: 50px } .s::-webkit-scrollbar { width: 9px }"
+    "</style><div class=s><p style='height: 90px'></div>",
+    "a frame": "<iframe></iframe>",
+    "an animation": "<style>@keyframes k { to { width: 9px } }</style><p style='animation: k 1ms'>x</p>",
+    "a transition from a starting style": "<style>.t { transition: width 1ms; width: 9px; @starting-style { width: 0 } }"
+    "</style><p class=t>x</p>",
+}
 _FRAME = "<iframe src=/frame style='position: absolute; $STYLE'></iframe>"
 _TELL_BOTH = _ASK_FRAME + "return { page: said(), inside };"
 # Holds the page's load until it has painted something, and 300 ms more.
@@ -481,13 +514,13 @@ return [await next(() => {}), await next(() => { a.style.color = "red"; }), awai
 return [await next(() => {}), await next(() => { inside.style.color = "red"; }), heard.element.length];""",
         frame=_TEXT,
     ),
-    # A text field gets what is inside it with its first style, here within the frame.
-    "a_task_before_the_next_frame_after_text_fields": PaintedPage(
-        _TEXT,
+    "a_task_before_the_next_frame_after_first_layouts": PaintedPage(
+        _TEXT + "<div id=box></div>",
         _NEXT_FRAME
-        + """const orders = [];
-for (let i = 0; i < 4; ++i) orders.push(await next(() => document.body.append(document.createElement("input"))));
-return [...orders, heard.element.length];""",
+        + f"""const box = document.getElementById("box"); const orders = {{}};
+for (const [name, markup] of Object.entries({json.dumps(_FIRST_LAYOUTS)}))
+  orders[name] = await next(() => {{ box.innerHTML = markup; }});
+return orders;""",
     ),
     "a_task_before_the_next_frame_after_changes_within_one": PaintedPage(
         _TEXT,
@@ -496,13 +529,6 @@ return [...orders, heard.element.length];""",
 for (const change of [() => { a.style.color = a.style.color ? "" : "red"; }, () => add("b", "AAAA"),
                       () => getSelection().selectAllChildren(a), () => document.body.append(document.createElement("input"))])
   for (let i = 0; i < 2; ++i) orders.push(await next(() => {}, change));
-return [...orders, heard.element.length];""",
-    ),
-    "a_task_before_the_next_frame_after_new_frames": PaintedPage(
-        _TEXT,
-        _NEXT_FRAME
-        + """const orders = [];
-for (let i = 0; i < 4; ++i) orders.push(await next(() => document.body.append(document.createElement("iframe"))));
 return [...orders, heard.element.length];""",
     ),
     "a_white_page": PaintedPage("<style>body { background: white }</style>"),
