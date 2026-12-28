@@ -16845,6 +16845,8 @@ Files:
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
   native/dom/presentational_hints.cc
+  native/dom/progress_shadow_element.cc
+  native/dom/progress_shadow_element.h
   native/dom/radio_input_type.h
   native/dom/range_input_type.cc
   native/dom/range_input_type.h
@@ -16854,6 +16856,8 @@ Files:
   native/dom/search_input_type.h
   native/dom/serialized_script_value.cc
   native/dom/serialized_script_value.h
+  native/dom/slider_thumb_element.cc
+  native/dom/slider_thumb_element.h
   native/dom/slot_assignment.cc
   native/dom/slot_assignment.h
   native/dom/style_resolver.cc
@@ -17065,6 +17069,7 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
 Copyright (C) 2011,2012 Google Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
 Copyright (C) 2013, Intel Corporation
@@ -19809,6 +19814,8 @@ Files:
   native/layout/box_fragment_painter.h
   native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
+  native/layout/forms/form_control_sizes.cc
+  native/layout/forms/form_control_sizes.h
   native/layout/forms/layout_text_control.cc
   native/layout/forms/layout_text_control.h
   native/layout/geometry/contoured_border_geometry.cc
@@ -23857,6 +23864,8 @@ Files of mitto:
   native/layout/box_fragment_painter.h
   native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
+  native/layout/forms/form_control_sizes.cc
+  native/layout/forms/form_control_sizes.h
   native/layout/forms/layout_text_control.cc
   native/layout/forms/layout_text_control.h
   native/layout/geometry/contoured_border_geometry.cc

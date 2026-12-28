@@ -35,7 +35,7 @@
 
 namespace mitto {
 
-class HTMLSpanElement final : public HTMLElement {
+class HTMLSpanElement : public HTMLElement {
  public:
   static HTMLSpanElement* Create(Document& document);
 

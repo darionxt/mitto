@@ -22,15 +22,21 @@
 
 #include "mitto/dom/image_input_type.h"
 
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_image_fallback_helper.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/image_loader.h"
+#include "mitto/dom/mouse_event.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "ui/gfx/geometry/size.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -43,6 +49,38 @@ bool ImageInputType::IsAutoDirectionalityFormAssociated() const {
   return false;
 }
 
+void ImageInputType::CreateShadowSubtree(ShadowRoot& root) {
+  if (!use_fallback_content_) {
+    BaseButtonInputType::CreateShadowSubtree(root);
+    return;
+  }
+  CreateAltTextShadowTree(GetElement());
+}
+
+void ImageInputType::RenewShadowSubtree() {
+  if (HasCreatedShadowSubtree()) {
+    ShadowRoot& root = *GetElement().UserAgentShadowRoot();
+    root.RemoveChildren();
+    CreateShadowSubtree(root);
+  }
+}
+
+void ImageInputType::AdjustStyle(ComputedStyleBuilder& builder) const {
+  if (use_fallback_content_ && GetElement().UserAgentShadowRoot()) {
+    AdjustHostStyleForAltText(GetElement(), builder);
+  }
+}
+
+void ImageInputType::AltAttributeChanged() {
+  UpdateAltText(GetElement());
+}
+
+void ImageInputType::ValueAttributeChanged() {
+  if (!use_fallback_content_) {
+    BaseButtonInputType::ValueAttributeChanged();
+  }
+}
+
 bool ImageInputType::IsFormDataAppendable() const {
   return true;
 }
@@ -51,34 +89,51 @@ void ImageInputType::AppendToFormData(FormData& form_data) const {
   if (!GetElement().IsActivatedSubmit()) {
     return;
   }
-  constexpr int kClickX = 0;
-  constexpr int kClickY = 0;
   const std::u16string* const name = GetElement().FindAttribute(u"name");
   if (!name || name->empty()) {
-    form_data.AppendFromElement(u"x", kClickX);
-    form_data.AppendFromElement(u"y", kClickY);
+    form_data.AppendFromElement(u"x", click_location_.x());
+    form_data.AppendFromElement(u"y", click_location_.y());
     return;
   }
-  form_data.AppendFromElement(base::StrCat({*name, u".x"}), kClickX);
-  form_data.AppendFromElement(base::StrCat({*name, u".y"}), kClickY);
+  form_data.AppendFromElement(base::StrCat({*name, u".x"}),
+                              click_location_.x());
+  form_data.AppendFromElement(base::StrCat({*name, u".y"}),
+                              click_location_.y());
 }
+
+namespace {
+
+// Where in the button the click was, which is 0,0 for click() and for a key.
+gfx::Point ExtractClickLocation(const Event& event) {
+  const Event* const click =
+      event.IsMouseEvent() ? &event : event.UnderlyingEvent();
+  if (!click || !click->IsMouseEvent()) {
+    return gfx::Point();
+  }
+  const MouseEvent& mouse_event = static_cast<const MouseEvent&>(*click);
+  if (!mouse_event.HasPosition()) {
+    return gfx::Point();
+  }
+  return gfx::Point(base::saturated_cast<int>(mouse_event.OffsetX()),
+                    base::saturated_cast<int>(mouse_event.OffsetY()));
+}
+
+}  // namespace
 
 void ImageInputType::HandleDOMActivateEvent(Event& event) {
   if (GetElement().IsDisabledFormControl() || !GetElement().Form()) {
     return;
   }
-  // The click's place, which Blink takes as a mouse event's offsetX and
-  // offsetY, is 0,0 here, as a Page lays nothing out (roadmap, M9), and a
-  // script's click() has none.
   const cppgc::Persistent<HTMLInputElement> element(&GetElement());
+  click_location_ = ExtractClickLocation(event);
   // Event handlers can run.
   element->Form()->PrepareForSubmission(&event, element.Get());
   event.SetDefaultHandled();
 }
 
 std::optional<std::u16string> ImageInputType::ResultForDialogSubmit() const {
-  // The click's place, "x,y".
-  return u"0,0";
+  return base::StrCat({base::NumberToString16(click_location_.x()), u",",
+                       base::NumberToString16(click_location_.y())});
 }
 
 bool ImageInputType::CanBeSuccessfulSubmitButton() const {
@@ -105,8 +160,15 @@ void ImageInputType::OnAttach() {
 }
 
 void ImageInputType::EnsureFallbackContent() {
-  // Its layout object is the alt text's, which loads nothing.
+  if (use_fallback_content_) {
+    return;
+  }
   use_fallback_content_ = true;
+  RenewShadowSubtree();
+  // ReattachFallbackContent(): both its style and the class of its box go by
+  // what it shows. The new box is the alt text's, which loads nothing.
+  style_invalidation::DidChangeStyleOf(GetElement());
+  GetElement().SetNeedsNewBoxes();
 }
 
 void ImageInputType::EnsurePrimaryContent() {
@@ -114,8 +176,10 @@ void ImageInputType::EnsurePrimaryContent() {
     return;
   }
   use_fallback_content_ = false;
-  // ReattachFallbackContent(): a connected one gets a layout object of the
-  // image, which loads it again.
+  RenewShadowSubtree();
+  style_invalidation::DidChangeStyleOf(GetElement());
+  GetElement().SetNeedsNewBoxes();
+  // A connected one gets a layout object of the image, which loads it again.
   if (GetElement().IsConnected()) {
     GetElement().RequestAttach();
   }

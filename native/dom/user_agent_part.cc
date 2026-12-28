@@ -98,10 +98,8 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_select_element.h"
-#include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -141,9 +139,6 @@ bool HasUserAgentPart(const Element& host, PseudoId id) {
   switch (id) {
     case kPseudoIdDetailsContent:
       return host.HasHTMLTagName(u"details");
-    case kPseudoIdFileSelectorButton:
-      return host.HasHTMLTagName(u"input") &&
-             static_cast<const HTMLInputElement&>(host).Type() == u"file";
     case kPseudoIdPickerSelect:
       return host.HasHTMLTagName(u"select") &&
              static_cast<const HTMLSelectElement&>(host).UsesMenuList();
@@ -156,8 +151,6 @@ std::u16string_view ShadowPseudoIdOf(PseudoId id) {
   switch (id) {
     case kPseudoIdDetailsContent:
       return u"details-content";
-    case kPseudoIdFileSelectorButton:
-      return u"-webkit-file-upload-button";
     case kPseudoIdPickerSelect:
       return u"picker(select)";
     default:
@@ -193,12 +186,6 @@ Element* CreateUserAgentPart(Document& document, PseudoId id) {
   switch (id) {
     case kPseudoIdDetailsContent:
       return create(u"slot");
-    case kPseudoIdFileSelectorButton: {
-      Element* const button = create(u"input");
-      button->SetSynchronizedLazyAttribute(QualifiedName{.local_name = u"type"},
-                                           u"button");
-      return button;
-    }
     case kPseudoIdPickerSelect: {
       Element* const picker = create(u"div");
       picker->SetSynchronizedLazyAttribute(

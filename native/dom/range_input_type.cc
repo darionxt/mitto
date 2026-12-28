@@ -35,13 +35,19 @@
 
 #include "base/check.h"
 #include "base/strings/string_util.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_queue_scope.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/platform_locale.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slider_thumb_element.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/style_text_types.h"
 #include "mitto/style/writing_mode_utils.h"
 
@@ -121,6 +127,7 @@ void RangeInputType::SanitizeValueInResponseToMinOrMaxAttributeChange() {
   } else {
     GetElement().SetNonDirtyValue(GetElement().Value());
   }
+  GetElement().UpdateView();
 }
 
 void RangeInputType::StepAttributeChanged() {
@@ -129,6 +136,31 @@ void RangeInputType::StepAttributeChanged() {
   } else {
     GetElement().SetNonDirtyValue(GetElement().Value());
   }
+  GetElement().UpdateView();
+}
+
+void RangeInputType::CreateShadowSubtree(ShadowRoot& root) {
+  Document& document = GetElement().GetDocument();
+  HTMLDivElement* const track = HTMLDivElement::Create(document);
+  track->SetShadowPseudoId(kPseudoSliderTrack);
+  track->SetAttributeWithoutValidation(u"id", kIdSliderTrack);
+  SliderThumbElement* const thumb = SliderThumbElement::Create(document);
+  thumb->SetAttributeWithoutValidation(u"id", kIdSliderThumb);
+  track->ParserAppendChild(thumb);
+  HTMLDivElement* const container = HTMLDivElement::Create(document);
+  container->SetShadowPseudoId(kPseudoSliderContainer);
+  container->ParserAppendChild(track);
+  root.ParserAppendChild(container);
+}
+
+void RangeInputType::UpdateView() {
+  static_cast<SliderThumbElement*>(
+      GetElement().UserAgentShadowRoot()->GetElementById(kIdSliderThumb))
+      ->SetPositionFromValue();
+}
+
+void RangeInputType::AdjustStyle(ComputedStyleBuilder& builder) const {
+  builder.SetInlineBlockBaselineEdge(EInlineBlockBaselineEdge::kBorderBox);
 }
 
 std::u16string RangeInputType::SanitizeValue(

@@ -21,14 +21,24 @@
 
 #include "mitto/dom/file_input_type.h"
 
+#include <utility>
+
 #include "base/check.h"
+#include "base/strings/string_number_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_data.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/file.h"
 #include "mitto/dom/file_list.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_names.h"
 #include "mitto/dom/platform_locale.h"
+#include "mitto/dom/qualified_name.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/style/computed_style.h"
 
 namespace mitto {
 
@@ -98,6 +108,80 @@ void FileInputType::SetValue(const std::u16string&,
   }
 
   file_list_->Clear();
+  GetElement().UpdateView();
+}
+
+void FileInputType::CreateShadowSubtree(ShadowRoot& root) {
+  Document& document = GetElement().GetDocument();
+  HTMLInputElement* const button = HTMLInputElement::Create(document);
+  button->SetAttributeWithoutValidation(u"type", u"button");
+  button->SetAttributeWithoutValidation(u"value", ButtonLabel());
+  button->SetShadowPseudoId(kPseudoFileUploadButton);
+  button->SetAttributeWithoutValidation(u"id", kIdFileUploadButton);
+  if (is_button_disabled_) {
+    button->SetAttributeWithoutValidation(u"disabled", std::u16string());
+  }
+  root.ParserAppendChild(button);
+  root.ParserAppendChild(document.CreateElement(html_names::kXhtmlNamespace,
+                                                std::nullopt, u"span"));
+}
+
+HTMLInputElement* FileInputType::UploadButton() const {
+  return HasCreatedShadowSubtree()
+             ? static_cast<HTMLInputElement*>(
+                   GetElement().UserAgentShadowRoot()->GetElementById(
+                       kIdFileUploadButton))
+             : nullptr;
+}
+
+void FileInputType::DisabledAttributeChanged() {
+  const bool was_disabled =
+      std::exchange(is_button_disabled_, GetElement().IsDisabledFormControl());
+  HTMLInputElement* const button = UploadButton();
+  if (!button || is_button_disabled_ == was_disabled) {
+    return;
+  }
+  if (is_button_disabled_) {
+    button->SetAttributeWithoutValidation(u"disabled", std::u16string());
+  } else {
+    button->RemoveAttribute(QualifiedName{.local_name = u"disabled"});
+  }
+}
+
+void FileInputType::MultipleAttributeChanged() {
+  if (HTMLInputElement* const button = UploadButton()) {
+    button->SetAttributeWithoutValidation(u"value", ButtonLabel());
+  }
+}
+
+std::u16string FileInputType::ButtonLabel() const {
+  return Locale::DefaultLocale().QueryString(
+      GetElement().FindAttribute(u"multiple")
+          ? Locale::StringId::kMultipleFilesButtonLabel
+          : Locale::StringId::kFileButtonLabel);
+}
+
+std::u16string FileInputType::FileStatusText() const {
+  Locale& locale = Locale::DefaultLocale();
+  if (file_list_->IsEmpty()) {
+    return locale.QueryString(Locale::StringId::kFileNoFileLabel);
+  }
+  if (file_list_->Length() == 1) {
+    // LayoutTheme::DisplayNameForFile().
+    return file_list_->Item(0)->Name();
+  }
+  return locale.QueryString(Locale::StringId::kFileMultipleUpload,
+                            locale.ConvertToLocalizedNumber(
+                                base::NumberToString16(file_list_->Length())));
+}
+
+void FileInputType::UpdateView() {
+  GetElement().UserAgentShadowRoot()->LastChild()->SetTextContent(
+      FileStatusText());
+}
+
+void FileInputType::AdjustStyle(ComputedStyleBuilder& builder) const {
+  builder.SetShouldIgnoreOverflowPropertyForInlineBlockBaseline();
 }
 
 bool FileInputType::SetFiles(FileList* files) {
@@ -121,6 +205,7 @@ bool FileInputType::SetFiles(FileList* files) {
   }
 
   file_list_ = files;
+  GetElement().UpdateView();
   return files_changed;
 }
 

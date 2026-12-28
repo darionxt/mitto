@@ -95,6 +95,8 @@ class HTMLElement : public Element {
   void SetTranslate(bool value);
   // "true", in any case, and a link with href and an image by default.
   virtual bool Draggable() const;
+  // The alternative text of an image or an image button, null for none.
+  virtual std::optional<std::u16string> AltText() const;
   void SetDraggable(bool value);
   // The spellcheck attribute of this element or the nearest ancestor that
   // says "true", "" or "false", and true for none, as Chrome's default is.

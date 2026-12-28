@@ -199,6 +199,7 @@
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/selector_checker.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_adjuster.h"
@@ -310,7 +311,7 @@ class ElementContext final : public StyleResolverState::ElementContext {
                appearance);
   }
   bool IsFileSelectorButton() const override {
-    return part_ && part_->id == kPseudoIdFileSelectorButton;
+    return element_.ShadowPseudoId() == kPseudoFileUploadButton;
   }
 
   const Node* Document() const override { return &engine_.GetDocument(); }
@@ -1087,7 +1088,7 @@ void ApplyBaseStyle(Element& element,
   // `display` that is adjusted already.
   ComputedStyleBuilder& builder = state.builder();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
-  AdjustComputedStyle(element, part, state);
+  AdjustComputedStyle(element, state);
 }
 
 // CanStartTransitions() of StyleResolver::ApplyAnimatedStyle(). Most styles
@@ -1236,7 +1237,7 @@ enum class AnimatedStyle {
   }
   if (!interpolations.empty()) {
     cascade.ApplyInterpolations(*base_style, interpolations);
-    AdjustComputedStyle(element, /*part=*/nullptr, state);
+    AdjustComputedStyle(element, state);
     builder.SetBaseStyle(base_style);
   }
   // Element::RecalcOwnStyle()
@@ -1659,7 +1660,8 @@ bool TakesBoxOfPseudoElement(const Element& element,
   // are elements in Chrome, are within the control's own.
   if (pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdScrollMarker ||
       HasUserAgentPart(element, pseudo_id) ||
-      (pseudo_id == kPseudoIdPlaceholder &&
+      ((pseudo_id == kPseudoIdPlaceholder ||
+        pseudo_id == kPseudoIdFileSelectorButton) &&
        element.GetStyledPseudoElement(pseudo_id))) {
     return true;
   }
