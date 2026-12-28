@@ -118,6 +118,12 @@ Frame* FindLocalFrameAt(Frame& local_root, const gfx::PointF& position) {
   return found;
 }
 
+// The handler of the document in `frame`, or null if it has none yet.
+EventHandler* EventHandlerOf(const Frame& frame) {
+  const Document* const document = event_handling_util::DocumentOf(frame);
+  return document ? document->ExistingEventHandler() : nullptr;
+}
+
 // The frames whose processes hold `local_root` and those around it, the
 // innermost first, as the browser process has its views.
 std::vector<Frame*> LocalRootsAround(Frame& local_root) {
@@ -378,18 +384,29 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   std::ranges::copy_if(events, std::back_inserter(raw_updates),
                        &GivesRawUpdate);
   DispatchRoutedEvents(raw_updates, /*is_raw_update=*/true);
-  DispatchRoutedEvents(events, /*is_raw_update=*/false);
-  // Dispatch the contextmenu event regardless of if the click was swallowed. On
-  // Windows, it comes on mouse up.
   const RoutedEvent& routed = events.back();
+  const EventHandler* const routed_handler =
+      routed.local_root ? EventHandlerOf(*routed.local_root) : nullptr;
+  const bool is_captured =
+      routed_handler && routed_handler->HasEmbeddedObjectWithMouse();
+  DispatchRoutedEvents(events, /*is_raw_update=*/false);
+  if (EventHandler* const top_handler = EventHandlerOf(*top_);
+      top_handler && event.type == WebMouseEvent::Type::kMouseUp) {
+    // RenderWidgetHostViewAura::OnCaptureLost(): the window no longer has the
+    // mouse. Only the topmost frame's process is told, wherever the event went.
+    top_handler->MouseCaptureLost();
+  }
   if (IsDragging()) {
     // One of the moves that waited has begun it.
     system_drag_.HandleMouseEvent(event);
     return;
   }
+  // Dispatch the contextmenu event regardless of if the click was swallowed. On
+  // Windows, it comes on mouse up, but none for an event that an embedded
+  // object had captured.
   if (event.type == WebMouseEvent::Type::kMouseUp &&
       event.button == WebPointerProperties::Button::kRight &&
-      routed.local_root) {
+      routed.local_root && !is_captured) {
     MouseContextMenu(*routed.local_root, std::get<WebMouseEvent>(routed.event));
   }
 }

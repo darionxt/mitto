@@ -169,6 +169,13 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events);
 
+  // Of the topmost document of a process: whether an <object> or an <embed> has
+  // the mouse, and WebFrameWidgetImpl::MouseCaptureLost(), which ends that.
+  bool HasEmbeddedObjectWithMouse() const {
+    return !!embedded_object_with_mouse_;
+  }
+  void MouseCaptureLost() { embedded_object_with_mouse_ = nullptr; }
+
   // A task that soon looks which elements the mouse is over, and tells them
   // without an event, unless a move comes first.
   void ScheduleHoverStateUpdate();
