@@ -1251,6 +1251,7 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
           std::max(marks.descendants_outdated_from, outdated_from);
     }
   }
+  const bool has_own_change = marks.is_outdated && !marks.is_only_animated;
   if (!IsOnlyOutdatedByMarks(element, parent)) {
     marks.is_only_animated = false;
   } else if (!marks.is_outdated) {
@@ -1271,6 +1272,7 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
           ? element.LastComputedStyle()
           : nullptr;
   element.SetComputedStyle(RecalcStyle(element), version_);
+  marks.has_own_new_style |= has_own_change;
   ++made_style_count_;
   const ComputedStyle& style = *element.LastComputedStyle();
   element.DidRecalcStyle(style);

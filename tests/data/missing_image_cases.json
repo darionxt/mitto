@@ -1,0 +1,29 @@
+{
+ "chrome": "157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "cases": {
+  "nothing": "1 1 1 1, then 0 0 0 0",
+  "a sheet of another frame": "1 1 1 1, then 0 0 0 0",
+  "a sheet of the page around": "1 1 1 1, then 0 0 0 0",
+  "a new document in another frame": "1 1 1 1, then 0 0 0 0",
+  "a sheet for nothing": "1 1 1 1, then 0 0 0 0",
+  "a sheet for another element": "1 1 1 1, then 0 0 0 0",
+  "a sheet for the elements": "1 1 1 1, then 0 1 1 1",
+  "a sheet for every element": "1 1 1 1, then 0 1 1 1",
+  "a rule for another element": "1 1 1 1, then 0 0 0 0",
+  "a sheet for another element turned off": "1 1 1 1, then 0 0 0 0",
+  "a font face": "1 1 1 1, then 0 0 0 0",
+  "another element's color": "1 1 1 1, then 0 0 0 0",
+  "the elements' color": "1 1 1 1, then 0 1 1 1",
+  "a class that a rule without a value is for": "1 1 1 1, then 0 1 1 0",
+  "a class that no rule is for": "1 1 1 1, then 0 0 0 0",
+  "the color of what is around": "1 1 1 1, then 0 1 1 1",
+  "the font size of what is around": "1 1 1 1, then 0 1 1 1",
+  "the width of what is around": "1 1 1 1, then 0 0 0 0",
+  "another element": "1 1 1 1, then 0 0 0 0",
+  "another text": "1 1 1 1, then 0 0 0 0",
+  "the language": "1 1 1 1, then 0 1 1 1",
+  "the target": "1 1 1 1, then 0 0 0 0",
+  "the frame's width": "1 1 1 1, then 0 0 0 0",
+  "another answer of a media query": "1 1 1 1, then 0 0 0 0"
+ }
+}

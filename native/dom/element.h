@@ -806,6 +806,9 @@ class Element : public Node {
     // ElementAnimations::IsAnimationStyleChange(): whether that is only because
     // of what animates it.
     bool is_only_animated = false;
+    // Whether the element has got a style for a change of its own that the box
+    // tree has not seen yet.
+    bool has_own_new_style = false;
     // Whether the element has been out of the tree since it got its style, from
     // which no transition starts then.
     bool has_left_tree = false;
