@@ -248,7 +248,7 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void RebuildOpenHiddenContent();
   // The next Update() is only for what a frame's snapshots have changed, for
   // which Blink shuts nothing: what is open now is to open again after it.
-  void KeepHiddenContentOpen() { kept_open_ = opened_.ToVector(); }
+  void KeepHiddenContentOpen();
   // Opens that, as OpenHiddenContentAround() does, but not what is in content
   // that is hidden since.
   bool OpenKeptHiddenContent();

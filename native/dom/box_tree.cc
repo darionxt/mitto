@@ -589,6 +589,10 @@ bool BoxTree::OpenContentOf(Element& element, const ComputedStyle& style) {
   return true;
 }
 
+void BoxTree::KeepHiddenContentOpen() {
+  kept_open_ = opened_.ToVector();
+}
+
 bool BoxTree::OpenKeptHiddenContent() {
   bool did_open = false;
   for (const cppgc::Member<Element>& element : std::exchange(kept_open_, {})) {
