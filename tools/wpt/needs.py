@@ -2,18 +2,59 @@
 
 This is darionxt/mitto#260's scan. It reads text, so it finds a need a little too often: a test that only mentions
 `getComputedStyle()` in a branch it never takes counts as needing layout. It only labels the differences that a test
-has, and decides nothing about whether the test runs, except for testdriver.js, which the manifest names.
+has, and decides nothing about whether the test runs, except for testdriver.js, which the manifest or the test itself
+names, and for what a test asks of the browser through it.
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Sequence
 from pathlib import Path
 
-__all__ = ["TESTDRIVER", "needs_of"]
+__all__ = ["CLIPBOARD", "TESTDRIVER", "needs_of"]
 
 TESTDRIVER = "testdriver"
 """What a test needs when it drives the browser through testdriver.js: input and other automation, which no recording
 of Chrome here gives either. Such a test does not run."""
+
+CLIPBOARD = "clipboard"
+"""What a test needs when it copies, cuts or pastes. Only a headless Chrome, which has a clipboard of its own, may run it:
+a windowed one has the machine's."""
+
+_DRIVEN = {
+    CLIPBOARD: re.compile(
+        r"clipboard|execCommand\(\s*['\"](?:copy|cut|paste)|\bsend(?:Copy|Cut|Paste)\w*ShortcutKey|['\"](?:cut|paste)['\"]|"
+        r"deleteByCut|insertFromPaste|\w \+ ['\"][cvx]['\"]",
+        re.IGNORECASE,
+    ),
+    "touch": re.compile(
+        r"\btouch\w*InTarget\w*\(|touch_(?:scroll|drag)\w*\(|clickInTarget\(\s*['\"]touch|input_source\s*=\s*['\"]touch|"
+        r"\[\s*['\"]touch['\"]\s*,|=== ['\"]touch['\"]\)|addPointer\([^)]*,\s*['\"]touch['\"]|pointerType\s*[:=]\s*['\"]touch['\"]|"
+        r"['\"]touch['\"]\s*\)\s*\.pointer|resources/touching\.js|\bpinch_zoom_action\(|\bpinchZoomIn\(|"
+        r"(?:interactAndObserve\(['\"](?:key|fling-tap|tap)|interactionCount_test\(['\"]tap)['\"]"
+    ),
+    "pen": re.compile(
+        r"addPointer\([^)]*,\s*['\"]pen['\"]|pointerType\s*[:=]\s*['\"]pen['\"]|['\"]pen['\"]\s*\)\s*\.pointer"
+    ),
+    "accessibility tree": re.compile(r"test_driver\.get_computed_(?:label|role)\(|\bAriaUtils\.verify\w+\("),
+    "protocol handler": re.compile(r"\bset_rph_registration_mode\("),
+    "window state": re.compile(r"\b(?:minimize_window|set_window_rect|window_state_context)\("),
+    "permission": re.compile(r"test_driver\.set_permission\("),
+}
+"""What a test asks of the browser through testdriver.js, as the test itself says, since the helpers of many tests hold
+more than each of them calls."""
+
+_OPENS_TEXT_FRAGMENTS = frozenset(
+    {
+        "html/editing/the-hidden-attribute/beforematch-scroll-to-text-fragment.html",
+        "html/editing/the-hidden-attribute/hidden-until-found-text-fragment.html",
+        "html/rendering/the-details-element/auto-expand-details-text-fragment.html",
+    }
+)
+"""The tests that wait for a window which opens at a text fragment to find its text. No Page looks for it, and they ask the
+server whether it has without a pause: one of them uses up a machine's ports in ten seconds, and other tests then fail."""
+
+_POINTERS = ("mouse", "touch", "pen")
+_POINTER_VARIANT = re.compile(rf"\b({'|'.join(_POINTERS)})\b")
 
 _SCANNED = {
     "layout": re.compile(
@@ -43,17 +84,31 @@ data, such as editing's, and an animation's `play()` is no media's."""
 _SCRIPT_ELEMENT = re.compile(r"<script\b.*?</script\s*>", re.IGNORECASE | re.DOTALL)
 _MARKUP = (".html", ".htm", ".xhtml", ".xht", ".svg")
 
+_TESTDRIVER_SCRIPT = "/resources/testdriver.js"
+
+_TOP_NAVIGATIONS = "html/browsers/browsing-the-web/navigating-across-documents"
+_OPENS_DRIVING_PAGES = frozenset(
+    {
+        f"{_TOP_NAVIGATIONS}/cross-origin-top-navigation-without-user-activation-nested.window.js",
+        f"{_TOP_NAVIGATIONS}/cross-origin-top-navigation-without-user-activation.window.js",
+        f"{_TOP_NAVIGATIONS}/same-origin-top-navigation-without-user-activation.window.js",
+    }
+)
+"""The tests that do not name testdriver.js, but open a page that calls it, itself or in a frame."""
+
 _SCRIPT_SRC = re.compile(r"<script[^>]*\bsrc\s*=\s*['\"]?([^'\" >]+)", re.IGNORECASE)
 
 
-def needs_of(root: Path, source: str, scripts: Iterable[str], testdriver: bool) -> list[str]:
+def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, query: str = "") -> list[str]:
     """What a test needs that a Page cannot give in M8, in a fixed order.
 
     Args:
         root: The root of web-platform-tests.
         source: The test's file, from the root, such as "dom/nodes/Node-textContent.html".
         scripts: The scripts that its `// META: script=` lines include.
-        testdriver: Whether the manifest says that it uses testdriver.js.
+        testdriver: Whether the manifest says that it uses testdriver.js, which it knows of markup alone. A test that is
+            a script says so in `scripts`, and a few open a page that uses it.
+        query: The query of its address, which may name the one pointer that this variant of the test uses.
     """
     text = _read(root / source)
     parts = [text]
@@ -62,12 +117,27 @@ def needs_of(root: Path, source: str, scripts: Iterable[str], testdriver: bool) 
         if local is not None:
             parts.append(_read(root / local))
     whole = "\n".join(parts)
+    testdriver = testdriver or _TESTDRIVER_SCRIPT in scripts or source in _OPENS_DRIVING_PAGES
     found = [TESTDRIVER] if testdriver else []
     markup = _SCRIPT_ELEMENT.sub("", text) if source.endswith(_MARKUP) else ""
     for need, pattern in _SCANNED.items():
         if pattern.search(whole) or (need == "media" and _MEDIA_ELEMENT.search(markup)):
             found.append(need)
+    if testdriver:
+        found += _asked_of_the_browser(text, query)
+        if source in _OPENS_TEXT_FRAGMENTS:
+            found.append("text fragment")
     return found
+
+
+def _asked_of_the_browser(text: str, query: str) -> list[str]:
+    """What a test that drives the browser asks of it, in a fixed order."""
+    variants = _POINTER_VARIANT.findall(query.lower())
+    return [
+        need
+        for need, pattern in _DRIVEN.items()
+        if (need in variants if variants and need in _POINTERS else pattern.search(text))
+    ]
 
 
 def _local_script(src: str, source: str) -> str | None:

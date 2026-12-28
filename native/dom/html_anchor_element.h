@@ -113,6 +113,8 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
       Event& event,
       EventDispatchHandlingState* state) override;
   void DefaultEventHandler(Event& event) override;
+  // Element's: an editable link, as in an editor, is never :active.
+  void SetActive(bool active) override;
 
   // Element's and Node's: a link of rel=expect that waits for the link's
   // name, as the indicated part of a URL may be an a or area of that name,
@@ -135,8 +137,11 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
   ResolvedURL Url() const override;
   void SetUrl(const ResolvedURL& url) override;
   std::u16string Input() const override;
-  // Whether `event` follows the link: a click of a mouse event at a link.
+  // Whether `event` follows the link: a click of a mouse event at a live link.
   bool IsLinkClick(const Event& event) const;
+  // Whether it can be followed: it has href and is not editable, since a click
+  // on a link in an editor puts the caret there.
+  bool IsLiveLink() const;
   // HandleClick(): pings what the ping attribute names, and follows the link
   // that a click activated.
   void HandleClick(Event& event);

@@ -1303,9 +1303,15 @@ class Page:
         """
         self._play(self._typist.paste(text), timeout)
 
-    def _perform_actions(self, sources: Sequence[Mapping[str, object]], *, timeout: float | None = None) -> None:
-        """Play the input sources of WebDriver's Perform Actions, tick by tick, as ChromeDriver does, and block until the
-        last tick is over, for the tests that drive a browser through it.
+    def _perform_actions(
+        self,
+        sources: Sequence[Mapping[str, object]],
+        *,
+        popup: "PagePopup | None" = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Play the input sources of WebDriver's Perform Actions in this Page's window, or in a `popup` of it, tick by tick,
+        as ChromeDriver does, and block until the last tick is over, for the tests that drive a browser through it.
 
         Raises:
             ValueError: If the actions are not WebDriver's, press a key that no US keyboard has, or have a selector that is
@@ -1319,17 +1325,18 @@ class Page:
                 played then is not.
         """
         steps = self._typist.perform(sources, self._scale)
+        window = OWN_WINDOW if popup is None else popup._record.number  # pyright: ignore[reportPrivateUsage]
         answer: object = None
-        with self._using_hands(timeout, OWN_WINDOW, alone=True) as result_of:
+        with self._using_hands(timeout, window, alone=True) as result_of:
             while True:
                 try:
                     step = steps.send(answer)
                 except StopIteration:
                     return
                 if isinstance(step, str):
-                    start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
+                    start = functools.partial(self._native.evaluate, step, window)
                 else:
-                    start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
+                    start = functools.partial(self._native.play_input, step, window, after=False)
                 answer = outcome_of(result_of(start))
 
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:

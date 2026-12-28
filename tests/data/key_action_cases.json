@@ -52,6 +52,7 @@
   "Enter on a link": "down:a click:a up:a | at a, #there",
   "Space on a link": "down:a press:a up:a | at a, no hash",
   "Enter on a link that a listener keeps from its keydown": "down:a up:a | at a, no hash",
+  "Enter on a link that is editable": "down:a press:a beforeinput:a up:a | at a, no hash",
   "Enter on an anchor that is no link": "down:a press:a up:a | at a",
   "Enter on the child of a link": "down:a press:a up:a | at a, no hash",
   "Enter held on a link": "down:a click:a down:a press:a up:a | at a, #there",
@@ -206,6 +207,12 @@
   "Enter in a search field of a form": "down:a press:a beforeinput:a submit:f search:a up:a | at a",
   "Enter in a search field that is read-only": "down:a press:a search:a up:a | at a",
   "a canceled keypress of Enter in a search field": "down:a press:a up:a | at a",
-  "a button is active in quirks mode": " | at f, BackCompat button:active .c:active :active.c #b:active :focus:active :active:focus :is(:active) body button:active"
+  "a button is active in quirks mode": " | at f, BackCompat button:active .c:active :active.c #b:active :focus:active :active:focus :is(:active) body button:active",
+  "Tab through a shadow tree in a popover": "up:host(host/s1) up:last(last) up:after(after) | at after",
+  "Shift+Tab through a shadow tree in a popover": "up:last(last) up:host(host/s1) up:source(source) | at source",
+  "Tab through a slot in a popover": "up:a(a) up:last(last) up:after(after) | at after",
+  "Shift+Tab through a slot in a popover": "up:last(last) up:a(a) up:source(source) | at source",
+  "Tab through a details in a popover": "up:s(s) up:last(last) up:after(after) | at after",
+  "Shift+Tab through a details in a popover": "up:last(last) up:s(s) up:source(source) | at source"
  }
 }

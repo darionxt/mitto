@@ -190,7 +190,7 @@ void HTMLAnchorElementBase::RunActivationBehaviorBeforeDOMActivate(
 
 void HTMLAnchorElementBase::DefaultEventHandler(Event& event) {
   if (IsFocused() && KeyboardEvent::IsEnterKeyKeydownEvent(event) &&
-      FindAttribute(u"href")) {
+      IsLiveLink()) {
     event.SetDefaultHandled();
     DispatchSimulatedClick(event);
     return;
@@ -206,8 +206,19 @@ void HTMLAnchorElementBase::DefaultEventHandler(Event& event) {
 
 bool HTMLAnchorElementBase::IsLinkClick(const Event& event) const {
   // AnchorElementUtils::IsLinkClick() and IsLiveLink(): a click of the left or
-  // the middle button at a link.
-  return MouseEvent::IsLinkClick(event) && FindAttribute(u"href");
+  // the middle button at a link that can be followed.
+  return MouseEvent::IsLinkClick(event) && IsLiveLink();
+}
+
+bool HTMLAnchorElementBase::IsLiveLink() const {
+  return FindAttribute(u"href") && !IsEditable(*this);
+}
+
+void HTMLAnchorElementBase::SetActive(bool active) {
+  if (active && IsEditable(*this)) {
+    return;
+  }
+  HTMLElement::SetActive(active);
 }
 
 namespace {
@@ -557,8 +568,7 @@ const bindings::WrapperTypeInfo* HTMLAnchorElement::GetWrapperTypeInfo() const {
 }
 
 Element::FocusableState HTMLAnchorElementBase::SupportsFocus() const {
-  // IsLink().
-  if (FindAttribute(u"href") && !IsEditable(*this)) {
+  if (IsLiveLink()) {
     return FocusableState::kFocusable;
   }
   return HTMLElement::SupportsFocus();

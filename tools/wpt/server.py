@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -42,6 +43,15 @@ HOST_RESOLVER_RULES = "MAP nonexistent.*.test ^NOTFOUND, MAP *.test 127.0.0.1, M
 """How wptrunner sends the test names to loopback."""
 
 _REPORTER = Path(__file__).parent / "reporter"
+
+_DRIVER = (
+    "resources/testdriver.js",
+    "tools/wptrunner/wptrunner/executors/message-queue.js",
+    "tools/wptrunner/wptrunner/testdriver-extra.js",
+)
+"""What wptrunner serves as /resources/testdriver.js, one after the other: the script itself, whose actions do nothing, the
+queue of the test's window, and what puts each action into it for the runner (tools/wpt/driving.py)."""
+
 _START_SECONDS = 60.0
 _SERVE = """
 import sys
@@ -122,6 +132,7 @@ class WptServer:
         if taken := ports_in_use(sorted(waiting)):
             raise ServerError(f"ports {taken} are in use, such as by the server of a run that was killed")
         self.results.mkdir(parents=True, exist_ok=True)
+        self._write_driver()
         config = self.results / "config.json"
         config.write_text(json.dumps(self._config(), indent=2), encoding="utf-8")
         log = (self.results / "server.log").open("wb")
@@ -190,6 +201,12 @@ class WptServer:
             # A file that the server is still writing reads as nothing yet.
             return None
 
+    def _write_driver(self) -> None:
+        """Write the testdriver.js that tests get, with the headers of the root's own."""
+        parts = [self._root / part for part in _DRIVER]
+        (self.results / "testdriver.js").write_bytes(b"\n".join(part.read_bytes() for part in parts))
+        shutil.copyfile(parts[0].with_name("testdriver.js.headers"), self.results / "testdriver.js.headers")
+
     def _config(self) -> dict[str, Any]:
         return {
             "browser_host": BROWSER_HOST,
@@ -199,6 +216,7 @@ class WptServer:
             "ports": PORTS,
             "aliases": [
                 {"url-path": "/resources/testharnessreport.js", "local-dir": str(_REPORTER)},
+                {"url-path": "/resources/testdriver.js", "local-dir": str(self.results.resolve())},
                 {"url-path": "/mitto/", "local-dir": str(_REPORTER)},
             ],
             "logging": {"level": self._log_level, "suppress_handler_traceback": False},

@@ -9,9 +9,13 @@ emulated, since only one window of the screen has the system's. At that size few
 cascaded, each with a corner that no other covers: Chrome hides only a window that something covers wholly, and a hidden
 page runs its timers late and no animation frames. A window whose Chrome hangs or ends, or whose page a test left
 hanging, gets a new Chrome, so that one test does not cost a recording of an hour.
+
+A test that copies or pastes would do so with the machine's own clipboard, so those run apart from the others, in Chromes
+without windows, whose clipboard is their own, on a screen like the recording's.
 """
 
 import contextlib
+import ctypes
 import itertools
 import json
 import platform
@@ -19,10 +23,11 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
-from collections.abc import Generator, Iterable
+from collections.abc import Generator, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -30,13 +35,17 @@ from types import TracebackType
 from typing import Any, Self, cast
 
 from websockets.exceptions import WebSocketException
-from websockets.sync.client import ClientConnection, connect
+from websockets.sync.client import connect
 
+from tools.wpt.debugging import ANSWER_SECONDS, ChromeError, Connection, NoAnswerError, RefusedError
 from tools.wpt.display import Display, machine_with
+from tools.wpt.driving import Driver
+from tools.wpt.driving_chrome import ChromeWindow
 from tools.wpt.files import WPT_ROOT
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer, ports_in_use
+from tools.wpt.tests import clipboard_tests, driving_tests
 
 __all__ = [
     "CONTENTS",
@@ -61,8 +70,11 @@ _RECORDING_FLAGS = (
     f"--ignore-certificate-errors-spki-list={SPKI}",
     f"--host-resolver-rules={HOST_RESOLVER_RULES}",
     "--no-proxy-server",
+    "--allow-pre-commit-input",
 )
-"""What a start at a case page adds: the server's certificate and names, and no proxy."""
+"""What a start at a test adds: the server's certificate and names, no proxy, and input from the page's start, as
+ChromeDriver starts Chrome. Without the last, Chrome drops clicks, keys and wheel turns until it shows a page's first
+contents, or for half a second if the page has none to show, and tests that send theirs at once wait for them in vain."""
 
 _SETTINGS = "chrome://settings/"
 _SEND = "(await import('chrome://resources/js/cr.js')).sendWithPromise"
@@ -98,7 +110,6 @@ _DISPLAY_SCRIPT = (
 _SEED_SECONDS = 360.0
 _START_SECONDS = 60.0
 _STOP_SECONDS = 30.0
-_ANSWER_SECONDS = 30.0
 _REQUEST_SECONDS = 15.0
 _POLL_SECONDS = 0.05
 _READ_SECONDS = 5.0
@@ -106,18 +117,6 @@ _RESIZE_POLL_SECONDS = 0.25
 _PROGRESS_EVERY = 500
 _HIDDEN_RETRIES = 2
 """How many times a test that reported from a hidden page runs again, in whichever window is free."""
-
-
-class ChromeError(Exception):
-    """Chrome did not start, did not get its variations seed, or did not answer."""
-
-
-class _RefusedError(ChromeError):
-    """Chrome answered a command with an error, as for a page that is gone."""
-
-
-class _NoAnswerError(ChromeError):
-    """Chrome, or a page in it, did not answer a command in time."""
 
 
 def wait_for_seed(executable: Path, user_data_directory: Path) -> str:
@@ -176,66 +175,41 @@ def _save_window_place(user_data_directory: Path, tile: Tile) -> None:
     file.write_text(json.dumps(preferences), encoding="utf-8")
 
 
-class _Connection:
-    """A connection to a browser's debugging port: its commands, one at a time, and the events between them."""
+def _screen_flags(display: Display) -> tuple[str, str]:
+    """What starts Chrome without windows, on a screen that its pages see as a display, whose switch is in the screen's
+    own pixels."""
+    left, top, width, height = display.work_area
+    insets = {
+        "workAreaLeft": left,
+        "workAreaTop": top,
+        "workAreaRight": display.screen[0] - left - width,
+        "workAreaBottom": display.screen[1] - top - height,
+    }
+    ratio = display.device_pixel_ratio
+    size = "x".join(str(round(side * ratio)) for side in display.screen)
+    area = " ".join(f"{name}={round(inset * ratio)}" for name, inset in insets.items())
+    return "--headless", f"--screen-info={{{size} devicePixelRatio={ratio:g} {area}}}"
 
-    def __init__(self, socket: ClientConnection) -> None:
-        self._socket = socket
-        self._calls = itertools.count(1)
-        self._events: list[dict[str, Any]] = []
 
-    def call(
-        self, method: str, *, session: str | None = None, seconds: float = _ANSWER_SECONDS, **params: object
-    ) -> dict[str, Any]:
-        """Send a command, to a session's page if it names one, and return its answer.
-
-        Raises:
-            ChromeError: Chrome answered with an error, or not in time, or it ended.
-        """
-        call = next(self._calls)
-        command: dict[str, object] = {"id": call, "method": method, "params": params}
-        if session is not None:
-            command["sessionId"] = session
-        try:
-            self._socket.send(json.dumps(command))
-        except WebSocketException as error:
-            raise ChromeError(f"{method}: {error}") from error
-        deadline = time.monotonic() + seconds
-        while (answer := self._receive(deadline)) is not None:
-            if answer.get("id") == call:
-                if "error" in answer:
-                    raise _RefusedError(f"{method}: {answer['error']}")
-                return cast(dict[str, Any], answer.get("result", {}))
-        raise _NoAnswerError(f"{method}: no answer in {seconds:g} seconds")
-
-    def wait_for_event(self, method: str, deadline: float) -> dict[str, Any] | None:
-        """The parameters of the first event of a kind that no call of this has returned yet, or None if none comes by the
-        deadline, in time.monotonic()'s seconds."""
-        while True:
-            for index, event in enumerate(self._events):
-                if event["method"] == method:
-                    return cast(dict[str, Any], self._events.pop(index)["params"])
-            if self._receive(deadline) is None:
-                return None
-
-    def _receive(self, deadline: float) -> dict[str, Any] | None:
-        """The next message, which it keeps if it is an event, or None if none comes by the deadline."""
-        try:
-            message = cast(dict[str, Any], json.loads(self._socket.recv(max(deadline - time.monotonic(), 0))))
-        except TimeoutError:
-            return None
-        except WebSocketException as error:
-            raise ChromeError(f"Chrome's debugging port: {error}") from error
-        if "method" in message:
-            self._events.append(message)
-        return message
+def clipboard_changes() -> int:
+    """How many times the machine's clipboard has changed, as Windows counts it, or 0 on another system. It reads nothing
+    of what the clipboard holds."""
+    if sys.platform != "win32":
+        return 0
+    return int(ctypes.windll.user32.GetClipboardSequenceNumber())
 
 
 class Chrome:
-    """Windowed Chrome with a debugging port, which it closes as a person would. Use it in a with statement."""
+    """Chrome with a debugging port, which it closes as a person would. Use it in a with statement."""
 
     def __init__(
-        self, executable: Path, user_data_directory: Path, *, port: int = DEBUGGING_PORT, recording: bool = True
+        self,
+        executable: Path,
+        user_data_directory: Path,
+        *,
+        port: int = DEBUGGING_PORT,
+        recording: bool = True,
+        headless_on: Display | None = None,
     ) -> None:
         """Make it.
 
@@ -245,14 +219,17 @@ class Chrome:
             port: Its debugging port.
             recording: Whether to start it with the flags of a case page, rather than those of the start that fetches
                 the seed.
+            headless_on: The display that its pages see, for a Chrome without windows, which has a clipboard of its own.
         """
         self._executable = executable
         self._port = port
         self._recording = recording
+        self._has_clipboard = headless_on is not None
         self._flags = [
             f"--user-data-dir={user_data_directory}",
             *_COMMON_FLAGS,
             *(_RECORDING_FLAGS if recording else ()),
+            *(() if headless_on is None else _screen_flags(headless_on)),
             f"--remote-debugging-port={port}",
         ]
         self._process: subprocess.Popen[bytes] | None = None
@@ -311,13 +288,13 @@ class Chrome:
         raise ChromeError(f"Chrome did not answer on its debugging port in {_START_SECONDS:g} seconds")
 
     @contextlib.contextmanager
-    def _connection(self) -> Generator[_Connection]:
+    def _connection(self) -> Generator[Connection]:
         try:
-            socket = connect(self._browser_socket, proxy=None, max_size=None, open_timeout=_ANSWER_SECONDS)
+            socket = connect(self._browser_socket, proxy=None, max_size=None, open_timeout=ANSWER_SECONDS)
         except (OSError, WebSocketException) as error:
             raise ChromeError(f"Chrome's debugging port: {error}") from error
         with socket:
-            yield _Connection(socket)
+            yield Connection(socket)
 
     def minimize_first_window(self, tile: Tile) -> None:
         """Give the window that Chrome starts with a tile's size, and minimize it.
@@ -332,7 +309,7 @@ class Chrome:
             for bounds in ({"windowState": "normal"}, asdict(tile), {"windowState": "minimized"}):
                 browser.call("Browser.setWindowBounds", windowId=window, bounds=bounds)
 
-    def _forget_tests(self, browser: _Connection) -> None:
+    def _forget_tests(self, browser: Connection) -> None:
         """Close the windows that earlier tests left open, and clear the cookies and storage of every site, third
         parties' too, since each test in a Page has a Session of its own. The HTTP cache stays, as tests in Pages share
         one.
@@ -348,7 +325,7 @@ class Chrome:
             # Once each: Chrome gives a page's unload handlers their time anew with each request.
             for page in left - closing:
                 # Chrome may still list a page that is gone.
-                with contextlib.suppress(_RefusedError):
+                with contextlib.suppress(RefusedError):
                     browser.call("Target.closeTarget", targetId=page)
             closing |= left
             time.sleep(_POLL_SECONDS)
@@ -386,7 +363,8 @@ class Chrome:
         The window opens at the test, as from the address bar, so that the test is the first page of its history. Its
         request waits until the window has its size and its page's focus is emulated, so that the test sees neither
         change, and the test's time starts as the request goes on. The debugging session that emulates focus stays
-        attached until the test has given its results. With `emulate_focus` false, the window comes to the front
+        attached until the test has given its results. A test that drives the browser has its actions performed until then.
+        With `emulate_focus` false, the window comes to the front
         instead, to have the system's focus, which only one window at a time can have.
 
         Raises:
@@ -406,16 +384,28 @@ class Chrome:
                     browser.call("Page.bringToFront", session=session)
                 server.forget(test)
                 deadline = time.monotonic() + seconds
+                driver, window = None, None
+                if test in driving_tests():
+                    ignored = frozenset({self._first_page})
+                    window = ChromeWindow.of_test(
+                        browser, target, session, deadline, ignored=ignored, has_clipboard=self._has_clipboard
+                    )
+                    driver = Driver(window)
                 browser.call("Fetch.continueRequest", requestId=request)
                 browser.call("Fetch.disable")
-                while (record := server.posted(test)) is None and time.monotonic() < deadline:
-                    time.sleep(_POLL_SECONDS)
+                with contextlib.suppress(NoAnswerError):  # The page did not answer the driver until the deadline.
+                    while server.posted(test) is None and time.monotonic() < deadline:
+                        if driver is None or not driver.step():
+                            time.sleep(_POLL_SECONDS)
+                if window is not None:
+                    window.check_drags()
+                record = server.posted(test)
                 if record is None:
                     record = _read_results(browser, session)
                 try:
                     seen = _read_display(browser, session, target)
                     hangs = False
-                except _NoAnswerError:
+                except NoAnswerError:
                     seen, hangs = None, True
                     if record is None:
                         # A Chrome that hangs as a whole does not answer this either, and gave no result of the test.
@@ -426,13 +416,14 @@ class Chrome:
                 # A test may have closed its window itself.
                 with contextlib.suppress(ChromeError):
                     browser.call("Target.closeTarget", targetId=target)
+        unsupported = tuple(driver.unsupported) if driver is not None else ()
         if record is None:
-            return WindowRun(RunResult(test, TIMEOUT), None, reported=False, hangs=hangs)
+            return WindowRun(RunResult(test, TIMEOUT), None, reported=False, hangs=hangs, unsupported=unsupported)
         try:
             result, visibility = result_from_record(test, record), cast(str | None, record.get("visibility"))
         except ResultsError as error:
             result, visibility = RunResult(test, "ERROR", str(error)), None
-        return WindowRun(result, visibility, reported=True, hangs=hangs)
+        return WindowRun(result, visibility, reported=True, hangs=hangs, unsupported=unsupported)
 
 
 @dataclass(frozen=True, slots=True)
@@ -447,12 +438,14 @@ class WindowRun:
             the recorder's time.
         hangs: Whether the page no longer answered once the test was over, such as one that loops for ever. Chrome may
             give its process to the next test's page, which then hangs too.
+        unsupported: What the test asked of the browser that the recorder does not do, which its result then shows.
     """
 
     result: RunResult
     visibility: str | None
     reported: bool
     hangs: bool
+    unsupported: tuple[str, ...] = ()
 
 
 class _Window:
@@ -463,11 +456,13 @@ class _Window:
     seed.
     """
 
-    def __init__(self, executable: Path, directory: Path, index: int) -> None:
-        """Make it: the window numbered `index`, from 0 up, of a recording in a directory."""
+    def __init__(self, executable: Path, directory: Path, index: int, headless_on: Display | None = None) -> None:
+        """Make it: the window numbered `index`, from 0 up, of a recording in a directory, or a Chrome without windows
+        whose pages see a display."""
         self._executable = executable
         self._directory = directory
         self._index = index
+        self._headless_on = headless_on
         self._tile: Tile | None = None
         self._spoiled: str | None = None  # Why the next test needs a new Chrome, if it does.
         self._used = False  # Whether this Chrome has run a test.
@@ -492,7 +487,7 @@ class _Window:
         if self._tile is not None:
             # The other windows are at their tests then, so even its first window must leave each of them its corner.
             _save_window_place(copy, self._tile)
-        return Chrome(self._executable, copy, port=DEBUGGING_PORT + self._index)
+        return Chrome(self._executable, copy, port=DEBUGGING_PORT + self._index, headless_on=self._headless_on)
 
     def put_at(self, tile: Tile) -> None:
         """Open the tests' windows at a tile from now on."""
@@ -565,8 +560,8 @@ def record(
 
     Raises:
         ChromeError: Chrome got no seed or did not start, or a test failed twice, such as when its page saw another
-            display than the first window. Or the directory is of another recording, or of one that another build, seed
-            or display gave.
+            display than the first window. Or the machine's clipboard changed while tests ran, which none of them may
+            do. Or the directory is of another recording, or of one that another build, seed or display gave.
         DisplayError: The pages see a display that no Machine has, so no Page could run the tests on it.
         ResultsError: The directory's `results.jsonl` is not a recording.
         ServerError: The server did not start.
@@ -595,65 +590,101 @@ def record(
         )
         if not left:
             return earlier
-    plan: queue.SimpleQueue[tuple[str, float]] = queue.SimpleQueue()
-    for test in left.items():
-        plan.put(test)
     total = len(planned)
     started = time.monotonic()
-    with WptServer() as server, contextlib.ExitStack() as stack:
-        open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(windows)]
-        version = open_windows[0].chrome.version
-        display, (width, height) = open_windows[0].chrome.probe()
-        _must_match(earlier or like, version, display)
-        # A run in Pages needs a Machine with this display, so find out now and not after two recordings.
-        machine_with(display)
-        recording = earlier or Recording(planned, version, _seed(_local_state(seed)), display)
-        if earlier is None:
-            file.begin(recording)
-        print(f"{recording.version}, seed {recording.seed}, {total} tests, {windows} windows.", flush=True)
-        print(f"{display}, windows of {width}x{height}.", flush=True)
-        tiles = cascade(Tile(*display.work_area), width, height, windows)
-        for window, tile in zip(open_windows, tiles, strict=True):
-            window.put_at(tile)
-
-        hidden_runs: dict[str, int] = {}
-        failed = threading.Event()
-
-        def work(window: _Window) -> None:
-            try:
-                run_tests(window)
-            except BaseException:
-                # The recording ends here, so the other windows stop after the test that each is at.
-                failed.set()
-                raise
-
-        def run_tests(window: _Window) -> None:
-            while not failed.is_set():
-                try:
-                    test, seconds = plan.get_nowait()
-                except queue.Empty:
-                    return
-                run = window.run(server, test, seconds, display=display, emulate_focus=emulate_focus)
-                hidden = run.visibility not in (None, "visible")
-                if hidden:
-                    hidden_runs[test] = hidden_runs.get(test, 0) + 1
-                    if hidden_runs[test] <= _HIDDEN_RETRIES:
-                        plan.put((test, seconds))
-                        continue
-                    recording.hidden.append(test)
-                recording.results.append(run.result)
-                file.add(run.result, hidden=hidden)
-                if len(recording.results) % _PROGRESS_EVERY == 0:
-                    print(
-                        f"{len(recording.results)} of {total} tests, {time.monotonic() - started:.0f} seconds",
-                        flush=True,
-                    )
-
-        with ThreadPoolExecutor(windows) as pool:
-            for future in [pool.submit(work, window) for window in open_windows]:
-                future.result()
+    apart = clipboard_tests()
+    with WptServer() as server:
+        with contextlib.ExitStack() as stack:
+            open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(windows)]
+            version = open_windows[0].chrome.version
+            display, size = open_windows[0].chrome.probe()
+            _must_match(earlier or like, version, display)
+            # A run in Pages needs a Machine with this display, so find out now and not after two recordings.
+            machine_with(display)
+            recording = earlier or Recording(planned, version, _seed(_local_state(seed)), display)
+            if earlier is None:
+                file.begin(recording)
+            print(f"{recording.version}, seed {recording.seed}, {total} tests, {windows} windows.", flush=True)
+            print(f"{display}, windows of {size[0]}x{size[1]}.", flush=True)
+            group = _Group(server, recording, file, started, emulate_focus=emulate_focus)
+            group.run(open_windows, size, {test: seconds for test, seconds in left.items() if test not in apart})
+        if copying := {test: seconds for test, seconds in left.items() if test in apart}:
+            print(f"{len(copying)} tests copy or paste, and run in Chromes without windows.", flush=True)
+            with contextlib.ExitStack() as stack:
+                without_windows = [
+                    stack.enter_context(_Window(executable, directory, index, display)) for index in range(windows)
+                ]
+                group.run(without_windows, size, copying)
     print(f"Recorded {len(recording.results)} tests in {time.monotonic() - started:.0f} seconds.", flush=True)
     return recording
+
+
+class _Group:
+    """What runs the tests of a recording in Chromes that are open, each test in whichever is free."""
+
+    def __init__(
+        self, server: WptServer, recording: Recording, file: RecordingFile, started: float, *, emulate_focus: bool
+    ) -> None:
+        self._server = server
+        self._recording = recording
+        self._file = file
+        self._started = started
+        self._emulate_focus = emulate_focus
+        self._plan: queue.SimpleQueue[tuple[str, float]] = queue.SimpleQueue()
+        self._hidden_runs: dict[str, int] = {}
+        self._failed = threading.Event()
+        self._clipboard = 0
+
+    def run(self, windows: Sequence[_Window], size: tuple[int, int], tests: dict[str, float]) -> None:
+        """Run tests, each with how many seconds it has, in windows of a size with their frames.
+
+        Raises:
+            ChromeError: A test failed twice, or the machine's clipboard changed.
+        """
+        tiles = cascade(Tile(*self._recording.display.work_area), *size, len(windows))
+        for window, tile in zip(windows, tiles, strict=True):
+            window.put_at(tile)
+        for test in tests.items():
+            self._plan.put(test)
+        self._clipboard = clipboard_changes()
+        with ThreadPoolExecutor(len(windows)) as pool:
+            for future in [pool.submit(self._work, window) for window in windows]:
+                future.result()
+
+    def _work(self, window: _Window) -> None:
+        try:
+            self._run_tests(window)
+        except BaseException:
+            # The recording ends here, so the other windows stop after the test that each is at.
+            self._failed.set()
+            raise
+
+    def _run_tests(self, window: _Window) -> None:
+        recording = self._recording
+        while not self._failed.is_set():
+            try:
+                test, seconds = self._plan.get_nowait()
+            except queue.Empty:
+                return
+            run = window.run(self._server, test, seconds, display=recording.display, emulate_focus=self._emulate_focus)
+            if clipboard_changes() != self._clipboard:
+                raise ChromeError(
+                    f"the machine's clipboard changed by the end of {test}: a test that ran then did it, or a person"
+                )
+            hidden = run.visibility not in (None, "visible")
+            if hidden:
+                self._hidden_runs[test] = self._hidden_runs.get(test, 0) + 1
+                if self._hidden_runs[test] <= _HIDDEN_RETRIES:
+                    self._plan.put((test, seconds))
+                    continue
+            recording.add(run.result, hidden=hidden, unsupported=run.unsupported)
+            self._file.add(run.result, hidden=hidden, unsupported=run.unsupported)
+            if len(recording.results) % _PROGRESS_EVERY == 0:
+                print(
+                    f"{len(recording.results)} of {len(recording.tests)} tests, "
+                    f"{time.monotonic() - self._started:.0f} seconds",
+                    flush=True,
+                )
 
 
 def _must_match(other: Recording | None, version: str, display: Display) -> None:
@@ -700,7 +731,7 @@ def _reads_reports(test: str) -> bool:
     return False
 
 
-def _open(browser: _Connection, url: str, tile: Tile) -> tuple[str, str]:
+def _open(browser: Connection, url: str, tile: Tile) -> tuple[str, str]:
     """Open a window at a URL and a tile, and return its target, and the ID of its page's request, which the Fetch domain
     holds.
 
@@ -714,13 +745,13 @@ def _open(browser: _Connection, url: str, tile: Tile) -> tuple[str, str]:
     return target, request
 
 
-def _pages(browser: _Connection) -> list[str]:
+def _pages(browser: Connection) -> list[str]:
     """The targets of the pages that are open, each test's own and any that it opened."""
     targets = cast(list[dict[str, Any]], browser.call("Target.getTargets")["targetInfos"])
     return [str(target["targetId"]) for target in targets if target.get("type") == "page"]
 
 
-def _wait_for_page(browser: _Connection) -> str:
+def _wait_for_page(browser: Connection) -> str:
     """Wait for the page of the window that Chrome starts with, and return its target."""
     deadline = time.monotonic() + _READ_SECONDS
     while not (pages := _pages(browser)):
@@ -730,7 +761,7 @@ def _wait_for_page(browser: _Connection) -> str:
     return pages[0]
 
 
-def _ask_settings(browser: _Connection, session: str, script: str) -> None:
+def _ask_settings(browser: Connection, session: str, script: str) -> None:
     """Run a script in the settings page that a Chrome's first window shows, and wait for Chrome's answer.
 
     Raises:
@@ -740,7 +771,7 @@ def _ask_settings(browser: _Connection, session: str, script: str) -> None:
         raise ChromeError(f"Chrome's settings page did not run {script}")
 
 
-def _wait_for_request(browser: _Connection, target: str) -> str | None:
+def _wait_for_request(browser: Connection, target: str) -> str | None:
     """Wait until the Fetch domain holds the request of a target's page, and return the request's ID, or None if the page
     asks for nothing within _REQUEST_SECONDS. The requests of other pages go on."""
     deadline = time.monotonic() + _REQUEST_SECONDS
@@ -753,18 +784,18 @@ def _wait_for_request(browser: _Connection, target: str) -> str | None:
     return None
 
 
-def _set_contents(browser: _Connection, target: str) -> int:
+def _set_contents(browser: Connection, target: str) -> int:
     """Give a target's window contents of CONTENTS' size, and return the window's ID."""
     window = int(browser.call("Browser.getWindowForTarget", targetId=target)["windowId"])
     browser.call("Browser.setContentsSize", windowId=window, width=CONTENTS[0], height=CONTENTS[1])
     return window
 
 
-def _attach(browser: _Connection, target: str) -> str:
+def _attach(browser: Connection, target: str) -> str:
     return str(browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"])
 
 
-def _wait_for_display(browser: _Connection, session: str) -> Display:
+def _wait_for_display(browser: Connection, session: str) -> Display:
     """Wait until a session's page has a viewport of CONTENTS' size, which it takes a moment after its window does, and
     return what it sees of the display.
 
@@ -779,13 +810,13 @@ def _wait_for_display(browser: _Connection, session: str) -> Display:
     return display
 
 
-def _read_display(browser: _Connection, session: str, target: str) -> Display | None:
+def _read_display(browser: Connection, session: str, target: str) -> Display | None:
     """What a test's page sees of the display, read from a world of its own, where nothing that the test replaced
     counts. None if the page cannot say, as after the test closed its window, or if the window is still at the blank page
     before the test's, which keeps the size that the window opened with.
 
     Raises:
-        ChromeError: The page did not answer, as one that loops for ever, which is a _NoAnswerError, or Chrome ended.
+        ChromeError: The page did not answer, as one that loops for ever, which is a NoAnswerError, or Chrome ended.
     """
     try:
         world = browser.call("Page.createIsolatedWorld", session=session, seconds=_READ_SECONDS, frameId=target)
@@ -798,7 +829,7 @@ def _read_display(browser: _Connection, session: str, target: str) -> Display | 
                 contextId=world["executionContextId"],
             )
         )
-    except _RefusedError:
+    except RefusedError:
         return None
 
 
@@ -818,18 +849,18 @@ def _display(seen: object) -> Display | None:
     )
 
 
-def _read_results(browser: _Connection, session: str) -> dict[str, Any] | None:
+def _read_results(browser: Connection, session: str) -> dict[str, Any] | None:
     """Read the results that a page could not post, as the reporter keeps them, through the debugging port, or None if
     it has none, or cannot say."""
     try:
         text = _value(browser, session, "self.__mittoResults ?? null", seconds=_READ_SECONDS)
-    except (_RefusedError, _NoAnswerError):
+    except (RefusedError, NoAnswerError):
         return None
     return cast(dict[str, Any], json.loads(text)) if isinstance(text, str) else None
 
 
 def _value(
-    browser: _Connection, session: str, expression: str, *, seconds: float = _ANSWER_SECONDS, **params: object
+    browser: Connection, session: str, expression: str, *, seconds: float = ANSWER_SECONDS, **params: object
 ) -> object:
     """The value of an expression in a session's page."""
     answer = browser.call(
