@@ -101,6 +101,7 @@ class PseudoElement;
 class PseudoElementData;
 class ResizeObserverData;
 class ScrollPromiseResolver;
+class ScrollStateQuerySnapshot;
 class ShadowRoot;
 class StyleEngine;
 class StylePropertyMap;
@@ -802,6 +803,9 @@ class Element : public Node {
   const ComputedStyle* EnsureComputedStyle(
       PseudoId pseudo_id = kPseudoIdNone,
       std::u16string_view argument = std::u16string_view());
+  // Whether its style, where that is up to date, makes no scroll container of
+  // it. Its box may be older, which Blink's never is once the style is there.
+  bool HasStyleWithoutScrolling() const;
   // For StyleEngine: the style of one version of the document, or null.
   const ComputedStyle* ComputedStyleOf(uint64_t version) const {
     return computed_style_version_ == version ? computed_style_.get() : nullptr;
@@ -910,6 +914,20 @@ class Element : public Node {
   // Returns what it had, which goes on as a client of the document.
   AnchorPositionScrollData* SwapAnchorPositionScrollData(
       AnchorPositionScrollData* data);
+  // What the queries that ask for its scroll-state() go by, or null for one
+  // that none has asked.
+  ScrollStateQuerySnapshot* GetScrollStateQuerySnapshot() const {
+    return scroll_state_query_snapshot_.Get();
+  }
+  ScrollStateQuerySnapshot& EnsureScrollStateQuerySnapshot();
+  void RemoveScrollStateQuerySnapshot();
+  // Also what its scroller had for the queries, as both go in Blink where the
+  // element loses its box for good.
+  void ForgetScrollState();
+  // ContainerQueryEvaluator::DependsOnStyle(): a style() query has been asked
+  // of it. One for its name alone does not count.
+  bool IsStyleContainer() const { return is_style_container_; }
+  void SetIsStyleContainer() { is_style_container_ = true; }
   // The anchor that its box has without a name: the element that invoked a
   // popover, or that of a pseudo-element. Null for none.
   Element* ImplicitAnchorElement() const;
@@ -1436,6 +1454,7 @@ class Element : public Node {
   bool is_hovered_ = false;
   bool has_undo_stack_ = false;
   bool has_been_explicitly_scrolled_ = false;
+  bool is_style_container_ = false;
   // 0 until something asks for it.
   uint32_t snap_area_id_ = 0;
   FocusgroupData focusgroup_data_;
@@ -1473,6 +1492,7 @@ class Element : public Node {
   std::unique_ptr<ContainerSize> container_size_;
   cppgc::Member<OutOfFlowData> out_of_flow_data_;
   cppgc::Member<AnchorPositionScrollData> anchor_position_scroll_data_;
+  cppgc::Member<ScrollStateQuerySnapshot> scroll_state_query_snapshot_;
   gfx::Vector2dF saved_layer_scroll_offset_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;

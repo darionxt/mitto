@@ -43,6 +43,7 @@ mitto_layout_sources = [
   "//mitto/layout/compositor_scroll.cc",
   "//mitto/layout/compositor_scroll.h",
   "//mitto/layout/constraint_space_builder.h",
+  "//mitto/layout/container_state.h",
   "//mitto/layout/disable_layout_side_effects_scope.cc",
   "//mitto/layout/disable_layout_side_effects_scope.h",
   "//mitto/layout/early_break.cc",

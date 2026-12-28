@@ -47,12 +47,17 @@ class ProgrammaticScrollAnimator final
 
   // Both interrupt the scroll that runs. `on_finish` runs once, as this one
   // ends.
-  void ScrollToOffsetWithoutAnimation(const ScrollOffset& offset);
-  void AnimateToOffset(const ScrollOffset& offset, ScrollCallback on_finish);
+  void ScrollToOffsetWithoutAnimation(const ScrollOffset& offset,
+                                      ScrollSourceType source_type);
+  void AnimateToOffset(const ScrollOffset& offset,
+                       ScrollSourceType source_type,
+                       ScrollCallback on_finish);
   void CancelAnimation();
 
   bool HasRunningAnimation() const;
   const ScrollOffset& TargetOffset() const { return target_offset_; }
+  // That of the last scroll.
+  ScrollSourceType GetScrollSourceType() const { return source_type_; }
   // Whether a frame has something to do here.
   bool NeedsFrames() const { return run_state_ != RunState::kIdle; }
 
@@ -100,6 +105,7 @@ class ProgrammaticScrollAnimator final
   const cppgc::Member<ScrollableArea> scrollable_area_;
   RunState run_state_ = RunState::kIdle;
   ScrollOffset target_offset_;
+  ScrollSourceType source_type_ = ScrollSourceType::kNone;
   std::optional<ScrollOffsetAnimationCurve> animation_curve_;
   // Null until the first tick on the main thread.
   base::TimeTicks start_time_;
