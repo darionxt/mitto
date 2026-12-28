@@ -176,7 +176,13 @@ void InputPlayer::Run() {
     }
     last_ = std::max(due, now - kTimerSlack);
     const InputSample sample = *std::exchange(playing_->next, std::nullopt);
-    if (!PlaySample(sample)) {
+    const bool goes_on = PlaySample(sample);
+    if (goes_on && playing_ && playing_->reader.done()) {
+      End();
+    } else {
+      PostHeld();
+    }
+    if (!goes_on) {
       return;
     }
   }
@@ -311,6 +317,7 @@ void InputPlayer::PlayMouseWheel(const InputSample& sample) {
 void InputPlayer::SettleMouse() {
   PostReports(mouse_.Settle(keyboard_.Modifiers()), /*call=*/0,
               /*window=*/std::nullopt);
+  PostHeld();
 }
 
 void InputPlayer::PostReports(const std::vector<MachineMouse::Report>& reports,
@@ -324,7 +331,7 @@ void InputPlayer::PostReports(const std::vector<MachineMouse::Report>& reports,
     step.what = InputStep::Mouse{.event = report.event,
                                  .may_have_closed = report.window != window,
                                  .comes_twice = report.comes_twice};
-    post_.Run(std::move(step));
+    Hold(std::move(step));
   }
 }
 
@@ -333,7 +340,18 @@ void InputPlayer::Post(decltype(InputStep::what) what) {
   step.call = playing_->input.call;
   step.window = playing_->input.window;
   step.what = std::move(what);
-  post_.Run(std::move(step));
+  Hold(std::move(step));
+}
+
+void InputPlayer::Hold(InputStep step) {
+  PostHeld();
+  held_ = std::move(step);
+}
+
+void InputPlayer::PostHeld() {
+  if (held_) {
+    post_.Run(*std::exchange(held_, std::nullopt));
+  }
 }
 
 void InputPlayer::Refuse(PageInputOutcome outcome, std::string why) {
@@ -370,7 +388,12 @@ void InputPlayer::Skip() {
 }
 
 void InputPlayer::End() {
-  PostEnd(playing_->input);
+  if (held_) {
+    held_->ends_in = playing_->input.window;
+    PostHeld();
+  } else {
+    PostEnd(playing_->input);
+  }
   playing_.reset();
 }
 
@@ -378,7 +401,7 @@ void InputPlayer::PostEnd(const PageInput& input) {
   InputStep step;
   step.call = input.call;
   step.window = input.window;
-  step.what = InputStep::End();
+  step.ends_in = input.window;
   post_.Run(std::move(step));
 }
 
