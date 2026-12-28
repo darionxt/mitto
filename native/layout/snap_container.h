@@ -131,6 +131,16 @@ class SnapContainer final : public cppgc::GarbageCollected<SnapContainer> {
   Targets EventTargets(const TargetSnapAreaIds& target_ids,
                        bool is_horizontal_writing_mode) const;
 
+  // The element or pseudo-element of an area, or null for no area.
+  Element* AreaElement(SnapAreaId id) const;
+
+  // GetSnappedQueryTargetAlongAxis(): what a query for scroll-state(snapped)
+  // finds the container snapped to along each axis, or null.
+  Element* GetSnappedQueryTargetX() const { return snapped_query_target_x_; }
+  Element* GetSnappedQueryTargetY() const { return snapped_query_target_y_; }
+  // snapped_query_target_ids_: those that the last event of the two was for.
+  void SetSnappedQueryTargets(const TargetSnapAreaIds& target_ids);
+
  private:
   void SetAreaElements(const HeapValueVector<cppgc::Member<Element>>& elements);
   Element* EventTarget(SnapAreaId id) const;
@@ -139,6 +149,8 @@ class SnapContainer final : public cppgc::GarbageCollected<SnapContainer> {
   HeapVector<Element> area_elements_;
   std::optional<TargetSnapAreaIds> scroll_snap_change_target_ids_;
   std::optional<TargetSnapAreaIds> scroll_snap_changing_target_ids_;
+  cppgc::Member<Element> snapped_query_target_x_;
+  cppgc::Member<Element> snapped_query_target_y_;
 };
 
 }  // namespace mitto

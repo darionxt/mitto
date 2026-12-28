@@ -74,6 +74,7 @@
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/container_state.h"
 #include "mitto/layout/scrollable_area.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/size.h"
@@ -88,6 +89,21 @@ class Document;
 class Element;
 class LayoutView;
 class Node;
+
+// What FrameScrolling::KeepQueriedStateOf() keeps.
+struct QueriedScrollState {
+  CPPGC_DISALLOW_NEW();
+
+ public:
+  cppgc::WeakMember<Node> node;
+  ContainerEdges last_scrolled;
+  // Whether it had a SnappedQueryScrollSnapshot, which had these targets.
+  bool has_snapshot = false;
+  cppgc::WeakMember<Element> snapped_target_x;
+  cppgc::WeakMember<Element> snapped_target_y;
+
+  void Trace(cppgc::Visitor* visitor) const;
+};
 
 class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
  public:
@@ -114,6 +130,14 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void RestoreStashedScrollOffsets();
   // That offset goes along with `element` as it leaves for another document.
   void DidMoveToNewDocument(const Element& element);
+  // The box of `area` goes, as it is in hidden content, where Blink keeps it.
+  // So the next area of its node has what queries for scroll-state() go by.
+  void KeepQueriedStateOf(const ScrollableArea& area);
+  void RestoreQueriedStateOf(ScrollableArea& area);
+  void ForgetQueriedStateOf(const Node& node);
+  void ForgetSnappedTarget(const Element& target);
+  // SnappedQueryScrollSnapshot::SnappedEdgesOf() for a container in there.
+  ContainerEdges KeptSnappedEdgesOf(const Element& container) const;
   // Element::RemovedFrom() in a moveBefore() of `root`: an element in it keeps
   // the offset of its box, but loses one that it kept from an earlier box.
   void WillMoveInDocument(const Node& root);
@@ -276,6 +300,7 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Those whose content is hidden, which had scrolled before, also while they
   // are out of the document.
   HeapValueVector<StashedOffset> stashed_offsets_;
+  HeapValueVector<QueriedScrollState> queried_states_;
   // Set while the frame has no box, if its viewport had scrolled.
   std::optional<HiddenViewport> hidden_viewport_;
   // Whether the viewport owes the events of the move to its start as the frame

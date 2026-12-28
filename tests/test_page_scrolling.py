@@ -7,10 +7,11 @@ promises, what keeps an offset, sticky boxes, the scrollbars' sizes and visualVi
 because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. In the same way
 tests/scroll_into_view_cases.js scrolls elements into view, and is compared with tests/data/scroll_into_view_cases.json,
 tests/scroll_snap_cases.js has scrollers snap to what is in them, tests/scroll_anchor_cases.js moves what shows in them,
-tests/scroll_container_cases.js styles their scrollbars, and tests/anchored_scroll_cases.js places boxes by anchors in
-them. Those are compared with tests/data/scroll_snap_cases.json, tests/data/scroll_anchor_cases.json,
-tests/data/scroll_container_cases.json and tests/data/anchored_scroll_cases.json, which Chrome 157.0.8103.79 on macOS
-gave, as nothing in them is Windows' own. tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with
+tests/scroll_container_cases.js styles their scrollbars, tests/anchored_scroll_cases.js places boxes by anchors in them,
+and tests/scroll_state_cases.js asks for the scroll-state() of containers. Those are compared with
+tests/data/scroll_snap_cases.json, tests/data/scroll_anchor_cases.json, tests/data/scroll_container_cases.json,
+tests/data/anchored_scroll_cases.json and tests/data/scroll_state_cases.json, which Chrome 157.0.8103.79 on macOS gave,
+as nothing in them is Windows' own. tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with
 Chrome's in tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a Page does.
 """
 
@@ -53,6 +54,7 @@ _SCRIPTS = (
     "scroll_anchor_cases",
     "scroll_container_cases",
     "anchored_scroll_cases",
+    "scroll_state_cases",
 )
 _CHROME_CASES = {script: _chrome_cases(script) for script in _SCRIPTS}
 # The case of scroll_anchor_cases.js in which Chrome keeps the lines before the first that changed.
@@ -227,6 +229,26 @@ def test_the_page_runs_every_case_of_an_anchored_box_that_chrome_ran(
     compared_anchored_boxes: tuple[dict[str, Any], dict[str, Any]],
 ) -> None:
     page, chrome = compared_anchored_boxes
+    assert list(page) == list(chrome)
+
+
+@pytest.fixture(scope="module", params=list(_CHROME_CASES["scroll_state_cases"]), ids=lambda scale: f"scale {scale:g}")
+def compared_scroll_states(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+    return _compare("scroll_state_cases", request.param)
+
+
+@pytest.mark.parametrize("name", list(_CHROME_CASES["scroll_state_cases"][1]))
+def test_queries_find_the_scroll_state_of_a_container_as_in_chrome(
+    compared_scroll_states: tuple[dict[str, Any], dict[str, Any]], name: str
+) -> None:
+    page, chrome = compared_scroll_states
+    assert page.get(name) == chrome[name]
+
+
+def test_the_page_runs_every_case_of_a_scroll_state_that_chrome_ran(
+    compared_scroll_states: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    page, chrome = compared_scroll_states
     assert list(page) == list(chrome)
 
 
