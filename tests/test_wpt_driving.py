@@ -217,6 +217,20 @@ def test_an_action_goes_to_the_window_that_its_context_names() -> None:
     assert window.done == [_SUCCESS]
 
 
+def test_a_sequence_releases_what_the_last_one_left_in_its_own_window() -> None:
+    def hold(arguments: Mapping[str, object]) -> dict[str, Any]:
+        return {"held": []}
+
+    popup = FakeWindow({"hold": hold})
+    window = FakeWindow({"hold": {"elsewhere": True}}, [popup])
+    press = {"context": "b", "actions": [{"type": "pointer", "id": "p", "actions": [{"type": "pointerDown"}]}]}
+
+    _drive(window, ("action_sequence", press), ("action_sequence", press))
+
+    assert popup.done == [press["actions"], "release", press["actions"]]
+    assert window.done == [_SUCCESS, _SUCCESS]
+
+
 def test_an_unknown_context_fails_the_action() -> None:
     window = FakeWindow({"click": {"elsewhere": True}})
 
@@ -456,6 +470,34 @@ def test_a_page_may_go_as_its_button_is_released() -> None:
 
 
 @pytest.mark.usefixtures("clock")
+def test_keys_for_a_frame_of_another_site_go_to_the_page_around_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    port = ScriptedPort()
+    pages = [{"targetId": name, "type": "page"} for name in ("test", "popup", "settings")]
+    # A frame inside another, one that is gone from a page, and one of a page that is not the test's.
+    parents = {"inner": "outer", "outer": "popup", "own": "test", "lost": None, "other": "settings"}
+    frames = [
+        {"targetId": name, "type": "iframe"} | ({} if parent is None else {"parentId": parent})
+        for name, parent in parents.items()
+    ]
+    port.answers["Target.getTargets"] = lambda _: {"targetInfos": [*frames, *pages]}
+
+    def no_frames(_: ChromeWindow) -> Iterator[Window]:
+        return iter(())
+
+    monkeypatch.setattr(ChromeWindow, "_frames", no_frames)
+    connection: Any = port
+    window = ChromeWindow.of_test(connection, "test", "main", 200.0, ignored=frozenset({"settings"}))
+
+    popup, *others = window.others()
+    for other in others:
+        cast(ChromeWindow, other).type("a")
+
+    in_popup = next(session for session in port.sessions if session.startswith("popup"))
+    assert [event["session"] for event in port.input if event["type"] == "char"] == [in_popup, in_popup, "main"]
+    assert isinstance(popup, ChromeWindow)
+
+
+@pytest.mark.usefixtures("clock")
 def test_only_a_chrome_with_a_clipboard_of_its_own_copies() -> None:
     windowed, headless = ScriptedPort(), ScriptedPort()
 
@@ -528,7 +570,7 @@ def test_a_test_loads_wptrunner_s_testdriver(tmp_path: Path) -> None:
 
 
 class ScriptedPage:
-    """A stand-in for a Page, which notes when it gets each input."""
+    """A stand-in for a Page, which takes a tenth of a second for each input, and notes when it has played it."""
 
     def __init__(self, clock: Clock) -> None:
         self.input: list[tuple[float, str]] = []
@@ -537,6 +579,7 @@ class ScriptedPage:
     def _perform_actions(self, sources: Sequence[Source], *, popup: object, timeout: float) -> None:
         assert popup is None
         assert timeout > 0
+        self._clock.sleep(0.1)
         self.input += [(self._clock.now, action["type"]) for source in sources for action in source["actions"]]
 
 
@@ -554,9 +597,9 @@ def test_a_click_that_counts_anew_waits_on_the_runner_s_time(clock: Clock, monke
         click(x)
 
     presses = [at for at, kind in page.input if kind == "pointerDown"]
-    # Only a press near the last one waits, and the test gets that time again.
-    assert presses == pytest.approx([100.0, 100.51, 100.51, 101.02, 101.53])
-    assert window.deadline == pytest.approx(111.53)
+    # Only a press near the last one waits, half a second from when that one was played, and the test gets the wait again.
+    assert presses == pytest.approx([100.2, 100.81, 101.11, 101.72, 102.33])
+    assert window.deadline == pytest.approx(110.0 + 3 * 0.31)
 
 
 def test_a_press_of_one_sequence_counts_on_without_a_wait(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -567,5 +610,5 @@ def test_a_press_of_one_sequence_counts_on_without_a_wait(clock: Clock, monkeypa
     for action in (_PRESS, _RELEASE, _PRESS, _RELEASE):
         window.perform([_pointer(action)])
 
-    assert {at for at, _ in page.input} == {100.0}
+    assert [at for at, _ in page.input] == pytest.approx([100.1, 100.2, 100.3, 100.4])
     assert window.deadline == 110.0

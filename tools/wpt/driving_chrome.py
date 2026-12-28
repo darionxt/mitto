@@ -12,6 +12,7 @@ one leaves. A drag that comes to it started too late, and fails the run, which a
 """
 
 # Upstream: chrome/test/chromedriver/chrome/ui_events.cc
+# Upstream: chrome/test/chromedriver/chrome/web_view_impl.cc
 # Upstream: chrome/test/chromedriver/element_commands.cc
 # Upstream: chrome/test/chromedriver/element_util.cc
 # Upstream: chrome/test/chromedriver/session.cc
@@ -170,8 +171,9 @@ class ChromeWindow:
         for window in (self, *popups):
             yield from window._frames()
         for target in targets:
-            if target["type"] == "iframe":
-                window = self._window_of(target["targetId"], self)
+            page = self._shared.windows.get(_page_around(target, targets))
+            if target["type"] == "iframe" and page is not None:
+                window = self._window_of(target["targetId"], page)
                 yield window
                 yield from window._frames()
 
@@ -242,7 +244,7 @@ class ChromeWindow:
                     self._key(event)
             elif state.pointers[name].buttons & _BUTTONS[value][1]:
                 state.pointers[name].buttons &= ~_BUTTONS[value][1]
-                self._release_button(event)
+                self._page._release_button(event)
         self._shared.session = _Session()
 
     def _perform_key(self, name: str, value: str, down: bool) -> None:
@@ -464,6 +466,15 @@ class _Frame:
     def release(self) -> None:
         """Release what is pressed."""
         self._window.release()
+
+
+def _page_around(target: dict[str, Any], targets: Sequence[dict[str, Any]]) -> str:
+    """The target of the page that a frame of another site is in, or "" if that page is going away."""
+    by_id = {other["targetId"]: other for other in targets}
+    around: dict[str, Any] | None = target
+    while around is not None and around["type"] == "iframe":
+        around = by_id.get(around.get("parentId"))
+    return "" if around is None else str(around["targetId"])
 
 
 def _click_count(state: _Session, place: tuple[int, int], button: int, last_button: int, now: float) -> int:

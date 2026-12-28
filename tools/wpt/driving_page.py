@@ -29,7 +29,8 @@ class _Hands:
             the key or the button.
         places: Where each pointer is, by its source's name in the Page.
         counts_on: Whether the next press may count on from the last one, as only one of the same sequence does.
-        last_press: The button, the place and the time of the last press, or None before the first.
+        last_press: The button and the place of the last press, or None before the first.
+        pressed_at: When the Page had played that press, since it may play it late.
         sequence: The number of the sequence, which is part of its sources' names, since a new one's pointers start in
             the viewport's corner.
         waited: How many seconds the presses have waited, which are the runner's and not the test's.
@@ -38,7 +39,8 @@ class _Hands:
     held: list[tuple[str, str, str | int]] = field(default_factory=list[tuple[str, str, str | int]])
     places: dict[str, tuple[float, float]] = field(default_factory=dict[str, tuple[float, float]])
     counts_on: bool = False
-    last_press: tuple[int, tuple[float, float], float] | None = None
+    last_press: tuple[int, tuple[float, float]] | None = None
+    pressed_at: float = 0.0
     sequence: int = 0
     waited: float = 0.0
 
@@ -158,14 +160,14 @@ class PageWindow:
         no count to be told, and counts as Windows does for a hand."""
         hands = self._hands
         if hands.last_press is not None and not hands.counts_on:
-            last_button, last_place, at = hands.last_press
-            left = at + _CLICK_SECONDS + _CLICK_MARGIN - time.monotonic()
+            last_button, last_place = hands.last_press
+            left = hands.pressed_at + _CLICK_SECONDS + _CLICK_MARGIN - time.monotonic()
             is_near = math.dist(place, last_place) <= math.hypot(_CLICK_PIXELS, _CLICK_PIXELS)
             if button == last_button and is_near and left > 0:
                 time.sleep(left)
                 hands.waited += left
         hands.counts_on = True
-        hands.last_press = button, place, time.monotonic()
+        hands.last_press = button, place
 
     def _play(self, sources: Sequence[Source]) -> None:
         try:
@@ -174,6 +176,9 @@ class PageWindow:
             raise
         except (PageError, ValueError) as error:
             raise ActionError(str(error)) from error
+        finally:
+            if any(action["type"] == "pointerDown" for source in sources for action in source["actions"]):
+                self._hands.pressed_at = time.monotonic()
 
     def _left(self) -> float:
         """How many seconds the test has, or a moment more."""
