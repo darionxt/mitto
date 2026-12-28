@@ -1344,13 +1344,13 @@ TEST(BoxTreeTest, SizeOfContainerThatCannotContainIt) {
       u"<!DOCTYPE html><style>#e { top: 3px }"
       u"@container (width > 100px) { #e { top: 1px } }"
       u"@container (width <= 100px) { #e { top: 2px } }</style>"
-      u"<div style='width: 200px'>"
+      u"<div id=o style='width: 200px'>"
       u"<div id=c style='container-type: inline-size'><p><b id=e></b></p></div>"
       u"</div>");
   const auto expect = [&](std::string_view before, std::string_view after) {
     document.Update();
     EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), before), before);
-    document.Place(u"e");
+    document.Place(u"o");
     EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), after), after);
   };
   constexpr std::u16string_view kContainer = u"container-type: inline-size; ";
@@ -1363,7 +1363,7 @@ TEST(BoxTreeTest, SizeOfContainerThatCannotContainIt) {
         display == u"inline" ? "top: 1px" : "top: 3px";
     const auto start = [&] {
       document.SetStyle(u"c", kContainer);
-      document.Place(u"e");
+      document.Place(u"o");
       expect("top: 1px", "top: 1px");
     };
     start();
