@@ -33,6 +33,7 @@ IntersectionObserverEntry::IntersectionObserverEntry(
       intersection_rect_(geometry.IntersectionRect()),
       intersection_ratio_(geometry.IntersectionRatio()),
       is_intersecting_(geometry.IsIntersecting()),
+      is_visible_(geometry.IsVisible()),
       target_(&target) {}
 
 IntersectionObserverEntry::~IntersectionObserverEntry() = default;

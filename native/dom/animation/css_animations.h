@@ -148,8 +148,9 @@ class CssAnimations final : public cppgc::GarbageCollected<CssAnimations> {
   void Trace(cppgc::Visitor* visitor) const;
 
   // The pseudo-elements that can have any here.
-  static constexpr std::array kPseudoIds = {kPseudoIdMarker, kPseudoIdBefore,
-                                            kPseudoIdAfter, kPseudoIdBackdrop};
+  static constexpr std::array kPseudoIds = {
+      kPseudoIdMarker, kPseudoIdCheckMark,  kPseudoIdBefore,
+      kPseudoIdAfter,  kPseudoIdPickerIcon, kPseudoIdBackdrop};
   // Whether that is one of them, or the element for kPseudoIdNone.
   static bool Supports(PseudoId pseudo_id);
 

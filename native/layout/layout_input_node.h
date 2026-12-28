@@ -247,8 +247,9 @@ class LayoutInputNode {
   LayoutUnit DefaultIntrinsicContentInlineSize() const {
     return box_->DefaultIntrinsicContentInlineSize();
   }
-  LayoutUnit DefaultIntrinsicContentBlockSize() const {
-    return box_->DefaultIntrinsicContentBlockSize();
+  LayoutUnit DefaultIntrinsicContentBlockSize(
+      bool children_have_geometry) const {
+    return box_->DefaultIntrinsicContentBlockSize(children_have_geometry);
   }
 
   // The natural size of a replaced box, or nullopt for a direction in which its

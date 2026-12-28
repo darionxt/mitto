@@ -46,9 +46,12 @@
 
 namespace mitto {
 
+class ComputedStyle;
 class HTMLDataListElement;
 class HTMLOptGroupElement;
 class HTMLSelectElement;
+class HTMLSlotElement;
+class HTMLSpanElement;
 class OptionTextObserver;
 
 class HTMLOptionElement final : public HTMLElement {
@@ -78,6 +81,8 @@ class HTMLOptionElement final : public HTMLElement {
   // What it shows, which what the user types is looked for in: its label
   // attribute unless it is empty, else its text.
   std::u16string DisplayLabel() const;
+  // That with four spaces before it if the option is in an optgroup.
+  std::u16string TextIndentedToRespectGroupLabel() const;
   void SetLabel(const std::u16string& label);
   std::u16string Value() const;
   void SetValue(const std::u16string& value);
@@ -122,6 +127,10 @@ class HTMLOptionElement final : public HTMLElement {
   // Element: it is selected in its select, or no longer.
   void AccessKeyAction() override;
 
+  // Element: it needs its shadow tree once it has a box, which one of a
+  // drop-down has if the page's rules show the picker.
+  void DidRecalcStyle(const ComputedStyle& style) override;
+
   // Its own disabled attribute.
   bool OwnElementDisabled() const;
   // Node: its own disabled attribute or its optgroup's.
@@ -155,14 +164,24 @@ class HTMLOptionElement final : public HTMLElement {
                        bool by_parser) override;
   // Blink's UpdateMutationObserver(): the option gets its own mutation
   // observer of its descendants' text while it needs one, and loses it after.
-  // Blink's update from a style recalc never comes in a Page, which has no
-  // style.
-  void UpdateMutationObserver();
+  // One that comes with new styles reads the text it missed in a later task.
+  void UpdateMutationObserver(bool in_style_recalc);
   // What its text's change tells, as Blink's DidChangeTextContent() does: the
-  // <datalist> that it is in, a select's cached validity and rendered text and
-  // the option's label in its shadow tree. A Page finds a select's validity
-  // again each time (listed_element.h) and has neither of the last two.
+  // <datalist> that it is in, what a select shows and the option's label in its
+  // shadow tree. A Page finds a select's validity again each time
+  // (listed_element.h).
   void DidChangeTextContent();
+
+  // Its shadow tree of the user agent's, which comes or is brought up to date
+  // with the document's next boxes: its label, and a slot for its children in
+  // case that is hidden. An option of a menu list has one only if elements have
+  // come into it, as no picker opens in a Page and nothing else shows it.
+  void ScheduleShadowTreeUpdate();
+  // Element.
+  HTMLSlotElement* UserAgentSlotFor(const Node& child) const override;
+  void UpdateUserAgentShadowTree() override;
+  // Node.
+  void DidMoveToNewDocument(Document& old_document) override;
   // The closest <datalist> that it is in, or null.
   HTMLDataListElement* OwnerDataListElement() const;
 
@@ -181,19 +200,33 @@ class HTMLOptionElement final : public HTMLElement {
   void WalkAncestorsAndUpdate();
   // Blink's NeedsMutationObserver(): an option with an element child that a
   // menu list renders, its selected one. A list box's options need one once
-  // the select has computed style, which a Page has none of.
+  // the select has a style.
   bool NeedsMutationObserver() const;
+  // Whether it is in the picker of a drop-down that does not show. As its own
+  // style is made, that of the picker is up to date.
+  bool IsInClosedPicker() const;
+  void PostLabelUpdate();
+  // Its label shows what it knows of its text and its label attribute now.
+  void UpdateLabel();
 
   cppgc::Member<HTMLSelectElement> nearest_ancestor_select_;
   cppgc::Member<HTMLOptGroupElement> nearest_ancestor_optgroup_;
   // Its own observer of its descendants' text, as Blink's text_observer_.
   cppgc::Member<OptionTextObserver> text_observer_;
+  cppgc::Member<HTMLSpanElement> label_container_;
+  cppgc::Member<HTMLSlotElement> slot_;
   bool is_selected_ = false;
   bool is_dirty_ = false;
   bool is_multi_select_focused_ = false;
   // Whether an element child has come, as Blink's was_element_inserted_:
   // until then, its children's changes tell it of each change of its text.
   bool was_element_inserted_ = false;
+  // From then on, its text as it last heard of it, which its label shows.
+  std::u16string label_text_;
+  // The version of the document's tree that this text is of.
+  std::optional<uint64_t> label_text_version_;
+  bool is_label_update_posted_ = false;
+  bool is_shadow_tree_update_scheduled_ = false;
 };
 
 }  // namespace mitto

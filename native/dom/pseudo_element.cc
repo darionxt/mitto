@@ -146,6 +146,8 @@ LayoutObject& CreateLayoutObjectFor(const ContentData::Item& item,
 
 std::u16string_view PseudoElementTagName(PseudoId pseudo_id) {
   switch (pseudo_id) {
+    case kPseudoIdCheckMark:
+      return u"::checkmark";
     case kPseudoIdBefore:
       return u"::before";
     case kPseudoIdAfter:
@@ -154,6 +156,8 @@ std::u16string_view PseudoElementTagName(PseudoId pseudo_id) {
       return u"::first-letter";
     case kPseudoIdMarker:
       return u"::marker";
+    case kPseudoIdPickerIcon:
+      return u"::picker-icon";
     case kPseudoIdBackdrop:
       return u"::backdrop";
     case kPseudoIdScrollMarker:

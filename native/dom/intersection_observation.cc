@@ -79,12 +79,20 @@ void IntersectionObservation::ComputeIntersection(
   const bool reports_root_bounds =
       flags.Has(kReportImplicitRootBounds) || !observer.RootIsImplicit();
   const std::vector<Length> empty_margin;
+  IntersectionGeometry::Flags geometry_flags;
+  if (!observer.IsForScript()) {
+    geometry_flags.Put(IntersectionGeometry::Flag::kRespectFilters);
+  }
+  if (observer.TrackVisibility()) {
+    geometry_flags.Put(IntersectionGeometry::Flag::kShouldComputeVisibility);
+  }
   const IntersectionGeometry geometry(
       observer.Root(), *target_,
       reports_root_bounds ? observer.RootMarginLengths() : empty_margin,
       observer.ThresholdValues(),
       reports_root_bounds ? observer.ScrollMarginLengths() : empty_margin,
-      context.GetRootGeometry(observer), context.GetPaintProperties());
+      geometry_flags, context.GetRootGeometry(observer),
+      context.GetFramePlaces());
   ProcessIntersectionGeometry(geometry, reports_root_bounds, context);
 }
 
@@ -129,10 +137,12 @@ void IntersectionObservation::ProcessIntersectionGeometry(
     const IntersectionGeometry& geometry,
     bool reports_root_bounds,
     ComputeIntersectionsContext& context) {
-  if (last_threshold_index_ == geometry.ThresholdIndex()) {
+  if (last_threshold_index_ == geometry.ThresholdIndex() &&
+      last_is_visible_ == geometry.IsVisible()) {
     return;
   }
   last_threshold_index_ = geometry.ThresholdIndex();
+  last_is_visible_ = geometry.IsVisible();
   // The collector may run as the entry is made.
   IntersectionObserver& observer = *Observer();
   const bool had_entries = !entries_.empty();

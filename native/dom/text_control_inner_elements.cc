@@ -61,20 +61,6 @@ float BarCaretWidth(const Document& document) {
                   window ? static_cast<float>(window->Start().scale) : 1.0f);
 }
 
-// StyleResolver::CreateComputedStyleBuilderInheritingFrom() of the host's
-// style: what a style in the tree has beside what it inherits.
-void SetUpBuilder(const ComputedStyle& host_style,
-                  const StyleEngine& engine,
-                  ComputedStyleBuilder& builder) {
-  if (host_style.EffectiveZoom() != engine.InitialZoom()) {
-    SetZoomedInitialLineWidths(host_style.EffectiveZoom(), builder);
-  }
-  builder.SetInsideLink(host_style.InsideLink());
-  if (host_style.IsEnsuredInDisplayNone()) {
-    builder.SetIsEnsuredInDisplayNone();
-  }
-}
-
 }  // namespace
 
 // static
@@ -95,7 +81,7 @@ EditingViewPortElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   const ComputedStyle& host_style = *host->ComputedStyleOf(engine.Version());
   ComputedStyleBuilder builder(engine.InitialStyle(), host_style,
                                ComputedStyleBuilder::ShadowBoundary::kCrossed);
-  SetUpBuilder(host_style, engine, builder);
+  SetUpStyleInShadowTree(host_style, engine, builder);
   builder.SetFlexGrow(1);
   builder.SetMinWidth(Length::Fixed(0));
   builder.SetMinHeight(Length::Fixed(0));
@@ -159,7 +145,7 @@ TextControlInnerEditorElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   const ComputedStyle& start_style = *host->ComputedStyleOf(engine.Version());
   ComputedStyleBuilder builder(engine.InitialStyle(), start_style,
                                ComputedStyleBuilder::ShadowBoundary::kCrossed);
-  SetUpBuilder(start_style, engine, builder);
+  SetUpStyleInShadowTree(start_style, engine, builder);
   // The direction is that of the host, though the tree around may be another.
   builder.SetDirection(start_style.Direction());
   builder.SetUnicodeBidi(start_style.GetUnicodeBidi());

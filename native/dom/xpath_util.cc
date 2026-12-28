@@ -80,4 +80,22 @@ bool IsSpaceOrNewline(char16_t c) {
   return u_charDirection(c) == U_WHITE_SPACE_NEUTRAL;
 }
 
+std::u16string SimplifyWhiteSpace(std::u16string_view text) {
+  std::u16string result;
+  result.reserve(text.size());
+  bool pending_space = false;
+  for (const char16_t c : text) {
+    if (IsSpaceOrNewline(c)) {
+      pending_space = !result.empty();
+      continue;
+    }
+    if (pending_space) {
+      result.push_back(' ');
+      pending_space = false;
+    }
+    result.push_back(c);
+  }
+  return result;
+}
+
 }  // namespace mitto::xpath

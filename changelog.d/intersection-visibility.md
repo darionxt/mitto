@@ -1,0 +1,4 @@
+- A Page, whose API stays private, tells `isVisible` of an `IntersectionObserver` with `trackVisibility` as Chrome 157 does, also in frames, where it was always false: false for a target with an effect or a transform on it or around it, or with anything above it, by all that it paints. [runtime.md](docs/runtime.md#geometry) says what is left out.
+- An `IntersectionObserver` in a Page's frame of another site goes by the frame's place in whole pixels, as in Chrome, where `intersectionRect` had the fraction, and finds nothing to intersect where Chrome does not, as in a frame turned by a 3D transform.
+- A filter such as `drop-shadow()` that brings a lazy image, video or frame near the viewport loads it in a Page, as in Chrome.
+- An `IntersectionObserver` in a Page, and a lazy image, video or frame, hears of what an animation moves, as in Chrome, where it only did once something else changed.

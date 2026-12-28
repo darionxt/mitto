@@ -66,7 +66,8 @@ def test_a_selected_content_case_gives_what_chrome_gives(cases: dict[str, str], 
 
 # Copying an option of 200,000 children into a selectedcontent, and replaceChildren() of 100,000 nodes, each timed by
 # the Page program's clock. They take tens of milliseconds where a step compared each node with those before it, as
-# Node::ConvertNodeUnionsIntoNodes() once did, would take seconds.
+# Node::ConvertNodeUnionsIntoNodes() once did, would take seconds. Filling that option and clearing it are timed too:
+# they would take minutes if the option read its whole text for each child that comes or goes.
 _TIMING_SCRIPT = """(() => {
   const holder = document.createElement("div");
   document.body.append(holder);
@@ -74,8 +75,10 @@ _TIMING_SCRIPT = """(() => {
   const select = holder.firstChild;
   const fragment = document.createDocumentFragment();
   for (let i = 0; i < 200000; i++) fragment.append(document.createElement("i"));
-  select.options[1].append(fragment);
   let start = performance.now();
+  select.options[1].append(fragment);
+  const fill = performance.now() - start;
+  start = performance.now();
   select.selectedIndex = 1;
   const copy = performance.now() - start;
   const div = document.createElement("div");
@@ -83,10 +86,15 @@ _TIMING_SCRIPT = """(() => {
   start = performance.now();
   div.replaceChildren(...nodes);
   const replace = performance.now() - start;
-  return JSON.stringify({ copy, replace, copied: select.querySelector("selectedcontent").childNodes.length });
+  const copied = select.querySelector("selectedcontent").childNodes.length;
+  start = performance.now();
+  select.options[1].textContent = "";
+  const clear = performance.now() - start;
+  return JSON.stringify({ fill, copy, replace, clear, copied });
 })()"""
 _COPY_BUDGET_MS = 1000
 _REPLACE_BUDGET_MS = 500
+_FILL_BUDGET_MS = 5000
 # The sanitizer jobs set these for their builds, which run five to ten times as slowly, so the budgets don't hold there;
 # the cases above copy as many children there all the same.
 _SANITIZER_ENV_VARS = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
@@ -94,7 +102,7 @@ _SANITIZER_ENV_VARS = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
 
 @pytest.mark.alone
 def test_copying_and_replacing_many_children_takes_time_in_proportion() -> None:
-    """A selectedcontent copy and replaceChildren() do no step that compares each node with those before it.
+    """A selectedcontent copy, replaceChildren() and an option's children do no step that goes over the others each time.
 
     On a sanitizer build it skips: the hosted sanitizer runners run five to ten times as slowly, so the budgets don't
     fit there. Only the budgets skip; the cases above copy 200,000 children and replace 100,000 nodes there all the same.
@@ -117,6 +125,8 @@ def test_copying_and_replacing_many_children_takes_time_in_proportion() -> None:
     assert timings["copied"] == 200000
     assert timings["copy"] < _COPY_BUDGET_MS
     assert timings["replace"] < _REPLACE_BUDGET_MS
+    assert timings["fill"] < _FILL_BUDGET_MS
+    assert timings["clear"] < _FILL_BUDGET_MS
 
 
 # A menu list's selected option with an element child has a mutation observer of its own, whose registration makes the
