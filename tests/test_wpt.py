@@ -194,6 +194,13 @@ def test_a_test_that_opens_a_page_which_drives_the_browser_drives_it_too() -> No
     assert needs_of(WPT_ROOT, source, [], testdriver=False)[0] == TESTDRIVER
 
 
+def test_a_test_whose_answer_needs_a_window_does_not_run() -> None:
+    source = "css/css-conditional/container-queries/scroll-state/scroll-state-scrolled-scrollbar-track-clicks.html"
+    needs = needs_of(WPT_ROOT, source, [], testdriver=True)
+    assert needs[-1] == "window"
+    assert not ListedTest(source, False, needs).runs
+
+
 def test_what_a_test_asks_of_the_browser_is_in_its_own_text(tmp_path: Path) -> None:
     files = {
         "helper.html": '<script src="helper.js"></script><script>test_driver.click(a)</script>',
@@ -621,8 +628,9 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "images/helper.js": "",
         "images/helper.js.headers": "Content-Type: text/javascript",
         "images/unused.js": "",
-        "css/b.js": "window.open('x')",
+        "css/b.js": "window.open('x'); fetch(`/images/` +\n  `joined.py?key=${key}`)",
         "css/other.html": "",
+        "images/joined.py": "",
         # A reftest, whose large file the copy leaves out, though the test names it.
         "xml/xslt/large-cdata.html": '<iframe src="resources/large_CDATA.xml"></iframe>',
         "xml/xslt/resources/large_CDATA.xml": "<large/>",
@@ -643,6 +651,7 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "dom/c.html",
         "images/helper.js",
         "images/helper.js.headers",
+        "images/joined.py",
         "css/b.js",
         "xml/xslt/large-cdata.html",
     }
