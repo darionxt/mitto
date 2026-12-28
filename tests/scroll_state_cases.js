@@ -314,7 +314,6 @@
     hide: ($) => { $("h").style.cssText = HIDE; },
     show: ($) => { $("h").style.cssText = ""; },
     reveal: ($) => ["ask", "visible", "show"].forEach((step) => hiddenSteps[step]($)),
-    frame: () => wholeFrame(),
   };
   const hidden = (content) => `<div id=h style="${HIDE}">${content}</div>`;
   // What the queries find at first and after each of the steps.
@@ -324,7 +323,9 @@
         snapped($, $("c").firstChild ? "ac" : "a");
       const values = [now()];
       for (const step of steps.split(" ")) {
-        await hiddenSteps[step]($);
+        // What waits for the promise of a scroll may run after another frame.
+        if (step === "frame") await wholeFrame();
+        else hiddenSteps[step]($);
         values.push(`${step}: ${now()}`);
       }
       return values;
