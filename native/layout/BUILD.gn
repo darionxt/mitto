@@ -35,6 +35,8 @@ source_set("geometry") {
     "geometry/margin_strut.h",
     "geometry/physical_rect.cc",
     "geometry/physical_rect.h",
+    "geometry/scroll_offset_range.cc",
+    "geometry/scroll_offset_range.h",
     "geometry/static_position.h",
     "geometry/transform_state.cc",
     "geometry/transform_state.h",

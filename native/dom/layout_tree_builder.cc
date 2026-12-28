@@ -797,7 +797,17 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     while (parent && parent->IsAnonymous()) {
       parent = parent->Parent();
     }
-    DestroyBoxOf(node);
+    if (kind == DetachKind::kHidden && node.IsElementNode()) {
+      // How the box goes along with its anchor is still as of the last frame
+      // once a read brings the box back.
+      auto& element = static_cast<Element&>(node);
+      AnchorPositionScrollData* const scroll_data =
+          element.SwapAnchorPositionScrollData(nullptr);
+      DestroyBoxOf(node);
+      element.SwapAnchorPositionScrollData(scroll_data);
+    } else {
+      DestroyBoxOf(node);
+    }
   }
   if (!keeps_place) {
     state.parent = nullptr;

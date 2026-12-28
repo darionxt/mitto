@@ -27,6 +27,7 @@
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/static_position.h"
 #include "mitto/layout/inline_containing_block_utils.h"
+#include "mitto/layout/non_overflowing_scroll_range.h"
 #include "mitto/layout/oof_node_for_fragmentation.h"
 #include "mitto/layout/oof_positioned_node.h"
 #include "mitto/style/writing_direction_mode.h"
@@ -196,6 +197,7 @@ class OutOfFlowLayoutPart {
 
     void Trace(cppgc::Visitor* visitor) const {
       visitor->Trace(initial_layout_result);
+      visitor->Trace(non_overflowing_scroll_ranges);
     }
 
     // Absolutized inset property values. Not necessarily the insets of the box.
@@ -224,6 +226,15 @@ class OutOfFlowLayoutPart {
     std::optional<PhysicalSize> imcb_size_for_try_order;
 
     bool inline_size_depends_on_min_max_sizes = false;
+
+    // Whether the box goes along with its default anchor's scrollers along the
+    // axis: an inset or `anchor-center` places it by that anchor there, or by
+    // one in the same scroll container.
+    bool needs_scroll_adjustment_in_x = false;
+    bool needs_scroll_adjustment_in_y = false;
+    // That of the fallback that was chosen, or those of all that were tried if
+    // none fits.
+    HeapValueVector<NonOverflowingScrollRange> non_overflowing_scroll_ranges;
   };
 
   struct NodeToLayout {
@@ -319,14 +330,15 @@ class OutOfFlowLayoutPart {
   OffsetInfo CalculateOffset(const NodeInfo& node_info,
                              bool is_inside_fragmentation_context);
   OffsetInfo CalculateOffset(const NodeInfo& node_info,
+                             bool is_inside_fragmentation_context,
                              AnchorEvaluatorImpl& anchor_evaluator);
-  // The same with `candidate_style`, which the box has. With
-  // `try_fit_available_space` it gives none where the box does not fit.
+  // The same with `candidate_style`, which the box has. With `out_range` it
+  // gives none where the box does not fit, and puts the range there either way.
   std::optional<OffsetInfo> TryCalculateOffset(
       const NodeInfo& node_info,
       const ComputedStyle& style,
       const AnchorEvaluatorImpl& anchor_evaluator,
-      bool try_fit_available_space);
+      NonOverflowingScrollRange* out_range = nullptr);
 
   const LayoutResult* Layout(
       const NodeToLayout& oof_node_to_layout,
