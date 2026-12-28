@@ -1025,7 +1025,6 @@ void FrameWidget::RequestFrameForPresentation() {
 
 void FrameWidget::DidFinishFrame(base::TimeTicks frame_time,
                                  bool needs_commit) {
-  needs_visual_update_ = false;
   if (!AwaitsPresentation()) {
     return;
   }

@@ -262,13 +262,21 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->UpdateAnimationsAtEnd();
     }
   }
-  // LocalFrameView::PaintTree(), which finds what changed.
+  // LocalFrameView::PaintTree(), which finds what changed. This frame shows
+  // that of every document, so none of it has another come for a PaintTiming
+  // that waits for the display from here on.
   bool needs_commit = false;
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
       controller->NotifyPaintFinished();
       needs_commit |= controller->TakeUnshownChange();
+    }
+  }
+  top_->GetFrameWidget().DidPaint();
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
       controller->MarkPaintTiming();
     }
   }
