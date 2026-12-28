@@ -440,6 +440,21 @@ def test_a_drag_after_its_button_s_release_fails_the_run() -> None:
 
 
 @pytest.mark.usefixtures("clock")
+def test_a_page_may_go_as_its_button_is_released() -> None:
+    port = ScriptedPort()
+    window = _window(port)
+    _perform(window, _PRESS)
+
+    def gone(_: dict[str, Any]) -> Any:
+        raise DetachedError("Session with given id not found.")
+
+    port.answers["Runtime.evaluate"] = gone
+    _perform(window, _RELEASE)
+
+    assert [event["type"] for event in port.input] == ["mousePressed", "mouseReleased"]
+
+
+@pytest.mark.usefixtures("clock")
 def test_only_a_chrome_with_a_clipboard_of_its_own_copies() -> None:
     windowed, headless = ScriptedPort(), ScriptedPort()
 

@@ -17,6 +17,7 @@ one leaves. A drag that comes to it started too late, and fails the run, which a
 # Upstream: chrome/test/chromedriver/session.cc
 # Upstream: chrome/test/chromedriver/window_commands.cc
 
+import contextlib
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -316,7 +317,9 @@ class ChromeWindow:
             ChromeError: A drag started after that.
         """
         self._mouse("mouseReleased", **event)
-        self.ask("viewport", {})
+        # The page may be gone by now, as a click takes it to another.
+        with contextlib.suppress(ActionError):
+            self.ask("viewport", {})
         self.check_drags()
 
     def check_drags(self) -> None:
