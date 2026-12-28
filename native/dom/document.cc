@@ -3084,12 +3084,12 @@ void Document::UpdateStylesForLoads() {
     UpdateStyleAndLayoutTree();
   }
   // Blink's update begins with the documents around, and the frames in each of
-  // them take the zoom that their elements have by now.
+  // them take the zoom that their elements have by now, which have their boxes.
   for (const Frame* frame = window_->GetFrame(); frame;
        frame = frame->Parent()) {
     for (size_t index = 0; index < frame->ChildCount(); ++index) {
       if (HTMLFrameOwnerElement* const owner = frame->ChildAt(index)->Owner()) {
-        owner->WillTakeFrameZoom();
+        owner->DidUpdateLayoutTreeInBlink();
       }
     }
   }

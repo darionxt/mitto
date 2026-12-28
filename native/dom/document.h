@@ -965,7 +965,7 @@ class Document : public Node {
   void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
   // event, for the images of the document's styles and its faces alone. The
-  // zoom of frames only counts as updated.
+  // boxes of frames' elements and their zoom only count as updated.
   void UpdateStylesForLoads();
   // Whether both of these updates come at all, as they do with no style sheet
   // that blocks rendering left, in the top-level frame or one that had loaded

@@ -56,6 +56,7 @@
   "auto, a density of the image": "start a=100/0; moved a=100/0; frame a=100/0; asked a=/0; settled a=300/0; load a. Files: a-100, a-300",
   "auto in a picture": "start a=100/1; moved a=100/1; frame a=100/1; asked a=/0; settled a=300/1; load a. Files: a-100, a-300",
   "auto, moved out of its picture": "start a=100/1; moved a=100/1; frame a=100/1; asked a=100/1; settled a=100/1; load a. Files: a-100",
-  "auto in a source alone": "start a=900/1; moved a=900/1; frame a=900/1; asked a=900/1; settled a=900/1. Files: a-900"
+  "auto in a source alone": "start a=900/1; moved a=900/1; frame a=900/1; asked a=900/1; settled a=900/1. Files: a-900",
+  "pictures made at the load of their frames, before the next frame": "wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide"
  }
 }
