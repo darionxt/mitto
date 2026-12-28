@@ -166,6 +166,33 @@
    "130 80",
    "130 160"
   ],
+  "a fixed position after an anchored one": {
+   "in the first layout": [
+    "40 40",
+    "40 40, then 40 24",
+    "40 24, then 40 40"
+   ],
+   "later": [
+    "40 200",
+    "40 40, then 40 24",
+    "40 24, then 40 40"
+   ],
+   "along the other axis": [
+    "40 40",
+    "40 40, then 24 40",
+    "24 40, then 40 40"
+   ],
+   "after two others": [
+    "40 40",
+    "40 40, then 40 24",
+    "40 24, then 40 40"
+   ],
+   "without an anchored one": [
+    "40 40",
+    "40 40, then 40 40",
+    "40 40, then 40 40"
+   ]
+  },
   "a size that goes by the anchor's place": {
    "at first": "130 0, 20 by 160",
    "after a scroll": "90 -80, 20 by 160",

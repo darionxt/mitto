@@ -113,6 +113,7 @@
 #include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resize_observation.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/scroll_state_query_snapshot.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
@@ -307,6 +308,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(intersection_observer_data_);
   visitor->Trace(out_of_flow_data_);
   visitor->Trace(anchor_position_scroll_data_);
+  visitor->Trace(scroll_state_query_snapshot_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -960,8 +962,9 @@ void Element::RemovedFrom(Node& insertion_point) {
   // still has the box by now, and here UnlinkChild() has saved its offset.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     saved_layer_scroll_offset_ = gfx::Vector2dF();
-    // DetachLayoutTree().
+    // DetachLayoutTree(), also of one without a box.
     style_marks_.has_left_tree = true;
+    RemoveScrollStateQuerySnapshot();
     // The animations of one that had a box are over by now.
     if (GetElementAnimations() && insertion_point.IsConnected()) {
       if (StyleEngine* const style_engine = GetDocument().GetStyleEngine()) {
@@ -2937,13 +2940,15 @@ const ComputedStyle* Element::EnsureComputedStyle(
   }
   StyleEngine& engine = *document.GetStyleEngine();
   const bool was_affected_by_layout = engine.StyleAffectedByLayout();
+  const bool asked_for_scroll_state = engine.AsksForScrollState();
   const ComputedStyle* const pseudo_style =
       engine.EnsurePseudoElementStyle(*this, pseudo_id, argument);
-  if (was_affected_by_layout || !engine.StyleAffectedByLayout()) {
+  if (was_affected_by_layout == engine.StyleAffectedByLayout() &&
+      asked_for_scroll_state == engine.AsksForScrollState()) {
     return pseudo_style;
   }
-  // The first style of the document that goes by the size of a container, which
-  // a layout has to tell.
+  // The first style of the document that goes by the size or the scroll state
+  // of a container, which a layout has to tell.
   document.UpdateStyleAndLayoutTreeForElement(*this, pseudo_id, argument);
   return GetComputedStyleOrEnsured()
              ? engine.EnsurePseudoElementStyle(*this, pseudo_id, argument)
@@ -3089,6 +3094,21 @@ AnchorPositionScrollData* Element::SwapAnchorPositionScrollData(
   AnchorPositionScrollData* const old_data = anchor_position_scroll_data_.Get();
   anchor_position_scroll_data_ = data;
   return old_data;
+}
+
+ScrollStateQuerySnapshot& Element::EnsureScrollStateQuerySnapshot() {
+  if (!scroll_state_query_snapshot_) {
+    scroll_state_query_snapshot_ =
+        bindings::MakeGarbageCollected<ScrollStateQuerySnapshot>(*this);
+  }
+  return *scroll_state_query_snapshot_;
+}
+
+void Element::RemoveScrollStateQuerySnapshot() {
+  if (scroll_state_query_snapshot_) {
+    GetDocument().RemovePostLayoutSnapshotClient(*scroll_state_query_snapshot_);
+    scroll_state_query_snapshot_ = nullptr;
+  }
 }
 
 Element* Element::ImplicitAnchorElement() const {

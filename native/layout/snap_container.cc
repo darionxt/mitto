@@ -90,6 +90,8 @@ SnapContainer::~SnapContainer() = default;
 
 void SnapContainer::Trace(cppgc::Visitor* visitor) const {
   area_elements_.Trace(visitor);
+  visitor->Trace(snapped_query_target_x_);
+  visitor->Trace(snapped_query_target_y_);
 }
 
 void SnapContainer::SetData(
@@ -148,20 +150,29 @@ SnapContainer::Targets SnapContainer::EventTargets(
 }
 
 Element* SnapContainer::EventTarget(SnapAreaId id) const {
+  Element* const element = AreaElement(id);
+  // PseudoElement keeps the element that it is for as the parent of its box.
+  return !element || element->GetPseudoId() == kPseudoIdNone
+             ? element
+             : static_cast<Element*>(element->BoxState().parent.Get());
+}
+
+Element* SnapContainer::AreaElement(SnapAreaId id) const {
   if (!id) {
     return nullptr;
   }
   for (size_t i = 0; i < area_elements_.size(); ++i) {
     if (data_.areas()[i].id == id) {
-      Element* const element = area_elements_[i];
-      // PseudoElement keeps the element that it is for as the parent of its
-      // box.
-      return element->GetPseudoId() == kPseudoIdNone
-                 ? element
-                 : static_cast<Element*>(element->BoxState().parent.Get());
+      return area_elements_[i];
     }
   }
   return nullptr;
+}
+
+void SnapContainer::SetSnappedQueryTargets(
+    const TargetSnapAreaIds& target_ids) {
+  snapped_query_target_x_ = AreaElement(target_ids.x);
+  snapped_query_target_y_ = AreaElement(target_ids.y);
 }
 
 }  // namespace mitto

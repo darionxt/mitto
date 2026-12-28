@@ -101,6 +101,7 @@ class PseudoElement;
 class PseudoElementData;
 class ResizeObserverData;
 class ScrollPromiseResolver;
+class ScrollStateQuerySnapshot;
 class ShadowRoot;
 class StyleEngine;
 class StylePropertyMap;
@@ -910,6 +911,13 @@ class Element : public Node {
   // Returns what it had, which goes on as a client of the document.
   AnchorPositionScrollData* SwapAnchorPositionScrollData(
       AnchorPositionScrollData* data);
+  // What the queries that ask for its scroll-state() go by, or null for one
+  // that none has asked.
+  ScrollStateQuerySnapshot* GetScrollStateQuerySnapshot() const {
+    return scroll_state_query_snapshot_.Get();
+  }
+  ScrollStateQuerySnapshot& EnsureScrollStateQuerySnapshot();
+  void RemoveScrollStateQuerySnapshot();
   // The anchor that its box has without a name: the element that invoked a
   // popover, or that of a pseudo-element. Null for none.
   Element* ImplicitAnchorElement() const;
@@ -1473,6 +1481,7 @@ class Element : public Node {
   std::unique_ptr<ContainerSize> container_size_;
   cppgc::Member<OutOfFlowData> out_of_flow_data_;
   cppgc::Member<AnchorPositionScrollData> anchor_position_scroll_data_;
+  cppgc::Member<ScrollStateQuerySnapshot> scroll_state_query_snapshot_;
   gfx::Vector2dF saved_layer_scroll_offset_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;

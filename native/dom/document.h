@@ -860,6 +860,10 @@ class Document : public Node {
   // RequestLayoutInFrame()'s update. Gives whether that asks for another style
   // and layout, which it has requested.
   bool UpdatePostLayoutSnapshotsInFrame();
+  // Whether the snapshots are to be those of Chrome's last frame, and that had
+  // not laid out `element`, or what it hides, which a read has opened since
+  // then. If so, the next frame is asked for, and is the one to take them.
+  bool LeavesSnapshotToNextFrame(Element& element);
   // LocalFrame::ScheduleNextServiceForPostLayoutSnapshotClients(): at the end
   // of that frame.
   void ScheduleNextPostLayoutSnapshots();
@@ -2088,6 +2092,13 @@ class Document : public Node {
   void WillAnimateStyles();
   // LocalFrameView::UpdateStyleAndLayoutInternal() from its layout on.
   void LayOutBoxTree();
+  // Whether Chrome's last frame has laid out what is there now, though a frame
+  // here may not have, so that what it found after that counts by now.
+  bool HasStateOfLastFrame() const;
+  // What Chrome's last frame did after that layout, once DidLayout() has: the
+  // snapshots, and what fitted at the scroll offsets that it used. Asks for a
+  // frame instead if none has come since the last change.
+  void CatchUpWithLastFrame();
   // Brings the boxes of the SVG documents in its objects and embeds up to
   // date, whose size those take. Chrome's last frame has done so.
   void UpdateSVGDocumentsInFrames();
@@ -2348,6 +2359,17 @@ class Document : public Node {
   // Whether the frame that runs has laid out the boxes for them.
   bool updates_post_layout_snapshots_ = false;
   bool has_scrolled_since_snapshots_ = false;
+  // Whether another snapshot may differ from the last one, although nothing has
+  // changed since: each of Chrome's frames takes one, so the next one here does
+  // too, but none comes for this alone.
+  bool may_have_other_snapshots_ = false;
+  // Since the last snapshots: whether the styles that a frame would make have
+  // brought another client, and whether the boxes have been laid out outside a
+  // frame.
+  bool has_new_snapshot_clients_ = false;
+  bool has_laid_out_since_catch_up_ = false;
+  // Whether CatchUpWithLastFrame() runs.
+  bool is_catching_up_ = false;
   // Whether it is a frame that lays out the boxes, whose other steps come after
   // that.
   bool is_updating_layout_in_frame_ = false;

@@ -995,6 +995,15 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
     element.ClearContainerSize();
     style_engine_->ClearStylesIn(element);
   }
+  // NeedsContainerQueryEvaluator(). Another `container-type` has all in it ask
+  // again.
+  if (element.GetScrollStateQuerySnapshot() &&
+      !style.IsContainerForSizeContainerQueries() &&
+      !style.IsContainerForScrollStateContainerQueries() &&
+      !style.IsContainerForAnchoredContainerQueries()) {
+    element.RemoveScrollStateQuerySnapshot();
+    style_engine_->ClearStylesIn(element);
+  }
   if (element.GetOutOfFlowData() && old_style &&
       (!style.HasOutOfFlowPosition() ||
        !base::ValuesEquivalent(old_style->GetPositionTryFallbacks(),

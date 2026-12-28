@@ -228,6 +228,31 @@
       return values;
     }));
 
+  // The axes along which the anchor places a position that has no room count for the fixed one that is taken instead.
+  await run("a fixed position after an anchored one", () => {
+    const tries = `<style>@position-try --fixed { inset: 40px auto auto 40px }
+      @position-try --anchored { inset: anchor(bottom) auto auto 40px }</style>`;
+    return entriesOf({
+      "in the first layout": ["height: 240px; top: anchor(bottom); left: 40px", "--fixed"],
+      "later": ["top: anchor(bottom); left: 40px", "--fixed", "240px"],
+      "along the other axis": ["margin-right: 240px; top: 40px; left: anchor(right)", "--fixed"],
+      "after two others": ["height: 240px; top: 300px; left: 40px", "--anchored, --fixed"],
+      "without an anchored one": ["height: 240px; top: 300px; left: 40px", "--fixed"],
+    }, ([style, fallbacks, height]) =>
+      holding(tries + inScroller(box(`${style}; position-try-fallbacks: ${fallbacks}`)), async ($) => {
+        const values = [placeIn($)("p")];
+        if (height) $("p").style.height = height;
+        await wholeFrame();
+        for (const offset of [16, 0]) {
+          $("s").scrollTo(offset, offset);
+          const before = placeIn($)("p");
+          await wholeFrame();
+          values.push(`${before}, then ${placeIn($)("p")}`);
+        }
+        return values;
+      }));
+  });
+
   // The height is that of the area above the anchor.
   const FILLS = "position-area: top; height: 100%";
   await run("a size that goes by the anchor's place", () =>

@@ -759,6 +759,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     DetachPseudoElements(element, /*keeps_animated=*/keeps_all_animations);
     if (kind != DetachKind::kHidden) {
       element.ForgetContainerSize();
+      element.RemoveScrollStateQuerySnapshot();
     }
     if (kind == DetachKind::kForGood || kind == DetachKind::kForNewPlace) {
       element.ClearOutOfFlowData();
