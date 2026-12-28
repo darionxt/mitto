@@ -16750,6 +16750,8 @@ Files:
   native/dom/error_event.h
   native/dom/event_factory.cc
   native/dom/event_factory.h
+  native/dom/event_handler.cc
+  native/dom/event_handler.h
   native/dom/event_queue_scope.cc
   native/dom/event_queue_scope.h
   native/dom/event_timing_queue.cc

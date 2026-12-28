@@ -42,6 +42,21 @@
   "the activation after a click on the label of a file input": "used up",
   "the activation after a script's click on a color input": "used up",
   "the activation after a script's click on a file input": "used up",
-  "the activation after a script's click on a date field": "active"
+  "the activation after a script's click on a date field": "active",
+  "a press on an object": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a",
+  "a press on an object that ends there": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a",
+  "a press on an object and a click elsewhere": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a, pointerdown>b, mousedown>b, pointerup>b, mouseup>b, click>b",
+  "a press on an object whose pointerdown is canceled": "pointerdown>a, pointerup>a, mouseup>a",
+  "a press on an object that goes": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a",
+  "a press on an object that loses its box": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a",
+  "a press on an object with a text in it": "pointerdown>a, mousedown>a, pointermove>b, mousemove>b, pointerup>b, mouseup>b, click>all",
+  "a press on an object of an unknown type": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a",
+  "a press on an embed of an unknown type": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a",
+  "a press on an object that shows an image": "pointerdown>a, mousedown>a, pointermove>b, mousemove>b, dragstart>a, pointerup>b, mouseup>b, click>all",
+  "a press on an object that shows a document": "",
+  "a press beside the document in an object": "pointerdown>a, mousedown>a, pointerup>a, mouseup>a",
+  "a press on an object in a frame": "pointerdown>object, mousedown>object, pointerup>object, mouseup>object",
+  "a press on a text in a frame": "pointerdown>html, mousedown>html, pointerup>html, mouseup>html, click>html",
+  "a press on a box": "pointerdown>a, mousedown>a, pointermove>b, mousemove>b, pointerup>b, mouseup>b, click>all"
  }
 }

@@ -54,6 +54,15 @@ class PointerEventManager final
       const std::vector<WebMouseEvent>& predicted_events,
       bool skip_click_dispatch = false);
 
+  // The mouse event `mouse_event_type` for `target`, wherever the mouse is,
+  // behind the pointer event that goes with it, and no click.
+  WebInputEventResult DirectDispatchMousePointerEvent(
+      Element& target,
+      const WebMouseEvent& mouse_event,
+      std::u16string_view mouse_event_type,
+      const std::vector<WebMouseEvent>& coalesced_events,
+      const std::vector<WebMouseEvent>& predicted_events);
+
   // HandlePointerEvent() of a pointerrawupdate, which looks for its own target,
   // also in the frames of the document that are in its process.
   WebInputEventResult HandleRawUpdate(

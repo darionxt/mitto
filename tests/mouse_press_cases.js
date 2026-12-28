@@ -72,6 +72,41 @@ globalThis.pressCases = (() => {
     setup: () => find("a").addEventListener("click", () => find("i").click()),
   });
 
+  // What gets the events of a press on #a that ends over #b, but for those of a move with no button down or to where
+  // the last event went: the mouse of a Page moves a little of its own. No drag begins.
+  let log = [];
+  let last = "";
+  const listen = (root) => {
+    const PRESS = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dragstart"];
+    for (const type of ["pointermove", "mousemove", ...PRESS]) {
+      root.addEventListener(type, ({ target, buttons }) => {
+        const at = target.id || target.localName;
+        if (!type.endsWith("move") || (buttons && at !== last)) log.push(`${type}>${at}`);
+        if (type !== "pointermove") last = at;
+      }, true);
+    }
+    root.addEventListener("dragstart", (event) => event.preventDefault());
+  };
+  const held = (html, more = {}) => ({
+    html: `<style>#a { width: 100px; height: 100px }</style><div id="all">${html}<p id="b">text</p></div>`,
+    steps: ["down a", "up b"],
+    setup: async () => {
+      log = [];
+      listen(find("all"));
+      if (more.loads) await new Promise((resolve) => find("a").addEventListener("load", resolve, { once: true }));
+      await more.ready?.();
+    },
+    report: () => log.join(", "),
+    ...more,
+  });
+  const OBJECT = `<object id="a"></object>`;
+  const DOCUMENT = `type="text/html" data="/document"`;
+  const GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  const inFrame = (html) => held(
+    `<iframe id="a" srcdoc="<style>* { margin: 0; width: 100% }</style>${html}"></iframe>`,
+    { loads: true, ready: () => listen(find("a").contentDocument) },
+  );
+
   const CASES = {
     "a key after a click in a box": boxes(["click a", "key ArrowDown"]),
     "a space after a click in a box": boxes(["click a", "key Space"]),
@@ -130,6 +165,35 @@ globalThis.pressCases = (() => {
     "the activation after a script's click on a color input": byScript("color"),
     "the activation after a script's click on a file input": byScript("file"),
     "the activation after a script's click on a date field": byScript("date"),
+
+    "a press on an object": held(OBJECT),
+    "a press on an object that ends there": held(OBJECT, { steps: ["click a"] }),
+    "a press on an object and a click elsewhere": held(OBJECT, { steps: ["down a", "up b", "click b"] }),
+    "a press on an object whose pointerdown is canceled": held(OBJECT, {
+      ready: () => find("a").addEventListener("pointerdown", (event) => event.preventDefault()),
+    }),
+    "a press on an object that goes": held(OBJECT, {
+      steps: ["down a", "do", "up b"],
+      act: () => {
+        const object = find("a");
+        object.remove();
+        listen(object);
+      },
+    }),
+    "a press on an object that loses its box": held(OBJECT, {
+      steps: ["down a", "do", "up b"], act: () => { find("a").style.display = "none"; },
+    }),
+    "a press on an object with a text in it": held(`<object id="a">text</object>`),
+    "a press on an object of an unknown type": held(`<object id="a" type="application/x-none"></object>`),
+    "a press on an embed of an unknown type": held(`<embed id="a" type="application/x-none">`),
+    "a press on an object that shows an image":
+      held(`<object id="a" type="image/gif" data="${GIF}"></object>`, { loads: true }),
+    "a press on an object that shows a document": held(`<object id="a" ${DOCUMENT}></object>`, { loads: true }),
+    "a press beside the document in an object":
+      held(`<object id="a" ${DOCUMENT} style="width: 10px; padding-left: 200px"></object>`, { loads: true }),
+    "a press on an object in a frame": inFrame("<object></object>"),
+    "a press on a text in a frame": inFrame("<p>text</p>"),
+    "a press on a box": held(`<div id="a"></div>`),
   };
   let current = null;
 
@@ -141,7 +205,7 @@ globalThis.pressCases = (() => {
       getSelection().removeAllRanges();
       document.body.innerHTML = current.html;
       scrollTo(0, 0);
-      current.setup?.();
+      await current.setup?.();
       await frame();
       return JSON.stringify(current.steps);
     },

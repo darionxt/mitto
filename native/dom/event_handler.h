@@ -25,17 +25,48 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2014 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // What a document's frame does with the mouse: the hit test, the frames inside
 // it, and the events.
 //
 // Upstream: third_party/blink/renderer/core/input/event_handler.h
 // Upstream: third_party/blink/renderer/core/input/event_handler.cc
+// Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+// Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
 
 #ifndef MITTO_DOM_EVENT_HANDLER_H_
 #define MITTO_DOM_EVENT_HANDLER_H_
 
 #include <stdint.h>
 
+#include <string_view>
 #include <vector>
 
 #include "base/memory/stack_allocated.h"
@@ -200,6 +231,24 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   void ReleaseMouseCaptureFromLocalRoot();
   void ReleaseMouseCaptureFromCurrentFrame();
 
+  // WebFrameWidgetImpl::HandleMouseDown(): the <object> or the <embed> under
+  // `mouse_event`, in this document or in a frame of it, that shows neither an
+  // image nor a document of this process, or null.
+  Element* EmbeddedObjectAt(const WebMouseEvent& mouse_event);
+  // WebFrameWidgetImpl::HandleCapturedMouseEvent(): the event is for
+  // embedded_object_with_mouse_, which it is no longer once a button is up.
+  WebInputEventResult HandleCapturedMouseEvent(
+      const WebMouseEvent& mouse_event,
+      const std::vector<WebMouseEvent>& coalesced_events,
+      const std::vector<WebMouseEvent>& predicted_events);
+  // The event `type` for `target`, whatever is under the mouse.
+  WebInputEventResult HandleTargetedMouseEvent(
+      Element& target,
+      const WebMouseEvent& mouse_event,
+      std::u16string_view type,
+      const std::vector<WebMouseEvent>& coalesced_events,
+      const std::vector<WebMouseEvent>& predicted_events);
+
   const cppgc::Member<Document> document_;
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   const cppgc::Member<PointerEventManager> pointer_event_manager_;
@@ -209,6 +258,10 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   // The element of the frame that a button went down in, which gets the mouse
   // until that is up.
   cppgc::Member<Element> capturing_subframe_element_;
+  // Of the topmost document of a process, WebFrameWidgetImpl's
+  // mouse_capture_element_: what EmbeddedObjectAt() found as the left button
+  // went down, until a button is up.
+  cppgc::Member<Element> embedded_object_with_mouse_;
   // What the mouse was last over with a drag.
   cppgc::Member<Element> drag_target_;
   bool should_only_fire_drag_over_event_ = false;

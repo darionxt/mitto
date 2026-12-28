@@ -167,6 +167,7 @@ class MouseEventManager final
   void SetMouseDown(Element* element, int click_count);
   // No click comes of it.
   void InvalidateClick();
+  void SetClickCount(int click_count) { click_count_ = click_count; }
 
   // Fires the events of the elements that the mouse leaves and enters.
   void SetElementUnderMouse(Element* target, const WebMouseEvent& mouse_event);
