@@ -524,9 +524,9 @@ def test_chrome_takes_no_file_that_is_not_of_the_tests() -> None:
     port.answers["Runtime.evaluate"] = lambda _: {"result": {"objectId": "input"}}
     port.answers["DOM.setFileInputFiles"] = lambda params: given.append(params["files"]) or {}
     window = _window(port)
-    ours = str(WPT_ROOT / "IndexedDB" / "resources" / "file_to_save.txt")
+    ours = str((WPT_ROOT / "IndexedDB" / "resources" / "file_to_save.txt").resolve())
 
-    window.set_files({"held": 0, "files": [ours]})
+    window.set_files({"held": 0, "files": [str(WPT_ROOT / "dom" / ".." / Path(ours).relative_to(WPT_ROOT.resolve()))]})
     for other in (str(WPT_ROOT.parent / "tests.json"), str(WPT_ROOT / ".." / "tests.json")):
         with pytest.raises(UnsupportedError, match="not of the tests"):
             window.set_files({"held": 0, "files": [ours, other]})
@@ -660,10 +660,11 @@ def test_keys_come_with_a_modifier_that_a_sequence_left_held(clock: Clock, monke
     page = ScriptedPage(clock)
     window = PageWindow(cast(Any, page), 110.0)
     right_shift, control = "\ue050", "\ue009"
-    window.perform([{"type": "key", "id": "k", "actions": [{"type": "keyDown", "value": right_shift}]}])
+    for key in (right_shift, "b"):
+        window.perform([{"type": "key", "id": "k", "actions": [{"type": "keyDown", "value": key}]}])
     page.keys.clear()
 
-    window.type("A" + control)
+    window.type("Ab" + control)
     window.release()
 
     typed = "send keys"
@@ -671,9 +672,12 @@ def test_keys_come_with_a_modifier_that_a_sequence_left_held(clock: Clock, monke
     assert page.keys == [
         (typed, "keyDown", "A"),
         (typed, "keyUp", "A"),
+        (typed, "keyDown", "b"),
+        (typed, "keyUp", "b"),
         (typed, "keyDown", control),
         ("0 key k", "keyUp", right_shift),
         (typed, "keyUp", control),
+        ("0 key k", "keyUp", "b"),
     ]
 
 

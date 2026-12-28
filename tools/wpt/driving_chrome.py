@@ -221,10 +221,11 @@ class ChromeWindow:
             ActionError: Chrome refused them.
             UnsupportedError: One is not of the tests, so what the test sees would be the machine's.
         """
-        if not all(Path(file).resolve().is_relative_to(WPT_ROOT.resolve()) for file in answer["files"]):
+        files = [Path(file).resolve() for file in answer["files"]]
+        if not all(file.is_relative_to(WPT_ROOT.resolve()) for file in files):
             raise UnsupportedError("a file that is not of the tests")
         found = self._evaluate(f"window.__mittoHeldElements[{int(answer['held'])}]", context)
-        self._call("DOM.setFileInputFiles", files=answer["files"], objectId=found["objectId"])
+        self._call("DOM.setFileInputFiles", files=[str(file) for file in files], objectId=found["objectId"])
 
     def perform(self, sources: Sequence[Source]) -> None:
         """Perform a tick, as ExecutePerformActions() does.

@@ -106,15 +106,18 @@ class PageWindow:
     def type(self, keys: str) -> None:
         """Type into what has the focus, as Element Send Keys does. A modifier that a sequence has left held counts, and comes
         up with those of the text, from the source that pressed it, as no other can release it."""
-        left = [(RIGHT_MODIFIERS.get(str(held[2]), held[2]), held) for held in self._hands.held if held[0] == "key"]
+        left: dict[str, list[tuple[str, str, str | int]]] = {}
+        for held in self._hands.held:
+            modifier = RIGHT_MODIFIERS.get(str(held[2]), str(held[2]))
+            if held[0] == "key" and modifier in RIGHT_MODIFIERS.values():
+                left.setdefault(modifier, []).append(held)
         actions: list[dict[str, Any]] = []
-        for stroke in strokes(keys, frozenset(str(modifier) for modifier, _ in left)):
-            if not stroke.down and any(stroke.key == modifier for modifier, _ in left):
+        for stroke in strokes(keys, frozenset(left)):
+            if stroke.key in left and not stroke.down:
                 self._type(actions)
                 actions = []
-                for held in [held for modifier, held in left if modifier == stroke.key]:
+                for held in left.pop(stroke.key):
                     self._let_go(held)
-                left = [(modifier, held) for modifier, held in left if modifier != stroke.key]
             else:
                 actions.append({"type": "keyDown" if stroke.down else "keyUp", "value": stroke.key})
         self._type(actions)
