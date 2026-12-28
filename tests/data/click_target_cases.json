@@ -18,6 +18,10 @@
   "a link in a summary": "closed",
   "a shadow tree in a summary": "open",
   "a button's text in a shadow tree in a summary": "closed",
-  "a shadow tree in a label in a summary": "closed"
+  "a shadow tree in a label in a summary": "closed",
+  "a link": "#there, active",
+  "a link that is editable": "stayed, caret",
+  "a link in an editing host": "stayed, caret",
+  "a link in an editing host that is not editable": "#there, active"
  }
 }

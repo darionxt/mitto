@@ -1,4 +1,4 @@
-"""What a click does in a Page that a Session opened by what it meets in a summary, as in Chrome 157.
+"""What a click does in a Page that a Session opened by what it meets in a summary or in an editing host, as in Chrome 157.
 
 tests/click_target_cases.js has the cases, and tests/data/click_target_cases.json what Chrome for Testing 157.0.8103.79 on
 Windows gave for each at the same empty page, its mouse played through the DevTools protocol. docs/runtime.md, "Input", says

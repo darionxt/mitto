@@ -52,6 +52,7 @@
   "Enter on a link": "down:a click:a up:a | at a, #there",
   "Space on a link": "down:a press:a up:a | at a, no hash",
   "Enter on a link that a listener keeps from its keydown": "down:a up:a | at a, no hash",
+  "Enter on a link that is editable": "down:a press:a beforeinput:a up:a | at a, no hash",
   "Enter on an anchor that is no link": "down:a press:a up:a | at a",
   "Enter on the child of a link": "down:a press:a up:a | at a, no hash",
   "Enter held on a link": "down:a click:a down:a press:a up:a | at a, #there",
