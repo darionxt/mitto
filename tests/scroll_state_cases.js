@@ -182,6 +182,16 @@
         return [...values, snapped($, "abc")];
       })));
 
+  await run("snapped to by the first scroll", () =>
+    holding(`<div id=s style="${S}; position: relative; scroll-snap-type: y proximity">${area("c", 0, 200)}</div>`,
+      async ($) => {
+        const values = [snapped($, "c")];
+        $("s").scrollTo(0, 200);
+        values.push(snapped($, "c"));
+        await wholeFrame();
+        return [...values, snapped($, "c")];
+      }));
+
   await run("snapped in a writing mode", () =>
     entriesOf(MODES, (style) =>
       holding(areas("y mandatory", style), async ($) => snapped($, "a"))));
@@ -252,13 +262,15 @@
   await run("what it keeps", () =>
     entriesOf({
       "another container-type": (s) => { s.style.containerType = "normal"; },
+      "another container-type, with a style() query": (s) => { s.style.containerType = "normal"; },
       "container-type: size": (s) => { s.style.containerType = "size"; },
       "display: none": (s) => { s.style.display = "none"; },
       "display: contents": (s) => { s.style.display = "contents"; },
       "overflow: visible": (s) => { s.style.overflow = "visible"; },
       "a move": (s) => s.parentNode.prepend(s),
-    }, (change) =>
-      holding(`<div></div>${scroller()}`, async ($, root) => {
+    }, (change, name) =>
+      holding((name.endsWith("a style() query") ? "<style>@container style(--a) { em { --b: 1 } }</style>" : "") +
+        `<div></div>${scroller()}`, async ($, root) => {
         const now = () => ["scrollable", "scrolled"].map((feature) => read(root.querySelector("em"), feature))
           .join(", ");
         const s = $("s");
@@ -291,6 +303,8 @@
     rect: ($) => $("s").firstElementChild.getBoundingClientRect(),
     scroll: ($) => $("s").scrollBy(0, 60),
     end: ($) => $("s").scrollTo(0, 200),
+    across: ($) => $("s").scrollBy(60, 0),
+    drop: ($) => { $("c").style.scrollSnapAlign = "none"; },
     change: ($) => { $("s").style.color = "red"; },
     hide: ($) => { $("h").style.cssText = HIDE; },
     show: ($) => { $("h").style.cssText = ""; },
@@ -308,10 +322,14 @@
       "scrolled": [hidden(scroller()), "scrolled", "scroll frame change rect frame end frame"],
       "scrolled, and hidden later":
         [`<div id=h>${scroller()}</div>`, "scrolled", "scroll frame hide frame change frame show frame"],
+      "scrolled each way, and hidden in between":
+        [`<div id=h>${scroller()}</div>`, "scrolled", "across frame hide frame show frame scroll frame"],
       "stuck": [hidden(sticky("top: 0")), "stuck", "rect frame scroll frame change rect frame"],
       "snapped": [hidden(areas("y mandatory")), "snapped", "rect frame end frame change frame scroll frame"],
       "snapped, and hidden later":
         [`<div id=h>${areas("y mandatory")}</div>`, "snapped", "end frame hide frame change frame show frame"],
+      "snapped to another while hidden":
+        [`<div id=h>${areas("y mandatory")}</div>`, "snapped", "end frame hide frame drop frame show frame frame"],
     }, ([markup, feature, steps]) =>
       holding(markup, async ($, root) => {
         const now = () => feature === "snapped" ? snapped($, "ac") : read(root.querySelector("em"), feature);

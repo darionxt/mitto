@@ -89,6 +89,11 @@
     "a: none; b: none; c: none"
    ]
   },
+  "snapped to by the first scroll": [
+   "c: none",
+   "c: none",
+   "c: any y block"
+  ],
   "snapped in a writing mode": {
    "horizontal-tb": "a: any y block",
    "horizontal-tb, rtl": "a: any y block",
@@ -131,6 +136,12 @@
     ", ",
     ", ",
     "none, none",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
+   ],
+   "another container-type, with a style() query": [
+    ", ",
+    ", ",
+    "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block",
     "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
    ],
    "container-type: size": [
@@ -227,6 +238,17 @@
     "show: any bottom block-end y block",
     "frame: any bottom block-end y block"
    ],
+   "scrolled each way, and hidden in between": [
+    "none",
+    "across: none",
+    "frame: any right inline-end x inline",
+    "hide: any right inline-end x inline",
+    "frame: any right inline-end x inline",
+    "show: any right inline-end x inline",
+    "frame: any right inline-end x inline",
+    "scroll: any right inline-end x inline",
+    "frame: any bottom right block-end inline-end x y block inline"
+   ],
    "stuck": [
     "none",
     "rect: none",
@@ -258,6 +280,18 @@
     "frame: a: none; c: any y block",
     "show: a: none; c: any y block",
     "frame: a: none; c: any y block"
+   ],
+   "snapped to another while hidden": [
+    "a: any y block; c: none",
+    "end: a: any y block; c: none",
+    "frame: a: none; c: any y block",
+    "hide: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "drop: a: none; c: any y block",
+    "frame: a: none; c: any y block",
+    "show: a: none; c: any y block",
+    "frame: a: any y block; c: none",
+    "frame: a: any y block; c: none"
    ]
   },
   "in what gets display: none": {

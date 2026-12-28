@@ -2224,13 +2224,13 @@ void Document::UpdateDocumentOf(HTMLFrameOwnerElement& owner) {
 }
 
 bool Document::OpenHiddenContent() {
+  bool did_open = box_tree_->OpenKeptHiddenContent();
   if (!box_tree_->HasHiddenContent()) {
     return false;
   }
-  bool did_open = false;
   if (forced_node_) {
-    did_open = box_tree_->OpenHiddenContentAround(*forced_node_,
-                                                  forced_node_includes_self_);
+    did_open |= box_tree_->OpenHiddenContentAround(*forced_node_,
+                                                   forced_node_includes_self_);
   }
   if (forced_range_) {
     // What hides its content opens if the range has it, and not only what is in
@@ -2712,10 +2712,16 @@ bool Document::UpdatePositionFallbacksInFrame() {
 }
 
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
-void Document::AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client) {
+void Document::AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client,
+                                           bool catches_up) {
   post_layout_snapshot_clients_.PushBackInPlaceOfGone(&client);
   may_have_other_snapshots_ = true;
-  has_new_snapshot_clients_ = true;
+  if (catches_up) {
+    has_new_snapshot_clients_ = true;
+  } else {
+    // The scroll came before it, so it waits for a frame only now.
+    DidScroll();
+  }
 }
 
 void Document::RemovePostLayoutSnapshotClient(
@@ -2736,6 +2742,9 @@ bool Document::UpdatePostLayoutSnapshots() {
     is_invalidated |= client && client->UpdateSnapshot();
   }
   may_have_other_snapshots_ = is_invalidated || is_catching_up_;
+  if (is_invalidated && box_tree_) {
+    box_tree_->KeepHiddenContentOpen();
+  }
   return is_invalidated;
 }
 

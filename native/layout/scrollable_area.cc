@@ -1017,12 +1017,15 @@ ContainerEdges ScrollableArea::ScrollableEdges() const {
       .vertical = edges(scroll_offset_.y(), min_offset.y(), max_offset.y())};
 }
 
-void ScrollableArea::EnsureSnappedQueryScrollSnapshot() {
+SnappedQueryScrollSnapshot& ScrollableArea::EnsureSnappedQueryScrollSnapshot(
+    bool catches_up) {
   if (!snapped_query_snapshot_) {
     snapped_query_snapshot_ =
         bindings::MakeGarbageCollected<SnappedQueryScrollSnapshot>(*this);
-    box_->GetDocument().AddPostLayoutSnapshotClient(*snapped_query_snapshot_);
+    box_->GetDocument().AddPostLayoutSnapshotClient(*snapped_query_snapshot_,
+                                                    catches_up);
   }
+  return *snapped_query_snapshot_;
 }
 
 void ScrollableArea::CreateSnappedQueryScrollSnapshotIfNeeded(
@@ -1032,7 +1035,8 @@ void ScrollableArea::CreateSnappedQueryScrollSnapshotIfNeeded(
     const ScrollStateQuerySnapshot* const queries =
         target ? target->GetScrollStateQuerySnapshot() : nullptr;
     if (queries && queries->DependsOnSnapped()) {
-      EnsureSnappedQueryScrollSnapshot();
+      // After a layout, DidLayout() has a read catch up as well.
+      EnsureSnappedQueryScrollSnapshot(/*catches_up=*/false);
     }
   }
 }

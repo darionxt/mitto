@@ -26,6 +26,11 @@ void SnappedQueryScrollSnapshot::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(snapped_target_y_);
 }
 
+void SnappedQueryScrollSnapshot::RestoreTargets(Element* x, Element* y) {
+  snapped_target_x_ = x;
+  snapped_target_y_ = y;
+}
+
 ContainerEdges SnappedQueryScrollSnapshot::SnappedEdgesOf(
     const Element& container) const {
   ContainerEdges edges;

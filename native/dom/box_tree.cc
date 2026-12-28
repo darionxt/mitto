@@ -468,6 +468,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(sized_container_);
   visitor->Trace(fieldsets_);
   visitor->Trace(opened_);
+  visitor->Trace(kept_open_);
   visitor->Trace(body_of_root_);
   visitor->Trace(innermost_hiding_element_);
   visitor->Trace(positioned_element_);
@@ -579,6 +580,14 @@ bool BoxTree::OpenHiddenContentAround(const Node& node, bool includes_self) {
       style_engine_->UpdateStylesInHiddenContent(*element, *this);
       did_open = true;
     }
+  }
+  return did_open;
+}
+
+bool BoxTree::OpenKeptHiddenContent() {
+  bool did_open = false;
+  for (const cppgc::Member<Element>& element : std::exchange(kept_open_, {})) {
+    did_open |= OpenHiddenContentAround(*element, /*includes_self=*/true);
   }
   return did_open;
 }
@@ -1001,8 +1010,13 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
       !style.IsContainerForSizeContainerQueries() &&
       !style.IsContainerForScrollStateContainerQueries() &&
       !style.IsContainerForAnchoredContainerQueries()) {
-    element.RemoveScrollStateQuerySnapshot();
-    style_engine_->ClearStylesIn(element);
+    if (!element.IsStyleContainer()) {
+      element.RemoveScrollStateQuerySnapshot();
+      style_engine_->ClearStylesIn(element);
+    } else if (old_style &&
+               old_style->ContainerType() != style.ContainerType()) {
+      style_engine_->ClearStylesIn(element);
+    }
   }
   if (element.GetOutOfFlowData() && old_style &&
       (!style.HasOutOfFlowPosition() ||

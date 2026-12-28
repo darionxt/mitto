@@ -918,6 +918,13 @@ class Element : public Node {
   }
   ScrollStateQuerySnapshot& EnsureScrollStateQuerySnapshot();
   void RemoveScrollStateQuerySnapshot();
+  // Also what its scroller had for the queries, as both go in Blink where the
+  // element loses its box for good.
+  void ForgetScrollState();
+  // ContainerQueryEvaluator::DependsOnStyle(): a query for its style, or for no
+  // more than its name, has been asked of it.
+  bool IsStyleContainer() const { return is_style_container_; }
+  void SetIsStyleContainer() { is_style_container_ = true; }
   // The anchor that its box has without a name: the element that invoked a
   // popover, or that of a pseudo-element. Null for none.
   Element* ImplicitAnchorElement() const;
@@ -1444,6 +1451,7 @@ class Element : public Node {
   bool is_hovered_ = false;
   bool has_undo_stack_ = false;
   bool has_been_explicitly_scrolled_ = false;
+  bool is_style_container_ = false;
   // 0 until something asks for it.
   uint32_t snap_area_id_ = 0;
   FocusgroupData focusgroup_data_;

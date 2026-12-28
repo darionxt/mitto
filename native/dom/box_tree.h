@@ -155,6 +155,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/list_item_ordinal.h"
@@ -245,6 +246,11 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool OpenHiddenContentAround(const Node& node, bool includes_self = false);
   // Gives that content its boxes, which need a layout then.
   void RebuildOpenHiddenContent();
+  // The next Update() is only for what a frame's snapshots have changed, for
+  // which Blink shuts nothing: what is open now is to open again after it.
+  void KeepHiddenContentOpen() { kept_open_ = opened_.ToVector(); }
+  // Opens that, as OpenHiddenContentAround() does.
+  bool OpenKeptHiddenContent();
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels. Returns false if nothing had to be laid out.
   bool Layout(const PhysicalSize& size);
@@ -442,6 +448,7 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::WeakMember<const Element> innermost_hiding_element_;
   // Those that OpenHiddenContentAround() has opened since the last Update().
   HeapVector<Element> opened_;
+  HeapValueVector<cppgc::Member<Element>> kept_open_;
   bool has_hidden_content_ = false;
   // Whether LoadFontsIn() left texts out, until the end of the layout.
   bool do_texts_wait_ = false;

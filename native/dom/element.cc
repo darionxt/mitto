@@ -964,7 +964,7 @@ void Element::RemovedFrom(Node& insertion_point) {
     saved_layer_scroll_offset_ = gfx::Vector2dF();
     // DetachLayoutTree(), also of one without a box.
     style_marks_.has_left_tree = true;
-    RemoveScrollStateQuerySnapshot();
+    ForgetScrollState();
     // The animations of one that had a box are over by now.
     if (GetElementAnimations() && insertion_point.IsConnected()) {
       if (StyleEngine* const style_engine = GetDocument().GetStyleEngine()) {
@@ -3108,6 +3108,15 @@ void Element::RemoveScrollStateQuerySnapshot() {
   if (scroll_state_query_snapshot_) {
     GetDocument().RemovePostLayoutSnapshotClient(*scroll_state_query_snapshot_);
     scroll_state_query_snapshot_ = nullptr;
+  }
+}
+
+void Element::ForgetScrollState() {
+  RemoveScrollStateQuerySnapshot();
+  is_style_container_ = false;
+  if (FrameScrolling* const frame_scrolling =
+          GetDocument().ExistingFrameScrolling()) {
+    frame_scrolling->ForgetQueriedStateOf(*this);
   }
 }
 

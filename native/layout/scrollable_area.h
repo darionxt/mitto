@@ -422,11 +422,16 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   ContainerEdges ScrollableEdges() const;
   const ContainerEdges& LastScrolled() const { return last_scrolled_; }
   void ForgetLastScrolled() { last_scrolled_ = ContainerEdges(); }
+  // That of an earlier area of the same scroller.
+  void RestoreLastScrolled(const ContainerEdges& last_scrolled) {
+    last_scrolled_ = last_scrolled;
+  }
   // For the containers that are snapped to. Null until one asks.
   SnappedQueryScrollSnapshot* GetSnappedQueryScrollSnapshot() const {
     return snapped_query_snapshot_.Get();
   }
-  void EnsureSnappedQueryScrollSnapshot();
+  SnappedQueryScrollSnapshot& EnsureSnappedQueryScrollSnapshot(
+      bool catches_up = true);
 
   // ApplyScrollStart(), with the target that the box starts at. Does nothing
   // once something has scrolled the box.

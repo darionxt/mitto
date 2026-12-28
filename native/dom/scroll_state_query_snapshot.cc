@@ -74,7 +74,7 @@ ScrollStateQuerySnapshot::~ScrollStateQuerySnapshot() = default;
 
 // static
 void ScrollStateQuerySnapshot::ForgetStateOf(Element& container) {
-  container.RemoveScrollStateQuerySnapshot();
+  container.ForgetScrollState();
   const LayoutBox* const box =
       DynamicTo<LayoutBox>(container.GetLayoutObject());
   if (ScrollableArea* const area = box ? box->GetScrollableArea() : nullptr) {
@@ -147,11 +147,7 @@ bool ScrollStateQuerySnapshot::UpdateSnapshot() {
     if (scroller && scroller->IsScrollContainer()) {
       const ScrollableArea& area = scroller->EnsureScrollableArea();
       state.scrollable = area.ScrollableEdges();
-      // In Blink the area of a box that was hidden lives on.
-      if (!container_->BoxState().is_box_hidden ||
-          !area.LastScrolled().IsNone()) {
-        state.scrolled = area.LastScrolled();
-      }
+      state.scrolled = area.LastScrolled();
     }
   }
   return SetState(state);

@@ -33,6 +33,11 @@ class SnappedQueryScrollSnapshot final
 
   void Trace(cppgc::Visitor* visitor) const override;
 
+  Element* TargetX() const { return snapped_target_x_.Get(); }
+  Element* TargetY() const { return snapped_target_y_.Get(); }
+  // Those that an earlier area of the same scroller had.
+  void RestoreTargets(Element* x, Element* y);
+
   // Those of the axes along which the scroller was snapped to `container`.
   ContainerEdges SnappedEdgesOf(const Element& container) const;
 

@@ -104,6 +104,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/first_letter_pseudo_element.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
@@ -116,6 +117,7 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/whitespace_attacher.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_object_factory.h"
@@ -759,7 +761,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     DetachPseudoElements(element, /*keeps_animated=*/keeps_all_animations);
     if (kind != DetachKind::kHidden) {
       element.ForgetContainerSize();
-      element.RemoveScrollStateQuerySnapshot();
+      element.ForgetScrollState();
     }
     if (kind == DetachKind::kForGood || kind == DetachKind::kForNewPlace) {
       element.ClearOutOfFlowData();
@@ -802,6 +804,11 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
       // How the box goes along with its anchor is still as of the last frame
       // once a read brings the box back.
       auto& element = static_cast<Element&>(node);
+      if (const auto* const box = DynamicTo<LayoutBox>(layout_object);
+          box && box->GetScrollableArea()) {
+        element.GetDocument().EnsureFrameScrolling().KeepQueriedStateOf(
+            *box->GetScrollableArea());
+      }
       AnchorPositionScrollData* const scroll_data =
           element.SwapAnchorPositionScrollData(nullptr);
       DestroyBoxOf(node);

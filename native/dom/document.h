@@ -854,7 +854,10 @@ class Document : public Node {
   bool UpdatePositionFallbacksInFrame();
   // LocalFrame::AddPostLayoutSnapshotClient(): each frame that lays the boxes
   // out has `client` take its snapshot from now on.
-  void AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client);
+  // With `catches_up`, a read before that has it catch up with the last frame,
+  // which it doesn't if only a scroll since then has brought it.
+  void AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client,
+                                   bool catches_up = true);
   void RemovePostLayoutSnapshotClient(const PostLayoutSnapshotClient& client);
   // LocalFrame::UpdatePostLayoutSnapshotClients(): in a frame, after
   // RequestLayoutInFrame()'s update. Gives whether that asks for another style

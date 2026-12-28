@@ -243,6 +243,8 @@ class ContainerSelector {
   // SelectsScrollableContainers() and SelectsScrolledContainers() in one.
   bool AsksForSnapped() const { return has_snapped_; }
   bool AsksForStuckOrScroll() const { return has_stuck_or_scroll_; }
+  // SelectsStyleContainers().
+  bool AsksForStyle() const { return has_style_; }
 
   // Whether it asks for nothing else than a size.
   bool SelectsSizeContainersAlone() const {
@@ -463,6 +465,9 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
   Element* container = selector.SelectsSizeContainers() ? size_start_ : start_;
   while (container && !selector.Matches(StyleOf(*container))) {
     container = container->FlatTreeParentElement();
+  }
+  if (container && (!condition || selector.AsksForStyle())) {
+    container->SetIsStyleContainer();
   }
   if (!container || !condition) {
     return container != nullptr;
