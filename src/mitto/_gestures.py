@@ -25,8 +25,10 @@ corner."""
 # How many CSS pixels a notch scrolls by with Windows' defaults, and how many of them a hand turns before it looks again.
 _NOTCH_PIXELS: Final = 100
 _MOST_NOTCHES = 10
-# How often a hand turns the wheel in vain, and how often it goes after an element that moves, before it gives up.
+# How often a hand turns the wheel in vain before it gives up, in a row and in all since the element was last nearer than
+# ever, and how often it goes after an element that moves.
 _MOST_VAIN_TURNS = 3
+_MOST_SETBACKS = 8
 _MOST_CHASES = 5
 _MOST_SCROLL_NOTCHES = 1_000
 _MOST_CLICKS = 10
@@ -183,11 +185,9 @@ class Gestures:
             if presses:
                 yield from self._rest()
             return place
-        chases = vain_turns = 0
+        chases = vain_turns = setbacks = 0
         has_rested = False
-        left = math.inf
-        # The least that each box has had left to scroll.
-        nearest: dict[Area, int] = {}
+        left = nearest = math.inf
         turned_over: Area | None = None
         while True:
             seen = yield from self._look(target)
@@ -199,13 +199,13 @@ class Gestures:
             if any(seen.scroll):
                 before, left = left, abs(seen.scroll[0]) + abs(seen.scroll[1])
                 has_stayed = left >= before
-                # A box that snaps can go to and fro, and comes no nearer than it has been.
-                if left < nearest.get(seen.area, math.inf):
-                    nearest[seen.area] = left
-                    vain_turns = 0
+                vain_turns = vain_turns + 1 if has_stayed else 0
+                # The next box may have further to go, and one that snaps can go to and fro for ever.
+                if left < nearest:
+                    nearest, setbacks = left, 0
                 elif has_stayed:
-                    vain_turns += 1
-                if vain_turns == _MOST_VAIN_TURNS:
+                    setbacks += 1
+                if vain_turns == _MOST_VAIN_TURNS or setbacks == _MOST_SETBACKS:
                     raise PageInputError(f"the wheel does not scroll the element that matches {target!r} into view")
                 # Another box than the last one, or one that did not scroll, takes a turn of its own.
                 waits = turned_over is not None and (turned_over != seen.area or has_stayed)

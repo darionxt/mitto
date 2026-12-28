@@ -7,7 +7,7 @@ page gets its events there. docs/runtime.md, "Input", says what a Page does.
 import http.server
 import threading
 from collections.abc import Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -296,15 +296,39 @@ def test_clicks_at_once_each_press_their_own_element(page: Any) -> None:
         assert sorted([log[:3], log[3:]]) == [_clicked("a"), _clicked("b")]
 
 
+def _begin_long_move(page: Any, pool: ThreadPoolExecutor) -> Future[None]:
+    """Have another thread take the mouse for longer than a test takes, and return once it has it."""
+    moves = pool.submit(page.mouse.move, [(10, 10, 0), (20, 20, 100)], timeout=2 * _TIMEOUT)
+    seen = "new Promise((resolve) => { if (last) resolve(); addEventListener('mousemove', () => resolve()); })"
+    page.evaluate(seen, timeout=_TIMEOUT)
+    return moves
+
+
 def test_a_call_waits_for_the_mouse_no_longer_than_its_timeout(page: Any) -> None:
     with ThreadPoolExecutor(1) as pool:
-        moves = pool.submit(page.mouse.move, [(10, 10, 0), (20, 20, 3)], timeout=_TIMEOUT)
-        page.evaluate("new Promise((resolve) => { if (last) resolve(); addEventListener('mousemove', resolve); })")
+        moves = _begin_long_move(page, pool)
         with pytest.raises(PageTimeoutError):
             page.click("#a", timeout=0.1)
-        moves.result()
-    page.click("#b", timeout=_TIMEOUT)
-    assert _taken(page) == _clicked("b")
+        assert _taken(page) == []
+        page.close()
+        with pytest.raises(ValueError, match="closed"):
+            moves.result()
+
+
+def test_a_call_that_waits_for_the_mouse_ends_with_its_popup(page: Any, url: str) -> None:
+    page.evaluate(f"globalThis.opened = open({url!r}); 0", timeout=_TIMEOUT)
+    popup = page.wait_for_popup(timeout=_TIMEOUT)
+    popup.wait_for_load(timeout=_TIMEOUT)
+    with ThreadPoolExecutor(2) as pool:
+        moves = _begin_long_move(page, pool)
+        click = pool.submit(popup.click, "#a", timeout=_TIMEOUT)
+        page.evaluate("opened.close(); 0", timeout=_TIMEOUT)
+        with pytest.raises(PageError, match="destroyed"):
+            click.result()
+        assert not moves.done()
+        page.close()
+        with pytest.raises(ValueError, match="closed"):
+            moves.result()
 
 
 def test_a_viewport_wider_than_a_mouse_can_go_has_the_gestures(page_program: None, url: str) -> None:
