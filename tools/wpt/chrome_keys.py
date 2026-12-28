@@ -125,7 +125,8 @@ def _named() -> list[_Key]:
     names = {"Abort": "Cancel", "NumpadClear": "Clear", "Lang5": "ZenkakuHankaku"}
     keys: list[_Key] = []
     for code, number in numbers.items():
-        name = names.get(code, code.removesuffix("Left").removesuffix("Right") if code[0] in "SCAM" else code)
+        side = code.startswith(("Shift", "Control", "Alt", "Meta"))
+        name = names.get(code, code.removesuffix("Left").removesuffix("Right") if side else code)
         keys.append(_Key(code, number, name, name, types=False))
     return keys
 
