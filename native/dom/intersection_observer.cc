@@ -17,7 +17,6 @@
 #include "base/strings/string_number_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
-#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_intersection_observer.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token.h"
@@ -199,11 +198,6 @@ IntersectionObserver* IntersectionObserver::Create(
     return nullptr;
   }
 
-  if (params.track_visibility) {
-    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-        ->ReportKnownGapOfBehaviour(
-            "IntersectionObserverEntry.prototype.isVisible");
-  }
   auto* const observer = bindings::MakeGarbageCollected<IntersectionObserver>(
       callback, Window::Current(), root, std::move(params));
   // One that leaves its document and comes back is a root again.

@@ -159,12 +159,14 @@
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/hit_testing_transform_state.h"
+#include "mitto/layout/ink_overflow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/paint_properties.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/svg/layout_svg_foreign_object.h"
 #include "mitto/style/computed_style.h"
@@ -293,13 +295,12 @@ double ComputeZOffset(const HitTestingTransformState& transform_state) {
   return backmapped_point.z();
 }
 
-// No hit test here asks whether something occludes a target, so the 3D
-// corners of a layer never count.
 bool IsHitCandidateForDepthOrder(
     const PaintLayer* hit_layer,
     bool can_depth_sort,
     double* z_offset,
-    const HitTestingTransformState* transform_state) {
+    const HitTestingTransformState* transform_state,
+    const HitTestRequest& request) {
   if (!hit_layer) {
     return false;
   }
@@ -312,9 +313,33 @@ bool IsHitCandidateForDepthOrder(
 
   // We need to look at z-depth to decide if this layer was hit.
   if (z_offset && transform_state) {
-    // This is actually computing our z, but that's OK because the hitLayer is
-    // coplanar with us.
-    const double child_z_offset = ComputeZOffset(*transform_state);
+    double child_z_offset;
+    // When performing a hit test for occlusion, we consider a layer to be
+    // occluding if any part of it has a z-axis position greater than or equal
+    // to the z-axis position of the occlusion target. The occlusion target is
+    // assumed not to have a 3D projection, so its z-axis position is uniformly
+    // zero. For the layer under test, we compute the z-axis position at all
+    // four corners to find the max.
+    if (request.IsHitTestVisualOverflow() && hit_layer->Has3DTransform()) {
+      child_z_offset = -std::numeric_limits<double>::infinity();
+      const gfx::QuadF local_quad(
+          gfx::RectF(request.GetInkOverflow().VisualOverflowRect(
+              hit_layer->GetLayoutObject())));
+      for (const gfx::PointF& corner : {local_quad.p1(), local_quad.p2(),
+                                        local_quad.p3(), local_quad.p4()}) {
+        child_z_offset = std::max<double>(
+            child_z_offset, transform_state->AccumulatedTransform()
+                                .MapPoint(gfx::Point3F(corner))
+                                .z());
+      }
+      if (child_z_offset < *z_offset) {
+        return false;
+      }
+    } else {
+      // This is actually computing our z, but that's OK because the hitLayer is
+      // coplanar with us.
+      child_z_offset = ComputeZOffset(*transform_state);
+    }
     if (child_z_offset > *z_offset) {
       *z_offset = child_z_offset;
       return true;
@@ -469,6 +494,18 @@ PhysicalOffset PaintOffsetFromFirstFragment(const LayoutBox& box,
                                             size_t index) {
   return box.GetPhysicalFragment(index)->PaintOffsetInFragmentationContext() -
          box.GetPhysicalFragment(0)->PaintOffsetInFragmentationContext();
+}
+
+// Whether `object` or a box around it up to `container` has several fragments.
+bool IsFragmentedIn(const LayoutObject& object, const LayoutObject& container) {
+  for (const LayoutObject* current = &object; current;
+       current = current == &container ? nullptr : current->Container()) {
+    if (const auto* const box = DynamicTo<LayoutBox>(current);
+        box && box->PhysicalFragmentCount() > 1) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The innermost column around `column`, or null if none is. A container that
@@ -916,14 +953,31 @@ std::vector<PaintLayerFragment> PaintLayer::FragmentsIn(
 std::vector<PaintLayerFragment> PaintLayer::CollectFragments(
     const PaintLayer& root_layer,
     const PaintLayerFragment* root_fragment,
-    ShouldRespectOverflowClipType respect_overflow_clip) const {
+    const HitTestRequest& request) const {
+  const ShouldRespectOverflowClipType respect_overflow_clip =
+      request.IgnoreClipping() ? kIgnoreOverflowClip : kRespectOverflowClip;
+  // A clip-path cuts what paints by its bounds alone, and those of a mask count
+  // too. Other hit tests go by the path, and by no mask. PaintProperties has
+  // the first fragment of each box alone, so that others go without.
+  std::optional<ClipRect> painted_clip_rect;
+  if (request.IsHitTestVisualOverflow() &&
+      !IsFragmentedIn(*layout_object_, root_layer.GetLayoutObject())) {
+    DCHECK(request.IgnoreClipping());
+    const std::optional<PhysicalRect> clip_rect =
+        request.GetPaintProperties().ClipRectInContainer(
+            *layout_object_, root_layer.GetLayoutObject(),
+            request.GetInkOverflow());
+    painted_clip_rect = clip_rect ? ClipRect(*clip_rect) : ClipRect();
+  }
   std::vector<PaintLayerFragment> fragments =
       FragmentsIn(root_layer, root_fragment);
   const LayoutBox* const box = GetLayoutBox();
   for (PaintLayerFragment& fragment : fragments) {
     // PaintLayerClipper::CalculateRects().
-    fragment.background_rect = BackgroundClipRect(
-        root_layer, root_fragment, fragment, respect_overflow_clip);
+    fragment.background_rect =
+        painted_clip_rect ? *painted_clip_rect
+                          : BackgroundClipRect(root_layer, root_fragment,
+                                               fragment, respect_overflow_clip);
 
     // PaintLayerClipper::ShouldClipOverflowAlongEitherAxis(). An embedded
     // object with a border radius would claim to clip too, which has no box of
@@ -958,7 +1012,8 @@ ClipRect PaintLayer::BackgroundClipRect(
   // those of the boxes that contain it, up to the root's, whose own count when
   // the root's clips are respected, and the `clip` of any other ancestor.
   // Blink also clips at the visual overflow of a layer that clips its
-  // overflow, which leaves out only what nothing would hit.
+  // overflow, which leaves out only what nothing would hit. A hit test that
+  // ignores the clip of `root_layer` takes ClipRectInContainer() instead.
   ClipRect output;
   const bool is_clipping_root = this == &root_layer;
   if (is_clipping_root && respect_overflow_clip != kRespectOverflowClip) {
@@ -1181,13 +1236,15 @@ PaintLayer* PaintLayer::HitTestLayer(
     return nullptr;
   }
 
-  // No hit test here leaves out boxes of zero opacity, no box is hidden by
-  // position-visibility, and no view transition draws a box elsewhere.
-
-  ShouldRespectOverflowClipType clip_behavior = kRespectOverflowClip;
-  if (result.GetHitTestRequest().IgnoreClipping()) {
-    clip_behavior = kIgnoreOverflowClip;
+  // LayoutObject::HasNonZeroEffectiveOpacity(), as the layers around this one
+  // have been asked before.
+  if (result.GetHitTestRequest().IgnoreZeroOpacityObjects() &&
+      layout_object.Style().Opacity() == 0) {
+    return nullptr;
   }
+
+  // No box is hidden by position-visibility here, and no view transition draws
+  // a box elsewhere.
 
   // For the global root scroller, hit test the layout viewport scrollbars
   // first, as they are visually presented on top of the content. The view is
@@ -1223,7 +1280,7 @@ PaintLayer* PaintLayer::HitTestLayer(
   if (use_transform && !applied_transform) {
     return HitTestTransformedLayerInFragments(
         transform_container, container_fragment, result, recursion_data,
-        container_transform_state, z_offset, clip_behavior);
+        container_transform_state, z_offset);
   }
 
   // Don't hit test the clip-path area when checking for occlusion. This is
@@ -1299,7 +1356,7 @@ PaintLayer* PaintLayer::HitTestLayer(
   if (recursion_data.intersects_location) {
     DCHECK(!applied_transform || &transform_container == this);
     layer_fragments = CollectFragments(transform_container, container_fragment,
-                                       clip_behavior);
+                                       result.GetHitTestRequest());
 
     // See if the hit test pos is inside the overflow controls of current layer.
     // This should be done before walking child layers to avoid that the
@@ -1311,7 +1368,8 @@ PaintLayer* PaintLayer::HitTestLayer(
                                layer_fragments[0].layer_offset)) {
       if (!z_offset || !local_transform_state ||
           IsHitCandidateForDepthOrder(this, false, z_offset,
-                                      local_transform_state)) {
+                                      local_transform_state,
+                                      result.GetHitTestRequest())) {
         return this;
       }
     }
@@ -1357,7 +1415,8 @@ PaintLayer* PaintLayer::HitTestLayer(
                                         temp_result, recursion_data.location,
                                         inside_fragment_foreground_rect) &&
           IsHitCandidateForDepthOrder(this, false, z_offset_for_contents_ptr,
-                                      container_transform_state) &&
+                                      container_transform_state,
+                                      result.GetHitTestRequest()) &&
           IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
         if (result.GetHitTestRequest().ListBased()) {
           result.Append(temp_result);
@@ -1399,7 +1458,8 @@ PaintLayer* PaintLayer::HitTestLayer(
                                   HitTestPhase::kSelfBlockBackground,
                                   inside_fragment_background_rect) &&
         IsHitCandidateForDepthOrder(this, false, z_offset_for_contents_ptr,
-                                    container_transform_state) &&
+                                    container_transform_state,
+                                    result.GetHitTestRequest()) &&
         IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
       if (result.GetHitTestRequest().ListBased()) {
         result.Append(temp_result);
@@ -1520,10 +1580,10 @@ PaintLayer* PaintLayer::HitTestTransformedLayerInFragments(
     HitTestResult& result,
     const HitTestRecursionData& recursion_data,
     HitTestingTransformState* container_transform_state,
-    double* z_offset,
-    ShouldRespectOverflowClipType clip_behavior) {
-  for (const PaintLayerFragment& fragment : CollectFragments(
-           transform_container, container_fragment, clip_behavior)) {
+    double* z_offset) {
+  for (const PaintLayerFragment& fragment :
+       CollectFragments(transform_container, container_fragment,
+                        result.GetHitTestRequest())) {
     // Apply any clips established by layers in between us and the root layer.
     if (!fragment.background_rect.Intersects(recursion_data.location)) {
       continue;
@@ -1575,8 +1635,11 @@ PaintLayer* PaintLayer::HitTestLayerByApplyingTransform(
   const gfx::PointF local_point = new_transform_state.MappedPoint();
   const PhysicalRect bounds_of_mapped_area =
       new_transform_state.BoundsOfMappedArea();
-  const HitTestLocation new_location(local_point,
-                                     new_transform_state.BoundsOfMappedQuad());
+  const HitTestLocation new_location =
+      recursion_data.location.IsRectBasedTest()
+          ? HitTestLocation(local_point, new_transform_state.MappedQuad())
+          : HitTestLocation(local_point,
+                            new_transform_state.BoundsOfMappedQuad());
   const HitTestRecursionData new_recursion_data(
       bounds_of_mapped_area, new_location, recursion_data.original_location);
 
@@ -1626,7 +1689,8 @@ PaintLayer* PaintLayer::HitTestChildren(
     }
 
     if (IsHitCandidateForDepthOrder(hit_layer, depth_sort_descendants, z_offset,
-                                    container_transform_state)) {
+                                    container_transform_state,
+                                    result.GetHitTestRequest())) {
       result_layer = hit_layer;
       if (!result.GetHitTestRequest().ListBased()) {
         result = temp_result;
@@ -1776,11 +1840,14 @@ bool HitTestView(const LayoutView& view,
                  HitTestResult& result) {
   // LayoutView::HitTestNoLifecycleUpdate(). Start with a rect sized to the
   // frame, to ensure we include the scrollbars, which the view's border box
-  // is. A hit test that ignores clipping would take the document's rect too,
-  // which no caller asks for.
-  DCHECK(!result.GetHitTestRequest().IgnoreClipping());
-  const PhysicalRect hit_test_area(PhysicalOffset(),
-                                   PhysicalBorderBoxRect(view).size);
+  // is.
+  PhysicalRect hit_test_area(PhysicalOffset(),
+                             PhysicalBorderBoxRect(view).size);
+  if (result.GetHitTestRequest().IgnoreClipping()) {
+    PhysicalRect document_rect = view.ScrollableOverflowRect();
+    document_rect.Move(-ScrolledContentOffset(view));
+    hit_test_area.Unite(document_rect);
+  }
   return view.HitTestLayers().RootLayer().HitTest(location, result,
                                                   hit_test_area);
 }

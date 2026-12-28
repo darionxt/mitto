@@ -44,6 +44,7 @@
 #include "mitto/dom/xml_document.h"
 #include "mitto/dom/xml_tree_builder.h"
 #include "third_party/icu/source/common/unicode/udata.h"
+#include "third_party/icu/source/common/unicode/utf16.h"
 #include "third_party/icu/source/common/unicode/utypes.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/libplatform/libplatform.h"
@@ -190,7 +191,13 @@ ParsedDocument ParseDocument(std::u16string_view markup,
   }
   reader->Append(u"");
   while (!markup.empty()) {
-    const size_t size = std::min(piece_size, markup.size());
+    size_t size = std::min(piece_size, markup.size());
+    // No piece ends inside a surrogate pair, since a decoder never does, and
+    // XmlTreeBuilder::Append() would make U+FFFD of each half, as in Blink.
+    if (size < markup.size() && U16_IS_LEAD(markup[size - 1]) &&
+        U16_IS_TRAIL(markup[size])) {
+      ++size;
+    }
     reader->Append(markup.substr(0, size));
     markup.remove_prefix(size);
     CHECK(!reader->Pump());

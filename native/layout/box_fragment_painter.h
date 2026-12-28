@@ -72,6 +72,10 @@
 //               All rights reserved.
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -137,6 +141,7 @@
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.h
 // Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
 // Upstream: third_party/blink/renderer/core/layout/physical_fragment.h
+// Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.cc
 
 #ifndef MITTO_LAYOUT_BOX_FRAGMENT_PAINTER_H_
 #define MITTO_LAYOUT_BOX_FRAGMENT_PAINTER_H_
@@ -154,6 +159,7 @@ namespace mitto {
 
 class HitTestLocation;
 class HitTestResult;
+class InkOverflow;
 class LayoutBox;
 class FragmentItem;
 class FragmentItems;
@@ -322,6 +328,13 @@ class BoxFragmentPainter {
   bool HitTestClippedOutByBorder(
       const HitTestLocation& hit_test_location,
       const PhysicalOffset& border_box_location) const;
+  // Where the box paints, in its own coordinates, for a hit test of that.
+  PhysicalRect InkOverflowIncludingFilters(InkOverflow& ink_overflow) const;
+  // LayoutEmbeddedContent::NodeAtPoint(): what is in the box's frame, if what
+  // the hit test is for is in there. In any other frame it would find some box
+  // or the frame's own, and which doesn't matter.
+  bool HitTestChildFrame(const HitTestContext& hit_test,
+                         const PhysicalOffset& physical_offset) const;
   // The view hits the document element where no box of the document is.
   bool UpdateHitTestResultForView(const PhysicalRect& bounds_rect,
                                   const HitTestContext& hit_test) const;

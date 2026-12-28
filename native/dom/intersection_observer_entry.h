@@ -44,9 +44,8 @@ class IntersectionObserverEntry final : public bindings::ScriptWrappable {
   DOMRectReadOnly* IntersectionRect() const;
   bool IsIntersecting() const { return is_intersecting_; }
   // Whether nothing covers it, which only an observer with trackVisibility
-  // asks. The Runtime cannot tell yet, which is Chrome's answer to an observer
-  // that does not ask.
-  bool IsVisible() const { return false; }
+  // asks.
+  bool IsVisible() const { return is_visible_; }
   double IntersectionRatio() const { return intersection_ratio_; }
   Element* Target() const { return target_.Get(); }
 
@@ -57,6 +56,7 @@ class IntersectionObserverEntry final : public bindings::ScriptWrappable {
   const gfx::RectF intersection_rect_;
   const double intersection_ratio_;
   const bool is_intersecting_;
+  const bool is_visible_;
   const cppgc::Member<Element> target_;
 };
 
