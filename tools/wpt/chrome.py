@@ -45,7 +45,7 @@ from tools.wpt.files import WPT_ROOT
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer, ports_in_use
-from tools.wpt.tests import clipboard_tests, driving_tests
+from tools.wpt.tests import driving_tests
 
 __all__ = [
     "CONTENTS",
@@ -592,10 +592,13 @@ def record(
             return earlier
     total = len(planned)
     started = time.monotonic()
-    apart = clipboard_tests()
+    in_windows = {test: seconds for test, seconds in left.items() if test not in driving_tests()}
+    driving = {test: seconds for test, seconds in left.items() if test in driving_tests()}
     with WptServer() as server:
         with contextlib.ExitStack() as stack:
-            open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(windows)]
+            # One tells the display, even if no test is for a window.
+            count = min(windows, max(1, len(in_windows)))
+            open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(count)]
             version = open_windows[0].chrome.version
             display, size = open_windows[0].chrome.probe()
             _must_match(earlier or like, version, display)
@@ -607,14 +610,14 @@ def record(
             print(f"{recording.version}, seed {recording.seed}, {total} tests, {windows} windows.", flush=True)
             print(f"{display}, windows of {size[0]}x{size[1]}.", flush=True)
             group = _Group(server, recording, file, started, emulate_focus=emulate_focus)
-            group.run(open_windows, size, {test: seconds for test, seconds in left.items() if test not in apart})
-        if copying := {test: seconds for test, seconds in left.items() if test in apart}:
-            print(f"{len(copying)} tests copy or paste, and run in Chromes without windows.", flush=True)
+            group.run(open_windows, size, in_windows)
+        if driving:
+            print(f"{len(driving)} tests drive the browser, and run in Chromes without windows.", flush=True)
             with contextlib.ExitStack() as stack:
                 without_windows = [
                     stack.enter_context(_Window(executable, directory, index, display)) for index in range(windows)
                 ]
-                group.run(without_windows, size, copying)
+                group.run(without_windows, size, driving)
     print(f"Recorded {len(recording.results)} tests in {time.monotonic() - started:.0f} seconds.", flush=True)
     return recording
 

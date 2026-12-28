@@ -885,16 +885,26 @@ def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(
     assert [result.harness for result in recording.results] == ["OK", "OK", "OK"]
 
 
-def test_the_tests_that_copy_run_apart_in_a_chrome_without_windows(
+def test_the_tests_that_drive_the_browser_run_in_chromes_without_windows(
     monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(wpt_chrome, "clipboard_tests", lambda: frozenset({"copies.html", "not chosen.html"}))
+    monkeypatch.setattr(wpt_chrome, "driving_tests", lambda: frozenset({"clicks.html", "not chosen.html"}))
 
-    recording = record(Path("chrome"), tmp_path, [("copies.html", 1), ("b.html", 1)], 1)
+    recording = record(Path("chrome"), tmp_path, [("clicks.html", 1), ("b.html", 1)], 1)
 
-    assert scripted_chrome.runs == [("1", "b.html"), ("1-2", "copies.html")]
+    assert scripted_chrome.runs == [("1", "b.html"), ("1-2", "clicks.html")]
     assert scripted_chrome.headless == {"1": None, "1-2": DISPLAY}
-    assert [result.test for result in recording.results] == ["b.html", "copies.html"]
+    assert [result.test for result in recording.results] == ["b.html", "clicks.html"]
+
+
+def test_a_recording_of_driving_tests_alone_opens_one_window_for_the_display(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_chrome, "driving_tests", lambda: frozenset({"a.html", "b.html"}))
+
+    record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 2)
+
+    assert scripted_chrome.headless == {"1": None, "1-2": DISPLAY, "2": DISPLAY}
 
 
 def test_only_a_chrome_of_tests_takes_input_before_its_page_shows(tmp_path: Path) -> None:
