@@ -2830,7 +2830,15 @@ void Element::FindAnimationIn(const QualifiedName& name,
 void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
                                     const std::u16string* value) {
-  // Element::AttributeChanged(): a value that stays the same changes nothing.
+  // As in Blink, each write of an attribute that may stand for an image makes
+  // the hints anew, also of the value that is there.
+  if (hints_with_image_ &&
+      ((value && MayStandForImage(*this, name, *value)) ||
+       (old_value && MayStandForImage(*this, name, *old_value)))) {
+    hints_with_image_ = nullptr;
+  }
+  // Element::AttributeChanged(): a value that stays the same changes nothing
+  // else.
   if (old_value && value && *old_value == *value) {
     return;
   }
