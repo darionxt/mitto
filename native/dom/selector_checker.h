@@ -75,6 +75,16 @@ class Element;
 class Node;
 class PartNames;
 
+// What a selector can ask of a scrollbar after ::-webkit-scrollbar. No pointer
+// is over one or presses one here.
+struct ScrollbarState {
+  bool is_horizontal = false;
+  // Whether there is something to scroll to along it.
+  bool is_enabled = true;
+  // Whether the other scrollbar, or a resizer, keeps it from the corner.
+  bool is_corner_visible = false;
+};
+
 // What style is worked out for: an element, or a pseudo-element of it.
 struct StyleTarget {
   STACK_ALLOCATED();
@@ -97,6 +107,9 @@ struct StyleTarget {
   // The style of what a ::scroll-button() is one of, by which left and its kin
   // are the start or the end of an axis.
   const ComputedStyle* scroll_container_style = nullptr;
+  // The scrollbar that ::-webkit-scrollbar stands for, or null where a script
+  // asks for its style alone.
+  const ScrollbarState* scrollbar = nullptr;
 };
 
 // What the direction in ::scroll-button(), or its "*", stands for in the

@@ -108,6 +108,7 @@ class Window;
 struct PageStart;
 struct PositioningContext;
 struct ScopedCssName;
+struct ScrollbarState;
 struct StyleParents;
 
 // The base values of random(), by the names of their keys.
@@ -147,6 +148,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   scoped_refptr<const ComputedStyle> StyleForPseudoElement(
       Element& element,
       PseudoId pseudo_id,
+      const ComputedStyle& parent);
+  // The style that `element`'s ::-webkit-scrollbar gives `scrollbar`, which is
+  // one of a box with the style `parent`. The styles must be up to date.
+  scoped_refptr<const ComputedStyle> StyleForScrollbar(
+      Element& element,
+      const ScrollbarState& scrollbar,
       const ComputedStyle& parent);
   // The styles of all elements that have a box, or could have one. `box_tree`
   // hears of each, parents first, or is null where nobody needs the boxes.

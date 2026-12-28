@@ -1,0 +1,454 @@
+{
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor",
+ "cases": {
+  "the size of a scrollbar": {
+   "both": "8 6",
+   "a width alone": "8 0",
+   "parts of a pixel": "8 6",
+   "a share": "0 0",
+   "a share and more": "5 7",
+   "at least and at most": "9 12",
+   "at least more than at most": "12 0",
+   "a share at least": "5 0",
+   "display: none": "0 0",
+   "display: inline": "8 6",
+   "visibility: hidden": "8 6",
+   "with a padding, a border and a margin": "8 6",
+   "by its own font": "10 15",
+   "by the font of the box": "12 6",
+   "zoom": "16 12",
+   "position: fixed": "8 6"
+  },
+  "whether it has its own": {
+   "scrollbar-width: auto": "its own",
+   "scrollbar-width: thin": "not its own",
+   "scrollbar-width: none": "not its own",
+   "scrollbar-color: auto": "its own",
+   "scrollbar-color: red blue": "not its own",
+   "for one axis alone": "not its own",
+   "of its thumb alone": "not its own",
+   "of the box around it": "not its own",
+   "of any element": "its own",
+   "in a query that does not hold": "not its own",
+   "in a layer": "its own"
+  },
+  "the states of a scrollbar": {
+   ":horizontal": "5 16",
+   ":vertical": "15 6",
+   ":enabled": "15 6",
+   ":disabled": "5 16",
+   ":hover": "5 6",
+   ":active": "5 6",
+   ":start": "5 6",
+   ":end": "5 6",
+   ":increment": "5 6",
+   ":decrement": "5 6",
+   ":single-button": "5 6",
+   ":double-button": "5 6",
+   ":no-button": "5 6",
+   ":corner-present": "15 16",
+   ":not(:vertical)": "5 16",
+   ":not(:hover)": "15 16",
+   ":horizontal:disabled": "5 16",
+   ":vertical:disabled": "5 6",
+   ":vertical:enabled:not(:disabled)": "15 6"
+  },
+  "a scrollbar that is needed no longer": [
+   "5 16, 95",
+   "15 16, 85",
+   "5 6, 200"
+  ],
+  "a corner that comes with the content": [
+   "15 16",
+   "15 16",
+   "5 0"
+  ],
+  "a corner for a resizer": [
+   "15 0",
+   "15 0"
+  ],
+  "scrollbars that come with the content": {
+   "one": "8 0, 92, 92 by 200, at 100",
+   "one that makes the other": "8 6, 100, 100 by 200, at 106",
+   "one that takes no room": "0 0, 100, 100 by 200, at 100",
+   "none": "0 0, 100, 100 by 100, at 0"
+  },
+  "scrollbars that go by each other": {
+   "both from the start": [
+    "15 6"
+   ],
+   "neither at first": [
+    "0 3",
+    "0 3"
+   ],
+   "one that is higher without anything to scroll to": [
+    "15 3"
+   ]
+  },
+  "elementFromPoint() over a scrollbar": {
+   "its own": [
+    "s",
+    "s",
+    "c"
+   ],
+   "none": [
+    "c",
+    "c",
+    "c"
+   ]
+  },
+  "a scrollbar that changes": {
+   "by the class of the box": [
+    "8 0, 92",
+    "12 0, 88"
+   ],
+   "by a class around it": [
+    "8 0, 92",
+    "12 0, 88"
+   ],
+   "by its rule": [
+    "8 0, 92",
+    "12 0, 88"
+   ],
+   "by a variable": [
+    "8 0, 92",
+    "12 0, 88"
+   ],
+   "by the font of the box": [
+    "8 0, 92",
+    "12 0, 88"
+   ],
+   "by display: none": [
+    "8 0, 92",
+    "0 0, 100"
+   ]
+  },
+  "a scrollbar that changes in a box as wide as its content": [
+   "8 0, 50",
+   "12 0, 46"
+  ],
+  "a scrollbar that gets its own style and loses it": {
+   "by a class": [
+    "not its own",
+    "its own",
+    "not its own",
+    "its own"
+   ],
+   "by scrollbar-width": [
+    "not its own",
+    "its own",
+    "not its own",
+    "its own"
+   ],
+   "by scrollbar-color": [
+    "not its own",
+    "its own",
+    "not its own",
+    "its own"
+   ]
+  },
+  "the gutter of a scrollbar": {
+   "stable": "8 0, at 0",
+   "stable where nothing scrolls": "8 0, at 0",
+   "at both edges": "16 0, at 8",
+   "in a vertical writing mode": "0 6, at 0"
+  },
+  "a gutter that changes": [
+   "8 0, 92",
+   "8 0, 92",
+   "12 0, 88"
+  ],
+  "a scrollbar that goes by a font": [
+   true,
+   true
+  ],
+  "a fieldset": [
+   92,
+   88
+  ],
+  "a fieldset that gets its own style and loses it": [
+   "not its own",
+   "not its own",
+   "its own",
+   "its own",
+   "not its own"
+  ],
+  "a textarea": [
+   "its own",
+   true
+  ],
+  "whose scrollbar the viewport has": {
+   "the root element's": "8 0, 292, 292, at 50",
+   "the body's": "7 0, 293, 293, at 50",
+   "either's": "7 0, 293, 293, at 50",
+   "that of any element": "9 0, 291, 291, at 50",
+   "either's, and the body has a color": "8 0, 292, 292, at 50",
+   "either's, and the body has a width": "8 0, 292, 292, at 50",
+   "either's, and the body has the overflow": "7 5, 293, 293, at 50",
+   "either's, and the root element has the overflow": "7 5, 293, 293, at 50",
+   "either's, and the body is inline": "8 0, 292, 292, at 50",
+   "either's, and the body has contents alone": "8 0, 292, 292, at 50",
+   "one that is not there": "0 0, 300, 300, at 50",
+   "a gutter": "0 0, 0, 292, at 0"
+  },
+  "a viewport whose root element has a color": false,
+  "100vw": 300,
+  "a viewport that gets another style too": {
+   "nothing": [
+    8,
+    8
+   ],
+   "the color": [
+    8,
+    12
+   ],
+   "the same color": [
+    8,
+    8
+   ],
+   "a background's color": [
+    8,
+    12
+   ],
+   "a background's image": [
+    8,
+    12
+   ],
+   "a size without a background": [
+    8,
+    8
+   ],
+   "a background's repetition": [
+    8,
+    12
+   ],
+   "the same repetition in full": [
+    8,
+    8
+   ],
+   "where a background ends": [
+    8,
+    8
+   ],
+   "a background that scrolls with the content": [
+    8,
+    8
+   ],
+   "a background that never scrolls": [
+    8,
+    12
+   ],
+   "a dark color scheme": [
+    8,
+    12
+   ],
+   "a light color scheme": [
+    8,
+    12
+   ],
+   "how images are drawn": [
+    8,
+    12
+   ],
+   "what a touch does": [
+    8,
+    12
+   ],
+   "forced colors": [
+    8,
+    12
+   ],
+   "the axis of a scroll": [
+    8,
+    12
+   ],
+   "how it scrolls": [
+    8,
+    12
+   ],
+   "the size of the font": [
+    8,
+    8
+   ],
+   "the body's color": [
+    8,
+    8
+   ],
+   "the body's background": [
+    8,
+    12
+   ],
+   "the body's background under the same": [
+    8,
+    8
+   ]
+  },
+  "the viewport's scrollbar changes": {
+   "the rule for the root element": [
+    8,
+    8,
+    8
+   ],
+   "the same with an overflow": [
+    8,
+    12,
+    12
+   ],
+   "the same with an overflow of the body": [
+    8,
+    8,
+    8
+   ],
+   "the rule for the body": [
+    7,
+    12,
+    12
+   ],
+   "the root element gets one": [
+    "another",
+    8
+   ],
+   "the body gets one": [
+    8,
+    11,
+    8
+   ],
+   "the body goes": [
+    7,
+    8
+   ],
+   "the rule for the body goes": [
+    7,
+    "another"
+   ]
+  }
+ },
+ "scales": {
+  "1.25": {
+   "the size of a scrollbar": {
+    "both": "8 6",
+    "a width alone": "8 0",
+    "parts of a pixel": "9 6",
+    "a share": "0 0",
+    "a share and more": "5 6",
+    "at least and at most": "9 12",
+    "at least more than at most": "12 0",
+    "a share at least": "5 0",
+    "display: none": "0 0",
+    "display: inline": "8 6",
+    "visibility: hidden": "8 6",
+    "with a padding, a border and a margin": "8 6",
+    "by its own font": "10 14",
+    "by the font of the box": "12 6",
+    "zoom": "16 12",
+    "position: fixed": "8 6"
+   },
+   "the states of a scrollbar": {
+    ":horizontal": "5 16",
+    ":vertical": "14 6",
+    ":enabled": "14 6",
+    ":disabled": "5 16",
+    ":hover": "5 6",
+    ":active": "5 6",
+    ":start": "5 6",
+    ":end": "5 6",
+    ":increment": "5 6",
+    ":decrement": "5 6",
+    ":single-button": "5 6",
+    ":double-button": "5 6",
+    ":no-button": "5 6",
+    ":corner-present": "14 16",
+    ":not(:vertical)": "5 16",
+    ":not(:hover)": "14 16",
+    ":horizontal:disabled": "5 16",
+    ":vertical:disabled": "5 6",
+    ":vertical:enabled:not(:disabled)": "14 6"
+   },
+   "a scrollbar that is needed no longer": [
+    "5 16, 95",
+    "14 16, 86",
+    "5 6, 200"
+   ],
+   "a corner that comes with the content": [
+    "14 16",
+    "14 16",
+    "5 0"
+   ],
+   "a corner for a resizer": [
+    "14 0",
+    "14 0"
+   ],
+   "scrollbars that come with the content": {
+    "one": "8 0, 92, 92 by 200, at 100",
+    "one that makes the other": "8 6, 100, 100 by 200, at 105.5999984741211",
+    "one that takes no room": "0 0, 100, 100 by 200, at 100",
+    "none": "0 0, 100, 100 by 100, at 0"
+   },
+   "scrollbars that go by each other": {
+    "both from the start": [
+     "14 6"
+    ],
+    "neither at first": [
+     "0 2",
+     "0 2"
+    ],
+    "one that is higher without anything to scroll to": [
+     "14 2"
+    ]
+   },
+   "whose scrollbar the viewport has": {
+    "the root element's": "8 0, 292, 292, at 50.400001525878906",
+    "the body's": "6 0, 294, 294, at 50.400001525878906",
+    "either's": "6 0, 294, 294, at 50.400001525878906",
+    "that of any element": "9 0, 291, 291, at 50.400001525878906",
+    "either's, and the body has a color": "8 0, 292, 292, at 50.400001525878906",
+    "either's, and the body has a width": "8 0, 292, 292, at 50.400001525878906",
+    "either's, and the body has the overflow": "6 5, 294, 294, at 50.400001525878906",
+    "either's, and the root element has the overflow": "6 5, 294, 294, at 50.400001525878906",
+    "either's, and the body is inline": "8 0, 292, 292, at 50.400001525878906",
+    "either's, and the body has contents alone": "8 0, 292, 292, at 50.400001525878906",
+    "one that is not there": "0 0, 300, 300, at 50.400001525878906",
+    "a gutter": "0 0, 0, 292, at 0"
+   },
+   "the viewport's scrollbar changes": {
+    "the rule for the root element": [
+     8,
+     8,
+     8
+    ],
+    "the same with an overflow": [
+     8,
+     12,
+     12
+    ],
+    "the same with an overflow of the body": [
+     8,
+     8,
+     8
+    ],
+    "the rule for the body": [
+     "another",
+     12,
+     12
+    ],
+    "the root element gets one": [
+     "another",
+     8
+    ],
+    "the body gets one": [
+     8,
+     "another",
+     8
+    ],
+    "the body goes": [
+     "another",
+     8
+    ],
+    "the rule for the body goes": [
+     "another",
+     "another"
+    ]
+   }
+  }
+ }
+}
