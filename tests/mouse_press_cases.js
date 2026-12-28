@@ -62,6 +62,16 @@ globalThis.pressCases = (() => {
     return one;
   };
 
+  // Whether the page still has the activation that the click gave it.
+  const activation = (html, more = {}) => ({
+    html, steps: ["click a"], report: () => (navigator.userActivation.isActive ? "active" : "used up"), ...more,
+  });
+  const input = (type, more) => activation(`<input id="a" type="${type}">`, more);
+  // A click of the page's own, from the listener of a button's.
+  const byScript = (type) => activation(`<button id="a">text</button><input id="i" type="${type}">`, {
+    setup: () => find("a").addEventListener("click", () => find("i").click()),
+  });
+
   const CASES = {
     "a key after a click in a box": boxes(["click a", "key ArrowDown"]),
     "a space after a click in a box": boxes(["click a", "key Space"]),
@@ -99,6 +109,27 @@ globalThis.pressCases = (() => {
     "the ring of an editing host that the press ends":
       atPress(`<div id="a" tabindex="0" contenteditable>text</div>`,
         () => find("a").removeAttribute("contenteditable")),
+
+    "the activation after a click on text": activation(`<p id="a">text</p>`),
+    "the activation after a click on a button": activation(`<button id="a">text</button>`),
+    "the activation after a click on a checkbox": input("checkbox"),
+    "the activation after a click on a date field": input("date"),
+    "the activation after a click on a color input": input("color"),
+    "the activation after a click on a file input": input("file"),
+    "the activation after a click on a color input that is disabled":
+      activation(`<input id="a" type="color" disabled>`),
+    "the activation after a click on a file input that is disabled": activation(`<input id="a" type="file" disabled>`),
+    "the activation after a canceled click on a color input":
+      input("color", { setup: () => find("a").addEventListener("click", (event) => event.preventDefault()) }),
+    "the activation after a canceled click on a file input":
+      input("file", { setup: () => find("a").addEventListener("click", (event) => event.preventDefault()) }),
+    "the activation after a click on the label of a color input":
+      activation(`<label id="a" for="i">text</label><input type="color" id="i">`),
+    "the activation after a click on the label of a file input":
+      activation(`<label id="a" for="i">text</label><input type="file" id="i">`),
+    "the activation after a script's click on a color input": byScript("color"),
+    "the activation after a script's click on a file input": byScript("file"),
+    "the activation after a script's click on a date field": byScript("date"),
   };
   let current = null;
 

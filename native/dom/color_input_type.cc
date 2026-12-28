@@ -38,6 +38,7 @@
 #include "mitto/css/css_parser.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/shadow_root.h"
@@ -120,6 +121,14 @@ void ColorInputType::UpdateView() {
       GetElement().UserAgentShadowRoot()->FirstChild()->FirstChild());
   swatch->SetInlineStyleProperties(
       base::StrCat({u"background-color: ", GetElement().Value()}));
+}
+
+void ColorInputType::HandleDOMActivateEvent(Event& event) {
+  if (!GetElement().IsDisabledFormControl() &&
+      ConsumeActivationForChooser(
+          "User activation is required to show the color picker.")) {
+    event.SetDefaultHandled();
+  }
 }
 
 bool ColorInputType::SupportsRequired() const {
