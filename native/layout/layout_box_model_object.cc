@@ -37,12 +37,14 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object_child_list.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_anchor_types.h"
 
 namespace mitto {
 
@@ -53,6 +55,22 @@ void CollapseLoneAnonymousBlockChild(LayoutBox* parent, LayoutObject* child) {
   auto* const parent_block_flow = DynamicTo<LayoutBlockFlow>(parent);
   if (parent_block_flow && child->IsAnonymousBlockFlow()) {
     parent_block_flow->CollapseAnonymousBlockChild(To<LayoutBlockFlow>(child));
+  }
+}
+
+// Anchor positioned elements must be absolutely positioned.
+bool NeedsAnchorPositionScrollData(const Element& element,
+                                   const ComputedStyle& style) {
+  if (!style.HasOutOfFlowPosition()) {
+    return false;
+  }
+  switch (style.GetDefaultAnchorData().GetType()) {
+    case DefaultAnchorData::Type::kNone:
+      return false;
+    case DefaultAnchorData::Type::kAuto:
+      return element.ImplicitAnchorElement();
+    case DefaultAnchorData::Type::kName:
+      return true;
   }
 }
 
@@ -75,6 +93,13 @@ void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,
   const bool could_contain_fixed = CanContainFixedPositionObjects();
   const bool could_contain_absolute = CanContainAbsolutePositionObjects();
   LayoutObject::StyleDidChange(old_style, new_style);
+  if (Element* const element = GetElement()) {
+    if (NeedsAnchorPositionScrollData(*element, new_style)) {
+      element->EnsureAnchorPositionScrollData();
+    } else {
+      element->RemoveAnchorPositionScrollData();
+    }
+  }
   UpdateFromStyle();
   if (old_style && Parent()) {
     UpdatePositionedObjects(could_contain_fixed, could_contain_absolute);

@@ -185,6 +185,7 @@ class MediaQueryMatcher;
 class NavigationScroll;
 class NodeIterator;
 class PermissionsPolicy;
+class PostLayoutSnapshotClient;
 class ProcessingInstruction;
 class PropertyRegistry;
 class Range;
@@ -235,6 +236,9 @@ enum class LayoutReason {
   // A document whose CSS has scroll containers snap to what is in them, or
   // start at something, which each layout may do.
   kScrollSnapping,
+  // Something goes by a state of the boxes that each frame finds after its
+  // layout, such as how far the scrollers around an anchor are scrolled.
+  kPostLayoutSnapshots,
   // Something is scrolled, which goes back once its content reaches less far.
   kScrollOffsets,
   // A lazy video without a poster, whose box keeps its size when a script sets
@@ -833,12 +837,23 @@ class Document : public Node {
   // positioned boxes with position-try-fallbacks counts from now on. Gives
   // whether that asks for another layout, which it has requested.
   bool UpdatePositionFallbacksInFrame();
+  // LocalFrame::AddPostLayoutSnapshotClient(): each frame that lays the boxes
+  // out has `client` take its snapshot from now on.
+  void AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client);
+  void RemovePostLayoutSnapshotClient(const PostLayoutSnapshotClient& client);
+  // LocalFrame::UpdatePostLayoutSnapshotClients(): in a frame, after
+  // RequestLayoutInFrame()'s update. Gives whether that asks for another style
+  // and layout, which it has requested.
+  bool UpdatePostLayoutSnapshotsInFrame();
+  // LocalFrame::ScheduleNextServiceForPostLayoutSnapshotClients(): at the end
+  // of that frame.
+  void ScheduleNextPostLayoutSnapshots();
   // Brings the boxes up to date for a ResizeObserver of one of its elements, as
   // Blink's frame has every document's then, but for one whose rendering waits.
   // The next change brings a frame.
   void UpdateLayoutForResizeObservers();
   // Something in the document is at another scroll offset, which moves what is
-  // in it for an IntersectionObserver.
+  // in it for an IntersectionObserver, and what is anchored to that.
   void DidScroll();
   // LocalFrameView::SetIntersectionObservationState() with kRequired: the next
   // frame updates the boxes for the IntersectionObservers, also while the
@@ -2040,6 +2055,10 @@ class Document : public Node {
   // Brings the boxes of the SVG documents in its objects and embeds up to
   // date, whose size those take. Chrome's last frame has done so.
   void UpdateSVGDocumentsInFrames();
+  // Has each client take its snapshot. Returns whether one no longer holds.
+  bool UpdatePostLayoutSnapshots();
+  // Has the next frame take them if one would no longer be the same.
+  void RequestNextPostLayoutSnapshots();
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
@@ -2283,6 +2302,13 @@ class Document : public Node {
   // Between a layout for LayoutReason::kPositionFallbacks and
   // UpdatePositionFallbacksInFrame().
   bool updates_position_fallbacks_ = false;
+  WeakHeapVector<PostLayoutSnapshotClient> post_layout_snapshot_clients_;
+  // Whether the frame that runs has laid out the boxes for them.
+  bool updates_post_layout_snapshots_ = false;
+  bool has_scrolled_since_snapshots_ = false;
+  // Whether it is a frame that lays out the boxes, whose other steps come after
+  // that.
+  bool is_updating_layout_in_frame_ = false;
   // Since RequireIntersectionUpdate().
   bool requires_intersection_update_ = false;
   // Between a layout for LayoutReason::kIntersectionObservers and

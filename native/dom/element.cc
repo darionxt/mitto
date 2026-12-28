@@ -123,6 +123,7 @@
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/anchor_position_scroll_data.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
@@ -303,6 +304,8 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element_animations_);
   visitor->Trace(resize_observer_data_);
   visitor->Trace(intersection_observer_data_);
+  visitor->Trace(out_of_flow_data_);
+  visitor->Trace(anchor_position_scroll_data_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -3056,13 +3059,28 @@ void Element::ClearContainerSize() {
 
 OutOfFlowData& Element::EnsureOutOfFlowData() {
   if (!out_of_flow_data_) {
-    out_of_flow_data_ = std::make_unique<OutOfFlowData>();
+    out_of_flow_data_ = bindings::MakeGarbageCollected<OutOfFlowData>();
   }
   return *out_of_flow_data_;
 }
 
 void Element::ClearOutOfFlowData() {
-  out_of_flow_data_.reset();
+  out_of_flow_data_ = nullptr;
+}
+
+void Element::EnsureAnchorPositionScrollData() {
+  if (!anchor_position_scroll_data_) {
+    anchor_position_scroll_data_ =
+        bindings::MakeGarbageCollected<AnchorPositionScrollData>(*this);
+    GetDocument().AddPostLayoutSnapshotClient(*anchor_position_scroll_data_);
+  }
+}
+
+void Element::RemoveAnchorPositionScrollData() {
+  if (anchor_position_scroll_data_) {
+    GetDocument().RemovePostLayoutSnapshotClient(*anchor_position_scroll_data_);
+    anchor_position_scroll_data_ = nullptr;
+  }
 }
 
 Element* Element::ImplicitAnchorElement() const {

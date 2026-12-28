@@ -438,6 +438,16 @@ gfx::Rect AbsoluteBoundingBoxRect(const LayoutObject& object,
 // sticky, or not kept anywhere.
 PhysicalOffset StickyPositionOffset(const LayoutObject& object);
 
+// LayoutBox::NeedsAnchorPositionScrollAdjustment(): whether something around
+// the anchor of a positioned box can scroll, and so move the box, though it may
+// not have done so yet.
+bool NeedsAnchorPositionScrollAdjustment(const LayoutObject& object);
+
+// LayoutBox::AnchorPositionScrollTranslationOffset(): how far a positioned box
+// is from its place in layout as the scrollers around its anchor move it, or
+// nothing for another object.
+PhysicalOffset AnchorPositionScrollOffset(const LayoutObject& object);
+
 // The rects of a box, in its own coordinates.
 PhysicalRect PhysicalBorderBoxRect(const LayoutBox& box);
 PhysicalRect PhysicalContentBoxRect(const LayoutBox& box);

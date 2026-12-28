@@ -155,6 +155,7 @@ class CachedAttrAssociatedElements final
   v8::TracedReference<v8::Array> array;
 };
 
+class AnchorPositionScrollData;
 class OutOfFlowData;
 struct ContainerSize;
 struct HtmlSettingOptions;
@@ -895,10 +896,17 @@ class Element : public Node {
   // size are made again when that has a size.
   void ForgetContainerSize();
   void ClearContainerSize();
-  // Which of its position-try-fallbacks fit, or null.
-  OutOfFlowData* GetOutOfFlowData() const { return out_of_flow_data_.get(); }
+  // What its layouts go by from frame to frame as a positioned box, or null.
+  OutOfFlowData* GetOutOfFlowData() const { return out_of_flow_data_.Get(); }
   OutOfFlowData& EnsureOutOfFlowData();
   void ClearOutOfFlowData();
+  // How its box goes along with its anchor's scrollers, or null for one that
+  // has no default anchor.
+  AnchorPositionScrollData* GetAnchorPositionScrollData() const {
+    return anchor_position_scroll_data_.Get();
+  }
+  void EnsureAnchorPositionScrollData();
+  void RemoveAnchorPositionScrollData();
   // The anchor that its box has without a name: the element that invoked a
   // popover, or that of a pseudo-element. Null for none.
   Element* ImplicitAnchorElement() const;
@@ -1460,7 +1468,8 @@ class Element : public Node {
   cppgc::Member<ResizeObserverData> resize_observer_data_;
   cppgc::Member<ElementIntersectionObserverData> intersection_observer_data_;
   std::unique_ptr<ContainerSize> container_size_;
-  std::unique_ptr<OutOfFlowData> out_of_flow_data_;
+  cppgc::Member<OutOfFlowData> out_of_flow_data_;
+  cppgc::Member<AnchorPositionScrollData> anchor_position_scroll_data_;
   gfx::Vector2dF saved_layer_scroll_offset_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;

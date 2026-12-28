@@ -154,6 +154,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/list_item_ordinal.h"
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/fonts/font_selector.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/style/try_value_flips.h"
@@ -241,8 +242,15 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void SetChosenFallback(Element& element,
                          const PositionTryFallbacks& fallbacks,
                          std::optional<size_t> index);
+  // The same for the scroll offsets that the layout has used, or null for none.
+  void SetUsedScrollOffsets(
+      Element& element,
+      const OutOfFlowData::RememberedScrollOffsets* offsets);
+  // Whether a layout has used others since UpdateLastSuccessfulFallbacks(), as
+  // StyleEngine::MarkAnchorRememberedOffsetsChanged() has it.
+  bool HasNewScrollOffsets() const { return has_new_scroll_offsets_; }
   // UpdateLastSuccessfulPositionFallbacksAndAnchorScrollShift(), at the time of
-  // the resize observers: what was chosen counts from now on. Returns whether
+  // the resize observers: both count from now on. Returns whether
   // some box has to be laid out again, as what it had chosen counts no more.
   bool UpdateLastSuccessfulFallbacks();
   // Whether some box had fallbacks to choose from at that time.
@@ -404,6 +412,7 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // Whether every box is marked for its font since the last layout.
   bool are_fonts_marked_ = false;
   bool has_position_try_fallbacks_ = false;
+  bool has_new_scroll_offsets_ = false;
   // The tactics of position-try-fallbacks as declarations.
   TryValueFlips try_value_flips_;
   // Whether some element was a list item at the last update.

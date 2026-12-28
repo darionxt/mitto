@@ -6,6 +6,7 @@
 
 #include "mitto/layout/anchor_evaluator_impl.h"
 
+#include "base/auto_reset.h"
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "base/types/optional_util.h"
@@ -17,6 +18,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/anchor_map.h"
+#include "mitto/layout/anchor_position_scroll_data.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/box_strut.h"
@@ -198,6 +200,25 @@ bool IsOnKnownGapOfMotionPath(const LayoutObject& anchor,
   return false;
 }
 
+// LayoutObject::ContainingScrollContainerLayer() for an axis: the nearest
+// container of `object` that scrolls along it, or null where a scroll of the
+// view does not move it.
+const LayoutObject* ContainingScrollContainer(const LayoutObject& object,
+                                              PhysicalAxis axis) {
+  for (const LayoutObject* container =
+           ContainerIgnoreLayoutViewForFixedPos(object);
+       container;
+       container = ContainerIgnoreLayoutViewForFixedPos(*container)) {
+    if (container->IsScrollContainer() &&
+        (axis == PhysicalAxis::kVertical
+             ? container->Style().IsOverflowValueScrollableY()
+             : container->Style().IsOverflowValueScrollableX())) {
+      return container;
+    }
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 AnchorEvaluatorImpl::AnchorEvaluatorImpl(
@@ -323,7 +344,7 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchor(
     CssValueId side,
     float percentage,
     const DefaultAnchorData& default_anchor,
-    const std::optional<PositionAreaOffsets>& area) const {
+    const std::optional<PositionAreaOffsets>& area) {
   if (!AllowAnchor()) {
     return std::nullopt;
   }
@@ -341,18 +362,70 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchor(
           .ToPhysical(AdjustedContainingBlockRect(
               area, /*has_default_anchor=*/DefaultAnchor(default_anchor)));
   const bool is_y_axis = IsYAxis();
-  return ResolveAnchorValue(
-      reference->TransformedBoundingRect(), side, percentage,
+  const std::optional<LayoutUnit> result = ResolveAnchorValue(
+      CalculateAnchorRectWithScrollOffset(*reference), side, percentage,
       is_y_axis ? containing_block_rect.Height()
                 : containing_block_rect.Width(),
       container_writing_direction_, query_box_.Style().GetWritingDirection(),
       containing_block_rect.offset, is_y_axis, IsRightOrBottom());
+  bool& needs_scroll_adjustment =
+      is_y_axis ? needs_scroll_adjustment_in_y_ : needs_scroll_adjustment_in_x_;
+  if (result && !needs_scroll_adjustment) {
+    needs_scroll_adjustment = ShouldUseScrollAdjustmentFor(
+        *reference->GetLayoutObject(),
+        is_y_axis ? PhysicalAxis::kVertical : PhysicalAxis::kHorizontal,
+        default_anchor);
+  }
+  return result;
+}
+
+bool AnchorEvaluatorImpl::ShouldUseScrollAdjustmentFor(
+    const LayoutObject& anchor,
+    PhysicalAxis axis,
+    const DefaultAnchorData& default_anchor) const {
+  const LayoutObject* const default_anchor_object =
+      DefaultAnchor(default_anchor);
+  return &anchor == default_anchor_object ||
+         ContainingScrollContainer(anchor, axis) ==
+             (default_anchor_object
+                  ? ContainingScrollContainer(*default_anchor_object, axis)
+                  : nullptr);
+}
+
+PhysicalRect AnchorEvaluatorImpl::CalculateAnchorRectWithScrollOffset(
+    const AnchorReference& reference) {
+  const Element& anchor = reference.GetElement();
+  std::optional<OutOfFlowData::ScrollOffsetPair> scroll_offsets;
+  if (remembered_scroll_offsets_) {
+    scroll_offsets = remembered_scroll_offsets_->GetOffsetsForAnchor(&anchor);
+  }
+  if (!scroll_offsets && used_scroll_offsets_) {
+    scroll_offsets = used_scroll_offsets_->GetOffsetsForAnchor(&anchor);
+  }
+  if (!scroll_offsets) {
+    const AnchorPositionScrollData::AdjustmentData data =
+        AnchorPositionScrollData::ComputeAdjustmentContainersData(
+            *query_box_.GetElement(), *reference.GetLayoutObject());
+    scroll_offsets = OutOfFlowData::ScrollOffsetPair{
+        .for_layout = data.accumulated_adjustment,
+        .for_range_adjustment = data.accumulated_range_adjustment_offset};
+  }
+
+  if (!used_scroll_offsets_) {
+    used_scroll_offsets_ = bindings::MakeGarbageCollected<
+        OutOfFlowData::RememberedScrollOffsets>();
+  }
+  used_scroll_offsets_->SetOffsetsForAnchor(anchor, *scroll_offsets);
+
+  PhysicalRect rect = reference.TransformedBoundingRect();
+  rect.Move(-scroll_offsets->for_layout);
+  return rect;
 }
 
 std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchorSize(
     const ScopedCssName* name,
     CssValueId size,
-    const DefaultAnchorData& default_anchor) const {
+    const DefaultAnchorData& default_anchor) {
   if (!AllowAnchorSize()) {
     return std::nullopt;
   }
@@ -364,9 +437,10 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchorSize(
   if (size == CssValueId::kInvalid) {
     size = IsYAxis() ? CssValueId::kHeight : CssValueId::kWidth;
   }
-  return ResolveAnchorSizeValue(reference->TransformedBoundingRect().size, size,
-                                container_writing_direction_.GetWritingMode(),
-                                query_box_.Style().GetWritingMode());
+  return ResolveAnchorSizeValue(
+      CalculateAnchorRectWithScrollOffset(*reference).size, size,
+      container_writing_direction_.GetWritingMode(),
+      query_box_.Style().GetWritingMode());
 }
 
 WritingDirectionMode AnchorEvaluatorImpl::ContainerWritingDirection() const {
@@ -376,6 +450,9 @@ WritingDirectionMode AnchorEvaluatorImpl::ContainerWritingDirection() const {
 std::optional<PhysicalOffset> AnchorEvaluatorImpl::ComputeAnchorCenterOffset(
     const DefaultAnchorData& default_anchor,
     const std::optional<PositionAreaOffsets>& area) {
+  // It is not known yet whether anchor-center will be used at all.
+  const base::AutoReset<bool> keep_x(&needs_scroll_adjustment_in_x_, true);
+  const base::AutoReset<bool> keep_y(&needs_scroll_adjustment_in_y_, true);
   const auto center = [&](Mode side) {
     const Scope scope(side, this);
     return EvaluateAnchor(/*name=*/nullptr, CssValueId::kCenter,

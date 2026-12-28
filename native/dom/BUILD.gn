@@ -1107,6 +1107,7 @@ source_set("dom") {
     "pop_state_event.h",
     "popover_data.cc",
     "popover_data.h",
+    "post_layout_snapshot_client.h",
     "position.cc",
     "position.h",
     "position_iterator.cc",
@@ -1703,6 +1704,7 @@ executable("dom_test") {
   sources = [
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/dom/anchor_position_scroll_test.cc",
     "//mitto/test/dom/anchor_positioning_test.cc",
     "//mitto/test/dom/animation_clock_test.cc",
     "//mitto/test/dom/animation_effect_test.cc",

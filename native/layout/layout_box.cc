@@ -39,6 +39,7 @@
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -1465,6 +1466,10 @@ void LayoutBox::UpdateFromStyle() {
 
 void LayoutBox::WillBeDestroyed() {
   DisposeScrollableArea();
+  // Element::DetachLayoutTree().
+  if (Element* const element = GetElement()) {
+    element->RemoveAnchorPositionScrollData();
+  }
   // A fragment of an ancestor may outlive the box, and is not to lead to it.
   if (measure_cache_) {
     measure_cache_->LayoutObjectWillBeDestroyed();

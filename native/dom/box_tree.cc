@@ -692,8 +692,19 @@ void BoxTree::SetChosenFallback(Element& element,
   }
 }
 
+void BoxTree::SetUsedScrollOffsets(
+    Element& element,
+    const OutOfFlowData::RememberedScrollOffsets* offsets) {
+  if ((offsets || element.GetOutOfFlowData()) &&
+      element.EnsureOutOfFlowData().SetPendingRememberedScrollOffsets(
+          offsets)) {
+    has_new_scroll_offsets_ = true;
+  }
+}
+
 bool BoxTree::UpdateLastSuccessfulFallbacks() {
   has_position_try_fallbacks_ = false;
+  has_new_scroll_offsets_ = false;
   bool is_invalidated = false;
   // Those that have no box any more too.
   NodeVector nodes;

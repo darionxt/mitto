@@ -10,11 +10,82 @@
 
 #include "mitto/dom/out_of_flow_data.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/memory/values_equivalent.h"
+#include "mitto/dom/element.h"
 
 namespace mitto {
+
+void OutOfFlowData::RememberedScrollOffsets::AnchorOffsets::Trace(
+    cppgc::Visitor* visitor) const {
+  visitor->Trace(anchor);
+}
+
+OutOfFlowData::RememberedScrollOffsets::RememberedScrollOffsets() = default;
+
+OutOfFlowData::RememberedScrollOffsets::~RememberedScrollOffsets() = default;
+
+void OutOfFlowData::RememberedScrollOffsets::Trace(
+    cppgc::Visitor* visitor) const {
+  visitor->Trace(offsets_);
+}
+
+std::optional<OutOfFlowData::ScrollOffsetPair>
+OutOfFlowData::RememberedScrollOffsets::GetOffsetsForAnchor(
+    const Element* anchor) const {
+  if (anchor) {
+    for (const AnchorOffsets& entry : offsets_) {
+      if (entry.anchor.Get() == anchor) {
+        return entry.offsets;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+PhysicalOffset OutOfFlowData::RememberedScrollOffsets::GetOffset(
+    const Element* anchor,
+    RememberedScrollOffsetType type,
+    bool needs_x,
+    bool needs_y) const {
+  const std::optional<ScrollOffsetPair> offsets = GetOffsetsForAnchor(anchor);
+  if (!offsets) {
+    return PhysicalOffset();
+  }
+  const PhysicalOffset& offset = type == RememberedScrollOffsetType::kLayout
+                                     ? offsets->for_layout
+                                     : offsets->for_range_adjustment;
+  return {needs_x ? offset.left : LayoutUnit(),
+          needs_y ? offset.top : LayoutUnit()};
+}
+
+void OutOfFlowData::RememberedScrollOffsets::SetOffsetsForAnchor(
+    const Element& anchor,
+    const ScrollOffsetPair& offsets) {
+  for (AnchorOffsets& entry : offsets_) {
+    if (entry.anchor.Get() == &anchor) {
+      entry.offsets = offsets;
+      return;
+    }
+  }
+  offsets_.push_back({.anchor = &anchor, .offsets = offsets});
+}
+
+bool OutOfFlowData::RememberedScrollOffsets::IsSameAs(
+    const RememberedScrollOffsets& other) const {
+  return IsPartOf(other) && other.IsPartOf(*this);
+}
+
+bool OutOfFlowData::RememberedScrollOffsets::IsPartOf(
+    const RememberedScrollOffsets& other) const {
+  return std::ranges::all_of(offsets_, [&other](const AnchorOffsets& entry) {
+    // One that the collector took is no anchor any more.
+    return !entry.anchor ||
+           other.GetOffsetsForAnchor(entry.anchor.Get()) == entry.offsets;
+  });
+}
 
 OutOfFlowData::SuccessfulFallback::SuccessfulFallback() = default;
 
@@ -36,6 +107,11 @@ OutOfFlowData::OutOfFlowData() = default;
 
 OutOfFlowData::~OutOfFlowData() = default;
 
+void OutOfFlowData::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(remembered_scroll_offsets_);
+  visitor->Trace(pending_remembered_scroll_offsets_);
+}
+
 bool OutOfFlowData::SetPendingFallback(
     scoped_refptr<const PositionTryFallbacks> fallbacks,
     TrySets try_sets,
@@ -49,14 +125,16 @@ bool OutOfFlowData::SetPendingFallback(
 bool OutOfFlowData::ApplyPendingFallback(const ComputedStyle* style,
                                          const TrySets& try_sets) {
   if (!style) {
-    last_ = {};
-    pending_ = {};
+    Reset();
     return false;
+  }
+  if (pending_remembered_scroll_offsets_) {
+    remembered_scroll_offsets_ = pending_remembered_scroll_offsets_;
+    pending_remembered_scroll_offsets_ = nullptr;
   }
   if (HasLastSuccessfulFallback(*style) && last_.try_sets != try_sets) {
     // The last layout still preferred what was chosen by the old rules.
-    last_ = {};
-    pending_ = {};
+    Reset();
     return true;
   }
   if (pending_.fallbacks) {
@@ -65,10 +143,38 @@ bool OutOfFlowData::ApplyPendingFallback(const ComputedStyle* style,
     return false;
   }
   if (last_.fallbacks && !HasLastSuccessfulFallback(*style)) {
-    last_ = {};
+    Reset();
     return true;
   }
   return false;
+}
+
+void OutOfFlowData::Reset() {
+  last_ = {};
+  pending_ = {};
+  ClearRememberedScrollOffsets();
+}
+
+const OutOfFlowData::RememberedScrollOffsets*
+OutOfFlowData::GetSpeculativeRememberedScrollOffsets() const {
+  return pending_remembered_scroll_offsets_
+             ? pending_remembered_scroll_offsets_.Get()
+             : remembered_scroll_offsets_.Get();
+}
+
+bool OutOfFlowData::SetPendingRememberedScrollOffsets(
+    const RememberedScrollOffsets* used) {
+  if (used && remembered_scroll_offsets_ &&
+      remembered_scroll_offsets_->IsSameAs(*used)) {
+    return false;
+  }
+  pending_remembered_scroll_offsets_ = used;
+  return used;
+}
+
+void OutOfFlowData::ClearRememberedScrollOffsets() {
+  remembered_scroll_offsets_ = nullptr;
+  pending_remembered_scroll_offsets_ = nullptr;
 }
 
 void OutOfFlowData::SetAnchoredFallback(

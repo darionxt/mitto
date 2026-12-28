@@ -14,6 +14,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/popover_data.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
@@ -795,7 +796,8 @@ TEST(AnchorPositioningTest, FallbacksThatDoNotCountYet) {
       u"height: 50px; position-try-fallbacks: flip-block");
   EXPECT_EQ(document.PlaceInFrame(), "10x50@120,30");
   EXPECT_TRUE(document.HasFallbacks());
-  EXPECT_FALSE(document.ById(u"b").GetOutOfFlowData());
+  EXPECT_FALSE(
+      document.ById(u"b").GetOutOfFlowData()->HasLastSuccessfulFallback());
   document.PlaceWith(u"height: 50px");
   EXPECT_EQ(document.PlaceInFrame(), "10x50@120,30");
   EXPECT_FALSE(document.HasFallbacks());
