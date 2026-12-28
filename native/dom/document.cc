@@ -1186,6 +1186,7 @@ void Document::DispatchUnloadEvents() {
   if (frame_went()) {
     return;
   }
+  EnsureNavigationScroll().SaveScrollAnchor();
   load_event_progress_ = LoadEventProgress::kUnloadEventInProgress;
   {
     bindings::EventInit init;
@@ -2163,7 +2164,8 @@ void Document::UpdateSVGDocumentsInFrames() {
       if (!window->HasLayoutSize()) {
         // Chrome has laid out the box before the document came, whose size may
         // go by its viewport.
-        box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+        did_lay_out_ |=
+            box_tree_->Layout(style_engine_->InitialContainingBlockSize());
         if (const std::optional<gfx::Size> size = owner->LaidOutFrameSize()) {
           window->SetProvisionalLayoutSize(*size);
         }
@@ -2178,14 +2180,14 @@ void Document::UpdateSVGDocumentsInFrames() {
 void Document::LayOutBoxTree() {
   UpdateSVGDocumentsInFrames();
   const PhysicalSize size = style_engine_->InitialContainingBlockSize();
-  box_tree_->Layout(size);
+  did_lay_out_ |= box_tree_->Layout(size);
   last_layout_ = AnimationClock::CurrentMoment();
   // Chrome has laid out the same at the last frame, if nothing has changed
   // since then, so what fitted there counts by now.
   if (layout_reasons_.Has(LayoutReason::kPositionFallbacks) &&
       window_->HadFrameSinceStyleChange()) {
     while (box_tree_->UpdateLastSuccessfulFallbacks()) {
-      box_tree_->Layout(size);
+      did_lay_out_ |= box_tree_->Layout(size);
     }
   }
 }
@@ -2261,6 +2263,9 @@ void Document::LayoutViewportWasResized(ViewportChange change) {
 }
 
 void Document::DidLayout() {
+  if (std::exchange(did_lay_out_, false) && fetcher_) {
+    fetcher_->UpdateImagePriorities();
+  }
   // LocalFrameView::UpdateGeometriesIfNeeded().
   const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
@@ -2275,6 +2280,7 @@ void Document::DidLayout() {
     navigation_scroll_->ApplyScrollRestorationLogic();
   }
   if (frame_scrolling_) {
+    frame_scrolling_->PerformScrollAnchoringAdjustments();
     frame_scrolling_->UpdateSnapContainers();
   }
 }
@@ -2392,7 +2398,11 @@ void Document::UpdateLayoutInFrame() {
     // is much to ask for that.
     EvaluateMediaQueryListIfNeeded();
     MediaQueryMatcher::UpdateStylesOfFramesIn(*this);
-  } else {
+  } else if (reasons != LayoutReasons{LayoutReason::kLoadingImages} ||
+             NeedsLayoutFor(LayoutReason::kLoadingImages)) {
+    // Many a page only counts its visits with an image that nothing shows, or
+    // comes over HTTP/1.1.
+    //
     // Chrome has laid out the documents around by now. Here they may have
     // updated their styles alone in this frame, which has given this one
     // another zoom, but not the size that goes with it.
@@ -2424,6 +2434,10 @@ void Document::UpdateLayoutInFrame() {
   }
   if (reasons.Has(LayoutReason::kAnimations)) {
     RequestLayoutAtNextChange(LayoutReason::kAnimations);
+  }
+  if (reasons.Has(LayoutReason::kLoadingImages) && fetcher_ &&
+      fetcher_->DidUpdateImagesInFrame()) {
+    RequestLayoutAtNextChange(LayoutReason::kLoadingImages);
   }
   if (reasons.Has(LayoutReason::kFocusedElement)) {
     // Each of Blink's frames lays out, after which the focused element is
@@ -2546,6 +2560,8 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kResizeObservers:
     case LayoutReason::kIntersectionObservers:
       return true;
+    case LayoutReason::kLoadingImages:
+      return fetcher_ && fetcher_->NeedsLayoutForImages();
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
     case LayoutReason::kScrollSnapping:

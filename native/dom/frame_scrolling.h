@@ -125,6 +125,11 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // automatic scrollbar is not there yet, so content that one had made narrower
   // is not as wide as it was, and stays at its start.
   void RestoreHiddenViewport(LayoutView& view);
+  // The areas that a layout goes through and whose content is to stay where it
+  // is, each of which asks once, and the scrolls that keep it there, once the
+  // layout is done.
+  void EnqueueScrollAnchoringAdjustment(ScrollableArea& area);
+  void PerformScrollAnchoringAdjustments();
   // What an area owes for such a move: its events, which the frame after the
   // next lifecycle dispatches. The end of a frame, and the layout that a frame
   // does there, queue those of every area.
@@ -236,6 +241,7 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
 
   const cppgc::Member<Document> document_;
   HeapVector<ScrollableArea> scrollable_areas_;
+  HeapVector<ScrollableArea> anchoring_adjustments_;
   HeapVector<ScrollableArea> deferred_scroll_events_;
   HeapVector<ScrollableArea> animating_scrollable_areas_;
   // Those without a box, and some that keep no offset any more.

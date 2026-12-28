@@ -557,9 +557,7 @@ def _style_replays() -> dict[str, Replay]:
     images_and_fonts = STYLE_IMAGES_AND_FONTS_DONE_PATH
     paint_worklets = STYLE_PAINT_WORKLETS_DONE_PATH
     css_modules = STYLE_CSS_MODULES_DONE_PATH
-    priority = Replay(
-        RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, made_by_a_page=735, through_page=True, until=done, settles=True
-    )
+    priority = Replay(RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, through_page=True, until=done, settles=True)
     return {
         **{name: style(RequestKind.IMAGE, images_and_fonts) for name in images},
         "style_image_cross_site": style(RequestKind.IMAGE, images_and_fonts, CROSS_SITE_HOST),

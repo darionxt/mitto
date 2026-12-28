@@ -180,18 +180,23 @@ class NavigationScroll final
   // URL `url` is.
   void ProcessFragmentOfNewDocument(const GURL& url);
   // FrameLoader::ProcessScrollForSameDocumentNavigation(), after the events of
-  // the navigation: `offset` and `scroll_restoration` are those of the entry
-  // that it goes back to, if it does.
+  // the navigation: `view_state` and `scroll_restoration` are those of the
+  // entry that it goes back to, if it does.
   void ProcessScrollForSameDocumentNavigation(
       const GURL& url,
       FrameLoadType load_type,
-      const std::optional<ScrollOffset>& offset,
+      const std::optional<HistoryItem::ViewState>& view_state,
       ScrollRestorationType scroll_restoration);
   // The viewport goes to its start, as the page's style has it scroll.
   void ScrollToStart();
   // FrameLoader::SaveScrollState(): the window's entry keeps where the viewport
   // is, but not while the document may still go where the entry says.
   void SaveScrollState();
+  // The document goes: the entry keeps what shows of it too, by which a later
+  // document of the entry scrolls to the same place, whatever comes before it
+  // there. Blink keeps that of every document. Here one whose viewport nothing
+  // has scrolled keeps none, as it may have had no layout yet.
+  void SaveScrollAnchor();
   // A navigation within the document counts none of the user's scrolls before
   // it.
   void ForgetScrollsByUser() { was_scrolled_by_user_ = false; }
@@ -210,14 +215,16 @@ class NavigationScroll final
   void ApplyScrollRestorationLogic();
 
  private:
+  // The window's entry, or null if it is to keep what it has.
+  HistoryItem* ItemToSave() const;
   void RestoreScrollPosition(FrameLoadType load_type,
-                             const ScrollOffset& offset,
+                             const HistoryItem::ViewState& view_state,
                              ScrollRestorationType scroll_restoration);
   void ProcessFragment(const GURL& url,
                        FrameLoadType load_type,
                        bool is_same_document_navigation);
   bool HasPendingHistoryRestoreScrollOffset() const {
-    return pending_offset_ || visual_viewport_is_pending_;
+    return pending_view_state_ || visual_viewport_is_pending_;
   }
   bool IsFrameLoading() const;
   // Has the next frame lay the document out, if that may scroll it.
@@ -226,7 +233,7 @@ class NavigationScroll final
   const cppgc::Member<Document> document_;
   cppgc::Member<ElementFragmentAnchor> fragment_anchor_;
   // Where the layout viewport is to go.
-  std::optional<ScrollOffset> pending_offset_;
+  std::optional<HistoryItem::ViewState> pending_view_state_;
   // Whether the visual viewport waits too, which only the top-level frame has.
   // It waits even under a scrollRestoration of `manual`, and then goes nowhere.
   bool visual_viewport_is_pending_ = false;

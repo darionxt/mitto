@@ -309,6 +309,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kFollowRedirect:
           CHECK_EQ(payload.size(), 8u);
           break;
+        case mitto::PageMessage::kRequestPriority:
+          CHECK_EQ(payload.size(), 9u);
+          CHECK_GE(frame->request_priority.priority, 3);
+          CHECK_LE(frame->request_priority.priority, 6);
+          break;
         case mitto::PageMessage::kKnownGap:
           CHECK(base::IsStringUTF8AllowingNoncharacters(frame->known_gap));
           CHECK_EQ(frame->known_gap.size(), payload.size());

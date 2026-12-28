@@ -623,6 +623,13 @@ class RequestJob final : public net::URLRequest::Delegate,
     }
   }
 
+  void SetPriority(net::RequestPriority priority) override {
+    options_.priority = priority;
+    if (request_) {
+      request_->SetPriority(priority);
+    }
+  }
+
   // BodyStream::Delegate:
   void OnBodyWanted() override { client_->OnBodyWanted(); }
 

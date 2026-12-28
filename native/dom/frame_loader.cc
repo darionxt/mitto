@@ -1267,7 +1267,7 @@ bool CommitSameDocumentHistoryNavigation(Window& window,
   document.EnsureNavigationScroll().SaveScrollState();
   MaybeEnqueueHashChange(window, item.url, GURL(document.UrlForBinding()));
   // The events may change the entry, so what it says now counts.
-  const std::optional<ScrollOffset> offset = item.scroll_offset;
+  const std::optional<HistoryItem::ViewState> view_state = item.view_state;
   const ScrollRestorationType scroll_restoration = item.scroll_restoration;
   UpdateForSameDocumentNavigation(
       window, item.url, &item, SameDocumentNavigationType::kFragment,
@@ -1275,7 +1275,7 @@ bool CommitSameDocumentHistoryNavigation(Window& window,
       /*fire_popstate=*/true);
   if (window.HasContext()) {
     document.EnsureNavigationScroll().ProcessScrollForSameDocumentNavigation(
-        item.url, FrameLoadType::kBackForward, offset, scroll_restoration);
+        item.url, FrameLoadType::kBackForward, view_state, scroll_restoration);
   }
   return true;
 }

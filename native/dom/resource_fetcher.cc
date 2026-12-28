@@ -58,6 +58,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -81,12 +82,14 @@
 #include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource_load_scheduler.h"
+#include "mitto/dom/style_images.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
 #include "mitto/url_user_info.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
@@ -151,6 +154,20 @@ FetchPriority AdjustPriorityWithPriorityHintAndRenderBlocking(
     priority = std::max(priority, FetchPriority::kHigh);
   }
   return priority;
+}
+
+// ComputeLoadPriority() of an image that a layout has found in the view or
+// not.
+FetchPriority ImagePriority(bool is_visible, FetchPriorityHint hint) {
+  return AdjustPriorityWithPriorityHintAndRenderBlocking(
+      is_visible ? FetchPriority::kHigh : TypeToPriority(ResourceType::kImage),
+      ResourceType::kImage, hint, /*render_blocking=*/false);
+}
+
+// Whether `image` would go on with a higher priority in the view.
+bool CanRaiseImage(const Resource& image) {
+  return ImagePriority(/*is_visible=*/true, image.PriorityHint()) >
+         image.Priority();
 }
 
 // ResourceFetcher::DetermineRequestContext() of a resource of `params`: a
@@ -384,6 +401,12 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     }
   }
 
+  void OnRedirect(const GURL& new_url) override {
+    if (ResourceFetcher* const fetcher = fetcher_.Get()) {
+      fetcher->DidRedirect(*resource_, new_url);
+    }
+  }
+
   // Ends the fetch, and destroys this before it returns, then lets the next
   // fetch that waits start.
   void Cancel() {
@@ -392,6 +415,21 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     controller_->Cancel();
     if (fetcher) {
       fetcher->scheduler_.Release(id, /*schedule=*/true);
+    }
+  }
+
+  // The network service hears of it once the fetch runs, and the scheduler
+  // while it waits. Blink's request is made before that wait, so that it may
+  // start sooner then, but with its first priority.
+  void DidChangePriority(FetchPriority priority) {
+    ResourceFetcher* const fetcher = fetcher_.Get();
+    if (!fetcher) {
+      return;
+    }
+    if (!fetcher->scheduler_.IsRunning(scheduler_client_id_)) {
+      fetcher->scheduler_.SetPriority(scheduler_client_id_, priority);
+    } else if (controller_) {
+      controller_->RaisePriority(priority);
     }
   }
 
@@ -497,6 +535,7 @@ void ResourceFetcher::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(resources_);
   visitor->Trace(blocking_);
+  visitor->Trace(not_loaded_images_);
 }
 
 Resource* ResourceFetcher::CachedResource(const GURL& url,
@@ -864,11 +903,12 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     if (existing->ShouldRevalidateStaleResponse()) {
       ScheduleStaleRevalidate(*existing);
     }
-    // A request of a higher priority raises that of an image's load that waits.
+    // A request of a higher priority raises that of a load that it takes, as an
+    // image's of a preload. Blink raises that of every type.
     const FetchPriority priority = ComputeLoadPriority(params);
-    if (params.type == ResourceType::kImage && existing->StillNeedsLoad() &&
+    if (params.type == ResourceType::kImage &&
         priority > existing->Priority()) {
-      existing->SetPriority(priority);
+      existing->DidChangePriority(priority);
     }
     existing->SetLastAsked(++asks_);
     // ResourceNeedsLoad().
@@ -925,8 +965,9 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     if (request.referrer == kClientReferrer) {
       request.referrer = document->OutgoingReferrer();
     }
-    resource->SetPriority(
-        request.priority.value_or(TypeToPriority(params.type)));
+    const FetchPriority kind_priority = TypeToPriority(params.type);
+    resource->SetPriority(request.priority.value_or(kind_priority),
+                          params.priority_hint);
     resource->DeferLoad(base::BindOnce(
         [](FetchParameters params, FetchRequestData request,
            ResourceFetcher& fetcher, Resource& resource, bool load_blocking) {
@@ -1059,6 +1100,15 @@ void ResourceFetcher::StartLoad(Resource& resource,
   }
   const FetchPriority priority =
       request.priority.value_or(TypeToPriority(params.type));
+  resource.SetPriority(priority, params.priority_hint);
+  resource.SetPriorityCallback(base::BindRepeating(
+      &ResourceLoader::DidChangePriority, loader->GetWeakPtr()));
+  if (params.type == ResourceType::kImage && params.url.SchemeIsHTTPOrHTTPS()) {
+    not_loaded_images_.PushBackInPlaceOfGone(&resource);
+    if (CanRaiseImage(resource)) {
+      document_->RequestLayoutInFrame(LayoutReason::kLoadingImages);
+    }
+  }
   const base::AutoReset<std::optional<ResourceLoadScheduler::ClientId>>
       starting(&starting_load_, id);
   scheduler_.Request(
@@ -1138,7 +1188,22 @@ void ResourceFetcher::RunLoad(Resource& resource,
   }
   resource.SetCancelLoad(
       base::BindOnce(&ResourceLoader::Cancel, loader->GetWeakPtr()));
+  resource.SetRequestedUrl(url);
   fetcher->Fetch(std::move(request), std::move(loader));
+}
+
+void ResourceFetcher::DidRedirect(Resource& resource, const GURL& url) {
+  resource.SetRequestedUrl(url);
+  if (!resource.MissedLayout() || !CanRaiseImage(resource) ||
+      !MayShowNewPriority(resource)) {
+    return;
+  }
+  // Chrome's goes on with the priority that it has had since that frame.
+  resource.SetMissedLayout(false);
+  if (resource.MayShowImage()) {
+    document_->UpdateStyleAndLayout();
+  }
+  document_->RequestLayoutInFrame(LayoutReason::kLoadingImages);
 }
 
 void ResourceFetcher::ScheduleCancel(Resource& resource) {
@@ -1281,6 +1346,79 @@ void ResourceFetcher::ScheduleStaleRevalidate(Resource& resource) {
             }
           },
           cppgc::WeakPersistent<Resource>(&resource)));
+}
+
+void ResourceFetcher::ForgetEndedImages() {
+  not_loaded_images_.EraseIf(
+      [](const Resource* image) { return !image || image->IsLoaded(); });
+}
+
+void ResourceFetcher::UpdateImagePriorities() {
+  ForgetEndedImages();
+  // Filled once an image needs it.
+  std::optional<absl::flat_hash_set<const Resource*>> visible_by_styles;
+  for (Resource* const image : not_loaded_images_.ToVector()) {
+    // One may have ended as another was raised.
+    if (!image || !image->IsLoading()) {
+      continue;
+    }
+    image_fetched_ = true;
+    if (!CanRaiseImage(*image)) {
+      continue;
+    }
+    ImageVisibility visibility = image->GetImageVisibility();
+    if (visibility == ImageVisibility::kByStyles) {
+      if (!visible_by_styles) {
+        document_->EnsureStyleImages().AddVisibleImages(
+            visible_by_styles.emplace());
+      }
+      visibility = visible_by_styles->contains(image)
+                       ? ImageVisibility::kVisible
+                       : ImageVisibility::kNotVisible;
+    }
+    const FetchPriority priority = ImagePriority(
+        visibility == ImageVisibility::kVisible, image->PriorityHint());
+    if (priority > image->Priority()) {
+      image->DidChangePriority(priority);
+    }
+  }
+}
+
+// The network service of Chrome also has a scheduler, which sends the requests
+// that wait for an HTTP/1.1 connection by their priorities. //net alone does
+// not, so there a new one changes nothing.
+bool ResourceFetcher::MayShowNewPriority(const Resource& resource) const {
+  // One that waits may start sooner.
+  if (resource.RequestedUrl().is_empty()) {
+    return true;
+  }
+  Window* const window = document_->DefaultView();
+  const Fetcher* const fetcher = window ? window->GetFetcher() : nullptr;
+  return fetcher && fetcher->MayShowPriority(resource.RequestedUrl());
+}
+
+bool ResourceFetcher::NeedsLayoutForImages() const {
+  return std::ranges::any_of(
+      not_loaded_images_.ToVector(), [this](const Resource* image) {
+        return image && image->IsLoading() && CanRaiseImage(*image) &&
+               image->MayShowImage() && MayShowNewPriority(*image);
+      });
+}
+
+bool ResourceFetcher::DidUpdateImagesInFrame() {
+  ForgetEndedImages();
+  bool needs_another = false;
+  for (Resource* const image : not_loaded_images_.ToVector()) {
+    if (!image || !image->IsLoading() || !CanRaiseImage(*image)) {
+      continue;
+    }
+    if (MayShowNewPriority(*image)) {
+      needs_another = true;
+    } else {
+      image->SetMissedLayout(true);
+    }
+  }
+  return needs_another;
 }
 
 FetchPriority ResourceFetcher::ComputeLoadPriority(

@@ -211,11 +211,13 @@ class LayoutObject;
 class LayoutView;
 class Node;
 class ProgrammaticScrollAnimator;
+class ScrollAnchor;
 class ScrollAnimator;
 class SnapContainer;
 class SnapContainerData;
 class SnapSelectionStrategy;
 struct ScrollIntoViewParams;
+struct SerializedAnchor;
 struct TargetSnapAreaIds;
 
 using ScrollOffset = gfx::Vector2dF;
@@ -232,6 +234,8 @@ enum class ScrollType {
   kCompositor,
   // A layout that has the box start at a `scroll-initial-target`.
   kScrollStart,
+  // Scroll anchoring: a layout that moved what shows, which stays where it is.
+  kAnchoring,
 };
 
 // ui::ScrollGranularity, of which a key's scrolls have these.
@@ -337,6 +341,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
                                    ScrollBehavior behavior,
                                    ScrollCallback on_finish = ScrollCallback());
 
+  // Goes to `offset` though the content may not reach that far before the next
+  // layout.
+  void SetScrollOffsetUnconditionally(const ScrollOffset& offset);
+
   // SnapForDirection(), SnapForPageScroll() and SnapForDocumentScroll(): takes
   // a key's scroll in `direction` to where it snaps to. Returns whether it
   // snaps. If it does not, UserScroll() is to go on with it.
@@ -395,6 +403,24 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // ApplyScrollStart(), with the target that the box starts at. Does nothing
   // once something has scrolled the box.
   void ApplyScrollInitialTarget(const LayoutObject& target);
+
+  // Whether nothing has scrolled the box, so that it stays at such a target.
+  bool IsApplyingScrollStart() const;
+
+  // The box is about to be laid out: what shows of its content is to stay where
+  // it is, unless `overflow-anchor` is `none`. Does nothing for a box that is
+  // at the start of its block axis.
+  void NotifyBeforeLayout();
+  // Null until a layout finds that the box has scrolled.
+  ScrollAnchor* GetScrollAnchor() const { return scroll_anchor_.Get(); }
+  ScrollAnchor& EnsureScrollAnchor();
+  bool IsScrolledAlongBlockAxis() const;
+  // The scroll of the anchor, to `offset` or as near as the content reaches. No
+  // smooth scroll ends with it, and what is anchored stays so.
+  void SetAnchoringScrollOffset(const ScrollOffset& offset);
+  // Goes to where the box was in an earlier document. Returns false if what
+  // showed there is not found.
+  bool RestoreScrollAnchor(const SerializedAnchor& serialized_anchor);
 
   // How far the scroll origin is from what the box's coordinates count from.
   PhysicalOffset LocalToScrollOriginOffset() const;
@@ -518,6 +544,7 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   const cppgc::Member<FrameScrolling> frame_scrolling_;
   // Null until the first smooth scroll.
   cppgc::Member<ProgrammaticScrollAnimator> programmatic_scroll_animator_;
+  cppgc::Member<ScrollAnchor> scroll_anchor_;
   // Null until the first scroll of a key.
   cppgc::Member<ScrollAnimator> scroll_animator_;
   // Null while the box has no `scroll-snap-type`.

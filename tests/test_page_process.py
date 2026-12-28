@@ -800,6 +800,32 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="unasked-deferred-send",
         ),
         pytest.param(
+            "unasked-priority",
+            f"{_HELLO}\nsend(620, struct.pack('<QB', 7, 5))",
+            "the library refused a message from the Page: a priority of request 7, which the Page has not asked for",
+            id="unasked-priority",
+        ),
+        pytest.param(
+            "priority-below-the-lowest",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4)})\n"
+            "send(620, struct.pack('<QB', 1, 2))",
+            "the library refused a message from the Page: a priority of a request out of range",
+            id="priority-below-the-lowest",
+        ),
+        pytest.param(
+            "priority-above-the-highest",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4)})\n"
+            "send(620, struct.pack('<QB', 1, 7))",
+            "the library refused a message from the Page: a priority of a request out of range",
+            id="priority-above-the-highest",
+        ),
+        pytest.param(
+            "priority-without-its-value",
+            f"{_HELLO}\nsend(620, struct.pack('<Q', 1))",
+            "the library refused a message from the Page: a priority of a request of 8 bytes",
+            id="priority-without-its-value",
+        ),
+        pytest.param(
             "fetch-with-a-target",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', target=5)})",
             "the library refused a message from the Page: a target that only a navigation names, and a frame's always names",
@@ -1187,6 +1213,14 @@ _WINDOW = "send(340, struct.pack('<QQB', 2, 1, 0))"
 _SECOND_WINDOW = "send(340, struct.pack('<QQB', 3, 1, 0))"
 _WITHOUT_INPUT = "the library refused a message from the Page: a window opened without an input that allows it"
 
+_UNTIL_REQUEST_ENDED = """
+while True:
+    size, message_type = struct.unpack("<II", receive_exactly(8))
+    receive_exactly(size)
+    if message_type == 15:
+        break
+"""
+
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")
 @pytest.mark.parametrize(
@@ -1222,6 +1256,53 @@ def test_a_page_opens_a_window_for_each_input_that_can_activate_it(
         "played with outcome 0\n" * played
         + f"failed, refused: {why}\nended, refused: {why}\nthe Page process is gone\n"
     )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")
+@pytest.mark.parametrize(
+    ("kind", "then", "why"),
+    [
+        pytest.param(2, "", "a priority of request 1, which is no image's", id="of-a-fetch"),
+        pytest.param(3, "", "a priority of request 1, which is no image's", id="of-a-navigation"),
+        # The rest is ignored, so what is refused is the priority of request 7, which comes after it.
+        pytest.param(4, "send(620, struct.pack('<QB', 1, 4))", None, id="of-an-image-then-a-lower-one"),
+        pytest.param(22, "send(620, struct.pack('<QB', 1, 5))", None, id="of-an-objects-image-twice"),
+        pytest.param(23, "send(620, struct.pack('<QB', 1, 6))", None, id="of-an-embeds-image-then-a-higher-one"),
+    ],
+)
+def test_a_page_raises_the_priority_of_an_image_alone(tmp_path: Path, kind: int, then: str, why: str | None) -> None:
+    # The request runs when its priority comes: the fake Page has taken its connection, which it never answers. A frame's
+    # document asks, as the first one may ask for nothing.
+    script = "\n".join((
+        _HELLO,
+        "send(70, struct.pack('<QBBQ', 2, 0, 0, 1))",
+        "server = socket.create_server(('127.0.0.1', 0))",
+        "server.settimeout(30)",
+        "port = b'%05d' % server.getsockname()[1]",
+        f"send(8, ({_fetch_request(1, 'http://127.0.0.1:00000/', kind=kind, document=2)}).replace(b'00000', port))",
+        "connection = server.accept()",
+        "send(620, struct.pack('<QB', 1, 5))",
+        then,
+        "send(620, struct.pack('<QB', 7, 5))",
+    ))  # fmt: skip
+
+    output = _run(_fake_page_program(tmp_path, "raises", script), "page-first-call")
+
+    why = why or "a priority of request 7, which the Page has not asked for"
+    assert output.startswith(f"failed, refused: the library refused a message from the Page: {why}\n")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")
+def test_the_priority_of_a_request_that_has_ended_is_ignored_whatever_its_kind(tmp_path: Path) -> None:
+    script = (
+        f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/')}){_UNTIL_REQUEST_ENDED}"
+        "send(620, struct.pack('<QB', 1, 5))\nsend(620, struct.pack('<QB', 7, 5))"
+    )
+
+    output = _run(_fake_page_program(tmp_path, "raises-late", script), "page-first-call")
+
+    why = "a priority of request 7, which the Page has not asked for"
+    assert output.startswith(f"failed, refused: the library refused a message from the Page: {why}\n")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")

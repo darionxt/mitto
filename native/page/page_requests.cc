@@ -533,6 +533,19 @@ void PageRequests::SendDeferred(uint64_t number) {
   }
 }
 
+bool PageRequests::AnswersOverHttp1(const GURL& url) const {
+  const auto found = answers_over_http1_.find(url::SchemeHostPort(url));
+  return found != answers_over_http1_.end() && found->second;
+}
+
+void PageRequests::RaisePriority(uint64_t number, uint8_t priority) {
+  if (open_.contains(number)) {
+    sender_->SendForRequest(
+        number,
+        EncodeRequestPriority({.number = number, .priority = priority}));
+  }
+}
+
 void PageRequests::CancelDeferred(uint64_t number) {
   if (open_.erase(number)) {
     sender_->SendForRequest(number, EncodeCancel(number));
@@ -1041,6 +1054,13 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
     return;
   }
   open->started = true;
+  // One from the cache says how its server answered back then.
+  if (response.received_bytes > 0 && !response.validated) {
+    const bool over_http1 = response.connection_info.starts_with("http/1");
+    answers_over_http1_
+        .try_emplace(url::SchemeHostPort(GURL(response.url)), over_http1)
+        .first->second &= over_http1;
+  }
   // SelectFrameHostForOnResponseStarted() picked the frame host of a frame's
   // response that the Session passed, whatever became of the frame since.
   RegisterAgentCluster(*open);

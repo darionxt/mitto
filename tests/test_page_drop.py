@@ -70,6 +70,7 @@ _WORDS = "alpha beta gamma delta epsilon zeta eta theta"
 _TEXT = f"""<p id="p" style="margin: 0">{_WORDS}</p>
 <input id="field" style="position: absolute; top: 200px; width: 300px">
 <div id="host" class="place" contenteditable style="top: 300px">one two</div>"""
+_URL = "https://example.com/x"
 _AREAS = """<textarea id="a" class="place" style="top: 0">Hello World</textarea>
 <textarea id="b" class="place" style="top: 200px"></textarea>"""
 
@@ -295,13 +296,30 @@ CASES: Mapping[str, Case] = {
         [_WORDS, "", "one two", "one"],
         log=["focus host", "dragend #text none"],
     ),
+    # Its markup comes first in Chrome, so it makes no link. No space goes beside a URL.
+    "a URL of the page into an editing host": Case(
+        _TEXT.replace(_WORDS, _URL),
+        f"select(p, {len(_URL)})",
+        (20, 15),
+        [_HOST],
+        f"one two{_URL}",
+        "host.innerHTML",
+    ),
     "a link into a text field": Case(
-        '<a id="link" href="https://example.com/x">link</a>' + _TEXT.replace("<p ", "<p hidden "),
+        f'<a id="link" href="{_URL}">link</a>' + _TEXT.replace("<p ", "<p hidden "),
         "0",
         (20, 15),
         [_FIELD],
-        "https://example.com/x",
+        _URL,
         "field.value",
+    ),
+    "a URL of a text field into another": Case(
+        _AREAS.replace("Hello World", _URL),
+        "a.focus(); a.select()",
+        (20, 15),
+        [((150, 215), "b", 150)],
+        ["", _URL],
+        "[a.value, b.value]",
     ),
     # A move with the button down goes to the frame that it is over, so the drag begins before it is there.
     "a selection into the document of a frame": Case(
@@ -388,9 +406,21 @@ def test_a_drop_puts_in_what_chrome_puts_in(session: mitto.Session, url: str, na
         assert page.known_gaps == []
 
 
-def test_a_link_dropped_into_an_editing_host_is_a_known_gap(session: mitto.Session, url: str) -> None:
+# A URL that is selected in a text control has no markup in Chrome either, and becomes a link.
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({}, id="link"),
+        pytest.param(
+            {"before": f"field.value = '{_URL}'; field.focus(); field.select()", "start": (20, 212)}, id="field"
+        ),
+    ],
+)
+def test_a_link_dropped_into_an_editing_host_is_a_known_gap(
+    session: mitto.Session, url: str, changes: dict[str, Any]
+) -> None:
     case = CASES["a link into a text field"]
     with _open_page(session, url, case) as page:
-        _drag(page, replace(case, way=[_HOST]))
+        _drag(page, replace(case, way=[_HOST], **changes))
         assert page.evaluate("host.innerHTML", timeout=_TIMEOUT) == "one two"
         assert page.known_gaps == ["DragEvent.prototype.dataTransfer"]

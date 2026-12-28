@@ -493,6 +493,9 @@ class FetchController {
   // For a deferred request: has the Session send it now, and destroys the
   // client before it returns, as Cancel() does.
   virtual void SendDeferred() {}
+  // Has the request, an image's, go on with `priority`, a higher one than it
+  // has, as URLLoader::DidChangePriority() tells the network service.
+  virtual void RaisePriority(FetchPriority priority) {}
   // Has the request's entry in the Performance Timeline count none of its
   // body, as that of a load that ResourceLoader::DidReceiveResponse() fails,
   // whose response never gets its body's length, even where all of the body
@@ -549,6 +552,8 @@ class FetchClient {
   // For an XMLHttpRequest with a body: `position` of its `size` bytes have
   // gone.
   virtual void OnUploadProgress(uint64_t position, uint64_t size) {}
+  // The request follows a redirect to `new_url`, once this returns.
+  virtual void OnRedirect(const GURL& new_url) {}
   // Whether it is a preload that nothing has used yet, as Blink's
   // Resource::IsUnusedPreload() says, whose redirects report no violation.
   virtual bool IsUnusedPreload() const;
@@ -589,6 +594,9 @@ class Fetcher {
   // Whether a response at `url`, after its redirects, has come whole, which a
   // later request may name as its referrer, as the Session allows it.
   virtual bool HasFinishedResponse(std::string_view url) const = 0;
+  // Whether the server may see a new priority of a request that has gone to
+  // `url`. HTTP/1.1 tells it of none.
+  virtual bool MayShowPriority(const GURL& url) const = 0;
 
   // Blink's WebPrescientNetworking: hints that the document will soon want
   // `url`'s origin, which is HTTP or HTTPS, for the browser to resolve its

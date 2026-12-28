@@ -52,6 +52,8 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/svg_image_element.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/visible_selection.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
@@ -288,8 +290,9 @@ DragState& DragController::GetDragState() {
 
 bool DragController::PopulateDragDataTransfer(Document& source,
                                               const gfx::Point& drag_origin) {
-  const DragState& state = GetDragState();
+  DragState& state = GetDragState();
   DCHECK(state.drag_type != DragSourceAction::kNone);
+  state.lacks_markup = false;
   Window* const window = source.DefaultView();
   source.UpdateStyleAndLayout();
   const LayoutView* const view = source.GetLayoutView();
@@ -325,9 +328,13 @@ bool DragController::PopulateDragDataTransfer(Document& source,
   switch (state.drag_type) {
     case DragSourceAction::kNone:
       return false;
-    case DragSourceAction::kSelection:
-      data_transfer.WriteSelection(source.EnsureFrameSelection());
+    case DragSourceAction::kSelection: {
+      const FrameSelection& selection = source.EnsureFrameSelection();
+      data_transfer.WriteSelection(selection);
+      state.lacks_markup = !EnclosingTextControl(
+          selection.ComputeVisibleSelectionInDomTree().Start());
       break;
+    }
     case DragSourceAction::kImage: {
       auto& element = static_cast<Element&>(node);
       const GURL image_url = AbsoluteImageUrl(element);
