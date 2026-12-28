@@ -63,6 +63,7 @@ Where the two still differ from a person or from each other:
 - The debugging port gives an event to the page that it names, or for `click()` to the frame of another site, and does not look for what is under the mouse first, as Chrome does for a person's. So the pointers of a sequence never reach a frame of another site, in Chrome's results either.
 - A Page's clicks count as Windows counts a person's: one that comes within half a second and two pixels of the last counts on from it. ChromeDriver counts anew for each sequence, so the Page's mouse waits until the half second has passed, which puts off the test's deadline as long.
 - An `<option>` gets its events from a script, as ChromeDriver has it, and no click.
+- A place that counts from the viewport counts from the window's own corner, also in a sequence that a test sends to a frame. The WebDriver standard means the frame's corner, but ChromeDriver adds no offset, so Chrome's public results have none either.
 
 ### What a recording keeps from the machine
 
