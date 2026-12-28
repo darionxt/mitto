@@ -70,6 +70,8 @@ class UndoStep final : public cppgc::GarbageCollected<UndoStep> {
   void Reapply();
   // `command` was applied.
   void Append(SimpleEditCommand& command);
+  // The commands of `step` too, which was applied behind this one.
+  void Append(const UndoStep& step);
 
   const SelectionForUndoStep& StartingSelection() const {
     return starting_selection_;

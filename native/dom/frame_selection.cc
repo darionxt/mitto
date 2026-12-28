@@ -84,9 +84,11 @@
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "base/notreached.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
@@ -97,6 +99,7 @@
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/local_caret_rect.h"
 #include "mitto/dom/navigation_scroll.h"
@@ -473,6 +476,7 @@ void FrameSelection::DidSetSelectionDeprecated(
             : ScrollAlignment::ToEdgeIfNeeded(),
         RevealExtentOption::kRevealExtent);
   }
+  UpdateAppearance();
   NotifyEventHandlerForSelectionChange();
   ScheduleSelectionchangeEvent();
 }
@@ -483,6 +487,27 @@ void FrameSelection::NotifyTextControlOfSelectionChange(
           EnclosingTextControl(GetSelectionInDomTree().anchor)) {
     text_control->SelectionChanged(set_selection_by == SetSelectionBy::kUser);
   }
+}
+
+void FrameSelection::UpdateAppearance() {
+  // LayoutSelection::Commit() and FrameCaret::UpdateStyleAndLayoutIfNeeded(): a
+  // range paints its highlight, and a caret itself where its text can be
+  // edited.
+  const SelectionInDomTree selection = GetSelectionInDomTree();
+  const bool is_painted =
+      !selection.IsNone() &&
+      (selection.IsRange() || IsEditablePosition(selection.anchor) ||
+       EnclosingTextControl(selection.anchor));
+  const bool was_painted = std::exchange(is_painted_, is_painted);
+  const Window* const window = document_->DefaultView();
+  if (!window || !window->GetFrame()) {
+    return;
+  }
+  if (AnimationFrameController* const frames = window->GetAnimationFrames();
+      frames && (is_painted || was_painted)) {
+    frames->SetNeedsCommit();
+  }
+  window->GetFrame()->GetFrameWidget().ScheduleVisualUpdate();
 }
 
 void FrameSelection::SetSelection(const SelectionInDomTree& selection,

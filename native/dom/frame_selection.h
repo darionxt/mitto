@@ -282,6 +282,8 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();
+  // The caret and the highlight need painting anew.
+  void UpdateAppearance();
   // The event goes to the text control that the selection is in, unless that is
   // in a shadow tree itself, else to the document.
   void ScheduleSelectionchangeEvent();
@@ -300,6 +302,8 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // selection was set otherwise.
   std::optional<LayoutUnit> line_direction_point_;
   cppgc::Member<Range> cached_range_;
+  // Whether UpdateAppearance() last found anything to paint.
+  bool is_painted_ = false;
 };
 
 }  // namespace mitto

@@ -61,6 +61,9 @@ class TextEvent final : public UIEvent {
   static TextEvent* CreateForFragmentPaste(Window& window,
                                            DocumentFragment& fragment,
                                            DataTransfer* data_transfer);
+  // The one before a drop of the plain text `data`, which is empty for an
+  // editing host.
+  static TextEvent* CreateForDrop(Window& window, const std::u16string& data);
 
   TextEvent();
   TextEvent(const bindings::UIEventInit& init,
@@ -81,6 +84,7 @@ class TextEvent final : public UIEvent {
 
   bool IsLineBreak() const { return is_line_break_; }
   bool IsPaste() const { return is_paste_; }
+  bool IsDrop() const { return is_drop_; }
   // Both are null but for a fragment's paste.
   DocumentFragment* PastingFragment() const { return pasting_fragment_.Get(); }
   mitto::DataTransfer* GetDataTransfer() const { return data_transfer_.Get(); }
@@ -92,6 +96,7 @@ class TextEvent final : public UIEvent {
   std::u16string data_;
   bool is_line_break_ = false;
   bool is_paste_ = false;
+  bool is_drop_ = false;
   cppgc::Member<DocumentFragment> pasting_fragment_;
   cppgc::Member<mitto::DataTransfer> data_transfer_;
 };

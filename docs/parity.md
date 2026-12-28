@@ -284,7 +284,7 @@ Chrome 157, click, events 14 pointerdown at #button on window: buttons
 uv run python -m tools.parity --input
 ```
 
-It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. A Page's mouse has no wheel and drags nothing yet ([#739](https://github.com/darionxt/mitto/issues/739)), and a Page shows no context menu, under which Chrome 155 and 156 keep `:active`, so `wheel`, `drag` and, in those two, `right_click` have gaps. Those of `wheel` are one in each Chrome Release, `input`, `not taken: no page.mouse.wheel`.
+It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. A Page's mouse has no wheel yet ([#739](https://github.com/darionxt/mitto/issues/739)), so `wheel` has gaps. A Page shows no context menu, under which Chrome 155 and 156 keep `:active`, and a drag's `types` lack `chromium/x-drag-id`, which Chrome 155 alone adds, so `right_click` has gaps in those two and the drags have some in 155 ([Input](runtime.md#input)). Those of `wheel` are one in each Chrome Release, `input`, `not taken: no page.mouse.wheel`.
 
 ## What the native core states
 

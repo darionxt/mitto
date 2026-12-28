@@ -40,6 +40,10 @@ class PerformanceEntry;
 
 class PerformanceObserver final : public bindings::ScriptWrappable {
  public:
+  // How long an event takes, in milliseconds, that an observer hears of which
+  // does not say how long, and that the timeline keeps.
+  static constexpr double kDefaultDurationThreshold = 104;
+
   // An observer of the current context's `performance`, whose callback a
   // page gave.
   static PerformanceObserver* Create(v8::Local<v8::Function> callback);
@@ -101,9 +105,8 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   HeapVector<PerformanceEntry> taken_entries_;
   uint32_t filter_options_ = 0;
   Type type_ = Type::kUnknown;
-  // For event entries, which never come to a Page: Blink's
-  // kDefaultDurationThreshold unless observe() gives one.
-  double duration_threshold_ = 104;
+  // Of the entries of events, those that take at least this long.
+  double duration_threshold_ = kDefaultDurationThreshold;
   bool is_registered_ = false;
   bool requires_dropped_entries_ = false;
   bool is_active_ = false;

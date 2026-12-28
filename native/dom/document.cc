@@ -1266,7 +1266,7 @@ void Document::DidChangePageVisibility() {
   // Page::SetVisibilityState(): the page's observers, the window's Performance
   // among them, which Chrome has made by then, hear of it before the document
   // does.
-  window_->Performance()->AddVisibilityStateEntry(!Hidden());
+  window_->Performance()->PageVisibilityChanged(!Hidden());
   DispatchVisibilityChange();
 }
 

@@ -45,8 +45,8 @@
 // DataObject, that a page reads and writes by the type of each string, and
 // whose files a FileList keeps. `new DataTransfer()` makes one of Blink's copy
 // and paste kind that a script may write, whose dropEffect and effectAllowed
-// stay "none" and which takes no drag image. Those of drags, drops and the
-// clipboard, with their access policies, come with input (roadmap, M9).
+// stay "none" and which takes no drag image. Those of a drag and of the
+// clipboard have an access policy that says what a script may do.
 //
 // Upstream: third_party/blink/renderer/core/clipboard/data_transfer.h
 // Upstream: third_party/blink/renderer/core/clipboard/data_transfer.cc
@@ -61,10 +61,13 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/data_object.h"
+#include "mitto/dom/drag_operation.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-traced-handle.h"
+
+class GURL;
 
 namespace v8 {
 class Array;
@@ -76,6 +79,8 @@ namespace mitto {
 class DataTransferItemList;
 class Element;
 class FileList;
+class FrameSelection;
+class Node;
 
 // Used for drag and drop and copy/paste.
 // Drag and Drop:
@@ -120,7 +125,9 @@ class DataTransfer final : public bindings::ScriptWrappable,
   bool IsForDragAndDrop() const { return transfer_type_ == kDragAndDrop; }
 
   // The members of the interface.
-  const std::u16string& DropEffect() const { return drop_effect_; }
+  std::u16string DropEffect() const {
+    return DropEffectIsInitialized() ? drop_effect_ : u"none";
+  }
   void SetDropEffect(const std::u16string& effect);
   const std::u16string& EffectAllowed() const { return effect_allowed_; }
   void SetEffectAllowed(const std::u16string& effect);
@@ -138,8 +145,29 @@ class DataTransfer final : public bindings::ScriptWrappable,
   bool CanReadData() const;
   bool CanWriteData() const;
 
-  void SetAccessPolicy(DataTransferAccessPolicy policy) { policy_ = policy; }
+  void SetAccessPolicy(DataTransferAccessPolicy policy);
   DataObject* GetDataObject() const { return data_object_.Get(); }
+
+  // What a drag does with the effects. The target's choice has none until an
+  // event gives it one.
+  bool DropEffectIsInitialized() const { return !drop_effect_.empty(); }
+  void ResetDropEffect() { drop_effect_.clear(); }
+  DragOperationsMask SourceOperation() const;
+  DragOperation DestinationOperation() const;
+  void SetSourceOperation(DragOperationsMask operations);
+  void SetDestinationOperationFromEffectAllowed();
+  void SetDestinationOperation(DragOperation operation);
+
+  // Put what a drag takes along into the store: a link, whose element is
+  // `node`, or an image, for whose element a link around it may be. A drag of
+  // an image also has its file in Chrome.
+  void WriteUrl(const Node& node, const GURL& url);
+  void DeclareAndWriteDragImage(const Element& element,
+                                const GURL& link_url,
+                                const GURL& image_url);
+  // And the text of a selection, whose document's layout is up to date. Chrome
+  // also gives its markup, with the styles that it shows with.
+  void WriteSelection(const FrameSelection& selection);
 
   // DataObject::Observer:
   void OnItemListChanged() override;
@@ -148,6 +176,7 @@ class DataTransfer final : public bindings::ScriptWrappable,
   bool HasDataStoreItemListChanged() const;
 
   DataTransferAccessPolicy policy_;
+  // Empty for none that is set yet, which script sees as "none".
   std::u16string drop_effect_;
   std::u16string effect_allowed_;
   const DataTransferType transfer_type_;

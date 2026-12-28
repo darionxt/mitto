@@ -166,6 +166,10 @@ bool CompositeEditCommand::IsTypingCommand() const {
   return false;
 }
 
+bool CompositeEditCommand::IsDragAndDropCommand() const {
+  return false;
+}
+
 void CompositeEditCommand::SetStartingSelection(
     const SelectionForUndoStep& selection) {
   for (CompositeEditCommand* command = this;;
@@ -204,9 +208,24 @@ void CompositeEditCommand::AppliedEditing() {
   ChangeSelectionAfterCommand(GetDocument(), ending_selection_);
 
   Editor& editor = GetDocument().EnsureEditor();
-  if (editor.LastEditCommand() == this) {
+  CompositeEditCommand* const last_edit_command = editor.LastEditCommand();
+  if (last_edit_command == this) {
     // The user goes on typing.
     DCHECK(IsTypingCommand());
+    return;
+  }
+  if (last_edit_command && last_edit_command->IsDragAndDropCommand() &&
+      (GetInputType() == InputEvent::Kind::kDeleteByDrag ||
+       GetInputType() == InputEvent::Kind::kInsertFromDrop)) {
+    // Only register undo entry when combined with other commands.
+    const bool is_registered = last_edit_command->undo_step_;
+    UndoStep& step_of_drop = last_edit_command->EnsureUndoStep();
+    if (!is_registered) {
+      editor.RegisterUndoStep(step_of_drop);
+    }
+    step_of_drop.SetEndingSelection(undo_step.EndingSelection());
+    editor.DidSetEndingSelection(step_of_drop);
+    step_of_drop.Append(undo_step);
     return;
   }
   editor.SetLastEditCommand(this);

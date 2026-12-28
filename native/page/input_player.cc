@@ -12,7 +12,6 @@
 #include "base/types/expected.h"
 #include "mitto/dom/pending_user_input.h"
 #include "ui/gfx/geometry/point.h"
-#include "ui/gfx/geometry/point_conversions.h"
 
 namespace mitto {
 namespace {
@@ -57,7 +56,7 @@ struct InputPlayer::Playing {
   std::set<uint32_t> down;
   std::set<uint8_t> buttons_down;
   // The sample that the main thread is asked about.
-  std::optional<InputSampleKind> needs_answer;
+  bool needs_answer = false;
   const PreciseTimers precise_timers;
 };
 
@@ -90,24 +89,11 @@ void InputPlayer::Play(PageInput input) {
 }
 
 void InputPlayer::Continue(uint64_t call) {
-  if (!playing_ || playing_->input.call != call ||
-      playing_->needs_answer != InputSampleKind::kFocus) {
+  if (!playing_ || playing_->input.call != call || !playing_->needs_answer) {
     return;
   }
-  playing_->needs_answer.reset();
+  playing_->needs_answer = false;
   last_ = base::TimeTicks::Now();
-  Run();
-}
-
-void InputPlayer::GoTo(uint64_t call, const gfx::Point& place) {
-  if (!playing_ || playing_->input.call != call ||
-      playing_->needs_answer != InputSampleKind::kMouseMoveToElement) {
-    return;
-  }
-  playing_->needs_answer.reset();
-  last_ = base::TimeTicks::Now();
-  PlayMouseMove(gfx::ScaleToRoundedPoint(
-      place, static_cast<float>(mouse_.display().scale)));
   Run();
 }
 
@@ -199,7 +185,7 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
       Post(InputStep::SetClipboard{std::string(sample.text)});
       return true;
     case InputSampleKind::kFocus:
-      playing_->needs_answer = sample.kind;
+      playing_->needs_answer = true;
       Post(InputStep::NeedFocus{std::string(sample.text)});
       return false;
     case InputSampleKind::kMouseMove:
@@ -209,11 +195,6 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
     case InputSampleKind::kMouseUp:
       PlayMouseButton(sample);
       return true;
-    case InputSampleKind::kMouseMoveToElement:
-      playing_->needs_answer = sample.kind;
-      Post(InputStep::NeedPlace{std::string(sample.text),
-                                gfx::Vector2d(sample.x, sample.y)});
-      return false;
   }
 }
 

@@ -90,6 +90,12 @@ void PointerEvent::AddCoalescedEvent(PointerEvent& event) {
   coalesced_events_.push_back(&event);
 }
 
+base::TimeTicks PointerEvent::OldestPlatformTimeStamp() const {
+  // Assume that time stamps of coalesced events are in ascending order.
+  return coalesced_events_.empty() ? PlatformTimeStamp()
+                                   : coalesced_events_[0]->PlatformTimeStamp();
+}
+
 void PointerEvent::AddPredictedEvent(PointerEvent& event) {
   predicted_events_.push_back(&event);
 }
