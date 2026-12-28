@@ -38,6 +38,8 @@
   "a_frame_scrolled_to": {"page": {"paint": "", "largest": [], "element": []}, "inside": {"paint": "first-paint first-contentful-paint", "largest": [["a", 800]], "element": [["a", [0, 0, 40, 20]]]}},
   "a_frame_below": {"page": {"paint": "", "largest": [], "element": []}, "inside": {"paint": "first-paint first-contentful-paint", "largest": [], "element": [["a", [0, 0, 0, 0]]]}},
   "a_frame_far_below": {"page": {"paint": "", "largest": [], "element": []}, "inside": {"paint": "", "largest": [], "element": []}},
+  "a_task_before_the_next_frame": ["task frame", "task frame", "task frame", 4],
+  "a_task_before_the_next_frame_of_two_documents": ["task frame", "task frame", 2],
   "a_white_page": {"paint": "", "largest": [], "element": []},
   "a_half_white_page": {"paint": "", "largest": [], "element": []},
   "a_red_page": {"paint": "first-paint", "largest": [], "element": []},

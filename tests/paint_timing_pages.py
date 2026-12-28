@@ -95,6 +95,24 @@ document.body.append(frame);
 # Its text comes once the frame knows where in the page it is, which it may not yet at its first paint in Chrome.
 _LATE_TEXT = "<script>settled().then(() => add('a', '$TEXT'));</script>"
 _ASK_OTHER_ORIGIN = "await loaded; await pause(800);" + _ASK_FRAME + "return { page: said(), inside };"
+# Whether the frame after one that paints comes behind a task that was posted before anybody asked for the frame. The one
+# that paints takes longer than from one vsync to the next, so another that nobody asked for would come before the task.
+_NEXT_FRAME = """await settled();
+const next = async (change) => {
+  add("n", "AAAA"); change();
+  await new Promise((resolve) => requestAnimationFrame(() => {
+    for (const end = performance.now() + 40; performance.now() < end;);
+    setTimeout(resolve);
+  }));
+  const order = [];
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => order.push("task");
+  port2.postMessage(0);
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(order.push("frame"))));
+  await settled();
+  return order.join(" ");
+};
+"""
 _FRAME = "<iframe src=/frame style='position: absolute; $STYLE'></iframe>"
 _TELL_BOTH = _ASK_FRAME + "return { page: said(), inside };"
 # Holds the page's load until it has painted something, and 300 ms more.
@@ -448,6 +466,20 @@ PAGES: dict[str, PaintedPage] = {
     ),
     "a_frame_below": PaintedPage(_FRAME.replace("$STYLE", "left: 0; top: 2000px"), _TELL_BOTH, frame=_TEXT),
     "a_frame_far_below": PaintedPage(_FRAME.replace("$STYLE", "left: 0; top: 6000px"), _TELL_BOTH, frame=_TEXT),
+    "a_task_before_the_next_frame": PaintedPage(
+        _TEXT,
+        _NEXT_FRAME
+        + """const a = document.getElementById("a");
+return [await next(() => {}), await next(() => { a.style.color = "red"; }), await next(() => getSelection().selectAllChildren(a)),
+  heard.element.length];""",
+    ),
+    "a_task_before_the_next_frame_of_two_documents": PaintedPage(
+        _FRAME.replace("$STYLE", "left: 0; top: 0"),
+        _NEXT_FRAME
+        + """const inside = window[0].document.getElementById("a");
+return [await next(() => {}), await next(() => { inside.style.color = "red"; }), heard.element.length];""",
+        frame=_TEXT,
+    ),
     "a_white_page": PaintedPage("<style>body { background: white }</style>"),
     "a_half_white_page": PaintedPage("<style>body { background: rgb(255 255 255 / 0.5) }</style>"),
     "a_red_page": PaintedPage("<style>body { background: red }</style>"),
