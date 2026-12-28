@@ -179,6 +179,32 @@ TEST(AnchorPositionScrollTest, OffsetsOfTheLastFrame) {
   EXPECT_EQ(PlaceOf(document, u"b"), "-80+0");
 }
 
+// A change takes the boxes of hidden content away. One that a read brings back
+// is where the last frame that it was there for had it.
+TEST(AnchorPositionScrollTest, OffsetsInHiddenContent) {
+  ShownDocument document(
+      WithScroller(u"<style>body > div { content-visibility: hidden }</style>"
+                   u"<div class=b id=b style='top: anchor(top)'></div>"));
+  const auto place = [&document] {
+    document.ById(u"b").GetBoundingClientRectForBinding();
+    return PlaceOf(document, u"b");
+  };
+  document.RunFrame();
+  EXPECT_EQ(place(), "0+0");
+  document.ById(u"s").SetScrollTop(80);
+  EXPECT_EQ(place(), "0+0");
+  document.RunFrame();
+  EXPECT_EQ(place(), "0+-80");
+
+  document.SetStyle(u"p", u"width: 7px");
+  EXPECT_EQ(place(), "0+-80");
+  document.SetStyle(u"p", u"");
+  document.RunFrame();
+  EXPECT_FALSE(document.ById(u"b").GetLayoutObject());
+  EXPECT_FALSE(WaitsForSnapshots(document));
+  EXPECT_EQ(place(), "0+-80");
+}
+
 // A layout that no frame has seen yet brings one, and another counts at once as
 // what the last frame laid out.
 TEST(AnchorPositionScrollTest, FrameForALayoutThatNoneHasSeen) {

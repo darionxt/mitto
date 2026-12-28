@@ -173,6 +173,34 @@
    "a frame later": "80 -80, 40 by 160",
    "shown again": "80 0, 40 by 80"
   },
+  "hidden content that a read opens": {
+   "around the box": {
+    "at first": "130 0, 20 by 160",
+    "after a scroll": "130 0, 20 by 160",
+    "after a change": "130 0, 20 by 160",
+    "after the frame": "90 -80, 20 by 160",
+    "after another change": "90 -80, 20 by 160",
+    "after a scroll, a change and a frame": "130 -40, 20 by 160",
+    "after a change and a frame": "130 -40, 20 by 160"
+   },
+   "in the box": {
+    "at first": "120 200, 20 by 8",
+    "after a scroll": "120 200, 20 by 8",
+    "after a change": "120 200, 20 by 8",
+    "after the frame": "80 120, 20 by 8",
+    "after another change": "80 120, 20 by 8",
+    "after a scroll, a change and a frame": "120 160, 20 by 8",
+    "after a change and a frame": "120 160, 20 by 8"
+   }
+  },
+  "content that is hidden after a scroll": {
+   "shown": "90 -80, 20 by 160",
+   "hidden": "90 -80, 20 by 160",
+   "a frame later": "90 -80, 20 by 160",
+   "after another scroll": "130 -40, 20 by 160",
+   "shown again": "130 -40, 20 by 160",
+   "a frame after that": "130 -40, 20 by 160"
+  },
   "a scroller that has something to scroll to": [
    "130 0, 20 by 160",
    "90 0, 20 by 80"

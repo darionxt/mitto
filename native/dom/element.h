@@ -907,6 +907,9 @@ class Element : public Node {
   }
   void EnsureAnchorPositionScrollData();
   void RemoveAnchorPositionScrollData();
+  // Returns what it had, which goes on as a client of the document.
+  AnchorPositionScrollData* SwapAnchorPositionScrollData(
+      AnchorPositionScrollData* data);
   // The anchor that its box has without a name: the element that invoked a
   // popover, or that of a pseudo-element. Null for none.
   Element* ImplicitAnchorElement() const;

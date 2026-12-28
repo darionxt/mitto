@@ -41,6 +41,10 @@ struct ScrollAdjustmentContainer {
 
   cppgc::Member<const LayoutObject> box;
   Type type = Type::kScroller;
+  // The element of the box, and whether it is in hidden content that a read has
+  // opened. Blink keeps such a box, which here is another after each change.
+  cppgc::Member<const Element> element;
+  bool is_in_hidden_content = false;
 };
 
 // Created for each anchor-positioned element.
@@ -144,7 +148,8 @@ class AnchorPositionScrollData final
   enum class SnapshotDiff { kNone, kScrollersOrFallbackPosition, kOffsetOnly };
 
   // Returns whether `anchored_element_` is still an anchor-positioned element
-  // using `this` as its AnchorPositionScrollData.
+  // using `this` as its AnchorPositionScrollData. Blink keeps the box of
+  // hidden content, which waits here for a read to bring its box back.
   bool IsActive() const;
 
   AdjustmentData ComputeDefaultAnchorAdjustmentData() const;

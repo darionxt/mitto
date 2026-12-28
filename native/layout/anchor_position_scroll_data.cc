@@ -32,9 +32,11 @@
 #include "mitto/layout/anchor_position_scroll_data.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/out_of_flow_data.h"
 #include "mitto/layout/anchor_map.h"
@@ -125,11 +127,15 @@ AnchorPositionScrollData* ScrollDataOf(const LayoutObject& object) {
 
 bool ScrollAdjustmentContainer::operator==(
     const ScrollAdjustmentContainer& other) const {
-  return box.Get() == other.box.Get() && type == other.type;
+  return type == other.type &&
+         (box.Get() == other.box.Get() ||
+          ((is_in_hidden_content || other.is_in_hidden_content) &&
+           element.Get() == other.element.Get()));
 }
 
 void ScrollAdjustmentContainer::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box);
+  visitor->Trace(element);
 }
 
 AnchorPositionScrollData::AdjustmentData::AdjustmentData() = default;
@@ -171,7 +177,8 @@ void AnchorPositionScrollData::Trace(cppgc::Visitor* visitor) const {
 }
 
 bool AnchorPositionScrollData::IsActive() const {
-  return anchored_element_->GetAnchorPositionScrollData() == this;
+  return anchored_element_->GetAnchorPositionScrollData() == this &&
+         anchored_element_->GetLayoutObject();
 }
 
 void AnchorPositionScrollData::DidLayout(
@@ -234,7 +241,12 @@ AnchorPositionScrollData::ComputeAdjustmentContainersData(
   };
   const auto add_container = [&result](const LayoutObject& box,
                                        ScrollAdjustmentContainer::Type type) {
-    result.containers.push_back({.box = &box, .type = type});
+    const Element* const element = box.GetElement();
+    result.containers.push_back(
+        {.box = &box,
+         .type = type,
+         .element = element,
+         .is_in_hidden_content = element && IsInOpenHiddenContent(*element)});
   };
 
   for (const LayoutObject* container = &anchor;
@@ -353,9 +365,11 @@ bool AnchorPositionScrollData::UpdateSnapshot() {
   if (!IsActive()) {
     return false;
   }
-  const AdjustmentData data = ComputeDefaultAnchorAdjustmentData();
+  AdjustmentData data = ComputeDefaultAnchorAdjustmentData();
   const SnapshotDiff diff = CompareSnapshot(data);
   if (diff == SnapshotDiff::kNone) {
+    // Those of hidden content may have new boxes.
+    snapshot_.containers = std::move(data.containers);
     return false;
   }
   snapshot_ = data;
@@ -381,12 +395,12 @@ void AnchorPositionScrollData::AddDependentAnchor(Element& element) {
 }
 
 void AnchorPositionScrollData::InvalidateLayoutOfDependentsAndAncestors() {
-  LayoutObject* const object = anchored_element_->GetLayoutObject();
-  if (!IsActive() || !object) {
+  if (!IsActive()) {
     return;
   }
   InvalidateLayoutOfDependents();
 
+  const LayoutObject* const object = anchored_element_->GetLayoutObject();
   const LayoutObject* const positioned_container =
       ContainerIgnoreLayoutViewForFixedPos(*object);
   for (const LayoutObject* container =
@@ -400,14 +414,13 @@ void AnchorPositionScrollData::InvalidateLayoutOfDependentsAndAncestors() {
 }
 
 void AnchorPositionScrollData::InvalidateLayoutOfDependents() {
-  LayoutObject* const object = anchored_element_->GetLayoutObject();
-  if (!IsActive() || !object) {
+  if (!IsActive()) {
     return;
   }
   if (OutOfFlowData* const data = anchored_element_->GetOutOfFlowData()) {
     data->ClearRememberedScrollOffsets();
   }
-  object->SetNeedsLayout();
+  anchored_element_->GetLayoutObject()->SetNeedsLayout();
 
   const HeapValueVector<cppgc::Member<Element>> dependents =
       dependent_anchors_.ToVector();

@@ -249,6 +249,55 @@
       return values;
     }));
 
+  // What `content-visibility` hides gets its layout from a read of something in it. Then #e changes, which is around
+  // none of it.
+  const HIDES = "content-visibility: hidden";
+  const placeAndSizeIn = ($) => (id) => `${placeIn($)(id)}, ${sizeOf($(id))}`;
+  await run("hidden content that a read opens", () =>
+    entriesOf({
+      "around the box": [`<div style="${HIDES}">${inScroller(box(FILLS))}</div>`, "p"],
+      "in the box": [inScroller(box(`${UNDER}; ${HIDES}`, "<b id=in style='display: block; height: 8px'></b>")), "in"],
+    }, ([markup, id]) =>
+      holding(`<div id=e></div>${markup}`, async ($) => {
+        const read = () => placeAndSizeIn($)(id);
+        const change = () => { $("e").style.height = $("e").style.height ? "" : "4px"; };
+        const values = { "at first": read() };
+        $("s").scrollTo(40, 80);
+        values["after a scroll"] = read();
+        change();
+        values["after a change"] = read();
+        await wholeFrame();
+        values["after the frame"] = read();
+        change();
+        values["after another change"] = read();
+        $("s").scrollTo(0, 40);
+        change();
+        await wholeFrame();
+        values["after a scroll, a change and a frame"] = read();
+        change();
+        await wholeFrame();
+        return { ...values, "after a change and a frame": read() };
+      })));
+
+  await run("content that is hidden after a scroll", () =>
+    holding(`<div id=h>${inScroller(box(FILLS))}</div>`, async ($) => {
+      const read = () => placeAndSizeIn($)("p");
+      $("s").scrollTo(40, 80);
+      await wholeFrame();
+      const values = { "shown": read() };
+      $("h").style.contentVisibility = "hidden";
+      values["hidden"] = read();
+      await wholeFrame();
+      values["a frame later"] = read();
+      $("s").scrollTo(0, 40);
+      await wholeFrame();
+      values["after another scroll"] = read();
+      $("h").style.contentVisibility = "";
+      values["shown again"] = read();
+      await wholeFrame();
+      return { ...values, "a frame after that": read() };
+    }));
+
   await run("a scroller that has something to scroll to", () =>
     holding(inScroller(box(FILLS)), async ($) => {
       const read = () => `${placeIn($)("p")}, ${sizeOf($("p"))}`;

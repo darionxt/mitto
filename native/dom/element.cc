@@ -3084,6 +3084,13 @@ void Element::RemoveAnchorPositionScrollData() {
   }
 }
 
+AnchorPositionScrollData* Element::SwapAnchorPositionScrollData(
+    AnchorPositionScrollData* data) {
+  AnchorPositionScrollData* const old_data = anchor_position_scroll_data_.Get();
+  anchor_position_scroll_data_ = data;
+  return old_data;
+}
+
 Element* Element::ImplicitAnchorElement() const {
   switch (GetPseudoId()) {
     case kPseudoIdNone:
@@ -3401,6 +3408,8 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   if (FrameScrolling* const scrolling = old_document.ExistingFrameScrolling()) {
     scrolling->DidMoveToNewDocument(*this);
   }
+  // One from hidden content still has it, as a client of `old_document`.
+  anchor_position_scroll_data_ = nullptr;
   // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
   // adoptedCallback.
   if (custom_element_state_ == CustomElementState::kCustom) {
