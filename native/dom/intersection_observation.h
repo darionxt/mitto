@@ -64,7 +64,7 @@ class IntersectionObservation final
   Element* Target() const { return target_.Get(); }
 
   // Works out how much of the target shows, if that may have changed, and makes
-  // an entry if it is at another threshold now.
+  // an entry if it is at another threshold now, or visible or not any more.
   void ComputeIntersection(ComputeFlags flags,
                            ComputeIntersectionsContext& context);
   // Moves the entries that the observer has not heard of to the end of
@@ -101,6 +101,8 @@ class IntersectionObservation final
   // How many of the thresholds the target had reached, or nullopt before the
   // first run.
   std::optional<size_t> last_threshold_index_;
+  // Whether it was visible then, for an observer that tracks it.
+  bool last_is_visible_ = false;
   // It stays until an update that a flag asked for, or the first, is done.
   bool needs_update_ = true;
 };

@@ -33,7 +33,10 @@
 #include "mitto/layout/clip_path_clipper.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/svg/svg_layout_support.h"
+#include "mitto/layout/svg/svg_markers.h"
 #include "mitto/layout/svg/transform_helper.h"
 #include "mitto/layout/svg/transformed_hit_test_location.h"
 #include "mitto/style/computed_style.h"
@@ -140,18 +143,26 @@ bool LayoutSVGContainer::NodeAtPoint(HitTestResult& result,
     return true;
   }
 
+  const bool is_visual_overflow =
+      result.GetHitTestRequest().IsHitTestVisualOverflow();
   // pointer-events: bounding-box makes it possible for containers to be
   // direct targets.
-  if (IsObjectBoundingBoxValid() &&
-      Style().UsedPointerEvents() == EPointerEvents::kBoundingBox &&
-      local_location->Intersects(ObjectBoundingBox())) {
+  if (!IsObjectBoundingBoxValid() ||
+      (!is_visual_overflow &&
+       Style().UsedPointerEvents() != EPointerEvents::kBoundingBox)) {
+    return false;
+  }
+  const gfx::RectF bounds =
+      is_visual_overflow ? svg_layout_support::ApplyFiltersToRect(
+                               *this, DecoratedBoundingBoxWithMarkers(*this))
+                         : ObjectBoundingBox();
+  if (local_location->Intersects(bounds)) {
     UpdateHitTestResult(
         *this, result,
         PhysicalOffset::FromPointFRound(local_location->TransformedPoint()));
     if (result.AddNodeToListBasedTestResult(
             GetElement(), *local_location,
-            PhysicalRect::EnclosingRect(ObjectBoundingBox())) ==
-        kStopHitTesting) {
+            PhysicalRect::EnclosingRect(bounds)) == kStopHitTesting) {
       return true;
     }
   }

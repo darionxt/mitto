@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset=utf-8>
+<style>html { overflow: hidden } body { margin: 0 } iframe { width: 150px; height: 100px; border: 0; display: block }</style>
+<body>
+<script>
+  // Tells the page what an observer of the element with the id t hears. With ?nested the frame shows itself once more,
+  // under the page's host, and passes on what it gets and hears. A scrollTop is for the element with the id s. The
+  // options name a root by its id, and one more target in the page by that in `also`.
+  const round = (value) => Math.round(value * 1000) / 1000 + 0;
+  const rect = (r) => r && [r.x, r.y, r.width, r.height].map(round);
+  if (location.search) {
+    const inner = document.createElement("iframe");
+    inner.src = `http://127.0.0.1:${location.port}/frame`;
+    addEventListener("message", ({ data, source }) => {
+      if (source === parent) inner.contentWindow.postMessage(data, "*");
+      else parent.postMessage(data, "*");
+    });
+    document.body.append(inner);
+  } else {
+    addEventListener("message", ({ data: { content, options, scrollTop } }) => {
+      if (scrollTop !== undefined) {
+        document.getElementById("s").scrollTop = scrollTop;
+        return;
+      }
+      document.body.innerHTML = content;
+      const { also, root, ...others } = options;
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const { innerWidth: width, innerHeight: height } = entry.target.ownerDocument.defaultView;
+          parent.postMessage(
+            {
+              visible: entry.isVisible,
+              shown: rect(entry.intersectionRect),
+              ratio: round(entry.intersectionRatio),
+              is: entry.isIntersecting,
+              bounds: rect(entry.rootBounds),
+              size: [innerWidth, innerHeight],
+              id: entry.target.id,
+              isWindow: `${rect(entry.rootBounds)?.map(Math.round)}` === `${[0, 0, width, height]}`,
+            },
+            "*",
+          );
+        }
+      }, { ...others, root: root && document.getElementById(root) });
+      observer.observe(document.getElementById("t"));
+      if (also) observer.observe(top.document.getElementById(also));
+    });
+    onload = () => parent.postMessage("ready", "*");
+  }
+</script>

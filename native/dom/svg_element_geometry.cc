@@ -342,6 +342,10 @@ bool SVGElement::IsSVGTextContentElement() const {
   return false;
 }
 
+bool SVGElement::IsFilterEffect() const {
+  return false;
+}
+
 AffineTransform SVGElement::LocalCoordinateSpaceTransform(CTMScope scope) {
   return AffineTransform();
 }

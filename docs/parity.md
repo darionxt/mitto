@@ -77,6 +77,8 @@ The other cases of documents, the frames' own navigations and `frame_nested` amo
 
 The `document_*` cases, what a document's markup asks for, replay through a Page that opens the document's page and stays until the page shows its next link, which its script does once the answer to its last request has come (`shows_next` in their `Replay`), so that closing the Page cancels none, and a Page's preload scanner and load scheduler give each request Blink's priority, and over HTTP/2 and HTTP/3 Blink's order. `favicon` replays the same way, as the Page asks for the icon once the document has loaded, as Chrome's favicon driver does, and so do `prefetch` and `prefetch_cross_site`, and `preload_track` and `preload_track_cross_site`, the links that the document's script adds once it has loaded. `stale_revalidation_script` and `stale_revalidation_image`, a script and an image that the script asks for twice then, replay the same way on a Session with a [cache in a directory](#the-http-cache), from which the second request takes the stale response, so that the revalidation goes with `If-None-Match`.
 
+A layout that finds an image in the viewport raises the priority of its request, if that is still on its way. A frame comes at a vsync, so whether the answer or the frame was first is chance in a Page as in Chrome, and more so on a busy machine. In the Baselines the answers of the local server were first. A frame may even come before the request has a stream, which then goes with the raised priority at once, and with no frame after it. So a replay through a Page whose only gaps are in what a raise changes, `order`, `request.later_frames`, `request.headers.priority`, `request.priority.weight` and `request.priority_updates`, loads the page again, up to four times, and counts the last load. A gap that each load has stays one.
+
 `order`, which a normal form of documents holds over HTTP/2 and HTTP/3, belongs to the fingerprint of each case it names, and to no other, so it shows only in the `document_*` cases.
 
 When a **Session** gains what a case needs, change its replay to pass it on, and write the list again. `cookie` and the hops of a redirect need no change, because they already make the requests that show it. Only `revalidation` and the two `stale_revalidation_*` cases have a cache, since a Session has none by default, and `tests/parity/test_replay.py` checks that every other case sends the same with one.
@@ -92,7 +94,7 @@ A page makes each case of [style](capture.md#style) and [clicks](capture.md#clic
 | `paint_worklet`, `paint_worklet_import`, `paint_worklet_cross_site` | In the same Page, until it asks for `/case/style-paint-worklets-done`, loads the modules of `CSS.paintWorklet.addModule()` | A Page does |
 | `css_module`, `css_module_cross_site` | In the same Page, until it asks for `/case/style-css-modules-done`, loads the CSS modules that the page's module script imports | A Page does |
 | `priority_image_in_viewport`, `priority_image_below` | Opens at `/case/style-priority` and stays until the run's last path has been answered. Its layout finds the image at the top in the viewport while the server holds the answer, and raises that request's priority, but not that of the other, far below | [#735](https://github.com/darionxt/mitto/issues/735) |
-| `user_link`, `user_form`, `user_window_open` | Opens at the page of the click, and clicks its element as [the clicker](capture.md#record-a-client) does, with the user activation that only a click gives: a link, a form's button, and a button whose listener opens a window, where the Page stays until that window asks for the run's last path. `_click_as_user()` in `tools/parity/replay.py` raises until a Page can | [#739](https://github.com/darionxt/mitto/issues/739) |
+| `user_link`, `user_form`, `user_window_open` | Opens at the page of the click, and clicks its element as [the clicker](capture.md#record-a-client) does, with the user activation that only a click gives: a link, a form's button, and a button whose listener opens a window, where the Page stays until that window asks for the run's last path | A Page does |
 
 The first page's three parts each go on by themselves and say when they are done, so a replay waits only for its own part, and an issue can clear its marks whether or not another has cleared its own. The `kind` of each of these replays is the nearest that a caller has, which says only whether the request is a navigation, since a Page makes the request: a CSS module has its own, `RequestKind.MODULE_CSS`, and so has a paint worklet's, `RequestKind.PAINT_WORKLET`. Once an issue clears a case's mark, its gaps go to the known-gaps list, as any case's do.
 
@@ -245,6 +247,7 @@ For each Baseline, it:
 | --- | --- |
 | Each run of moves | `page.mouse.move([(x, y, t), ...])`: the samples in CSS pixels of the viewport, `t` in seconds from the call's start |
 | A press and a release | `page.mouse.down(button=B, after=s)` and `page.mouse.up(button=B, after=s)`, `B` being `"left"`, `"right"` or `"middle"` |
+| Two clicks in a row | One input, which the replay puts together itself: the page counts the clicks by the time between their presses, which a busy machine would stretch between calls |
 | Each notch of the wheel | `page.mouse.wheel(0, 100, after=s)` down, `-100` up: the Persona's 100 pixels a notch, at the notch's time |
 | A key going down and up | `page.keyboard.down(key, after=s)` and `page.keyboard.up(key, after=s)`, with US key names such as `"Shift"`, `"h"`, `"Enter"` and `"ArrowLeft"`: a letter's own key, with Shift pressed apart, as the driver pressed them |
 
@@ -281,7 +284,7 @@ Chrome 157, click, events 14 pointerdown at #button on window: buttons
 uv run python -m tools.parity --input
 ```
 
-It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. A Page's mouse moves, but has no buttons and no wheel yet ([#739](https://github.com/darionxt/mitto/issues/739)), so each case but `move_path` has one gap, `input`, `not taken: no page.mouse.down` or `no page.mouse.wheel`.
+It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. A Page's mouse has no wheel and drags nothing yet ([#739](https://github.com/darionxt/mitto/issues/739)), and a Page shows no context menu, under which Chrome 155 and 156 keep `:active`, so `wheel`, `drag` and, in those two, `right_click` have gaps. Those of `wheel` are one in each Chrome Release, `input`, `not taken: no page.mouse.wheel`.
 
 ## What the native core states
 

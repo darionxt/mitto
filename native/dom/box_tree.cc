@@ -47,6 +47,12 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+// Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -134,9 +140,11 @@
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_field_set_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -227,6 +235,23 @@ namespace {
 PhysicalSize AdjustForAbsoluteZoom(const PhysicalSize& size, float zoom) {
   return PhysicalSize(LayoutUnit(size.width / zoom),
                       LayoutUnit(size.height / zoom));
+}
+
+// HTMLFieldSetElement's: whether a layout child of `parent` gets another box.
+bool WillReattachChildLayoutObject(const Element& parent) {
+  for (const Node* const child : traversal::Children(parent)) {
+    if (child->BoxState().needs_reattach) {
+      return true;
+    }
+    if (!child->IsElementNode() || !child->BoxState().child_needs_reattach) {
+      continue;
+    }
+    if (traversal::HasDisplayContentsStyle(*child) &&
+        WillReattachChildLayoutObject(static_cast<const Element&>(*child))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // StyleResolver::StyleForViewport(), before the document's elements have a say
@@ -327,6 +352,11 @@ bool CountersMayChange(const ComputedStyle* old_style,
 
 // ComputedStyle::CanGeneratePseudoElement().
 bool CanGeneratePseudoElement(const ComputedStyle& style, PseudoId pseudo_id) {
+  // Element::CanGeneratePseudoElement(): the options of other selects do
+  // without the cost of a mark's style.
+  if (pseudo_id == kPseudoIdCheckMark && !style.InBaseAppearance()) {
+    return false;
+  }
   return pseudo_id == kPseudoIdMarker ? style.IsDisplayListItem()
                                       : style.HasPseudoElementStyle(pseudo_id);
 }
@@ -381,6 +411,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(view_);
   visitor->Trace(style_images_);
   visitor->Trace(sized_container_);
+  visitor->Trace(fieldsets_);
   visitor->Trace(body_of_root_);
   visitor->Trace(innermost_hiding_element_);
   visitor->Trace(positioned_element_);
@@ -457,10 +488,10 @@ void BoxTree::InvalidatePositionTry() {
   }
 }
 
-void BoxTree::Layout(const PhysicalSize& size) {
+bool BoxTree::Layout(const PhysicalSize& size) {
   view_->SetInitialContainingBlockSize(size);
   if (!view_->NeedsLayout()) {
-    return;
+    return false;
   }
   are_fonts_marked_ = false;
   view_->DropHitTestLayers();
@@ -475,6 +506,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
     }
   }
+  view_->ClearLayoutSubtreeRoots();
   // LayoutView::LayoutRoot().
   const ComputedStyle& style = view_->Style();
   ConstraintSpaceBuilder builder(style.GetWritingMode(),
@@ -485,6 +517,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetIsFixedBlockSize(true);
   builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+  view_->RestoreScrollAnchorDisablingStyleChanges();
   // Those that still wait are in containers that layout gives no size.
   if (std::exchange(do_texts_wait_, false)) {
     LoadFontsIn(*view_);
@@ -501,6 +534,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   view_->UpdateStickyPositions(*view_);
   // LocalFrameView::PerformPostLayoutTasks().
   document_->MarkHoverStateDirty();
+  return true;
 }
 
 void BoxTree::UpdateForSizeContainer(Element& container,
@@ -593,7 +627,7 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
 }
 
 void BoxTree::DidUpdateStylesInLayout(const Element& element) {
-  Rebuild();
+  Rebuild(&element);
   Element& root = *document_->DocumentElement();
   if (has_list_items_) {
     list_item_ordinal::Numbering numbering;
@@ -738,6 +772,9 @@ void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
   const bool hides_content = HidesContent(style);
+  if (element.HasHTMLTagName(u"fieldset")) {
+    fieldsets_.push_back(&element);
+  }
   if (style_images_) {
     if (element.BoxStyle() != &style) {
       AddImages(element, kPseudoIdNone, style);
@@ -1355,6 +1392,11 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (needs_reinsert) {
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));
+    // LayoutObject::UpdateAfterReinsert().
+    if (old_style.HasOutOfFlowPosition() !=
+        box.Style().HasOutOfFlowPosition()) {
+      box.SetScrollAnchorDisablingStyleChangedOnAncestor();
+    }
   }
   if (box.IsStickyPositioned()) {
     view_->SetHasStickyBoxes(true);
@@ -1467,6 +1509,10 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverflowY(forbids_scrollbars
                            ? EOverflow::kHidden
                            : OverflowOfViewport(overflow_style.OverflowY()));
+  builder.SetOverflowAnchor(overflow_style.OverflowAnchor() ==
+                                    EOverflowAnchor::kVisible
+                                ? EOverflowAnchor::kAuto
+                                : overflow_style.OverflowAnchor());
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());
@@ -1514,7 +1560,27 @@ bool BoxTree::ForbidsScrollbars() const {
           base::EqualsCaseInsensitiveASCII(*scrolling, u"no"));
 }
 
-void BoxTree::Rebuild() {
+void BoxTree::ReattachFieldsets(const Element* element_in_layout) {
+  // Backwards, since a fieldset comes after what is in it in Blink.
+  while (!fieldsets_.empty()) {
+    Element& fieldset = *fieldsets_.back();
+    fieldsets_.pop_back();
+    if (!fieldset.BoxState().needs_reattach &&
+        (!fieldset.BoxState().child_needs_reattach ||
+         !WillReattachChildLayoutObject(fieldset))) {
+      continue;
+    }
+    if (&fieldset != element_in_layout) {
+      SetNeedsReattachLayoutTree(fieldset);
+    } else if (fieldset.GetLayoutObject()) {
+      // StyleEngine::ReattachContainerSubtree().
+      ReattachLayoutTreeChildren(fieldset);
+    }
+  }
+}
+
+void BoxTree::Rebuild(const Element* element_in_layout) {
+  ReattachFieldsets(element_in_layout);
   WhitespaceAttacher whitespace_attacher;
   Element& root = *document_->DocumentElement();
   if (NeedsRebuildLayoutTree(root, whitespace_attacher)) {

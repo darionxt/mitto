@@ -448,6 +448,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   }
 
   void SetIsTablePart() { is_table_part_ = true; }
+  void SetIsFieldsetContainer() { is_fieldset_container_ = true; }
 
   // The builder of the fragment items of the lines, while the lines of an
   // inline formatting context are laid out. The fragment takes the items.
@@ -615,6 +616,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   bool has_forced_break_ = false;
 
   bool is_table_part_ = false;
+  bool is_fieldset_container_ = false;
   bool is_initial_block_size_indefinite_ = false;
   bool is_inline_formatting_context_;
   bool is_first_for_node_ = true;

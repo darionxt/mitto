@@ -216,15 +216,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   }
   // Whether the directions of elements go by their text.
   bool AsksForTextDirection() const { return asks_for_text_direction_; }
-  // Whether a style goes by which element has an ID that another one names.
-  bool AsksForElementsById() const { return asks_for_elements_by_id_; }
 
   // What styles turn out to go by while they are resolved, from then on:
-  // sibling-index() and sibling-count(), the text of elements, the datalists
-  // that inputs name and the styles and sizes of containers.
+  // sibling-index() and sibling-count(), the text of elements, and the styles
+  // and sizes of containers.
   void DidAskForSiblingNumbers() { asks_for_sibling_numbers_ = true; }
   void DidAskForTextDirection() { asks_for_text_direction_ = true; }
-  void DidAskForElementsById() { asks_for_elements_by_id_ = true; }
   void DidAskForContainers() { asks_for_containers_ = true; }
 
   // What ResolveStyle() asks for.
@@ -574,7 +571,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   absl::flat_hash_set<uint64_t> rules_with_features_;
   bool asks_for_sibling_numbers_ = false;
   bool asks_for_text_direction_ = false;
-  bool asks_for_elements_by_id_ = false;
   bool asks_for_containers_ = false;
 
   // Raised when each tree collects its rules again: when `media_values_` change
@@ -642,11 +638,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Those that all elements share.
   RandomBaseValues random_base_values_;
 
-  // What stands for each part of a control from kPseudoIdFileSelectorButton to
-  // kPseudoIdPickerSelect, once it was asked for.
-  std::array<cppgc::Member<Element>,
-             kPseudoIdPickerSelect - kPseudoIdFileSelectorButton + 1>
-      user_agent_parts_;
+  // What stands for the ::details-content of each <details>, once it was asked
+  // for.
+  cppgc::Member<Element> user_agent_part_;
 };
 
 }  // namespace mitto

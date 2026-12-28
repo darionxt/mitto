@@ -115,6 +115,10 @@ class LayoutBox : public LayoutBoxModelObject {
   // `display` does not change. A fieldset is none, as it has children.
   bool IsSemiReplaced() const { return HasType(kSemiReplaced); }
 
+  // The box that `display` and `overflow` made. That is this one, but for a
+  // fieldset, whose content is in an anonymous box.
+  virtual LayoutBox* ContentLayoutBox();
+
   bool IsValidColumnSpannerInTree() const final;
   // The same with another style of its own, such as the one it had.
   bool IsValidColumnSpannerInTree(const ComputedStyle& style) const;
@@ -147,10 +151,12 @@ class LayoutBox : public LayoutBoxModelObject {
   LayoutUnit OverrideIntrinsicContentInlineSize() const;
   LayoutUnit OverrideIntrinsicContentBlockSize() const;
   // The size of its content that a form control has whatever is in it, or else
-  // kIndefiniteSize. Those of the controls other than text fields and
-  // textareas are not here yet.
+  // kIndefiniteSize.
   LayoutUnit DefaultIntrinsicContentInlineSize() const;
-  LayoutUnit DefaultIntrinsicContentBlockSize() const;
+  // A list box has one only once its children are laid out, which
+  // `children_have_geometry` says.
+  LayoutUnit DefaultIntrinsicContentBlockSize(
+      bool children_have_geometry) const;
 
   // The place and the size, as the last layout left them.
 
@@ -276,6 +282,10 @@ class LayoutBox : public LayoutBoxModelObject {
       const ColumnSpannerPath* column_spanner_path,
       std::optional<FragmentGeometry>* initial_fragment_geometry,
       LayoutCacheStatus* out_cache_status);
+
+  // Whether the box would have been laid out since `last_result` even if nothing
+  // in it had changed, as its size may be another in the space that it has now.
+  bool IsInAnotherSpaceSince(const LayoutResult& last_result);
 
   // What is left to do on the box once its last fragment is there.
   void UpdateAfterLayout();

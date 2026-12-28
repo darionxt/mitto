@@ -38,6 +38,7 @@
 
 namespace mitto {
 
+class ComputedStyleBuilder;
 class FormData;
 class HTMLFormElement;
 class HTMLSelectElement;
@@ -58,6 +59,7 @@ class HTMLButtonElement final : public HTMLFormControlElement {
                          InputDeviceCapabilities* source_capabilities) override;
 
   int32_t DefaultTabIndex() const override;
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
 
   // Node's: activation behaviour, as Blink's button has, which Blink runs
   // as RunActivationBehavior() with CleanUpActivationBehavior, and as its

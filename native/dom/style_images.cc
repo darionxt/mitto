@@ -102,7 +102,11 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_sheet_contents.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_image_resource_style_image.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -229,6 +233,10 @@ class StyleImages::Image final : public cppgc::GarbageCollected<Image>,
 
   // ResourceClient:
   void NotifyFinished(Resource& resource) override {}
+  bool MayShowImage() const override { return true; }
+  ImageVisibility GetImageVisibility() const override {
+    return ImageVisibility::kByStyles;
+  }
 
  private:
   const scoped_refptr<const CssUriValue> url_;
@@ -315,10 +323,17 @@ void StyleImages::AddFinal(Element& element,
                            PseudoId pseudo_id,
                            const ComputedStyle& style) {
   AddAftersBefore(&element);
-  if (pseudo_id == kPseudoIdAfter) {
-    // What it shares with a descendant loads for that one.
-    after_elements_.push_back(&element);
-    after_styles_.push_back(base::WrapRefCounted(&style));
+  if (pseudo_id == kPseudoIdAfter || pseudo_id == kPseudoIdPickerIcon) {
+    // What it shares with a descendant loads for that one. The last of the list
+    // loads first, and a ::picker-icon comes after the ::after of its element.
+    size_t place = after_elements_.size();
+    if (pseudo_id == kPseudoIdPickerIcon && place > 0 &&
+        after_elements_.back() == &element) {
+      --place;
+    }
+    after_elements_.insert(place, &element);
+    after_styles_.insert(after_styles_.begin() + place,
+                         base::WrapRefCounted(&style));
     return;
   }
   AddRequestsOf(style);
@@ -359,6 +374,39 @@ bool StyleImages::NamesNew(const ComputedStyle& style) const {
   return std::ranges::any_of(requests, [this](const Request& request) {
     return !by_value_.contains(request.url.get());
   });
+}
+
+void StyleImages::AddVisibleImages(
+    absl::flat_hash_set<const Resource*>& visible) const {
+  for (const LayoutObject* object = document_->GetLayoutView(); object;
+       object = object->NextInPreOrder()) {
+    // Only a LayoutBox has a priority to give.
+    const auto* const box = DynamicTo<LayoutBox>(object);
+    if (!box) {
+      continue;
+    }
+    Requests requests;
+    for (const CssPropertyId property : kImageProperties) {
+      // Those two have a box of their own for the image, which is a client of
+      // it.
+      if (property != CssPropertyId::kContent &&
+          property != CssPropertyId::kListStyleImage) {
+        AddImagesOf(property, box->Style(), requests);
+      }
+    }
+    if (requests.empty() || !IsContentBoxInView(*box)) {
+      continue;
+    }
+    for (const Request& request : requests) {
+      // What observes the images of a cross-fade is the cross-fade, which says
+      // nothing of where it is.
+      const Resource* const resource =
+          request.is_of_crossfade ? nullptr : ResourceOf(*request.url);
+      if (resource) {
+        visible.insert(resource);
+      }
+    }
+  }
 }
 
 void StyleImages::AddImagesOf(CssPropertyId property,
@@ -583,8 +631,12 @@ void StyleImages::AddImage(const CssValue& value,
   if (const auto* const url = DynamicTo<CssUriValue>(&value)) {
     requests.emplace_back(base::WrapRefCounted(url), kind);
   } else if (const auto* const pair = DynamicTo<CssCrossfadeValue>(&value)) {
+    const size_t first = requests.size();
     AddImage(pair->FromImage(), kind, requests);
     AddImage(pair->ToImage(), kind, requests);
+    for (Request& request : base::span(requests).subspan(first)) {
+      request.is_of_crossfade = true;
+    }
   } else if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
     const CssImageSetValue::Option* const best = BestOptionOf(*set);
     if (const auto* const best_url =

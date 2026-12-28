@@ -176,41 +176,6 @@ Node* NonPseudoNode(const PhysicalBoxFragment& fragment) {
                              : nullptr;
 }
 
-// InlineCaretPosition::ToPositionInDOMTreeWithAffinity().
-PositionWithAffinity ToPositionInDomTreeWithAffinity(
-    const InlineCaretPosition& caret_position) {
-  const InlineCursorPosition& current = caret_position.cursor.Current();
-  if (caret_position.position_type != InlineCaretPositionType::kAtTextOffset) {
-    const Node* const node = NonPseudoNode(*current.GetLayoutObject());
-    if (!node) {
-      return PositionWithAffinity();
-    }
-    return caret_position.position_type == InlineCaretPositionType::kBeforeBox
-               ? PositionWithAffinity(Position::BeforeNode(*node))
-               : PositionWithAffinity(Position::AfterNode(*node),
-                                      TextAffinity::kUpstream);
-  }
-
-  const OffsetMapping* const mapping =
-      OffsetMapping::GetFor(current.GetLayoutObject());
-  if (!mapping) {
-    return PositionWithAffinity();
-  }
-  const uint32_t text_offset = caret_position.text_offset;
-  const TextAffinity affinity = text_offset == current.TextEndOffset()
-                                    ? TextAffinity::kUpstream
-                                    : TextAffinity::kDownstream;
-  const std::optional<OffsetMapping::DOMPosition> position =
-      affinity == TextAffinity::kDownstream
-          ? mapping->GetLastPosition(text_offset)
-          : mapping->GetFirstPosition(text_offset);
-  if (!position) {
-    return PositionWithAffinity();
-  }
-  return PositionWithAffinity(Position(position->node, position->offset),
-                              affinity);
-}
-
 // LayoutBox::ResolvedDirection(): the direction of the line's run that holds
 // an atomic inline, or its own.
 TextDirection ResolvedDirection(const LayoutBox& box) {
@@ -1015,6 +980,40 @@ uint32_t GetTextOffsetForEndOfLine(const InlineCursor& line,
 }
 
 }  // namespace
+
+PositionWithAffinity ToPositionInDomTreeWithAffinity(
+    const InlineCaretPosition& caret_position) {
+  const InlineCursorPosition& current = caret_position.cursor.Current();
+  if (caret_position.position_type != InlineCaretPositionType::kAtTextOffset) {
+    const Node* const node = NonPseudoNode(*current.GetLayoutObject());
+    if (!node) {
+      return PositionWithAffinity();
+    }
+    return caret_position.position_type == InlineCaretPositionType::kBeforeBox
+               ? PositionWithAffinity(Position::BeforeNode(*node))
+               : PositionWithAffinity(Position::AfterNode(*node),
+                                      TextAffinity::kUpstream);
+  }
+
+  const OffsetMapping* const mapping =
+      OffsetMapping::GetFor(current.GetLayoutObject());
+  if (!mapping) {
+    return PositionWithAffinity();
+  }
+  const uint32_t text_offset = caret_position.text_offset;
+  const TextAffinity affinity = text_offset == current.TextEndOffset()
+                                    ? TextAffinity::kUpstream
+                                    : TextAffinity::kDownstream;
+  const std::optional<OffsetMapping::DOMPosition> position =
+      affinity == TextAffinity::kDownstream
+          ? mapping->GetLastPosition(text_offset)
+          : mapping->GetFirstPosition(text_offset);
+  if (!position) {
+    return PositionWithAffinity();
+  }
+  return PositionWithAffinity(Position(position->node, position->offset),
+                              affinity);
+}
 
 PositionWithAffinity PositionForPoint(const LayoutObject& object,
                                       const PhysicalOffset& point) {

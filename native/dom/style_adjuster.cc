@@ -62,12 +62,14 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_theme.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text_control_element.h"
-#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_height.h"
@@ -387,14 +389,22 @@ void AdjustForMarker(Document& document,
   builder.SetTextWrapMode(TextWrapMode::kNowrap);
 }
 
+bool HostIsInputFile(const Element* element) {
+  const Element* const host = element && element->IsInUserAgentShadowRoot()
+                                  ? element->OwnerShadowHost()
+                                  : nullptr;
+  return host && host->HasHTMLTagName(u"input") &&
+         static_cast<const HTMLInputElement*>(host)
+             ->GetInputType()
+             .IsFileInputType();
+}
+
 // `element` is null for a pseudo-element.
 void AdjustForDisplay(const Element* element,
-                      const UserAgentPart* part,
                       const ComputedStyle& layout_parent_style,
                       ComputedStyleBuilder& builder) {
-  // HostIsInputFile(): a file input is no flex or grid box for its button.
-  if (layout_parent_style.BlockifiesChildren() &&
-      !(part && part->id == kPseudoIdFileSelectorButton)) {
+  // A file input is no flex or grid box for its parts.
+  if (layout_parent_style.BlockifiesChildren() && !HostIsInputFile(element)) {
     builder.SetIsInBlockifyingDisplay();
     if (builder.Display() != EDisplay::kContents) {
       builder.SetDisplay(EquivalentBlockDisplay(builder.Display()));
@@ -546,6 +556,26 @@ void AdjustOverflow(ComputedStyleBuilder& builder) {
   }
 }
 
+// AdjustSliderContainerStyle(): only a vertical writing mode, or an appearance
+// for one, turns a slider. `touch-action` has no use in a Page.
+void AdjustSliderContainer(const Element& element,
+                           ComputedStyleBuilder& builder) {
+  if (!IsHorizontalWritingMode(builder.GetWritingMode())) {
+    return;
+  }
+  if (builder.Appearance() == AppearanceValue::kSliderVertical) {
+    builder.SetWritingMode(WritingMode::kVerticalRl);
+    // It's always in RTL because the slider value increases up even in LTR.
+    builder.SetDirection(TextDirection::kRtl);
+    return;
+  }
+  if (static_cast<const HTMLInputElement*>(element.OwnerShadowHost())
+          ->DataList()) {
+    builder.SetAlignSelf(StyleSelfAlignmentData(ItemPosition::kCenter,
+                                                OverflowAlignment::kUnsafe));
+  }
+}
+
 // Whether the box and what is in it have the look that only CSS gives a
 // control. What has a look of its own and does not choose that one is out of
 // it.
@@ -624,9 +654,7 @@ void AdjustForForcedColorsMode(const StyleResolverState& state,
 
 }  // namespace
 
-void AdjustComputedStyle(const Element& element,
-                         const UserAgentPart* part,
-                         StyleResolverState& state) {
+void AdjustComputedStyle(const Element& element, StyleResolverState& state) {
   ComputedStyleBuilder& builder = state.builder();
   const ComputedStyle& layout_parent_style = state.layout_parent_style();
   const PseudoId pseudo_id = state.pseudo_id();
@@ -683,8 +711,8 @@ void AdjustComputedStyle(const Element& element,
     AdjustForMarker(element.GetDocument(), state.parent_style(), builder);
 
     if (pseudo_id != kPseudoIdScrollMarker) {
-      AdjustForDisplay(is_element ? &element : nullptr, part,
-                       layout_parent_style, builder);
+      AdjustForDisplay(is_element ? &element : nullptr, layout_parent_style,
+                       builder);
     }
 
     if (pseudo_id == kPseudoIdScrollMarkerGroup) {
@@ -759,6 +787,10 @@ void AdjustComputedStyle(const Element& element,
 
   AdjustForForcedColorsMode(state, builder);
 
+  if (is_element && IsSliderContainer(element)) {
+    AdjustSliderContainer(element, builder);
+  }
+
   AdjustStyleForEditing(builder);
 
   // https://drafts.csswg.org/css-display/#unbox-mathml
@@ -797,6 +829,10 @@ void AdjustComputedStyle(const Element& element,
     builder.SetEffectiveAppearance(AppearanceValue::kNone);
   }
   AdjustForBaseAppearance(state.element(), builder);
+
+  if (is_element) {
+    element.AdjustStyle(builder);
+  }
 }
 
 void AdjustStyleForEditing(ComputedStyleBuilder& builder) {

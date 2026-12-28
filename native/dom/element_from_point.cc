@@ -352,13 +352,34 @@ std::vector<Element*> ShadowRoot::ElementsFromPoint(double x, double y) {
                              "ShadowRoot.prototype.elementsFromPoint");
 }
 
+namespace {
+
+// Where a hit puts the caret. The controls of an audio or a video element are
+// a shadow tree in Blink, which a Page does not make and which covers the
+// element, so what hits the element hits that tree, whose positions a script
+// sees as the one before the element.
+PositionWithAffinity CaretOfHit(const HitTestResult& result) {
+  const Node* const node = result.InnerNode();
+  if (node && node->IsElementNode()) {
+    const Element& element = static_cast<const Element&>(*node);
+    if ((element.HasHTMLTagName(u"audio") ||
+         element.HasHTMLTagName(u"video")) &&
+        element.FindAttribute(u"controls")) {
+      return PositionWithAffinity(Position::InParentBeforeNode(element));
+    }
+  }
+  return result.GetPosition();
+}
+
+}  // namespace
+
 Range* Document::CaretRangeFromPoint(int32_t x, int32_t y) {
   const std::optional<HitTestResult> result =
       HitTestInDocument(*this, x, y, "Document.prototype.caretRangeFromPoint");
   if (!result) {
     return nullptr;
   }
-  const PositionWithAffinity position_with_affinity = result->GetPosition();
+  const PositionWithAffinity position_with_affinity = CaretOfHit(*result);
   if (position_with_affinity.IsNull()) {
     return nullptr;
   }
@@ -377,7 +398,7 @@ CaretPosition* Document::CaretPositionFromPoint(
   if (!result) {
     return nullptr;
   }
-  const PositionWithAffinity position_with_affinity = result->GetPosition();
+  const PositionWithAffinity position_with_affinity = CaretOfHit(*result);
   if (position_with_affinity.IsNull()) {
     return nullptr;
   }

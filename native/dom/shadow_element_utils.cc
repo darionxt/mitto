@@ -32,6 +32,16 @@ bool IsTextControlPart(const Node* node, std::u16string_view id) {
 
 }  // namespace
 
+bool IsSliderContainer(const Element& element) {
+  return element.ShadowPseudoId() == kPseudoSliderContainer;
+}
+
+bool IsSliderThumb(const Node* node) {
+  return node && node->IsElementNode() &&
+         static_cast<const Element*>(node)->ShadowPseudoId() ==
+             kPseudoSliderThumb;
+}
+
 bool IsTextControlContainer(const Node* node) {
   return IsTextControlPart(node, kIdTextFieldContainer);
 }

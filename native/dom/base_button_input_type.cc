@@ -32,6 +32,10 @@
 #include "mitto/dom/base_button_input_type.h"
 
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
@@ -39,6 +43,24 @@ BaseButtonInputType::BaseButtonInputType(Type type, HTMLInputElement& element)
     : InputType(type, element) {}
 
 BaseButtonInputType::~BaseButtonInputType() = default;
+
+void BaseButtonInputType::CreateShadowSubtree(ShadowRoot& root) {
+  root.ParserAppendChild(Text::Create(GetElement().GetDocument(),
+                                      GetElement().ValueOrDefaultLabel()));
+}
+
+void BaseButtonInputType::ValueAttributeChanged() {
+  if (!HasCreatedShadowSubtree()) {
+    return;
+  }
+  static_cast<Text*>(GetElement().UserAgentShadowRoot()->FirstChild())
+      ->SetData(GetElement().ValueOrDefaultLabel());
+}
+
+void BaseButtonInputType::AdjustStyle(ComputedStyleBuilder& builder) const {
+  builder.SetShouldIgnoreOverflowPropertyForInlineBlockBaseline();
+  builder.SetInlineBlockBaselineEdge(EInlineBlockBaselineEdge::kContentBox);
+}
 
 void BaseButtonInputType::AppendToFormData(FormData& form_data) const {}
 

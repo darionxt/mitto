@@ -116,7 +116,7 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // fieldset ancestor, or a fieldset ancestor's first legend changed, as
   // Blink's DisabledAttributeChanged() and AncestorDisabledStateWasChanged()
   // hear of it: only a form-associated custom element does anything with it.
-  void DisabledAttributeChanged();
+  virtual void DisabledAttributeChanged();
   void AncestorDisabledStateWasChanged();
 
   // The validity attribute: the same ValidityState each time.

@@ -87,9 +87,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The hover of a document, as Blink's Document has it: the element that the
-// mouse hovers, those around it that `:hover` matches with it, and where the
-// hover goes from an element that loses its box or leaves the document.
+// What the mouse does to the elements of a document, as Blink's Document has
+// it: the element that it hovers, the one that a button of it is down on, those
+// around them that `:hover` and `:active` match with them, and where both go
+// from an element that leaves the document.
 //
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
@@ -97,6 +98,7 @@
 #include <cstddef>
 #include <vector>
 
+#include "base/check.h"
 #include "base/containers/span.h"
 #include "base/functional/function_ref.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -108,6 +110,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/machine_cursor.h"
+#include "mitto/layout/hit_test_request.h"
 #include "mitto/style/computed_style_constants.h"
 #include "v8/include/v8-isolate.h"
 
@@ -175,6 +178,71 @@ void Document::HoveredElementDetached(Element& element) {
   }
 }
 
+void Document::ActiveChainNodeDetached(Element& element) {
+  if (&element == active_element_.Get()) {
+    active_element_ = SkipDisplayNoneAncestors(&element);
+  }
+}
+
+void Document::UpdateHoverActiveState(const HitTestRequest& request,
+                                      Element* inner_element) {
+  Element* const element = ElementWithUserActionOf(inner_element);
+  UpdateActiveState(request.Active(), /*update_active_chain=*/!request.Move(),
+                    element);
+  UpdateHoverState(element);
+}
+
+void Document::ClearHoverAndActive() {
+  UpdateActiveState(/*is_active=*/false, /*update_active_chain=*/false,
+                    nullptr);
+  UpdateHoverState(nullptr);
+}
+
+void Document::UpdateActiveState(bool is_active,
+                                 bool update_active_chain,
+                                 Element* new_active_element) {
+  Element* const old_active_element = active_element_.Get();
+  if (old_active_element && !is_active) {
+    // The oldActiveElement layoutObject is null, dropped on :active by setting
+    // display: none, for instance. We still need to clear the ActiveChain as
+    // the mouse is released.
+    for (Element* const element :
+         InclusiveAncestorsForActiveOrHover(old_active_element)) {
+      element->SetActive(false);
+      element->SetInActiveChain(false);
+    }
+    active_element_ = nullptr;
+  } else if (!old_active_element && new_active_element && is_active) {
+    // We are setting the :active chain and freezing it. If future moves
+    // happen, they will need to reference this chain.
+    for (Element* const element :
+         InclusiveAncestorsForActiveOrHover(new_active_element)) {
+      element->SetInActiveChain(true);
+    }
+    active_element_ = new_active_element;
+  }
+
+  // If the mouse has just been pressed, set :active on the chain. Those (and
+  // only those) nodes should remain :active until the mouse is released.
+  const bool allow_active_changes = !old_active_element && active_element_;
+  if (!allow_active_changes) {
+    return;
+  }
+
+  DCHECK(is_active);
+
+  // Now set the active state for our new object up to the root.  If the mouse
+  // is down and if this is a mouse move event, we want to restrict changes in
+  // :active to only apply to elements that are in the :active chain that we
+  // froze at the time the mouse went down.
+  for (Element* const element : InclusiveAncestorsForActiveOrHover(
+           SkipDisplayNoneAncestors(new_active_element))) {
+    if (update_active_chain || element->InActiveChain()) {
+      element->SetActive(true);
+    }
+  }
+}
+
 void Document::UpdateHoverState(Element* inner_element_in_document) {
   Element* const old_hover_element = hover_element_.Get();
 
@@ -182,8 +250,8 @@ void Document::UpdateHoverState(Element* inner_element_in_document) {
   // current up-to-date flat/layout tree. That means the element may be
   // display:none at this point. Skip up the ancestor chain until we reach an
   // element with a layoutObject or a display:contents element.
-  Element* const new_hover_element = SkipDisplayNoneAncestors(
-      ElementWithUserActionOf(inner_element_in_document));
+  Element* const new_hover_element =
+      SkipDisplayNoneAncestors(inner_element_in_document);
 
   if (old_hover_element == new_hover_element) {
     return;
@@ -235,13 +303,23 @@ void Document::UpdateHoverState(Element* inner_element_in_document) {
 void Document::ChangeIsInTopLayer(const Element& element,
                                   base::FunctionRef<void()> change) {
   // The hover of what is in the element ends at it in the top layer, and goes
-  // on to the elements around it otherwise.
+  // on to the elements around it otherwise, and so does :active.
   Element* const hover_element =
       element.IsHovered() ? hover_element_.Get() : nullptr;
+  Element* const active_element =
+      element.IsActive() ? active_element_.Get() : nullptr;
   if (hover_element) {
     UpdateHoverState(nullptr);
   }
+  if (active_element) {
+    UpdateActiveState(/*is_active=*/false, /*update_active_chain=*/false,
+                      nullptr);
+  }
   change();
+  if (active_element) {
+    UpdateActiveState(/*is_active=*/true, /*update_active_chain=*/true,
+                      active_element);
+  }
   if (hover_element) {
     UpdateHoverState(hover_element);
   }

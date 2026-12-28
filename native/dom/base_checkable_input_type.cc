@@ -68,9 +68,12 @@ void BaseCheckableInputType::HandleKeypressEvent(KeyboardEvent& event) {
 }
 
 void BaseCheckableInputType::HandleBlurEvent() {
-  // Blink keeps the control of an active label active. No key makes a label
-  // active, and a Page has no mouse yet.
-  GetElement().SetActive(false);
+  // The input might be the control element of a label
+  // that is in :active state. In that case the control should
+  // remain :active to avoid crbug.com/40934455.
+  if (!GetElement().HasActiveLabel()) {
+    GetElement().SetActive(false);
+  }
 }
 
 InputType::ValueMode BaseCheckableInputType::GetValueMode() const {
@@ -82,6 +85,10 @@ void BaseCheckableInputType::SetValue(const std::u16string& sanitized_value,
                                       TextFieldEventBehavior,
                                       TextControlSetValueSelection) {
   GetElement().SetAttributeWithoutValidation(u"value", sanitized_value);
+}
+
+bool BaseCheckableInputType::NeedsShadowSubtree() const {
+  return false;
 }
 
 bool BaseCheckableInputType::IsCheckable() const {

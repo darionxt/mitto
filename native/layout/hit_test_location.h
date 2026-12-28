@@ -50,7 +50,8 @@ class HitTestLocation {
   HitTestLocation();
   explicit HitTestLocation(const PhysicalOffset&);
   explicit HitTestLocation(const gfx::PointF&);
-  // A rect-based one, of whatever `quad` meets.
+  // Rect-based ones, of whatever `rect` or `quad` meets.
+  explicit HitTestLocation(const PhysicalRect& rect);
   HitTestLocation(const gfx::PointF& point, const gfx::QuadF& quad);
   // The bounding box isn't always a 1x1 rect even when the hit test is not
   // rect-based. When we hit test a transformed box and transform the hit test

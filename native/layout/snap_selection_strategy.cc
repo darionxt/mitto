@@ -1,9 +1,11 @@
 // Copyright 2018 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/layout/snap_selection_strategy.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -11,6 +13,9 @@ namespace mitto {
 namespace {
 
 using StopAlwaysFilter = SnapSelectionStrategy::StopAlwaysFilter;
+
+// cc::kMinFractionToStepWhenSnapPaging.
+constexpr float kMinFractionToStepWhenSnapPaging = 0.4f;
 
 float Along(SearchAxis axis, const gfx::PointF& position) {
   return axis == SearchAxis::kX ? position.x() : position.y();
@@ -75,15 +80,19 @@ class DirectionStrategy final : public SnapSelectionStrategy {
     kDistance,
   };
 
-  // A preferred position is no further away than `preferred_max_displacement`.
+  // A preferred position is at least as far away as
+  // `preferred_min_displacement` and no further than
+  // `preferred_max_displacement`.
   DirectionStrategy(const gfx::PointF& current_position,
                     const gfx::Vector2dF& step,
                     StepPreference preferred_step,
+                    const gfx::Vector2dF& preferred_min_displacement,
                     const gfx::Vector2dF& preferred_max_displacement,
                     StopAlwaysFilter filter)
       : SnapSelectionStrategy(current_position),
         step_(step),
         preferred_step_(preferred_step),
+        preferred_min_displacement_(preferred_min_displacement),
         preferred_max_displacement_(preferred_max_displacement),
         filter_(filter) {}
 
@@ -100,8 +109,9 @@ class DirectionStrategy final : public SnapSelectionStrategy {
   }
 
   bool IsPreferredSnapPosition(SearchAxis axis, float position) const override {
-    return std::abs(position - Along(axis, current_position())) <=
-           std::abs(Along(axis, preferred_max_displacement_));
+    const float distance = std::abs(position - Along(axis, current_position()));
+    return distance >= std::abs(Along(axis, preferred_min_displacement_)) &&
+           distance <= std::abs(Along(axis, preferred_max_displacement_));
   }
 
   bool IsValidSnapPosition(SearchAxis axis, float position) const override {
@@ -169,6 +179,7 @@ class DirectionStrategy final : public SnapSelectionStrategy {
  private:
   const gfx::Vector2dF step_;
   const StepPreference preferred_step_;
+  const gfx::Vector2dF preferred_min_displacement_;
   const gfx::Vector2dF preferred_max_displacement_;
   const StopAlwaysFilter filter_;
 };
@@ -197,7 +208,7 @@ SnapSelectionStrategy::CreateForDirection(const gfx::PointF& current_position,
                                           StopAlwaysFilter filter) {
   return std::make_unique<DirectionStrategy>(
       current_position, step, DirectionStrategy::StepPreference::kDirection,
-      gfx::Vector2dF(), filter);
+      gfx::Vector2dF(), gfx::Vector2dF(), filter);
 }
 
 // static
@@ -208,7 +219,35 @@ SnapSelectionStrategy::CreateForDisplacement(
   constexpr float kMax = std::numeric_limits<float>::max();
   return std::make_unique<DirectionStrategy>(
       current_position, displacement,
-      DirectionStrategy::StepPreference::kDistance, gfx::Vector2dF(kMax, kMax),
+      DirectionStrategy::StepPreference::kDistance, gfx::Vector2dF(),
+      gfx::Vector2dF(kMax, kMax), StopAlwaysFilter::kIgnore);
+}
+
+// static
+std::unique_ptr<SnapSelectionStrategy>
+SnapSelectionStrategy::CreateForPageScroll(const gfx::PointF& current_position,
+                                           const gfx::Vector2dF& displacement,
+                                           const gfx::Size& page_size) {
+  // cc::ScrollUtils::CalculateMinPageSnap() and CalculateMaxPageSnap(). No
+  // limit to the maximum displacement of preferred snap areas in the other
+  // axis.
+  const auto min_page_snap = [](float step, int length) {
+    return step == 0 ? 0
+                     : std::max(static_cast<int>(
+                                    length * kMinFractionToStepWhenSnapPaging),
+                                1);
+  };
+  const auto max_page_snap = [](float step, int length) {
+    return step == 0 ? std::numeric_limits<float>::max()
+                     : static_cast<float>(std::max(length, 1));
+  };
+  return std::make_unique<DirectionStrategy>(
+      current_position, displacement,
+      DirectionStrategy::StepPreference::kDistance,
+      gfx::Vector2dF(min_page_snap(displacement.x(), page_size.width()),
+                     min_page_snap(displacement.y(), page_size.height())),
+      gfx::Vector2dF(max_page_snap(displacement.x(), page_size.width()),
+                     max_page_snap(displacement.y(), page_size.height())),
       StopAlwaysFilter::kIgnore);
 }
 

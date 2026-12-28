@@ -31,6 +31,7 @@
 #include <variant>
 
 #include "base/functional/bind.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ref.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
@@ -58,8 +59,10 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_label_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -142,6 +145,18 @@ bool HTMLElement::IsLabelable() const {
     return static_cast<const HTMLElement*>(target)->IsLabelable();
   }
   return IsFormAssociatedCustomElement();
+}
+
+bool HTMLElement::HasActiveLabel() const {
+  // No key holds a label down, so that one is around the pressed element.
+  for (const Element* element = GetDocument().GetActiveElement(); element;
+       element = element->UserActionElementParent()) {
+    if (element->IsActive() && element->HasHTMLTagName(u"label") &&
+        static_cast<const HTMLLabelElement*>(element)->Control() == this) {
+      return true;
+    }
+  }
+  return false;
 }
 
 NodeList* HTMLElement::Labels() {
@@ -577,6 +592,10 @@ bool HTMLElement::Draggable() const {
   return value && base::EqualsCaseInsensitiveASCII(*value, u"true");
 }
 
+std::optional<std::u16string> HTMLElement::AltText() const {
+  return std::nullopt;
+}
+
 void HTMLElement::SetDraggable(bool value) {
   SetAttributeWithoutValidation(u"draggable", value ? u"true" : u"false");
 }
@@ -826,21 +845,74 @@ class ScopedPopoverHiding {
   const bool was_hiding_;
 };
 
-// NearestOpenPopover(): `node` or its nearest ancestor in the flat tree that
-// is an open popover of the auto or hint type.
-const HTMLElement* NearestOpenPopover(const Node* node) {
+// NearestMatchingAncestor(): of the popovers that `get_candidate_popover` gives
+// for `node` and its ancestors in the flat tree, the nearest that is open and
+// of the auto or hint type.
+const HTMLElement* NearestMatchingAncestor(
+    const Node* node,
+    base::FunctionRef<const HTMLElement*(const HTMLElement&)>
+        get_candidate_popover) {
   for (; node; node = node->FlatTreeParent()) {
     if (!node->IsElementNode() ||
         !static_cast<const Element*>(node)->IsHTMLElement()) {
       continue;
     }
-    const auto* candidate = static_cast<const HTMLElement*>(node);
-    if (candidate->PopoverOpen() &&
+    const HTMLElement* const candidate =
+        get_candidate_popover(static_cast<const HTMLElement&>(*node));
+    if (candidate && candidate->PopoverOpen() &&
         candidate->PopoverType() != PopoverValueType::kManual) {
       return candidate;
     }
   }
   return nullptr;
+}
+
+const HTMLElement* NearestOpenPopover(const Node* node) {
+  return NearestMatchingAncestor(
+      node, [](const HTMLElement& element) { return &element; });
+}
+
+// A Page has no interest invokers and no pickers that are popovers, which count
+// too in Blink.
+const HTMLElement* NearestTargetPopoverForInvoker(const Node* node) {
+  return NearestMatchingAncestor(
+      node, [](const HTMLElement& element) -> const HTMLElement* {
+        // A <button> element with the `commandfor` attribute.
+        if (const Element* const target = element.ResolvedCommandForElement();
+            target && target->IsHTMLElement() &&
+            static_cast<const HTMLElement*>(target)->IsPopover()) {
+          return static_cast<const HTMLElement*>(target);
+        }
+        // An HTMLFormControlElement with the `popovertarget` attribute.
+        return element.IsFormControlElement()
+                   ? static_cast<const HTMLFormControlElement&>(element)
+                         .TriggeredPopover()
+                   : nullptr;
+      });
+}
+
+const HTMLElement* FindTopmostRelatedPopover(const Node& node) {
+  Document& document = node.GetDocument();
+  // Check if we're in an invoking element or a popover, and choose
+  // the higher popover on the stack.
+  const HTMLElement* const direct_popover_ancestor = NearestOpenPopover(&node);
+  const HTMLElement* const invoker_popover_ancestor =
+      NearestTargetPopoverForInvoker(&node);
+  const auto get_stack_position = [&document](const HTMLElement* popover) {
+    const PopoverStack& auto_stack = document.PopoverAutoStack();
+    if (const std::optional<size_t> position =
+            StackFind(document.PopoverHintStack(), popover)) {
+      return *position + auto_stack.size() + 1;
+    }
+    const std::optional<size_t> position = StackFind(auto_stack, popover);
+    return position ? *position + 1 : 0;
+  };
+  if (!invoker_popover_ancestor ||
+      get_stack_position(direct_popover_ancestor) >
+          get_stack_position(invoker_popover_ancestor)) {
+    return direct_popover_ancestor;
+  }
+  return invoker_popover_ancestor;
 }
 
 // Blink's FindTopmostPopoverAncestor() with PopoverHintNewBehavior: of the
@@ -1428,6 +1500,22 @@ void HTMLElement::SetPopoverFocusOnShow() {
   const cppgc::Persistent<Element> held(control);
   control->Focus();
   control->GetDocument().FinalizeAutofocusAfterFocusingSteps();
+}
+
+// static
+void HTMLElement::HandlePopoverLightDismissForClick(
+    const Node& pointer_down_target,
+    const Node& pointer_up_target) {
+  const HTMLElement* const pointer_down_popover =
+      FindTopmostRelatedPopover(pointer_down_target);
+  const HTMLElement* const pointer_up_popover =
+      FindTopmostRelatedPopover(pointer_up_target);
+  if (pointer_down_popover == pointer_up_popover) {
+    HideAllPopoversUntil(
+        pointer_up_popover, pointer_down_target.GetDocument(),
+        HidePopoverFocusBehavior::kNone,
+        HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions);
+  }
 }
 
 // static

@@ -118,11 +118,23 @@ namespace {
 
 // The English text of each string, as grit writes it from blink_strings.grd,
 // whose placeholders are $1 and $2.
-constexpr std::array<std::u16string_view, 37> kStrings = {
+constexpr std::array<std::u16string_view, 43> kStrings = {
     // IDS_FORM_SUBMIT_LABEL
     u"Submit",
     // IDS_FORM_INPUT_ALT
     u"Submit",
+    // IDS_FORM_RESET_LABEL
+    u"Reset",
+    // IDS_FORM_FILE_BUTTON_LABEL
+    u"Choose File",
+    // IDS_FORM_MULTIPLE_FILES_BUTTON_LABEL
+    u"Choose Files",
+    // IDS_FORM_FILE_NO_FILE_LABEL
+    u"No file chosen",
+    // IDS_FORM_FILE_MULTIPLE_UPLOAD
+    u"$1 files",
+    // IDS_FORM_SELECT_MENU_LIST_TEXT
+    u"$1 selected",
     // IDS_FORM_INPUT_WEEK_TEMPLATE
     u"Week $2, $1",
     // IDS_FORM_VALIDATION_VALUE_MISSING_MULTIPLE_FILE

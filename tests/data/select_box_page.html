@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>The boxes of selects and their options</title>
+<style>
+@font-face { font-family: even; src: url(even.ttf); }
+body { margin: 0; }
+#work { position: absolute; left: 0; top: 0; width: 600px; font: 20px/20px even; }
+#work select { margin: 0; font: inherit; }
+/* The mark of a chosen option is in another font. */
+#work option::checkmark { content: "a"; }
+#work select::picker-icon { content: "a"; }
+</style>
+<body>
+<div id="work"></div>
+</body>

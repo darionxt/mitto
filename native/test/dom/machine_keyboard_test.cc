@@ -229,6 +229,20 @@ class Samples {
     writer_.U32(static_cast<uint32_t>(y));
     return *this;
   }
+  Samples& Button(uint8_t kind, uint8_t button) {
+    writer_.Byte(kind);
+    writer_.U32(0);
+    writer_.Byte(button);
+    return *this;
+  }
+  Samples& MoveToElement(int32_t x, int32_t y, std::string_view selector) {
+    writer_.Byte(20);
+    writer_.U32(0);
+    writer_.U32(static_cast<uint32_t>(x));
+    writer_.U32(static_cast<uint32_t>(y));
+    writer_.Sized(selector);
+    return *this;
+  }
   std::string Take() { return writer_.Take(); }
 
  private:
@@ -244,6 +258,9 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
                                   .Key(3, kA)
                                   .Key(2, 0, kKeyNeverRepeats, 0x1F600)
                                   .Move(kMinMousePlace, kMaxMousePlace)
+                                  .Button(17, 0)
+                                  .Button(18, kMaxMouseButton)
+                                  .MoveToElement(-3, 4, "#button")
                                   .Take();
   EXPECT_FALSE(InputSamplesRefusal(samples));
 
@@ -257,6 +274,12 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
   const InputSample move = *reader.Next();
   EXPECT_EQ(move.x, kMinMousePlace);
   EXPECT_EQ(move.y, kMaxMousePlace);
+  EXPECT_TRUE(reader.Next()->kind == InputSampleKind::kMouseDown);
+  EXPECT_EQ(reader.Next()->button, kMaxMouseButton);
+  const InputSample to_element = *reader.Next();
+  EXPECT_EQ(to_element.x, -3);
+  EXPECT_EQ(to_element.y, 4);
+  EXPECT_EQ(to_element.text, "#button");
   EXPECT_TRUE(reader.done());
 }
 
@@ -288,6 +311,12 @@ TEST(InputMessagesTest, SamplesThatAPageRefuses) {
             "an input that moves the mouse to -32769,0");
   EXPECT_EQ(refusal(Samples().Move(0, kMaxMousePlace + 1)),
             "an input that moves the mouse to 0,32768");
+  EXPECT_EQ(refusal(Samples().Button(17, kMaxMouseButton + 1)),
+            "an input of the mouse's unknown button 5");
+  EXPECT_EQ(refusal(Samples().MoveToElement(kMaxMousePlace + 1, 0, "a")),
+            "an input that moves the mouse to 32768,0");
+  EXPECT_EQ(refusal(Samples().MoveToElement(0, 0, "")),
+            "an input whose selector has 0 bytes");
   std::string cut_short = Samples().Move(0, 0).Take();
   cut_short.pop_back();
   EXPECT_EQ(InputSamplesRefusal(cut_short).value_or("none"),
@@ -316,6 +345,44 @@ TEST(InputMessagesTest, TheLimitsOfAnInput) {
                 Samples().Pause(kHalfAnHour).Pause(kHalfAnHour + 1).Take())
                 .value_or("none"),
             "an input that takes more than an hour");
+}
+
+TEST(InputMessagesTest, TheSamplesThatActivate) {
+  // Moves, waits, what comes up and what sets nothing off.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Pause(5)
+                                       .Move(10, 10)
+                                       .MoveToElement(0, 0, "#t")
+                                       .Text(4, "text")
+                                       .Text(5, "#t")
+                                       .Button(18, 0)
+                                       .Key(3, 0x070004)
+                                       .Take()),
+            0u);
+  // Each button that goes down.
+  EXPECT_EQ(CountActivatingSamples(
+                Samples().Move(10, 10).Button(17, 0).Button(18, 0).Take()),
+            1u);
+  EXPECT_EQ(
+      CountActivatingSamples(Samples().Button(17, 1).Button(17, 2).Take()), 2u);
+  // Shift, Control, Caps Lock and Escape, by its key and by its character.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Key(2, 0x0700E1)
+                                       .Key(2, 0x0700E0)
+                                       .Key(2, 0x070039)
+                                       .Key(2, 0x070029)
+                                       .Key(2, 0, 0, 0x1B)
+                                       .Take()),
+            0u);
+  // A letter and its repeat, Enter, F1 and a character that no key types.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Key(2, 0x070004)
+                                       .Key(2, 0x070004)
+                                       .Key(2, 0x070028)
+                                       .Key(2, 0x07003A)
+                                       .Key(2, 0, 0, 0xE9)
+                                       .Take()),
+            5u);
 }
 
 base::TimeDelta g_later;

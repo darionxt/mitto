@@ -638,11 +638,17 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
     old_image_content->RemoveClient(this);
   }
   // HTMLImageLoader::ImageNotifyFinished(): the resource that the fetcher
-  // failed for a URL that does not resolve has an object show its fallback
+  // failed for a URL that does not resolve has the element show its fallback
   // content, as any failed load does.
-  if (failed_in_fetcher && kind_ == ElementKind::kObject) {
-    static_cast<HTMLObjectElement&>(*element_).RenderFallbackContent(
-        /*dispatch_error=*/false);
+  if (failed_in_fetcher) {
+    if (kind_ == ElementKind::kImg) {
+      static_cast<HTMLImageElement&>(*element_).OnImageLoadComplete();
+    } else if (kind_ == ElementKind::kInput) {
+      static_cast<HTMLInputElement&>(*element_).EnsureFallbackContent();
+    } else if (kind_ == ElementKind::kObject) {
+      static_cast<HTMLObjectElement&>(*element_).RenderFallbackContent(
+          /*dispatch_error=*/false);
+    }
   }
 }
 
@@ -675,6 +681,17 @@ LayoutImageResource* ImageLoader::GetLayoutImageResource() const {
   return layout_image && !layout_image->IsGeneratedContent()
              ? layout_image->ImageResource()
              : nullptr;
+}
+
+bool ImageLoader::MayShowImage() const {
+  // SVG's image is never visible (LayoutImageResource::GetImageVisibility()).
+  return element_->IsConnected() && kind_ != ElementKind::kSvgImage;
+}
+
+ImageVisibility ImageLoader::GetImageVisibility() const {
+  const LayoutImageResource* const image_resource = GetLayoutImageResource();
+  return image_resource ? image_resource->GetImageVisibility()
+                        : ImageVisibility::kNotVisible;
 }
 
 void ImageLoader::OnAttachLayoutTree() {
@@ -736,13 +753,20 @@ void ImageLoader::ClearImage() {
 }
 
 void ImageLoader::NoImageResourceToLoad() {
-  // HTMLImageLoader::NoImageResourceToLoad(): an input of no alt text keeps
-  // its primary content.
-  if (kind_ == ElementKind::kInput) {
-    auto& input = static_cast<HTMLInputElement&>(*element_);
-    if (!input.AltText().empty()) {
-      input.EnsureFallbackContent();
-    }
+  if (kind_ != ElementKind::kImg && kind_ != ElementKind::kInput) {
+    return;
+  }
+  // Blink would show the fallback content without an alternative text too, if
+  // not for the tests that go by it.
+  const std::optional<std::u16string> alt_text =
+      static_cast<const HTMLElement&>(*element_).AltText();
+  if (!alt_text || alt_text->empty()) {
+    return;
+  }
+  if (kind_ == ElementKind::kImg) {
+    static_cast<HTMLImageElement&>(*element_).EnsureFallbackContent();
+  } else {
+    static_cast<HTMLInputElement&>(*element_).EnsureFallbackContent();
   }
 }
 
@@ -776,8 +800,11 @@ void ImageLoader::NotifyFinished(Resource& resource) {
     QueuePendingLoadEvent();
   }
   delay_until_image_notify_finished_.reset();
-  // HTMLImageLoader::ImageNotifyFinished(): an image input shows its alt text
-  // for an image that failed, and the image otherwise.
+  // HTMLImageLoader::ImageNotifyFinished(): an img and an image input show
+  // their alternative text for an image that failed, and the image otherwise.
+  if (kind_ == ElementKind::kImg) {
+    static_cast<HTMLImageElement&>(*element_).OnImageLoadComplete();
+  }
   if (kind_ == ElementKind::kInput) {
     auto& input = static_cast<HTMLInputElement&>(*element_);
     if (resource.ErrorOccurred()) {

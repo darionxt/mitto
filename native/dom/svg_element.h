@@ -113,6 +113,9 @@ class SVGElement : public Element {
   virtual bool SelfHasRelativeLengths();
   virtual bool IsSVGGraphicsElement() const;
   virtual bool IsSVGTextContentElement() const;
+  // Whether it is a primitive of a <filter>, such as feOffset, and so a
+  // SVGFilterPrimitiveStandardAttributes.
+  virtual bool IsFilterEffect() const;
 
   // Blink's CTMScope: how far up a transform of coordinates goes, to the
   // nearest viewport element, to the screen, or to a given ancestor.

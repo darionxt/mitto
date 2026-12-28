@@ -835,17 +835,15 @@
         while (!heard.length) await task();
         if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
         (what === "root" ? e : target).remove();
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await new Promise((resolve) => setTimeout(resolve, delay + 500));
         observer.disconnect();
         e.remove();
         return heard;
       };
-      const [target, root, later_target, later_root] = await Promise.all([
-        removal(1000, 0, "target"),
-        removal(1000, 0, "root"),
-        removal(50, 200, "target"),
-        removal(50, 200, "root"),
-      ]);
+      const [target, root] = await Promise.all([removal(1000, 0, "target"), removal(1000, 0, "root")]);
+      // Each alone, as any other change would have its observer look again, and so begin the delay anew.
+      const later_target = await removal(50, 200, "target");
+      const later_root = await removal(50, 200, "root");
       return { target, root, later_target, later_root };
     },
   };

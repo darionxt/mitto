@@ -34,6 +34,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -47,6 +48,10 @@ void ResetInputType::HandleDOMActivateEvent(Event& event) {
   }
   form->Reset();
   event.SetDefaultHandled();
+}
+
+std::optional<std::u16string> ResetInputType::DefaultLabel() const {
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kResetLabel);
 }
 
 bool ResetInputType::SupportsValidation() const {

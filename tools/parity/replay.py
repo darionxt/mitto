@@ -91,6 +91,12 @@ _NEXT_SHOWN = """new Promise((resolve) => {
   }).observe(next, {attributes: true});
 })"""
 
+# Where the middle of that element is in the viewport.
+_NEXT_PLACE = """(() => {
+  const box = document.getElementById("next").getBoundingClientRect();
+  return [box.left + box.width / 2, box.top + box.height / 2];
+})()"""
+
 # The start page's script asks for its cases one after another, and last for the page of navigation_location, where it
 # sets location, and the pages after it navigate on, as navigation_location's replay follows them.
 _START_LAST_PATH = _PATHS["navigation_location"]
@@ -551,9 +557,7 @@ def _style_replays() -> dict[str, Replay]:
     images_and_fonts = STYLE_IMAGES_AND_FONTS_DONE_PATH
     paint_worklets = STYLE_PAINT_WORKLETS_DONE_PATH
     css_modules = STYLE_CSS_MODULES_DONE_PATH
-    priority = Replay(
-        RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, made_by_a_page=735, through_page=True, until=done, settles=True
-    )
+    priority = Replay(RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, through_page=True, until=done, settles=True)
     return {
         **{name: style(RequestKind.IMAGE, images_and_fonts) for name in images},
         "style_image_cross_site": style(RequestKind.IMAGE, images_and_fonts, CROSS_SITE_HOST),
@@ -571,24 +575,16 @@ def _style_replays() -> dict[str, Replay]:
 
 def _click_replays() -> dict[str, Replay]:
     """Return what produces each case of the clicks runs: a Page that clicks as the person recording did, with the
-    user's activation that only a click gives, which the issue that makes a Page do so adds."""
+    user's activation that only a click gives."""
     return {
-        "user_link": Replay(
-            RequestKind.NAVIGATION, page=CLICKS_START_PATH, made_by_a_page=739, through_page=True, clicks_as_user=True
-        ),
+        "user_link": Replay(RequestKind.NAVIGATION, page=CLICKS_START_PATH, through_page=True, clicks_as_user=True),
         "user_form": Replay(
-            RequestKind.NAVIGATION,
-            _POST,
-            page=_PATHS["user_link"],
-            made_by_a_page=739,
-            through_page=True,
-            clicks_as_user=True,
+            RequestKind.NAVIGATION, _POST, page=_PATHS["user_link"], through_page=True, clicks_as_user=True
         ),
         # The window that the click opens asks for the run's last path, and closes.
         "user_window_open": Replay(
             RequestKind.NAVIGATION,
             page=_PATHS["user_form"],
-            made_by_a_page=739,
             through_page=True,
             clicks_as_user=True,
             until=CLICK_RUNS[0].done_path,
@@ -773,13 +769,12 @@ def _replay_through_page(session: Session, server: CaptureServer, run: Run, case
 
 
 def _click_as_user(page: Page) -> None:
-    """Click the page's "next" element once the page shows it, with the mouse, as the clicker of a recording does.
-
-    Raises:
-        NotImplementedError: Always, until a Page can click as a user. No check replays a case that needs it before,
-            since each such case names the issue that makes a Page do so.
-    """
-    raise NotImplementedError(f"a Page cannot click as a user yet, so {page!r} stays where it is")
+    """Click the page's "next" element once the page shows it, with the mouse, as the clicker of a recording does."""
+    page.evaluate(_NEXT_SHOWN, timeout=_PAGE_TIMEOUT_SECONDS)
+    x, y = page.evaluate(_NEXT_PLACE, timeout=_PAGE_TIMEOUT_SECONDS)
+    page.mouse.move([(x, y, 0.0)], timeout=_PAGE_TIMEOUT_SECONDS)
+    page.mouse.down(timeout=_PAGE_TIMEOUT_SECONDS)
+    page.mouse.up(timeout=_PAGE_TIMEOUT_SECONDS)
 
 
 def _settle(page: Page) -> None:

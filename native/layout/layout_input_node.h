@@ -107,6 +107,12 @@ class LayoutInputNode {
   bool IsTextArea() const { return box_->IsTextArea(); }
   bool IsTextControl() const { return box_->IsTextControl(); }
   bool IsTextControlPlaceholder() const;
+  bool IsFieldsetContainer() const { return IsBlock() && box_->IsFieldset(); }
+  // Return true if this is the legend child of a fieldset that gets special
+  // treatment (i.e. placed over the block-start border).
+  bool IsRenderedLegend() const {
+    return IsBlock() && box_->IsRenderedLegend();
+  }
 
   bool IsListItem() const { return IsBlock() && box_->IsLayoutListItem(); }
   // Returns the list marker if |this.IsListItem()| with an outside list marker
@@ -143,6 +149,8 @@ class LayoutInputNode {
   bool IsButtonOrInputButton() const { return box_->IsButtonOrInputButton(); }
   // Whether it is the box of an <input type=range>.
   bool IsSlider() const;
+  // Whether it is the box of such an element's thumb.
+  bool IsSliderThumb() const;
 
   bool IsAnonymous() const { return box_->IsAnonymous(); }
   bool IsAnonymousBlockFlow() const { return box_->IsAnonymousBlockFlow(); }
@@ -239,8 +247,9 @@ class LayoutInputNode {
   LayoutUnit DefaultIntrinsicContentInlineSize() const {
     return box_->DefaultIntrinsicContentInlineSize();
   }
-  LayoutUnit DefaultIntrinsicContentBlockSize() const {
-    return box_->DefaultIntrinsicContentBlockSize();
+  LayoutUnit DefaultIntrinsicContentBlockSize(
+      bool children_have_geometry) const {
+    return box_->DefaultIntrinsicContentBlockSize(children_have_geometry);
   }
 
   // The natural size of a replaced box, or nullopt for a direction in which its

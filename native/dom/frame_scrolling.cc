@@ -40,6 +40,10 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/frame_scrolling.h"
 
@@ -66,6 +70,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/scroll_anchor.h"
 #include "mitto/layout/snap_coordinator.h"
 #include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
@@ -81,9 +86,11 @@ FrameScrolling::~FrameScrolling() = default;
 void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   scrollable_areas_.Trace(visitor);
+  anchoring_adjustments_.Trace(visitor);
   deferred_scroll_events_.Trace(visitor);
   animating_scrollable_areas_.Trace(visitor);
   hidden_scrollers_.Trace(visitor);
+  visitor->Trace(key_scroll_end_target_);
 }
 
 // static
@@ -112,6 +119,7 @@ void FrameScrolling::RemoveScrollableArea(const ScrollableArea& area) {
     return other == &area;
   };
   scrollable_areas_.EraseIf(is_area);
+  anchoring_adjustments_.EraseIf(is_area);
   deferred_scroll_events_.EraseIf(is_area);
   animating_scrollable_areas_.EraseIf(is_area);
 }
@@ -169,6 +177,26 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
   if (ScrollContainerOverflowRect(view).size == hidden.contents_size &&
       ScrollOrigin(view) == hidden.origin) {
     area.SetProgrammaticScrollOffset(hidden.offset, ScrollBehavior::kInstant);
+  }
+}
+
+void FrameScrolling::EnqueueScrollAnchoringAdjustment(ScrollableArea& area) {
+  anchoring_adjustments_.push_back(&area);
+}
+
+void FrameScrolling::PerformScrollAnchoringAdjustments() {
+  const HeapValueVector<cppgc::Member<ScrollableArea>> areas =
+      anchoring_adjustments_.ToVector();
+  anchoring_adjustments_.clear();
+  for (ScrollableArea* const area : areas) {
+    ScrollAnchor& anchor = *area->GetScrollAnchor();
+    // The CSS scroll-start property should take precedence over scroll
+    // anchoring.
+    if (area->IsApplyingScrollStart()) {
+      anchor.CancelAdjustment();
+    } else {
+      anchor.Adjust();
+    }
   }
 }
 
@@ -242,6 +270,32 @@ void FrameScrolling::EnqueueEvent(Node& target, const char16_t* type) {
   Event* const event = Event::Create(type, init);
   event->SetTrusted(true);
   window->EnqueuePerFrameEvent(target, *event);
+}
+
+void FrameScrolling::DidScrollByKey(int key_code) {
+  last_scrolling_key_code_ = key_code;
+  has_pending_scroll_end_on_key_up_ = true;
+}
+
+bool FrameScrolling::DeferScrollEndToKeyUp(ScrollableArea& area) {
+  if (!has_pending_scroll_end_on_key_up_) {
+    return false;
+  }
+  key_scroll_end_target_ = &area;
+  return true;
+}
+
+void FrameScrolling::DidReleaseKey(int key_code) {
+  if (key_code != last_scrolling_key_code_) {
+    return;
+  }
+  ScrollableArea* const area = key_scroll_end_target_.Get();
+  key_scroll_end_target_ = nullptr;
+  last_scrolling_key_code_ = 0;
+  has_pending_scroll_end_on_key_up_ = false;
+  if (area) {
+    area->OnScrollFinished(/*enqueue_scrollend=*/true);
+  }
 }
 
 void FrameScrolling::EnqueueSnapEvent(Node& target,

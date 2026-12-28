@@ -39,6 +39,8 @@
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -165,9 +167,12 @@ void HTMLButtonElement::DispatchBlurEvent(
     Element* new_focused_element,
     FocusType type,
     InputDeviceCapabilities* source_capabilities) {
-  // Blink keeps the button of an active label active. No key makes a label
-  // active, and a Page has no mouse yet.
-  SetActive(false);
+  // The button might be the control element of a label
+  // that is in :active state. In that case the control should
+  // remain :active to avoid crbug.com/40934455.
+  if (!HasActiveLabel()) {
+    SetActive(false);
+  }
   HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type,
                                             source_capabilities);
 }
@@ -200,6 +205,11 @@ void HTMLButtonElement::AppendToFormData(FormData& form_data) {
     const std::u16string* const value = FindAttribute(u"value");
     form_data.AppendFromElement(*name, value ? *value : std::u16string());
   }
+}
+
+void HTMLButtonElement::AdjustStyle(ComputedStyleBuilder& builder) const {
+  builder.SetShouldIgnoreOverflowPropertyForInlineBlockBaseline();
+  builder.SetInlineBlockBaselineEdge(EInlineBlockBaselineEdge::kContentBox);
 }
 
 int32_t HTMLButtonElement::DefaultTabIndex() const {

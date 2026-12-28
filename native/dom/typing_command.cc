@@ -63,7 +63,9 @@
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/visible_units.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/scroll_anchor.h"
 
 namespace mitto {
 
@@ -381,6 +383,16 @@ void TypingCommand::DoApply(EditingState& editing_state) {
       !EndingSelection().IsValidFor(GetDocument())) {
     return;
   }
+  // The scroller that the user types in stays where it is.
+  const Node* const anchor_node =
+      EndingSelection().Anchor().ComputeContainerNode();
+  const LayoutObject* const anchor_box =
+      anchor_node ? anchor_node->GetLayoutObject() : nullptr;
+  const LayoutBox* const scroll_container =
+      anchor_box ? anchor_box->ContainingScrollContainer() : nullptr;
+  const SuppressScrollAnchorScope suppress_scope(
+      scroll_container ? scroll_container->GetScrollableArea() : nullptr);
+
   switch (type_) {
     case Type::kDeleteSelection:
       DeleteSelection(editing_state);
