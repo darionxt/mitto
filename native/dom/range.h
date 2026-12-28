@@ -190,6 +190,8 @@ class Range final : public NodeRange {
   // or the child at its start's offset, or else the node after its start's
   // children.
   Node* FirstNode() const;
+  // The node after the last in the range, in tree order.
+  Node* PastLastNode() const;
   // Blink's CheckNodeWOffset(): throws for a boundary point that cannot be.
   static void CheckNodeWithOffset(Node* node,
                                   uint32_t offset,
@@ -231,8 +233,6 @@ class Range final : public NodeRange {
   // Whether `node` is in the document and tree of the range.
   bool HasSameRoot(const Node& node) const;
   void CheckExtractPrecondition(bindings::ExceptionState& exception_state);
-  // The node after the last in the range, in tree order.
-  Node* PastLastNode() const;
 
   DocumentFragment* ProcessContents(Action action,
                                     bindings::ExceptionState& exception_state);

@@ -719,14 +719,17 @@ void KeepStyleForTransitions(Element& element, const ComputedStyle& style) {
 // the last one that went that is not anonymous.
 void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
   NodeBoxState& state = node.BoxState();
+  const bool had_box = node.GetLayoutObject();
   bool keeps_place = false;
   if (node.IsElementNode()) {
     auto& element = static_cast<Element&>(node);
     DetachFirstLetterOf(element);
     const bool keeps_own_animations = kind == DetachKind::kKeepAnimations;
-    // DisplayLockContext::DetachDescendantTopLayerElements()
+    // DisplayLockContext::DetachDescendantTopLayerElements(), which goes
+    // through none of the documents in there.
     const bool leaves_top_layer = kind == DetachKind::kHidden &&
-                                  pseudo_class_state::IsInTopLayer(element);
+                                  pseudo_class_state::IsInTopLayer(element) &&
+                                  !element.GetDocument().IsInHiddenFrame();
     if (keeps_own_animations || leaves_top_layer) {
       kind = DetachKind::kReattach;
     }
@@ -771,7 +774,8 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
       KeepStyleForTransitions(element, *style);
     }
     if (style && kind == DetachKind::kReattach &&
-        element.GetDocument().MayAnimateStyles() && HidesContent(*style)) {
+        element.GetDocument().MayAnimateStyles() &&
+        HidesContent(element, *style)) {
       // What it hid has no place among traversal::Children().
       element.GetDocument()
           .GetStyleEngine()
@@ -800,6 +804,9 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
   }
   state.needs_reattach = false;
   state.child_needs_reattach = false;
+  state.is_hidden_content_open = false;
+  state.is_box_hidden =
+      kind == DetachKind::kHidden && (had_box || state.is_box_hidden);
   if (kind == DetachKind::kForGood) {
     EndUserActionIn(node);
   }

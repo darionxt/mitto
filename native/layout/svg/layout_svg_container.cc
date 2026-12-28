@@ -139,7 +139,8 @@ bool LayoutSVGContainer::NodeAtPoint(HitTestResult& result,
     return false;
   }
 
-  if (content_.HitTest(result, *local_location, phase)) {
+  if (!ChildPaintBlockedByDisplayLock() &&
+      content_.HitTest(result, *local_location, phase)) {
     return true;
   }
 

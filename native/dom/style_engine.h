@@ -160,6 +160,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // RecalcStyleForSizeContainer(): the same for all in `container`, whose size
   // is another one now, and for its own pseudo-elements.
   void UpdateStylesIn(Element& container, BoxTree& box_tree);
+  // The same for all in `hiding`, whose content the last update has left out,
+  // and which `box_tree` leaves in now.
+  void UpdateStylesInHiddenContent(Element& hiding, BoxTree& box_tree);
   // UpdateStyleAndLayoutTreeForOutOfFlow(): the same for a positioned element,
   // for which layout knows what `positioning` says, and all in it.
   void UpdateStylesForOutOfFlow(Element& element,

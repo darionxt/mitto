@@ -136,6 +136,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
@@ -214,15 +215,22 @@ ScrollPromiseResolver& MakeScrollPromiseResolver() {
 // Whether something in `document` may be scrolled, or be so after its next
 // layout. If so, its layout is up to date. If not, the boxes that it may have
 // are, since a style that a script changes starts its transitions at such a
-// read.
-bool UpdateIfScrolled(Document& document) {
+// read. The layout is that for a read of `element` if there is one.
+bool UpdateIfScrolled(Document& document, const Element* element = nullptr) {
+  const auto update_layout = [&] {
+    if (element) {
+      document.UpdateStyleAndLayoutForNode(*element);
+    } else {
+      document.UpdateStyleAndLayoutInAnyFrame();
+    }
+  };
   const FrameScrolling* const frame_scrolling =
       document.ExistingFrameScrolling();
   const NavigationScroll* const navigation_scroll =
       document.ExistingNavigationScroll();
   if ((frame_scrolling && frame_scrolling->HasScrolled()) ||
       (navigation_scroll && navigation_scroll->AwaitsLayout())) {
-    document.UpdateStyleAndLayout();
+    update_layout();
     return true;
   }
   if (document.GetLayoutView() || document.MayScrollSnap()) {
@@ -230,7 +238,7 @@ bool UpdateIfScrolled(Document& document) {
   }
   if (document.HasScrollSnapping()) {
     // The layout may be what scrolls.
-    document.UpdateStyleAndLayout();
+    update_layout();
     return true;
   }
   return false;
@@ -396,7 +404,7 @@ void ScrollElement(Element& element,
                    std::string_view member,
                    ScrollableArea::ScrollCallback on_finish) {
   Document& document = element.GetDocument();
-  document.UpdateStyleAndLayout();
+  document.UpdateStyleAndLayoutForNode(element);
   ReportIfKnownGapOfLayout(document, member);
   if (document.ScrollingElementNoLayout() == &element) {
     ScrollViewport(document, scroll, request, std::move(on_finish));
@@ -445,13 +453,13 @@ LayoutBox* Element::GetLayoutBoxForScrolling() const {
 }
 
 double Element::ScrollLeft() {
-  return InActiveDocument(*this) && UpdateIfScrolled(GetDocument())
+  return InActiveDocument(*this) && UpdateIfScrolled(GetDocument(), this)
              ? ScrollOffsetOf(*this).x()
              : 0;
 }
 
 double Element::ScrollTop() {
-  return InActiveDocument(*this) && UpdateIfScrolled(GetDocument())
+  return InActiveDocument(*this) && UpdateIfScrolled(GetDocument(), this)
              ? ScrollOffsetOf(*this).y()
              : 0;
 }
@@ -514,7 +522,7 @@ v8::Local<v8::Promise> Element::ScrollIntoView(
   }
   // scrollIntoViewWithOptions().
   if (InActiveDocument(*this)) {
-    GetDocument().UpdateStyleAndLayout();
+    GetDocument().UpdateStyleAndLayoutForNode(*this);
     // The style that the element computes, as the root's box has the writing
     // mode and the direction of the body.
     if (GetLayoutObject() &&
@@ -530,7 +538,7 @@ void Element::ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed) {
   if (!InActiveDocument(*this)) {
     return;
   }
-  GetDocument().UpdateStyleAndLayout();
+  GetDocument().UpdateStyleAndLayoutForNode(*this);
   const bool is_known_gap = center_if_needed.value_or(true)
                                 ? ScrollRectToVisible(ScrollIntoViewParams())
                                 : ScrollToNearestEdge();
@@ -543,14 +551,15 @@ bool Element::ScrollToNearestEdge() {
   if (!InActiveDocument(*this)) {
     return false;
   }
-  GetDocument().UpdateStyleAndLayout();
+  GetDocument().UpdateStyleAndLayoutForNode(*this);
   return ScrollRectToVisible({.align_x = ScrollAlignment::ToEdgeIfNeeded(),
                               .align_y = ScrollAlignment::ToEdgeIfNeeded()});
 }
 
 bool Element::ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
                                            ScrollPromiseResolver* resolver) {
-  if (!GetLayoutObject()) {
+  // DisplayLockUtilities::ShouldIgnoreNodeDueToDisplayLock()
+  if (!GetLayoutObject() || IsInOpenHiddenContent(*this)) {
     return false;
   }
   const bool is_known_gap = ScrollRectToVisible(params, resolver);

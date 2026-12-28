@@ -172,6 +172,7 @@ class FrameSelection;
 class HTMLAllCollection;
 class HTMLDialogElement;
 class HTMLElement;
+class HTMLFrameOwnerElement;
 class HTMLHeadElement;
 class HTMLImageElement;
 class HTMLInputElement;
@@ -785,6 +786,18 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
+  // The same for a script that reads something of the whole document. Blink
+  // lays out a document whose frame is in hidden content too, as it still has
+  // its boxes, which here have to come back for it.
+  void UpdateStyleAndLayoutInAnyFrame();
+  // Document::UpdateStyleAndLayoutForNode() and ...ForRange(): the same, and
+  // for the content that `content-visibility: hidden` hides and that holds
+  // `node`, or something in `range`, with the frames that the document is in.
+  // A script reads its geometry, but nothing of it shows. `includes_self` has
+  // the content of `node` itself count.
+  void UpdateStyleAndLayoutForNode(const Node& node,
+                                   bool includes_self = false);
+  void UpdateStyleAndLayoutForRange(const Range& range);
   // Document::LayoutViewportWasResized(): the viewport of a frame's document
   // has another size than before, by a layout around it.
   enum class ViewportChange {
@@ -932,6 +945,9 @@ class Document : public Node {
   // and no boxes. If it is false, the styles of those elements are up to date,
   // which UpdateStyleAndLayoutTree() counts on.
   bool IsInFrameWithoutBox() const;
+  // Only hidden content took that box, so that Blink keeps it, and all that the
+  // document had in it. As above, it goes by those styles.
+  bool IsInHiddenFrame() const;
   // The box of the viewport, or null before the first of these updates and
   // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
@@ -2039,6 +2055,15 @@ class Document : public Node {
   // UpdateStyleAndLayout() for the documents around a frame's, whose layout
   // gives its viewport its size. False if there is none that is to be laid out.
   bool LayOutDocumentsAround();
+  // UpdateStyleAndLayout() for that of `owner`, which holds the document's
+  // frame. While this document is updated for hidden content, that is too if
+  // `owner` had a box before.
+  void UpdateDocumentOf(HTMLFrameOwnerElement& owner);
+  // Opens the hidden content that this update is for, once the boxes are up to
+  // date. Returns whether some of it was shut.
+  bool OpenHiddenContent();
+  // LayOutBoxTree(), and again for what that has hidden and this update is for.
+  void LayOutBoxTreeAndHiddenContent();
   // Whether the element that holds the frame takes its size from the document.
   bool SizesElementOfFrame() const;
   // Takes what has closed out of the top layer if its last style leaves it no
@@ -2232,6 +2257,10 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  // What UpdateStyleAndLayoutForNode() or ...ForRange() runs for, or null.
+  cppgc::Member<const Node> forced_node_;
+  bool forced_node_includes_self_ = false;
+  cppgc::Member<const Range> forced_range_;
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;

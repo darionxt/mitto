@@ -143,7 +143,8 @@ class LayoutBox : public LayoutBoxModelObject {
   // Whether `overflow-clip-margin` moves the edge that it clips at.
   bool ShouldApplyOverflowClipMargin() const;
 
-  // Whether `content-visibility` keeps its children from being laid out.
+  // Whether `content-visibility` keeps its children from being laid out, as no
+  // read has opened them (BoxTree::OpenHiddenContentAround()).
   bool ChildLayoutBlockedByDisplayLock() const;
 
   // The size of its content that `contain-intrinsic-size` gives it along an

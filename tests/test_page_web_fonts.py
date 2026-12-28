@@ -677,11 +677,6 @@ CASES = [
     *_when_cases(),
 ]
 
-# What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
-_KNOWN_GAPS = {
-    "containers-hidden": "a script that measures hidden content does not have it laid out",
-}
-
 
 def run_case(
     case: Case,
@@ -823,16 +818,7 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
 
 @pytest.mark.parametrize(
     "case",
-    [
-        pytest.param(
-            case,
-            marks=[pytest.mark.xfail(reason=_KNOWN_GAPS[case.id], raises=AssertionError, strict=True)]
-            if case.id in _KNOWN_GAPS
-            else [],
-            id=case.id,
-        )
-        for case in CASES
-    ],
+    [pytest.param(case, id=case.id) for case in CASES],
 )
 def test_a_face_loads_its_font_as_in_chrome(session: mitto.Session, server: RecordingServer, case: Case) -> None:
     everything = json.loads(_RECORDED.read_text(encoding="utf-8"))
@@ -845,10 +831,8 @@ def test_a_face_loads_its_font_as_in_chrome(session: mitto.Session, server: Reco
     def evaluate(script: str) -> Any:
         return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
 
-    # A gap is not worth the wait for requests that never come.
-    expected = None if case.id in _KNOWN_GAPS else len(recorded["requests"])
     try:
-        result = run_case(case, server, evaluate, open_page, expected)
+        result = run_case(case, server, evaluate, open_page, len(recorded["requests"]))
         messages = font_messages(server, ((message.level, message.text) for message in pages[0].console_messages))
     finally:
         for page in pages:

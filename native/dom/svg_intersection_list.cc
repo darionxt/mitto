@@ -105,6 +105,11 @@ std::vector<Element*> ComputeIntersectionList(SVGSVGElement& root,
                                               ElementResultFilter filter) {
   std::vector<Element*> elements;
   root.GetDocument().UpdateStyleAndLayout();
+  if (!root.GetLayoutObject() && root.BoxState().is_box_hidden) {
+    // Blink's update opens no hidden content, but there it still has the boxes
+    // that it had before.
+    root.GetDocument().UpdateStyleAndLayoutForNode(root);
+  }
   const LayoutObject* const layout_object = root.GetLayoutObject();
   if (!layout_object) {
     return elements;

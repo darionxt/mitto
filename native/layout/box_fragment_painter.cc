@@ -1051,11 +1051,10 @@ bool BoxFragmentPainter::HitTestFragment(
 
   const PhysicalSize& size = fragment.Size();
   const ComputedStyle& style = fragment.Style();
-  // What content-visibility hides has no boxes here, so no display lock
-  // keeps the hit test out of a box's children.
   bool skip_children =
       layout_object &&
-      layout_object == hit_test.result->GetHitTestRequest().GetStopNode();
+      (layout_object == hit_test.result->GetHitTestRequest().GetStopNode() ||
+       layout_object->ChildPaintBlockedByDisplayLock());
   if (!skip_children && fragment.IsCSSBox() && layout_box &&
       ShouldClipOverflowAlongEitherAxis(*layout_box)) {
     // PaintLayer::HitTestFragmentsWithPhase() checked the fragments'

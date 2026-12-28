@@ -1192,7 +1192,7 @@ gfx::Size Window::GetViewportSize() {
   }
   const float zoom = LayoutZoomFactor();
   if (owner) {
-    owner->GetDocument().UpdateStyleAndLayout();
+    owner->GetDocument().UpdateStyleAndLayoutInAnyFrame();
   }
   const gfx::Size size = layout_size_.value_or(gfx::Size());
   return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(size.width(), zoom),

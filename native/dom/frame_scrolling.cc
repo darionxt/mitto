@@ -42,6 +42,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -54,6 +55,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/dom/animation_frame_controller.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
@@ -79,6 +81,10 @@
 
 namespace mitto {
 
+void FrameScrolling::StashedOffset::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(element);
+}
+
 FrameScrolling::FrameScrolling(Document& document) : document_(&document) {}
 
 FrameScrolling::~FrameScrolling() = default;
@@ -90,6 +96,7 @@ void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   deferred_scroll_events_.Trace(visitor);
   animating_scrollable_areas_.Trace(visitor);
   hidden_scrollers_.Trace(visitor);
+  stashed_offsets_.Trace(visitor);
   visitor->Trace(key_scroll_end_target_);
 }
 
@@ -128,6 +135,59 @@ void FrameScrolling::DidHideScroller(Element& element) {
   hidden_scrollers_.push_back(&element);
 }
 
+void FrameScrolling::WillHideContentOf(Element& element) {
+  const auto* const box = DynamicTo<LayoutBox>(element.GetLayoutObject());
+  const ScrollableArea* const area = box ? box->GetScrollableArea() : nullptr;
+  if (!area || area->GetScrollOffset().IsZero()) {
+    return;
+  }
+  for (StashedOffset& stashed : stashed_offsets_) {
+    if (stashed.element == &element) {
+      stashed.offset = area->GetScrollOffset();
+      return;
+    }
+  }
+  StashedOffset stashed;
+  stashed.element = &element;
+  stashed.offset = area->GetScrollOffset();
+  stashed_offsets_.push_back(stashed);
+}
+
+void FrameScrolling::RestoreStashedScrollOffsets() {
+  for (size_t i = 0; i < stashed_offsets_.size();) {
+    const StashedOffset stashed = stashed_offsets_[i];
+    const Element* const element = stashed.element.Get();
+    auto* const box =
+        element ? DynamicTo<LayoutBox>(element->GetLayoutObject()) : nullptr;
+    // A new box has no scrollable area yet.
+    const bool shows_content = box && box->IsScrollContainer() &&
+                               !HidesContent(*element, box->Style());
+    if (element && !shows_content) {
+      ++i;
+      continue;
+    }
+    stashed_offsets_.EraseAt(i);
+    if (shows_content) {
+      box->EnsureScrollableArea().SetAnchoringScrollOffset(stashed.offset);
+    }
+  }
+}
+
+void FrameScrolling::DidMoveToNewDocument(const Element& element) {
+  for (size_t i = 0; i < stashed_offsets_.size(); ++i) {
+    if (stashed_offsets_[i].element == &element) {
+      Document& document = element.GetDocument();
+      FrameScrolling& scrolling = document.EnsureFrameScrolling();
+      scrolling.stashed_offsets_.push_back(stashed_offsets_[i]);
+      stashed_offsets_.EraseAt(i);
+      // A layout there scrolls it, though nothing in there has scrolled yet.
+      scrolling.has_scrolled_ = true;
+      document.RequestLayoutAtNextChange(LayoutReason::kScrollOffsets);
+      return;
+    }
+  }
+}
+
 void FrameScrolling::WillMoveInDocument(const Node& root) {
   for (size_t i = 0; i < hidden_scrollers_.size(); ++i) {
     if (root.IsShadowIncludingInclusiveAncestorOf(*hidden_scrollers_[i])) {
@@ -155,17 +215,21 @@ void FrameScrolling::ClampScrollOffsets() {
   }
 }
 
-void FrameScrolling::WillHideViewport(const LayoutView& view) {
+void FrameScrolling::WillHideViewport(const LayoutView& view, bool is_hidden) {
   const ScrollableArea* const area = view.GetScrollableArea();
   if (!area || (area->GetScrollOffset().IsZero() &&
                 area->LastCommittedScrollOffset().IsZero())) {
     return;
   }
-  hidden_viewport_ = HiddenViewport{
-      .contents_size = ScrollContainerOverflowRect(view).size,
-      .origin = ScrollOrigin(view),
-      .offset = area->GetScrollOffset(),
-      .last_committed_offset = area->LastCommittedScrollOffset()};
+  hidden_viewport_ =
+      HiddenViewport{.contents_size = ScrollContainerOverflowRect(view).size,
+                     .origin = ScrollOrigin(view),
+                     .offset = area->GetScrollOffset(),
+                     .last_committed_offset = area->LastCommittedScrollOffset(),
+                     .stays = is_hidden};
+  if (is_hidden) {
+    return;
+  }
   // As a layout of the empty view would, which moves it by
   // ScrollType::kClamping.
   RequestDeferredScrollEvents();
@@ -178,6 +242,11 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
   }
   ScrollableArea& area = view.EnsureScrollableArea();
   const HiddenViewport hidden = *std::exchange(hidden_viewport_, std::nullopt);
+  if (hidden.stays) {
+    area.SetLastCommittedScrollOffset(hidden.last_committed_offset);
+    area.SetAnchoringScrollOffset(hidden.offset);
+    return;
+  }
   // Only restore scroll offset if the scroll dimensions match.
   if (ScrollContainerOverflowRect(view).size == hidden.contents_size &&
       ScrollOrigin(view) == hidden.origin) {
@@ -478,6 +547,11 @@ bool FrameScrolling::IsAnywhereScrolled() {
   });
   if (hidden_viewport_ || !hidden_scrollers_.empty()) {
     return true;
+  }
+  for (const StashedOffset& stashed : stashed_offsets_) {
+    if (stashed.element && stashed.element->IsConnected()) {
+      return true;
+    }
   }
   for (size_t i = 0; i < scrollable_areas_.size(); ++i) {
     if (!scrollable_areas_[i]->GetScrollOffset().IsZero()) {

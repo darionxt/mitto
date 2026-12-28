@@ -353,7 +353,8 @@ void FragmentBuilder::PropagateChildAnchors(
     AnchorMap** out_anchor_map) {
   const LayoutObject* const layout_object = child.GetLayoutObject();
   if (const auto* const box = DynamicTo<LayoutBox>(layout_object);
-      box && box->ChildLayoutBlockedByDisplayLock()) {
+      box && (box->ChildLayoutBlockedByDisplayLock() ||
+              box->ChildPaintBlockedByDisplayLock())) {
     // An element can't anchor to the skipped contents of an element.
     // https://drafts.csswg.org/css-anchor-position-1/#target
     // Blink leaves out the element itself too.

@@ -1404,7 +1404,8 @@ PaintLayer* PaintLayer::HitTestLayer(
   if (recursion_data.intersects_location) {
     // Next we want to see if the mouse pos is inside the child LayoutObjects of
     // the layer.
-    if (IsSelfPaintingLayer()) {
+    if (IsSelfPaintingLayer() &&
+        !layout_object.ChildPaintBlockedByDisplayLock()) {
       // Hit test with a temporary HitTestResult, because we only want to commit
       // to 'result' if we know we're frontmost.
       HitTestResult temp_result(result.GetHitTestRequest(),
@@ -1664,7 +1665,8 @@ PaintLayer* PaintLayer::HitTestChildren(
     double* z_offset_for_descendants,
     double* z_offset,
     bool depth_sort_descendants) {
-  if (!HasSelfPaintingLayerDescendant()) {
+  if (!HasSelfPaintingLayerDescendant() ||
+      GetLayoutObject().ChildPaintBlockedByDisplayLock()) {
     return nullptr;
   }
 
