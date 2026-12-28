@@ -37,6 +37,7 @@
 #include <utility>
 
 #include "base/check_op.h"
+#include "base/hash/hash.h"
 #include "base/numerics/safe_conversions.h"
 
 namespace mitto {
@@ -51,6 +52,10 @@ void MatchResult::AddMatchedProperties(MatchedProperties matched) {
   DCHECK(tree_roots_.empty() || matched.origin == CascadeOrigin::kAuthor);
   matched.tree_order = current_tree_order_;
   matched_properties_.push_back(std::move(matched));
+}
+
+void MatchResult::DidMatchRule(const CssPropertyValueSet& declarations) {
+  rules_hash_ = base::HashCombine(rules_hash_, declarations.id());
 }
 
 void MatchResult::BeginAddingAuthorRulesForTreeScope(const Node& tree_root) {

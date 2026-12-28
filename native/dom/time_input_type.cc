@@ -105,4 +105,13 @@ std::u16string TimeInputType::LocalizeValue(
   return localized.empty() ? std::u16string(proposed) : localized;
 }
 
+void TimeInputType::SetupLayoutParameters(
+    DateTimeEditElement::LayoutParameters& parameters,
+    const DateComponents& date) const {
+  Locale& locale = Locale::DefaultLocale();
+  parameters.date_time_format = ShouldHaveSecondField(date)
+                                    ? locale.TimeFormat()
+                                    : locale.ShortTimeFormat();
+}
+
 }  // namespace mitto

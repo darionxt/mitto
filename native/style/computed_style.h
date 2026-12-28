@@ -36,6 +36,7 @@
 #ifndef MITTO_STYLE_COMPUTED_STYLE_H_
 #define MITTO_STYLE_COMPUTED_STYLE_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <string_view>
@@ -61,7 +62,8 @@ class ComputedStyle final : public ComputedStyleGetters,
   ComputedStyle(const ComputedStyle&) = delete;
   ComputedStyle& operator=(const ComputedStyle&) = delete;
 
-  // Whether they have the same values, whatever animates either.
+  // Whether they have the same values, whatever animates either, and whichever
+  // rules they come from.
   bool operator==(const ComputedStyle& other) const;
 
   // GetBaseComputedStyleOrThis(): the style without what animations and
@@ -69,6 +71,9 @@ class ComputedStyle final : public ComputedStyleGetters,
   const ComputedStyle& BaseStyleOrThis() const {
     return base_style_ ? *base_style_ : *this;
   }
+
+  // MatchResult::RulesHash() of the rules that the style comes from.
+  size_t RulesHash() const { return rules_hash_; }
 
   // A child takes the value of a property that is not inherited. The initial
   // style, which all share, is never told.
@@ -83,11 +88,13 @@ class ComputedStyle final : public ComputedStyleGetters,
 
   ComputedStyle();
   ComputedStyle(const ComputedStyleGetters& builder,
-                scoped_refptr<const ComputedStyle> base_style);
+                scoped_refptr<const ComputedStyle> base_style,
+                size_t rules_hash);
   ~ComputedStyle();
 
   // Null for a style that nothing animates.
   const scoped_refptr<const ComputedStyle> base_style_;
+  const size_t rules_hash_ = 0;
 };
 
 class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
@@ -119,6 +126,8 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
     base_style_ = std::move(base_style);
   }
   const ComputedStyle* BaseStyle() const { return base_style_.get(); }
+
+  void SetRulesHash(size_t rules_hash) { rules_hash_ = rules_hash; }
 
   // The setters that do more than to set one field. A property whose value is
   // auto or a number has a setter for each.
@@ -216,6 +225,7 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
 
  private:
   scoped_refptr<const ComputedStyle> base_style_;
+  size_t rules_hash_ = 0;
 };
 
 }  // namespace mitto

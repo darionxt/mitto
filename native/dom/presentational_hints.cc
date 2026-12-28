@@ -1815,6 +1815,15 @@ bool IsReferenceToElement(std::u16string_view value) {
          value.find(u')') == value.size() - 1;
 }
 
+// Whether both give the same properties the same values.
+bool IsSame(const CssPropertyValueSet& a, const CssPropertyValueSet& b) {
+  return std::ranges::equal(
+      a.Properties(), b.Properties(),
+      [](const CssPropertyValue& one, const CssPropertyValue& other) {
+        return one.name() == other.name() && one == other;
+      });
+}
+
 }  // namespace
 
 bool MayStandForImage(const Element& element,
@@ -1824,7 +1833,13 @@ bool MayStandForImage(const Element& element,
     return false;
   }
   if (name.local_name == u"background") {
-    return element.IsHTMLElement();
+    // HTMLBodyElement, HTMLTableElement and HTMLTablePartElement.
+    static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
+        {u"body", u"col", u"colgroup", u"table", u"tbody", u"td", u"tfoot",
+         u"th", u"thead", u"tr"});
+    return element.IsHTMLElement() &&
+           kNames.contains(element.TagQName().local_name) &&
+           !StripHTMLSpaces(value).empty();
   }
   return (name.local_name == u"cursor" || name.local_name == u"filter" ||
           name.local_name == u"mask") &&
@@ -1856,8 +1871,11 @@ scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
   }
 
   Hints hints(element, mode);
+  bool may_have_image = false;
   for (const Element::Attribute& attribute :
        element.AttributesWithoutUpdate()) {
+    may_have_image = may_have_image ||
+                     MayStandForImage(element, attribute.name, attribute.value);
     if (!attribute.name.namespace_uri) {
       add_hint(hints, attribute.name.local_name, attribute.value);
       continue;
@@ -1880,6 +1898,14 @@ scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
   }
   scoped_refptr<const CssPropertyValueSet> style = hints.Take();
   element.DidReadPresentationalHints(/*has_hints=*/style != nullptr);
+  const scoped_refptr<const CssPropertyValueSet>& last =
+      element.HintsWithImage();
+  if (may_have_image && style && last && IsSame(*style, *last)) {
+    return last;
+  }
+  if (may_have_image || last) {
+    element.SetHintsWithImage(may_have_image ? style : nullptr);
+  }
   return style;
 }
 

@@ -799,7 +799,7 @@ void BoxTree::DidUpdateStyle(Element& element,
   }
   if (style_images_) {
     if (element.BoxStyle() != &style) {
-      AddImages(element, kPseudoIdNone, style);
+      AddImages(element, kPseudoIdNone, element.BoxStyle(), style);
     }
     if (!hides_content) {
       AddImagesOfBackdrop(element, style);
@@ -812,6 +812,7 @@ void BoxTree::DidUpdateStyle(Element& element,
       UpdatePseudoElement(element, style, pseudo_id, !hides_content, reattach);
     }
   }
+  element.GetStyleMarks().has_own_new_style = false;
   // Element::RecalcStyle() comes to UpdateFirstLetterPseudoElement() once the
   // children have their styles, by the boxes that they have. Here that is in
   // the rebuild of the boxes, which this asks for, as the ::first-letter's
@@ -906,7 +907,9 @@ void BoxTree::UpdatePseudoElement(Element& element,
   if (style_images_ && pseudo_id != kPseudoIdBackdrop && pseudo_style &&
       pseudo_style->Display() != EDisplay::kNone &&
       (!pseudo_element || pseudo_element->BoxStyle() != pseudo_style)) {
-    AddImages(element, pseudo_id, *pseudo_style);
+    AddImages(element, pseudo_id,
+              pseudo_element ? pseudo_element->BoxStyle() : nullptr,
+              *pseudo_style);
   }
   if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone() ||
       (pseudo_id == kPseudoIdMarker &&
@@ -1057,7 +1060,23 @@ void BoxTree::LoadFontsIn(LayoutObject& box) {
 
 void BoxTree::AddImages(Element& element,
                         PseudoId pseudo_id,
+                        const ComputedStyle* old_style,
                         const ComputedStyle& style) {
+  if (!style_images_->NamesNew(style)) {
+    return;
+  }
+  // Every style is made anew here for a change that may reach any, such as a
+  // style sheet's in another document, and a url() out of var() or if() is
+  // another one in each, which asks again for an image that failed. Blink makes
+  // only the styles that the change reaches: those with another rule, or with
+  // another style around them. For a change of the element itself it makes that
+  // of the element, and takes those of its pseudo-elements out of a cache.
+  const bool has_own_change =
+      pseudo_id == kPseudoIdNone && element.GetStyleMarks().has_own_new_style;
+  if (old_style && !has_own_change &&
+      old_style->RulesHash() == style.RulesHash() && *old_style == style) {
+    style_images_->KeepImagesOf(*old_style, style);
+  }
   if (style_images_->NamesNew(style)) {
     style_images_->Add(element, pseudo_id, style,
                        ContainerToWaitFor(element, pseudo_id));
@@ -1074,7 +1093,10 @@ void BoxTree::AddImagesOfBackdrop(Element& element,
       style_engine_->EnsurePseudoElementStyle(element, kPseudoIdBackdrop,
                                               /*argument=*/{});
   if (backdrop_style && backdrop_style->Display() != EDisplay::kNone) {
-    AddImages(element, kPseudoIdBackdrop, *backdrop_style);
+    const PseudoElement* const backdrop =
+        element.GetPseudoElement(kPseudoIdBackdrop);
+    AddImages(element, kPseudoIdBackdrop,
+              backdrop ? backdrop->BoxStyle() : nullptr, *backdrop_style);
   }
 }
 

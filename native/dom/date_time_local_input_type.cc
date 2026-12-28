@@ -160,4 +160,15 @@ std::u16string DateTimeLocalInputType::LocalizeValue(
   return localized.empty() ? std::u16string(proposed) : localized;
 }
 
+void DateTimeLocalInputType::SetupLayoutParameters(
+    DateTimeEditElement::LayoutParameters& parameters,
+    const DateComponents& date) const {
+  Locale& locale = Locale::DefaultLocale();
+  parameters.date_time_format = ShouldHaveSecondField(date)
+                                    ? locale.DateTimeFormatWithSeconds()
+                                    : locale.DateTimeFormatWithoutSeconds();
+  parameters.placeholder_for_year =
+      locale.QueryString(Locale::StringId::kPlaceholderForYear);
+}
+
 }  // namespace mitto

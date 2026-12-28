@@ -25,6 +25,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/style/computed_style.h"
@@ -301,6 +302,33 @@ TEST(StyleImagesTest, WaitsForSizesOfNestedContainers) {
     SCOPED_TRACE(id);
     EXPECT_TRUE(images.NamesNew(document.StyleOf(id)));
   }
+}
+
+// Each style that is made has images of its own where var() names them. One
+// like the last gets what that one has asked for, and nothing else.
+TEST(StyleImagesTest, KeepsImagesOfEqualStyle) {
+  const StyledDocument document(
+      u"<style>:root { --a: url(http://a:b:c/); --b: url(#f) }"
+      u" p { background: var(--a), linear-gradient(red, red); cursor: var(--a),"
+      u" auto; filter: var(--b) }</style><p id=e>x</p>");
+  StyleImages& images = document->EnsureStyleImages();
+  const scoped_refptr<const ComputedStyle> first(&document.StyleOf(u"e"));
+  EXPECT_TRUE(images.NamesNew(*first));
+
+  IncrementStyleVersion();
+  const scoped_refptr<const ComputedStyle> second(&document.StyleOf(u"e"));
+  EXPECT_FALSE(first == second);
+  EXPECT_TRUE(*first == *second);
+  images.KeepImagesOf(*first, *second);
+  EXPECT_TRUE(images.NamesNew(*second));
+
+  images.Add(document.ById(u"e"), kPseudoIdNone, *first, /*container=*/nullptr);
+  images.KeepImagesOf(*first, *second);
+  EXPECT_TRUE(images.NamesNew(*second));
+  images.Load();
+  EXPECT_TRUE(images.NamesNew(*second));
+  images.KeepImagesOf(*first, *second);
+  EXPECT_FALSE(images.NamesNew(*second));
 }
 
 // 256 images are enough for a look at which of them are still used. Those that

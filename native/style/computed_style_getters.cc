@@ -865,7 +865,8 @@ mitto::Color ComputedStyleGetters::GetInternalForcedCurrentColor() const {
 }
 
 bool ComputedStyleGetters::DependsOnFontMetrics() const {
-  return HasGlyphRelativeUnits() || GetFontDescription().size_adjust;
+  return HasGlyphRelativeUnits() || CustomStyleCallbackDependsOnFont() ||
+         GetFontDescription().size_adjust;
 }
 
 const CssVariableData* ComputedStyleGetters::GetVariableData(
