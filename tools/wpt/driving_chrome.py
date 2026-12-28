@@ -222,12 +222,13 @@ class ChromeWindow:
             UnsupportedError: One is not of the tests, so what the test sees would be the machine's.
         """
         files: list[str] = []
-        for file in map(Path, answer["files"]):
-            if not file.is_absolute():
+        for named in answer["files"]:
+            if not Path(named).is_absolute():
                 raise ActionError("invalid argument")
-            if not file.resolve().is_relative_to(WPT_ROOT.resolve()):
+            file = Path(named).resolve()
+            if not file.is_relative_to(WPT_ROOT.resolve()):
                 raise UnsupportedError("a file that is not of the tests")
-            files.append(str(file.resolve()))
+            files.append(str(file))
         found = self._evaluate(f"window.__mittoHeldElements[{int(answer['held'])}]", context)
         self._call("DOM.setFileInputFiles", files=files, objectId=found["objectId"])
 

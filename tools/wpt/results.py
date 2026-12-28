@@ -73,8 +73,8 @@ class RunResult:
         harness: testharness.js's status of the harness, "TIMEOUT" when the test reported nothing in time, or "CRASH".
         message: What testharness.js says of an error of the harness, or what the runner says of its own.
         subtests: Each subtest's result, in the order that testharness.js gives.
-        seconds: How long it took in a Page, with the start of its Session, or None if nobody measured it. It takes no
-            part in comparing results.
+        seconds: How long it took in a Page to report, with the start of its Session, or None if it did not or nobody
+            measured it. It takes no part in comparing results.
     """
 
     test: str

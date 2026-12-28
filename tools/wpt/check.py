@@ -162,6 +162,7 @@ def check(
     results = {result.test: result for result in run_tests(tests, jobs, short=short, runner=runner)}
     _, changes = _hold_to_the_list(results, chrome, listed)
     agreed: list[str] = []
+    varying = set[str]()
     if changes:
         again = {difference.test for difference in (*changes.unlisted, *changes.gone)}
         second = run_tests(
@@ -173,25 +174,34 @@ def check(
         )
         in_list = _by_test(listed)
         for result in second:
-            if not _hold_to_the_list({result.test: result}, chrome, in_list.get(result.test, ()))[1]:
-                results[result.test] = result
-                agreed.append(result.test)
+            test, lines = result.test, in_list.get(result.test, ())
+            found, changes = _hold_to_the_list({test: result}, chrome, lines)
+            if found != _hold_to_the_list({test: results[test]}, chrome, lines)[0]:
+                varying.add(test)
+            if not changes:
+                results[test] = result
+                agreed.append(test)
     found, changes = _hold_to_the_list(results, chrome, listed)
     ordered = sorted(results.values(), key=lambda result: result.test)
     unrecorded = [test for test in sorted(results) if test not in chrome]
     now, lines = _by_test(found), _by_test(listed)
     finished = [
-        _what_to_do(result, now.get(result.test, ()), lines.get(result.test, ()))
+        _what_to_do(result, now.get(result.test, ()), lines.get(result.test, ()), varies=result.test in varying)
         for result in ordered
-        if result.test in timeouts and result.reported
+        # One without subtests may be the runner's own error, which says nothing of the list.
+        if result.test in timeouts and result.reported and result.subtests
     ]
     return Check(ordered, found, changes, unrecorded, agreed, finished)
 
 
-def _what_to_do(result: RunResult, found: Sequence[Difference], lines: Sequence[Difference]) -> str:
+def _what_to_do(
+    result: RunResult, found: Sequence[Difference], lines: Sequence[Difference], *, varies: bool = False
+) -> str:
     """Say what to do with the list for a test that it has as TIMEOUT, or that has no line as Chrome runs out of time in it
-    too, and that finished in a Page."""
+    too, and that finished in a Page, with another result each time if it `varies`."""
     after = "" if result.seconds is None else f" in {result.seconds:.0f} s"
+    if varies:
+        return f"{result.test}: finishes{after}, with another result each time: give it a FLAKY line"
     if not lines:
         return f"{result.test}: runs out of time in Chrome, finishes{after} in a Page: give it a line"
     if not found:

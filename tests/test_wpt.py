@@ -1404,17 +1404,23 @@ def test_a_run_with_full_timeouts_finds_a_test_that_no_longer_takes_its_own() ->
 
 def test_a_run_says_what_to_do_with_a_timeout_that_finishes() -> None:
     passes, fails, only_here, still = "a/a.html", "a/b.html", "a/c.html", "a/d.html"
-    recorded = {test: [dataclasses.replace(chrome(*passing("a")), test=test)] for test in (passes, fails, still)}
+    varies, lost = "a/e.html", "a/f.html"
+    in_list = (passes, fails, still, varies, lost)
+    recorded = {test: [dataclasses.replace(chrome(*passing("a")), test=test)] for test in in_list}
     recorded[only_here] = [ChromeResult(only_here, "TIMEOUT")]
-    listed = [Difference(test, None, "OK", "TIMEOUT") for test in (passes, fails, still)]
+    listed = [Difference(test, None, "OK", "TIMEOUT") for test in in_list]
     good = RunResult(passes, "OK", None, passing("a"), seconds=5.8)
+    bad = RunResult(fails, "OK", None, (Subtest("a", "FAIL", "why"),), seconds=7.2)
     results = [
         good,
-        RunResult(fails, "OK", None, (Subtest("a", "FAIL", "why"),), seconds=7.2),
+        bad,
         dataclasses.replace(good, test=only_here, seconds=None),
-        RunResult(still, "TIMEOUT", seconds=10.1),
+        RunResult(still, "TIMEOUT"),
+        RunResult(lost, "ERROR", "the navigation failed: why"),
     ]
-    runner = FakeRunner({result.test: [result, result] for result in results})
+    each = {result.test: [result, result] for result in results}
+    each[varies] = [dataclasses.replace(good, test=varies), dataclasses.replace(bad, test=varies)]
+    runner = FakeRunner(each)
 
     outcome = check([ListedTest(test, False, []) for test in recorded], recorded, listed, 1, runner, full_timeouts=True)
 
@@ -1422,6 +1428,7 @@ def test_a_run_says_what_to_do_with_a_timeout_that_finishes() -> None:
         f"{passes}: listed as a timeout, passes in 6 s: take the line away",
         f"{fails}: listed as a timeout, finishes in 7 s with other differences: write its lines again",
         f"{only_here}: runs out of time in Chrome, finishes in a Page: give it a line",
+        f"{varies}: finishes in 6 s, with another result each time: give it a FLAKY line",
     ]
 
 
