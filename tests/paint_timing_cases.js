@@ -338,7 +338,8 @@
     starts: entries.map((entry) => [
       entry.startTime === (entry.renderTime ?? entry.startTime), entry.startTime === entry.presentationTime,
       entry.paintTime > 0 && entry.paintTime < entry.presentationTime, Math.round(entry.startTime * 1000) % 4000, entry.duration]),
-    loads: entries.map(({ loadTime, paintTime }) => (loadTime === undefined ? null : loadTime && loadTime > 0 && loadTime < paintTime)),
+    // Both are rounded to 0.1 ms, so that they can be equal.
+    loads: entries.map(({ loadTime, paintTime }) => (loadTime === undefined ? null : loadTime && loadTime > 0 && loadTime <= paintTime)),
     at_once: new Set(entries.map((entry) => entry.startTime)).size,
     urls: entries.map(({ url }) => (url ? [url.length, svg(61, 50).startsWith(url)] : url ?? null)),
     by_type: types.map((type) => view.performance.getEntriesByType(type).length),
