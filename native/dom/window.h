@@ -717,6 +717,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // `update` runs where the next frame lays out its documents, also if that is
   // the one that runs now, and never in a window with no frames.
   void RequestLayoutInFrame(base::OnceClosure update);
+  // The same for what goes by a change alone, which asks for no frame while one
+  // is being made.
+  void RequestLayoutForChange(base::OnceClosure update);
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);

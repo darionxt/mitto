@@ -1001,7 +1001,7 @@ void FrameWidget::NotifyPresentationTime(PresentationCallback callback) {
 void FrameWidget::ScheduleVisualUpdate() {
   needs_visual_update_ = true;
   if (AwaitsPresentation()) {
-    top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+    top_->GetPageAnimator().ScheduleVisualUpdate();
   }
 }
 
@@ -1009,7 +1009,7 @@ void FrameWidget::RequestFrameForPresentation() {
   if (!AwaitsPresentation()) {
     return;
   }
-  top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+  top_->GetPageAnimator().ScheduleVisualUpdate();
   if (!observes_style_changes_) {
     observes_style_changes_ = true;
     RunAtNextStyleChange(base::BindOnce(
@@ -1025,6 +1025,7 @@ void FrameWidget::RequestFrameForPresentation() {
 
 void FrameWidget::DidFinishFrame(base::TimeTicks frame_time,
                                  bool needs_commit) {
+  needs_visual_update_ = false;
   if (!AwaitsPresentation()) {
     return;
   }

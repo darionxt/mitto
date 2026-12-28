@@ -98,9 +98,10 @@ _ASK_OTHER_ORIGIN = "await loaded; await pause(800);" + _ASK_FRAME + "return { p
 # Whether the frame after one that paints comes behind a task that was posted before anybody asked for the frame. The one
 # that paints takes longer than from one vsync to the next, so another that nobody asked for would come before the task.
 _NEXT_FRAME = """await settled();
-const next = async (change) => {
+const next = async (change, change_within = () => {}) => {
   add("n", "AAAA"); change();
   await new Promise((resolve) => requestAnimationFrame(() => {
+    change_within();
     for (const end = performance.now() + 40; performance.now() < end;);
     setTimeout(resolve);
   }));
@@ -486,6 +487,22 @@ return [await next(() => {}), await next(() => { inside.style.color = "red"; }),
         _NEXT_FRAME
         + """const orders = [];
 for (let i = 0; i < 4; ++i) orders.push(await next(() => document.body.append(document.createElement("input"))));
+return [...orders, heard.element.length];""",
+    ),
+    "a_task_before_the_next_frame_after_changes_within_one": PaintedPage(
+        _TEXT,
+        _NEXT_FRAME
+        + """const a = document.getElementById("a"); const orders = [];
+for (const change of [() => { a.style.color = a.style.color ? "" : "red"; }, () => add("b", "AAAA"),
+                      () => getSelection().selectAllChildren(a), () => document.body.append(document.createElement("input"))])
+  for (let i = 0; i < 2; ++i) orders.push(await next(() => {}, change));
+return [...orders, heard.element.length];""",
+    ),
+    "a_task_before_the_next_frame_after_new_frames": PaintedPage(
+        _TEXT,
+        _NEXT_FRAME
+        + """const orders = [];
+for (let i = 0; i < 4; ++i) orders.push(await next(() => document.body.append(document.createElement("iframe"))));
 return [...orders, heard.element.length];""",
     ),
     "a_white_page": PaintedPage("<style>body { background: white }</style>"),

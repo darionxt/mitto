@@ -219,10 +219,6 @@ class FrameWidget {
   bool NeedsVisualUpdate() const {
     return needs_visual_update_ && AwaitsPresentation();
   }
-  // The frame that runs now has painted, so what ScheduleVisualUpdate() asked
-  // for is done. In Blink it asks for no frame from within a lifecycle update
-  // that has yet to paint.
-  void DidPaint() { needs_visual_update_ = false; }
   // The frame that began at `frame_time` ends, and has something new to show if
   // `needs_commit`.
   void DidFinishFrame(base::TimeTicks frame_time, bool needs_commit);

@@ -268,6 +268,19 @@ void AnimationFrameController::RequestLayout(base::OnceClosure update) {
   ScheduleAnimationIfNeeded();
 }
 
+void AnimationFrameController::RequestLayoutForChange(
+    base::OnceClosure update) {
+  layout_updates_.push_back(std::move(update));
+  if (lifecycle_updates_deferred_ || frozen_) {
+    return;
+  }
+  if (PageAnimator* const animator = GetPageAnimator()) {
+    animator->ScheduleVisualUpdate();
+    return;
+  }
+  ScheduleAnimationIfNeeded();
+}
+
 void AnimationFrameController::RequestPostLifecycleSteps(
     base::OnceClosure steps) {
   post_lifecycle_steps_.push_back(std::move(steps));

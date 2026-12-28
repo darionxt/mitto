@@ -169,6 +169,10 @@ class AnimationFrameController {
   // `update` lays out the window's document where the next frame lays out
   // each, or the frame that runs now, if it has yet to do so once more.
   void RequestLayout(base::OnceClosure update);
+  // The same for what goes by a change alone, for which
+  // PageAnimator::ScheduleVisualUpdate() asks for the frame.
+  void RequestLayoutForChange(base::OnceClosure update);
+  bool HasLayoutUpdates() const { return !layout_updates_.empty(); }
   // LocalFrameView's post-lifecycle steps, where an intersection observer
   // that delivers in them, as Blink's observer of lazy images does, hears of
   // what came near the viewport: `steps` runs at the end of the next frame,
@@ -200,9 +204,7 @@ class AnimationFrameController {
   void AssumeChangesShown();
   // PaintTiming::NotifyPaintFinished(): a frame has painted the document.
   void NotifyPaintFinished();
-  // The same for the document's PaintTiming, once TakeUnshownChange() has been
-  // called for every document of the page, so that what waits for the display
-  // has no other frame come.
+  // The same for the document's PaintTiming.
   void MarkPaintTiming();
 
   // Whether Chrome would have had a frame of the window's document by now: its

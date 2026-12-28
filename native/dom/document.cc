@@ -96,6 +96,7 @@
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/no_destructor.h"
@@ -2483,16 +2484,22 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
       layout_reasons_.Has(reason)) {
     return;
   }
-  const bool is_requested = !layout_reasons_.empty();
-  layout_reasons_.Put(reason);
-  if (!is_requested) {
-    window_->RequestLayoutInFrame(base::BindOnce(
+  base::OnceClosure update = base::DoNothing();
+  if (layout_reasons_.empty()) {
+    update = base::BindOnce(
         [](const cppgc::WeakPersistent<Document>& document) {
           if (document) {
             document->UpdateLayoutInFrame();
           }
         },
-        cppgc::WeakPersistent<Document>(this)));
+        cppgc::WeakPersistent<Document>(this));
+  }
+  layout_reasons_.Put(reason);
+  if (reason == LayoutReason::kPaintTiming) {
+    window_->RequestLayoutForChange(std::move(update));
+  } else {
+    // Also if there is one for another reason, which may have asked for none.
+    window_->RequestLayoutInFrame(std::move(update));
   }
 }
 

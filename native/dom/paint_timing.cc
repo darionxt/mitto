@@ -581,7 +581,7 @@ uint32_t PaintTiming::NoteNewContent() {
       RequestLook();
     } else if (Window* const window = document_->DefaultView()) {
       // A frame with nothing to do, for its times.
-      window->RequestLayoutInFrame(base::DoNothing());
+      window->RequestLayoutForChange(base::DoNothing());
     }
   }
   return next_frame_;
