@@ -220,8 +220,10 @@
 #include "mitto/style/computed_value_layout.h"
 #include "mitto/style/content_data.h"
 #include "mitto/style/counter_style_map.h"
+#include "mitto/style/fill_layers.h"
 #include "mitto/style/list_style_type_data.h"
 #include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_color.h"
 #include "mitto/style/style_tree_id.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
@@ -252,6 +254,26 @@ bool WillReattachChildLayoutObject(const Element& parent) {
     }
   }
   return false;
+}
+
+// What the viewport takes of the root element's background, or of the body's.
+FillLayers BackgroundLayersForViewport(FillLayers layers) {
+  for (FillLayer& layer : layers.MutableLayers()) {
+    // Only the values count, and not which of them a page gave.
+    layer.set_properties = FillLayer::Properties::All();
+    // http://www.w3.org/TR/css3-background/#root-background
+    // The root element background always have painting area of the whole
+    // canvas.
+    layer.clip = CssValueId::kBorderBox;
+    layer.clips_to_text_too = false;
+    // The root element doesn't scroll. It always propagates its layout overflow
+    // to the viewport. Positioning background against either box is equivalent
+    // to positioning against the scrolled box of the viewport.
+    if (layer.attachment == CssValueId::kScroll) {
+      layer.attachment = CssValueId::kLocal;
+    }
+  }
+  return layers;
 }
 
 // StyleResolver::StyleForViewport(), before the document's elements have a say
@@ -1321,7 +1343,10 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   LayoutObject& box = *element.GetLayoutObject();
   scoped_refptr<const ComputedStyle> layout_style;
   if (&element == document_->DocumentElement()) {
-    if (old_style == style && body_of_root_ == document_->FirstBodyElement()) {
+    if (old_style == style &&
+        old_style.HasPseudoElementStyle(kPseudoIdScrollbar) ==
+            style.HasPseudoElementStyle(kPseudoIdScrollbar) &&
+        body_of_root_ == document_->FirstBodyElement()) {
       // Blink does not come here, so what the body or the root has got since
       // does not count.
       return;
@@ -1454,6 +1479,10 @@ void BoxTree::PropagateStyleToViewport() {
       body_style && from_root.IsOverflowVisibleAlongBothAxes() ? *body_style
                                                                : from_root;
 
+  // A root element without a background takes that of the body.
+  const ComputedStyle& background_style =
+      body_style && !from_root.HasBackground() ? *body_style : from_root;
+
   ComputedStyleBuilder builder(view_->Style());
   builder.SetWritingMode(direction_style.GetWritingMode());
   builder.SetDirection(direction_style.Direction());
@@ -1470,6 +1499,7 @@ void BoxTree::PropagateStyleToViewport() {
                                 : overflow_style.OverflowAnchor());
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
+  builder.SetScrollbarColor(from_root.ScrollbarColor());
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
@@ -1479,10 +1509,42 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
   builder.SetScrollPaddingLeft(from_root.ScrollPaddingLeft());
+  // No layout reads the rest. But a viewport that gets another style also asks
+  // again how thick ::-webkit-scrollbar wants its scrollbars.
+  builder.SetBackgroundColor(StyleColor(
+      background_style.ResolvedColor(background_style.BackgroundColor())));
+  builder.SetBackgroundLayers(
+      BackgroundLayersForViewport(background_style.BackgroundLayers()));
+  builder.SetImageRendering(background_style.ImageRendering());
+  builder.SetColor(StyleColor(from_root.GetCurrentColor()));
+  builder.SetEffectiveTouchAction(from_root.GetTouchAction());
+  builder.SetDarkColorScheme(from_root.DarkColorScheme());
+  builder.SetColorSchemeForced(from_root.ColorSchemeForced());
+  builder.SetColorSchemeFlagsIsNormal(from_root.ColorSchemeFlagsIsNormal());
+  builder.SetForcedColorAdjust(from_root.ForcedColorAdjust());
+  builder.SetScrollAxisLock(from_root.ScrollAxisLock());
   // StyleResolver::StyleForViewport(), from the initial style of an element.
   builder.SetUserModify(document_->InDesignMode() ? EUserModify::kReadWrite
                                                   : EUserModify::kReadOnly);
-  view_->SetStyle(builder.BuildStyle());
+  scoped_refptr<const ComputedStyle> style = builder.BuildStyle();
+  const ComputedStyle& old_style = view_->Style();
+  const bool is_equal = *style == old_style;
+  // Two styles are equal whatever their color schemes are.
+  const bool has_same_color_scheme =
+      style->DarkColorScheme() == old_style.DarkColorScheme() &&
+      style->ColorSchemeForced() == old_style.ColorSchemeForced() &&
+      style->ColorSchemeFlagsIsNormal() == old_style.ColorSchemeFlagsIsNormal();
+  if (!is_equal || !has_same_color_scheme) {
+    view_->SetStyle(std::move(style));
+  }
+  // Without a change, only the element whose overflow the viewport has makes
+  // Blink ask for the scrollbars again. In forced colors mode Blink always
+  // finds one, as it compares the color of the root element's text with that of
+  // text without a contrast theme.
+  if (is_equal && (!has_same_color_scheme || from_root.InForcedColorsMode() ||
+                   (root && overflow_style.HasCustomScrollbarStyle()))) {
+    view_->ReapplyStyle();
+  }
 }
 
 bool BoxTree::ForbidsScrollbars() const {

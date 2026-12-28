@@ -406,6 +406,40 @@ bool MatchesOnlyIfAskedFor(PseudoId pseudo_id) {
   }
 }
 
+// CheckScrollbarPseudoClass() for the whole scrollbar, which :start and its kin
+// never match, as they are about its buttons and its track.
+bool MatchesScrollbar(const CssSimpleSelector& simple,
+                      const ScrollbarState& scrollbar) {
+  if (simple.match != Match::kPseudoClass) {
+    return false;
+  }
+  switch (simple.pseudo_type) {
+    case Pseudo::kNot:
+      return std::ranges::none_of(
+          simple.selector_list->complexes,
+          [&scrollbar](const CssComplexSelector& complex) {
+            return complex.compounds.size() == 1 &&
+                   std::ranges::all_of(
+                       complex.compounds.front().simples,
+                       [&scrollbar](const CssSimpleSelector& nested) {
+                         return MatchesScrollbar(nested, scrollbar);
+                       });
+          });
+    case Pseudo::kEnabled:
+      return scrollbar.is_enabled;
+    case Pseudo::kDisabled:
+      return !scrollbar.is_enabled;
+    case Pseudo::kHorizontal:
+      return scrollbar.is_horizontal;
+    case Pseudo::kVertical:
+      return !scrollbar.is_horizontal;
+    case Pseudo::kCornerPresent:
+      return scrollbar.is_corner_visible;
+    default:
+      return false;
+  }
+}
+
 // FrameSelection::FrameIsFocusedAndActive() of the frame that shows the
 // element's document: the page is active, so whether that frame has the
 // focus, which the top-level one has until something moves it.
@@ -747,7 +781,9 @@ SelectorChecker::MatchStatus SelectorChecker::MatchTarget(
   for (size_t i = 0; i < simples.size(); ++i) {
     const CssSimpleSelector& simple = simples[i];
     if (simple.match != Match::kPseudoElement) {
-      if (!MatchesSimple(simple, simple_context)) {
+      if (named && target.scrollbar
+              ? !MatchesScrollbar(simple, *target.scrollbar)
+              : !MatchesSimple(simple, simple_context)) {
         return MatchStatus::kFailsLocally;
       }
       continue;

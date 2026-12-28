@@ -362,6 +362,11 @@ bool FillLayers::HasUrlImage() const {
   });
 }
 
+bool FillLayers::HasImage() const {
+  return std::ranges::any_of(
+      layers_, [](const FillLayer& layer) { return !!layer.image; });
+}
+
 // static
 FillLayer FillLayers::InitialLayer(Type type) {
   FillLayer layer(type == Type::kBackground ? CssValueId::kPaddingBox

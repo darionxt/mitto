@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "base/containers/enum_set.h"
+#include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/style/length.h"
@@ -133,6 +134,7 @@ class FillLayers {
 
   // From the one on top. There is one at least.
   const std::vector<FillLayer>& Layers() const { return layers_; }
+  base::span<FillLayer> MutableLayers() { return layers_; }
 
   void SetInitial(FillLayer::Property property);
   // Leaves no layer an image.
@@ -149,6 +151,8 @@ class FillLayers {
 
   // Whether the image of some layer is a url().
   bool HasUrlImage() const;
+  // Whether some layer has an image.
+  bool HasImage() const;
 
  private:
   static FillLayer InitialLayer(Type type);

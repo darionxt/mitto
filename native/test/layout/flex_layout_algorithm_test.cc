@@ -186,8 +186,9 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsRowWrapOrtho) {
 
 // An item whose scrollbar comes with its layout is laid out again, and the
 // scrollbar goes once the content fits. Blink's test makes the scrollbar 10px
-// wide with ::-webkit-scrollbar, which changes nothing here, and checks only
-// that the layouts end. Here it is 15px wide, as Chrome's are on Windows.
+// wide with ::-webkit-scrollbar, for which these boxes have no rules, and
+// checks only that the layouts end. Here it is 15px wide, as Chrome's are on
+// Windows.
 TEST(FlexLayoutAlgorithmTest, DevtoolsAutoScrollbar) {
   BoxTreeForTest tree;
   LayoutBox* const flexbox =

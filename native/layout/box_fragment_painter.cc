@@ -351,8 +351,7 @@ bool CanResize(const LayoutBox& box) {
 }
 
 // The overflow controls of PaintLayerScrollableArea, in the border box of
-// `box`, of `border_box_size`. Scrollbars here never overlay the content, nor
-// are they custom.
+// `box`, of `border_box_size`. Scrollbars here never overlay the content.
 class OverflowControls {
   CPPGC_STACK_ALLOCATED();
 
