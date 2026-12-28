@@ -278,7 +278,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void SetChosenFallback(Element& element,
                          const PositionTryFallbacks& fallbacks,
                          std::optional<size_t> index);
-  // The same for the scroll offsets that the layout has used, or null for none.
+  // The same for the scroll offsets that the layout has used, or null for none,
+  // which counts only for an element that has OutOfFlowData.
   void SetUsedScrollOffsets(
       Element& element,
       const OutOfFlowData::RememberedScrollOffsets* offsets);
