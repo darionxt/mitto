@@ -562,6 +562,11 @@ def test_calls_of_one_step_share_the_mouse_and_one_of_several_has_it_alone() -> 
     def begun() -> list[int]:
         return [index for index, call in enumerate(calls) if turns.has_come(call)]
 
+    # The second may not overtake the first on the way to the Page.
+    assert begun() == [0]
+    assert turns.send(calls[0], lambda: 7) == 7
+    assert begun() == [0, 1]
+    turns.send(calls[1], lambda: 8)
     assert begun() == [0, 1]
     turns.leave(calls[1])
     assert begun() == [0]

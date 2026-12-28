@@ -21,6 +21,7 @@ from collections.abc import (
     Awaitable,
     Buffer,
     Callable,
+    Coroutine,
     Iterable,
     Iterator,
     Mapping,
@@ -907,7 +908,7 @@ class AsyncPage:
         """
         steps = self._typist.perform(sources, self._scale)
         answer: object = None
-        async with self._using_hands(timeout, OWN_WINDOW, alone=True):
+        async with self._using_hands(timeout, OWN_WINDOW, alone=True) as result_of:
             while True:
                 try:
                     step = steps.send(answer)
@@ -917,7 +918,7 @@ class AsyncPage:
                     start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
                 else:
                     start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
-                answer = outcome_of(await self._result(start))
+                answer = outcome_of(await result_of(start))
 
     async def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""
@@ -926,22 +927,24 @@ class AsyncPage:
 
     async def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
         """Play the samples of an input in `window`, and return once it has ended."""
-        async with self._using_hands(timeout, window, alone=False):
-            outcome_of(await self._result(functools.partial(self._native.play_input, samples, window, after=after)))
+        async with self._using_hands(timeout, window, alone=False) as result_of:
+            outcome_of(await result_of(functools.partial(self._native.play_input, samples, window, after=after)))
 
     async def _carry_out(self, gesture: Gesture, timeout: float | None, window: int = OWN_WINDOW) -> None:
         """Carry out the steps of `gesture` in `window`, one after the other, and return once the last has its result."""
         answer: PageLocated | PageInputPlayed | None = None
-        async with self._using_hands(timeout, window, alone=True):
+        async with self._using_hands(timeout, window, alone=True) as result_of:
             while True:
                 try:
                     step = next(gesture) if answer is None else gesture.send(answer)
                 except StopIteration:
                     return
-                answer = step_result(await self._result(functools.partial(start_step, self._native, step, window)))
+                answer = step_result(await result_of(functools.partial(start_step, self._native, step, window)))
 
     @asynccontextmanager
-    async def _using_hands(self, timeout: float | None, window: int, *, alone: bool) -> AsyncGenerator[None]:
+    async def _using_hands(
+        self, timeout: float | None, window: int, *, alone: bool
+    ) -> AsyncGenerator[Callable[[Callable[[], int]], Coroutine[Any, Any, CallResult]]]:
         """Have the mouse and the keyboard for a call for `window`, as Page._using_hands() does.
 
         Raises:
@@ -956,10 +959,18 @@ class AsyncPage:
         def has_come() -> bool | None:
             return self._turns.has_come(turn) or self._record.has_closed(window) or None
 
+        def send(start: Callable[[], int]) -> int:
+            call = self._turns.send(turn, start)
+            self._events.wake(self._native.identity)
+            return call
+
+        def result_of(start: Callable[[], int]) -> Coroutine[Any, Any, CallResult]:
+            return self._result(functools.partial(send, start))
+
         try:
             async with asyncio.timeout(seconds):
                 await self._wait_until(has_come)
-                yield
+                yield result_of
         except TimeoutError:
             assert seconds is not None
             raise PageTimeoutError(seconds, what=INPUT_END) from None

@@ -404,22 +404,24 @@ class PageRecord:
         return popup.load_outcome() or self.ended or popup.closed
 
 
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(slots=True, eq=False)
 class InputTurn:
     """What stands for a call that uses the mouse or the keyboard.
 
     Attributes:
         alone: Whether the call has several steps, each of which counts on what the one before has seen.
+        has_sent: Whether the Page has got a step of it.
     """
 
     alone: bool
+    has_sent: bool = False
 
 
 class InputTurns:
     """The calls that use a Page's mouse and keyboard, of which it has one each for all its windows, in their order.
 
-    Those of one step share them, as the Page plays what comes to it in order, also while a script holds its main thread.
-    One of several steps has them alone. This neither waits nor locks.
+    Those of one step share them, as the Page plays what comes to it in order, also while a script holds its main thread:
+    each begins once those before it have sent theirs. One of several steps has them alone. This neither waits nor locks.
     """
 
     def __init__(self) -> None:
@@ -431,6 +433,12 @@ class InputTurns:
         self._turns.append(turn)
         return turn
 
+    def send(self, turn: InputTurn, start: Callable[[], int]) -> int:
+        """Send a step of a call with `start`, and return its number. Another call may begin after it."""
+        call = start()
+        turn.has_sent = True
+        return call
+
     def leave(self, turn: InputTurn) -> None:
         """Forget a call that has ended, or that waits no longer."""
         self._turns.remove(turn)
@@ -440,7 +448,7 @@ class InputTurns:
         for other in self._turns:
             if other is turn:
                 return True
-            if other.alone or turn.alone:
+            if other.alone or turn.alone or not other.has_sent:
                 return False
         return False
 
@@ -1365,8 +1373,14 @@ class Page:
             assert seconds is not None
             return PageTimeoutError(seconds, what=INPUT_END)
 
+        def send(start: Callable[[], int]) -> int:
+            # _result_by() has the lock.
+            call = self._turns.send(turn, start)
+            self._event_taken.notify_all()
+            return call
+
         def result_of(start: Callable[[], int]) -> CallResult:
-            result = self._result_by(deadline, start)
+            result = self._result_by(deadline, functools.partial(send, start))
             if result is None:
                 raise timed_out()
             return result
