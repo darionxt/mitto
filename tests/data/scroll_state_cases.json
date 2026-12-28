@@ -373,6 +373,40 @@
     "any bottom right block-end inline-end x y block inline, none",
     "any top bottom right block-start block-end inline-end x y block inline, any bottom block-end y block"
    ]
+  },
+  "the first read": {
+   "of an element": [
+    "1",
+    "1",
+    "1",
+    "1",
+    "1",
+    "1"
+   ],
+   "of an element, after a change": [
+    "1",
+    "1",
+    "1",
+    "1",
+    "1",
+    "1"
+   ],
+   "of a pseudo-element without a box": [
+    "none",
+    "none",
+    "none",
+    "1",
+    "1",
+    "1"
+   ],
+   "of a pseudo-element without a box, after a change": [
+    "none",
+    "none",
+    "none",
+    "1",
+    "1",
+    "1"
+   ]
   }
  },
  "scales": {

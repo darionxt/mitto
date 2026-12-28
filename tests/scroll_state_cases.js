@@ -415,7 +415,22 @@
       return [...values, now()];
     }));
 
-  // In a frame of 200 by 200.
+  // The value of `f` for a frame of 200 by 200 with `markup`, once it has been shown.
+  const inFrame = async (markup, f) => {
+    const element = document.createElement("iframe");
+    element.style.cssText = "width: 200px; height: 200px; border: 0";
+    element.srcdoc = markup;
+    const loaded = new Promise((resolve) => { element.onload = resolve; });
+    document.body.append(element);
+    try {
+      await loaded;
+      await wholeFrame();
+      return await f(element.contentWindow, element.contentDocument);
+    } finally {
+      element.remove();
+    }
+  };
+
   await run("the viewport", () =>
     entriesOf({
       "the root element": ["viewport", "html { container-type: scroll-state; overflow: hidden }"],
@@ -424,26 +439,38 @@
         ["viewport", "body { container-type: scroll-state; overflow: hidden }"],
       "a body that scrolls itself":
         ["body", "html { overflow: hidden } body { container-type: scroll-state; overflow: hidden; height: 100px }"],
-    }, async ([scroller, style, doctype = "<!doctype html>"]) => {
-      const element = document.createElement("iframe");
-      element.style.cssText = "width: 200px; height: 200px; border: 0";
-      element.srcdoc = `${doctype}<style>${RULES} body { margin: 0 } ${style}</style><body><em></em>${WIDE}`;
-      const loaded = new Promise((resolve) => { element.onload = resolve; });
-      document.body.append(element);
-      try {
-        await loaded;
-        await wholeFrame();
-        const view = element.contentWindow;
-        const now = () => ["scrollable", "scrolled"].map((feature) =>
-          read(view.document.querySelector("em"), feature)).join(", ");
-        const values = [now()];
-        (scroller === "viewport" ? view : view.document.body).scrollBy(0, 60);
-        await wholeFrame();
-        return [...values, now()];
-      } finally {
-        element.remove();
-      }
-    }));
+    }, ([scroller, style, doctype = "<!doctype html>"]) =>
+      inFrame(`${doctype}<style>${RULES} body { margin: 0 } ${style}</style><body><em></em>${WIDE}`,
+        async (view, { body }) => {
+          const now = () => ["scrollable", "scrolled"].map((feature) => read(body.querySelector("em"), feature))
+            .join(", ");
+          const values = [now()];
+          (scroller === "viewport" ? view : body).scrollBy(0, 60);
+          await wholeFrame();
+          return [...values, now()];
+        })));
+
+  // Nothing has asked for a style of the document before. A frame has what it shows, and only that.
+  await run("the first read", () =>
+    entriesOf({
+      "of an element": ["", ""],
+      "of an element, after a change": ["", "change"],
+      "of a pseudo-element without a box": ["::before", ""],
+      "of a pseudo-element without a box, after a change": ["::before", "change"],
+    }, ([pseudo, change]) =>
+      inFrame(`<!doctype html><style>@container scroll-state(scrollable) { em${pseudo} { --a: 1 } }</style>
+        <div style="container-type: scroll-state; ${S}"><em></em>${WIDE}</div>`, async (view, { body }) => {
+        const now = () => view.getComputedStyle(body.querySelector("em"), pseudo).getPropertyValue("--a") || "none";
+        if (change) body.style.color = "red";
+        const values = [now(), now()];
+        for (const color of ["green", "blue"]) {
+          body.style.color = color;
+          values.push(now());
+          await wholeFrame();
+          values.push(now());
+        }
+        return values;
+      })));
 
   return JSON.stringify(cases);
 })()

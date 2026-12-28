@@ -240,7 +240,8 @@ enum class LayoutReason {
   // start at something, which each layout may do.
   kScrollSnapping,
   // Something goes by a state of the boxes that each frame finds after its
-  // layout, such as how far the scrollers around an anchor are scrolled.
+  // layout, such as how far the scrollers around an anchor are scrolled, or
+  // some CSS may have it do so.
   kPostLayoutSnapshots,
   // Something is scrolled, which goes back once its content reaches less far.
   kScrollOffsets,
@@ -854,10 +855,7 @@ class Document : public Node {
   bool UpdatePositionFallbacksInFrame();
   // LocalFrame::AddPostLayoutSnapshotClient(): each frame that lays the boxes
   // out has `client` take its snapshot from now on.
-  // With `catches_up`, a read before that has it catch up with the last frame,
-  // which it doesn't if only a scroll since then has brought it.
-  void AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client,
-                                   bool catches_up = true);
+  void AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client);
   void RemovePostLayoutSnapshotClient(const PostLayoutSnapshotClient& client);
   // LocalFrame::UpdatePostLayoutSnapshotClients(): in a frame, after
   // RequestLayoutInFrame()'s update. Gives whether that asks for another style
@@ -908,6 +906,12 @@ class Document : public Node {
   base::RepeatingClosure ScrollSnappingCallback();
   // Whether there was some yet. Until then no layout snaps.
   bool MayScrollSnap() const { return may_scroll_snap_; }
+  // Some CSS asks for the scroll-state() of containers, so that from now on
+  // each frame lays out what a change before it has left, as Blink's do. That
+  // may be while text is parsed.
+  void DidNameScrollState();
+  // The same for a parser.
+  base::RepeatingClosure ScrollStateCallback();
   // Whether some box has, or had, a `scroll-initial-target`, so that a scroll
   // container has to look for one in it.
   bool MayHaveScrollInitialTarget() const {
@@ -2340,6 +2344,7 @@ class Document : public Node {
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
   bool may_scroll_snap_ = false;
+  bool names_scroll_state_ = false;
   bool may_have_scroll_initial_target_ = false;
   bool rendering_has_begun_ = false;
   // Whether one of its trees has had a style sheet or an element for one.
@@ -2366,10 +2371,8 @@ class Document : public Node {
   // changed since: each of Chrome's frames takes one, so the next one here does
   // too, but none comes for this alone.
   bool may_have_other_snapshots_ = false;
-  // Since the last snapshots: whether the styles that a frame would make have
-  // brought another client, and whether the boxes have been laid out outside a
-  // frame.
-  bool has_new_snapshot_clients_ = false;
+  // Whether the boxes have been laid out outside a frame since the last
+  // snapshots.
   bool has_laid_out_since_catch_up_ = false;
   // Whether CatchUpWithLastFrame() runs.
   bool is_catching_up_ = false;

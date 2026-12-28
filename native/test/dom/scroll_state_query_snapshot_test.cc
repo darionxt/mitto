@@ -79,7 +79,25 @@ TEST(ScrollStateQuerySnapshotTest, OnceForEachFrame) {
   }
 }
 
-// The same if the first to ask for the styles is a script, after a frame.
+// The frame takes one before any script asks for a style, which counts whatever
+// changes until then.
+TEST(ScrollStateQuerySnapshotTest, FrameBeforeTheFirstRead) {
+  ShownDocument document(WithContainer(kFitsWhileItScrolls));
+  // The parser's call, which here came before the document had its window.
+  (*document).DidNameScrollState();
+  EXPECT_TRUE(WaitsForSnapshots(document));
+  document.RunFrame();
+  EXPECT_FALSE(WaitsForSnapshots(document));
+  EXPECT_TRUE(document.ById(u"s").GetScrollStateQuerySnapshot());
+  document.SetStyle(u"y", u"color: red");
+  EXPECT_TRUE(WaitsForSnapshots(document));
+  EXPECT_EQ(document.TopOf(u"y"), 50);
+  EXPECT_EQ(document.TopOf(u"y"), 50);
+  document.RunFrame();
+  EXPECT_EQ(document.TopOf(u"y"), 200);
+}
+
+// The same if a frame has left the first layout to a script.
 TEST(ScrollStateQuerySnapshotTest, OnceForTheLastFrame) {
   ShownDocument document(WithContainer(kFitsWhileItScrolls));
   document.RunFrame();
@@ -109,6 +127,7 @@ TEST(ScrollStateQuerySnapshotTest, StyleThatAScriptReads) {
   EXPECT_EQ(ZIndexOf(document, u"y"), 0);
 
   ShownDocument other(WithContainer(kRules));
+  (*other).DidNameScrollState();
   other.RunFrame();
   EXPECT_EQ(ZIndexOf(other, u"x"), 1);
   AreaOf(other, u"s")

@@ -2940,15 +2940,13 @@ const ComputedStyle* Element::EnsureComputedStyle(
   }
   StyleEngine& engine = *document.GetStyleEngine();
   const bool was_affected_by_layout = engine.StyleAffectedByLayout();
-  const bool asked_for_scroll_state = engine.AsksForScrollState();
   const ComputedStyle* const pseudo_style =
       engine.EnsurePseudoElementStyle(*this, pseudo_id, argument);
-  if (was_affected_by_layout == engine.StyleAffectedByLayout() &&
-      asked_for_scroll_state == engine.AsksForScrollState()) {
+  if (was_affected_by_layout == engine.StyleAffectedByLayout()) {
     return pseudo_style;
   }
-  // The first style of the document that goes by the size or the scroll state
-  // of a container, which a layout has to tell.
+  // The first style of the document that goes by the size of a container, which
+  // a layout has to tell.
   document.UpdateStyleAndLayoutTreeForElement(*this, pseudo_id, argument);
   return GetComputedStyleOrEnsured()
              ? engine.EnsurePseudoElementStyle(*this, pseudo_id, argument)

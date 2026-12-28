@@ -1017,13 +1017,11 @@ ContainerEdges ScrollableArea::ScrollableEdges() const {
       .vertical = edges(scroll_offset_.y(), min_offset.y(), max_offset.y())};
 }
 
-SnappedQueryScrollSnapshot& ScrollableArea::EnsureSnappedQueryScrollSnapshot(
-    bool catches_up) {
+SnappedQueryScrollSnapshot& ScrollableArea::EnsureSnappedQueryScrollSnapshot() {
   if (!snapped_query_snapshot_) {
     snapped_query_snapshot_ =
         bindings::MakeGarbageCollected<SnappedQueryScrollSnapshot>(*this);
-    box_->GetDocument().AddPostLayoutSnapshotClient(*snapped_query_snapshot_,
-                                                    catches_up);
+    box_->GetDocument().AddPostLayoutSnapshotClient(*snapped_query_snapshot_);
   }
   return *snapped_query_snapshot_;
 }
@@ -1031,12 +1029,16 @@ SnappedQueryScrollSnapshot& ScrollableArea::EnsureSnappedQueryScrollSnapshot(
 void ScrollableArea::CreateSnappedQueryScrollSnapshotIfNeeded(
     const TargetSnapAreaIds& target_ids) {
   for (const SnapAreaId id : {target_ids.x, target_ids.y}) {
+    if (snapped_query_snapshot_) {
+      return;
+    }
     const Element* const target = snap_container_->AreaElement(id);
     const ScrollStateQuerySnapshot* const queries =
         target ? target->GetScrollStateQuerySnapshot() : nullptr;
     if (queries && queries->DependsOnSnapped()) {
-      // After a layout, DidLayout() has a read catch up as well.
-      EnsureSnappedQueryScrollSnapshot(/*catches_up=*/false);
+      EnsureSnappedQueryScrollSnapshot();
+      // The scroll came before it, so it waits for a frame only now.
+      box_->GetDocument().DidScroll();
     }
   }
 }

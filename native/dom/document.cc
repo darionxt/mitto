@@ -2312,8 +2312,7 @@ void Document::CatchUpWithLastFrame() {
     return;
   }
   const bool awaits_snapshots =
-      (std::exchange(has_laid_out_since_catch_up_, false) ||
-       has_new_snapshot_clients_) &&
+      std::exchange(has_laid_out_since_catch_up_, false) &&
       !post_layout_snapshot_clients_.empty();
   if (!awaits_snapshots && !box_tree_->HasNewScrollOffsets() &&
       !layout_reasons_.Has(LayoutReason::kPositionFallbacks)) {
@@ -2347,7 +2346,6 @@ void Document::CatchUpWithLastFrame() {
     }
   }
   // What came with that waits for the next frame.
-  has_new_snapshot_clients_ = false;
   has_laid_out_since_catch_up_ = false;
 }
 
@@ -2625,7 +2623,7 @@ void Document::UpdateLayoutInFrame() {
     // which can be in `em`.
     UpdateStyleAndLayout();
   }
-  if (!post_layout_snapshot_clients_.empty()) {
+  if (names_scroll_state_ || !post_layout_snapshot_clients_.empty()) {
     updates_post_layout_snapshots_ = true;
     // As Chrome lays out each frame, one after a change sees it.
     RequestLayoutAtNextChange(LayoutReason::kPostLayoutSnapshots);
@@ -2712,16 +2710,9 @@ bool Document::UpdatePositionFallbacksInFrame() {
 }
 
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
-void Document::AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client,
-                                           bool catches_up) {
+void Document::AddPostLayoutSnapshotClient(PostLayoutSnapshotClient& client) {
   post_layout_snapshot_clients_.PushBackInPlaceOfGone(&client);
   may_have_other_snapshots_ = true;
-  if (catches_up) {
-    has_new_snapshot_clients_ = true;
-  } else {
-    // The scroll came before it, so it waits for a frame only now.
-    DidScroll();
-  }
 }
 
 void Document::RemovePostLayoutSnapshotClient(
@@ -2734,7 +2725,6 @@ void Document::RemovePostLayoutSnapshotClient(
 
 bool Document::UpdatePostLayoutSnapshots() {
   has_scrolled_since_snapshots_ = false;
-  has_new_snapshot_clients_ = false;
   bool is_invalidated = false;
   // Those that are there now, as one may make the boxes of another go.
   for (const cppgc::Member<PostLayoutSnapshotClient>& client :
@@ -2775,7 +2765,6 @@ bool Document::UpdatePostLayoutSnapshotsInFrame() {
 
 void Document::ScheduleNextPostLayoutSnapshots() {
   if (std::exchange(updates_post_layout_snapshots_, false)) {
-    has_new_snapshot_clients_ = false;
     RequestNextPostLayoutSnapshots();
   }
 }
@@ -2919,6 +2908,21 @@ base::RepeatingClosure Document::ScrollSnappingCallback() {
       [](const cppgc::WeakPersistent<Document>& document) {
         if (document) {
           document->DidNameScrollSnapping();
+        }
+      },
+      cppgc::WeakPersistent<Document>(this));
+}
+
+void Document::DidNameScrollState() {
+  names_scroll_state_ = true;
+  RequestLayoutInFrame(LayoutReason::kPostLayoutSnapshots);
+}
+
+base::RepeatingClosure Document::ScrollStateCallback() {
+  return base::BindRepeating(
+      [](const cppgc::WeakPersistent<Document>& document) {
+        if (document) {
+          document->DidNameScrollState();
         }
       },
       cppgc::WeakPersistent<Document>(this));
@@ -3265,24 +3269,10 @@ void Document::UpdateStyleAndLayoutTreeForElement(
     box_tree_->UpdateStylesInHiddenContent(element);
     animation_update.Apply();
   }
-  const bool asked_for_scroll_state = engine.AsksForScrollState();
-  if (asked_for_scroll_state && HasStateOfLastFrame()) {
+  if (engine.AsksForScrollState() && HasStateOfLastFrame()) {
     UpdateStyleAndLayout();
   }
-  const bool had_new_snapshot_clients = has_new_snapshot_clients_;
   engine.EnsureComputedStyle(element);
-  if (const ComputedStyle* const style =
-          element.ComputedStyleOf(engine.Version());
-      asked_for_scroll_state || (style && style->IsEnsuredInDisplayNone())) {
-    // No frame gives hidden content a style, so none has seen what this one
-    // asks for.
-    has_new_snapshot_clients_ = had_new_snapshot_clients;
-  }
-  if (!asked_for_scroll_state && engine.AsksForScrollState() &&
-      HasStateOfLastFrame()) {
-    UpdateStyleAndLayout();
-    engine.EnsureComputedStyle(element);
-  }
   // Blink brings every style up to date here if that of the element, or of one
   // around it, is out of date, and so loads the images and the fonts before
   // whatever its caller, a script, asks for next. It lays out only as told

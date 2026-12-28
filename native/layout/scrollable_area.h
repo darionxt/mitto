@@ -430,8 +430,7 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   SnappedQueryScrollSnapshot* GetSnappedQueryScrollSnapshot() const {
     return snapped_query_snapshot_.Get();
   }
-  SnappedQueryScrollSnapshot& EnsureSnappedQueryScrollSnapshot(
-      bool catches_up = true);
+  SnappedQueryScrollSnapshot& EnsureSnappedQueryScrollSnapshot();
 
   // ApplyScrollStart(), with the target that the box starts at. Does nothing
   // once something has scrolled the box.
