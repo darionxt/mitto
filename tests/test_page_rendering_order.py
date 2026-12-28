@@ -317,19 +317,29 @@ def test_a_pages_documents_run_their_frames_as_chrome_does(
         assert page.uncaught_errors == []
 
 
+# Whether the first frame has the time of a refresh of the display from before the page asked for it at its load event, or
+# null if it came before that. `pagereveal` comes in the first frame.
+FIRST_FRAME_PAGE = (
+    "<!doctype html><script>let revealed = false; addEventListener('pagereveal', () => { revealed = true; });"
+    "window.done = new Promise((resolve) => addEventListener('load', () => {"
+    " if (revealed) { resolve(null); return; }"
+    " const asked = performance.now(); requestAnimationFrame((time) => resolve(time <= asked)); }));</script><body>"
+)
+
+
 def test_a_page_has_its_first_frame_without_waiting_for_the_display(
     session: mitto.Session, server: ScriptServer
 ) -> None:
-    """The first frame of a page that comes at once is that of the display's last refresh, not the next one. So the time
-    that its callbacks get is from before they were asked for, as in 58 of 60 loads in Chrome: the display may refresh
-    in between."""
-    server.case = _page(
-        "<!doctype html><body><script>window.done = new Promise((resolve) => addEventListener('load', () => {"
-        " const asked = performance.now(); requestAnimationFrame((time) => resolve(time <= asked)); }));</script>"
-    )
-    loads = 10
-    without_waiting = 0
-    for _ in range(loads):
+    """A page whose first frame comes after its load event has it at once, with the time of the display's last refresh. In
+    Chrome that was so in 97 of 100 loads, and in the others the display refreshed between the two."""
+    server.case = _page(FIRST_FRAME_PAGE)
+    at_once: list[bool] = []
+    for _ in range(40):
         with session._open_page(server.url(), timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            without_waiting += page.evaluate("done", timeout=_TIMEOUT_SECONDS)
-    assert without_waiting >= loads - 2
+            answer = page.evaluate("done", timeout=_TIMEOUT_SECONDS)
+        if answer is not None:
+            at_once.append(answer)
+        if len(at_once) == 10:
+            break
+    assert len(at_once) == 10, "the first frame came before the load event in most loads"
+    assert at_once.count(True) >= 8
