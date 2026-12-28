@@ -2,7 +2,8 @@
 // tests/test_page_missing_images.py runs in the Page program and compares with what Chrome 157 gave for the same script
 // on the same page, in tests/data/missing_image_cases.json. A url() of a declaration asks once, whatever comes, but one
 // out of var() or if() is another one in each style that is made, which asks again after a failure. So the counts tell
-// which changes have a style made. The value is the record as JSON, each case's value or error by name.
+// which changes have a style made. The value is the record as JSON, each case's value or error by name: how often each
+// kind is asked for before and after the change.
 
 (async () => {
   const cases = {};
@@ -37,6 +38,7 @@
     var: () => "background-image: var(--image)",
     if: (url) => `background-image: if(media(min-width: 1px): ${url})`,
     before: () => "",
+    attribute: () => "",
   };
   const names = Object.keys(kinds);
   let number = 0;
@@ -51,7 +53,9 @@
         return `#${kind} { --image: ${url}; ${kinds[kind](url)} }`;
       });
       const element = await shown(`<style>${rules.join(" ")} #before::before { content: var(--image) }</style>
-        <div id=around>${names.map((kind) => `<p id=${kind}>a</p>`).join("")}</div><p id=last>a</p>`);
+        <div id=around>${names.map((kind) => (kind === "attribute"
+          ? `<table id=${kind} background="/${file(kind)}"><td>a</table>` : `<p id=${kind}>a</p>`)).join("")}</div>
+        <p id=last>a</p>`);
       await rest();
       const w = element.contentWindow;
       const asked = names.map(() => 0);
@@ -90,6 +94,24 @@
   await run("a sheet for another element turned off", ({ document }) => {
     add(document, "#last { color: red }");
     document.styleSheets[1].disabled = true;
+  });
+  await run("a sheet for the elements that changes nothing", ({ document }) =>
+    add(document, "#around p { float: none }"));
+  await run("an empty rule for the elements", ({ document }) => add(document, "#around p {}"));
+  await run("a sheet for such elements elsewhere", ({ document }) => add(document, "#last p { color: red }"));
+  await run("a sheet for the elements' children", ({ document }) => add(document, "#around p b { color: red }"));
+  await run("the same rules anew", ({ document }) => {
+    const sheet = document.styleSheets[0];
+    const rules = Array.from(sheet.cssRules, (rule) => rule.cssText);
+    rules.forEach(() => sheet.deleteRule(0));
+    rules.forEach((rule, i) => sheet.insertRule(rule, i));
+  });
+  await run("the same text of the sheet", ({ document }) => {
+    const style = document.querySelector("style");
+    style.textContent = style.textContent;
+  });
+  await run("a declaration more in the rules that changes nothing", ({ document }) => {
+    for (const rule of document.styleSheets[0].cssRules) rule.style.float = "none";
   });
   await run("a font face", ({ document }) => add(document, "@font-face { font-family: none; src: url(/none.ttf) }"));
   // Elements.

@@ -1044,13 +1044,15 @@ void BoxTree::AddImages(Element& element,
     return;
   }
   // Every style is made anew here for a change that may reach any, such as a
-  // style sheet's in another document. Blink makes only those that it reaches,
-  // and a url() out of var() or if() is another one in each, which asks again
-  // for an image that failed. For a change of the element itself it makes that
+  // style sheet's in another document, and a url() out of var() or if() is
+  // another one in each, which asks again for an image that failed. Blink makes
+  // only the styles that the change reaches: those with another rule, or with
+  // another style around them. For a change of the element itself it makes that
   // of the element, and takes those of its pseudo-elements out of a cache.
   const bool has_own_change =
       pseudo_id == kPseudoIdNone && element.GetStyleMarks().has_own_new_style;
-  if (old_style && !has_own_change && *old_style == style) {
+  if (old_style && !has_own_change &&
+      old_style->RulesHash() == style.RulesHash() && *old_style == style) {
     style_images_->KeepImagesOf(*old_style, style);
   }
   if (style_images_->NamesNew(style)) {

@@ -159,8 +159,9 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   bool HasWaiting() const { return !waiting_styles_.empty(); }
   // Those that still wait are in containers that layout gives no size.
   void Load();
-  // Has what `style` names be what `old_style`, which is equal to it, got for
-  // the same, also what failed. Leaves out what that one still waits for.
+  // Has what `style` names be what `old_style`, which is equal to it and of the
+  // same rules, got for the same, also what failed. Leaves out what that one
+  // still waits for.
   void KeepImagesOf(const ComputedStyle& old_style, const ComputedStyle& style);
   // Whether `style` names something that Add() has not had yet.
   bool NamesNew(const ComputedStyle& style) const;

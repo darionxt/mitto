@@ -59,6 +59,12 @@ bool IsAffectedByAll(const CssPropertyName& name,
          CssProperty::Get(name.id()).IsAffectedByAll(features);
 }
 
+// A Page runs one thread, so one number serves every document.
+uint64_t NextId() {
+  static uint64_t last_id = 0;
+  return ++last_id;
+}
+
 }  // namespace
 
 CssPropertyValueSet::CssPropertyValueSet(
@@ -66,6 +72,7 @@ CssPropertyValueSet::CssPropertyValueSet(
     CssParserMode mode)
     : properties_(std::move(properties)),
       has_all_(HasAll(properties_)),
+      id_(NextId()),
       mode_(mode) {}
 
 CssPropertyValueSet::~CssPropertyValueSet() = default;

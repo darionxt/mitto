@@ -344,6 +344,7 @@ void ElementRuleCollector::DidMatchRule(
 void ElementRuleCollector::SortAndTransferMatchedRules(CascadeOrigin origin) {
   std::ranges::sort(matched_rules_, {}, &MatchedRule::Order);
   for (MatchedRule& rule : matched_rules_) {
+    result_.DidMatchRule(*rule.properties);
     result_.AddMatchedProperties({.properties = std::move(rule.properties),
                                   .origin = origin,
                                   .layer_order = rule.layer_order,

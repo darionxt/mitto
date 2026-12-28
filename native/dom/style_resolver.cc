@@ -1325,6 +1325,7 @@ scoped_refptr<const ComputedStyle> ResolveStyleFrom(
   ComputedStyleBuilder& builder = state.builder();
   ApplyInertness(part ? nullptr : &element, state);
 
+  builder.SetRulesHash(match_result.RulesHash());
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
   if (is_in_display_none || !HasBoxOrContents(element, builder)) {
     builder.SetIsEnsuredInDisplayNone();
@@ -1435,6 +1436,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyleFrom(
                                  engine, positioning, state, cascade)
             : AnimatedStyle::kNotAnimated;
     ApplyInertness(/*element=*/nullptr, state);
+    builder.SetRulesHash(match_result.RulesHash());
 
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,

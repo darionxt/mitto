@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/color.h"
@@ -495,6 +496,37 @@ TEST(PresentationalHintsTest, LinkColors) {
   EXPECT_EQ(ColorOf(document), "color: rgb(0, 255, 0)");
   body.RemoveAttribute(QualifiedName{.local_name = u"link"});
   EXPECT_EQ(ColorOf(document), "color: rgb(0, 0, 238)");
+}
+
+// What an attribute stands for is the same until one changes, if it may be an
+// image.
+TEST(PresentationalHintsTest, KeepsImages) {
+  const StyledDocument document(PageOf(
+      u"<table id=a background=a.png></table><table id=b width=1></table>"
+      u"<svg><g id=c filter='url(a.svg#f)' /></svg>"));
+  for (const std::u16string_view id : {u"a", u"c"}) {
+    SCOPED_TRACE(id);
+    Element& element = document.ById(id);
+    const scoped_refptr<const CssPropertyValueSet> hints =
+        PresentationAttributeStyle(element);
+    ASSERT_TRUE(hints);
+    EXPECT_TRUE(hints == PresentationAttributeStyle(element));
+    element.SetAttributeWithoutValidation(u"title", u"x");
+    EXPECT_TRUE(hints == PresentationAttributeStyle(element));
+  }
+  Element& table = document.ById(u"a");
+  const scoped_refptr<const CssPropertyValueSet> hints =
+      PresentationAttributeStyle(table);
+  table.SetAttributeWithoutValidation(u"background", u"b.png");
+  const scoped_refptr<const CssPropertyValueSet> others =
+      PresentationAttributeStyle(table);
+  EXPECT_FALSE(hints == others);
+  EXPECT_TRUE(others == PresentationAttributeStyle(table));
+  table.RemoveAttribute(QualifiedName{.local_name = u"background"});
+  EXPECT_FALSE(PresentationAttributeStyle(table));
+  EXPECT_FALSE(table.HintsWithImage());
+  PresentationAttributeStyle(document.ById(u"b"));
+  EXPECT_FALSE(document.ById(u"b").HintsWithImage());
 }
 
 TEST(PresentationalHintsTest, NoHints) {

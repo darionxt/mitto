@@ -755,6 +755,15 @@ class Element : public Node {
     }
     has_new_attributes_ = false;
   }
+  // The last presentational hints, if an attribute that gives any may stand for
+  // an image, or else null. Blink keeps the hints until such an attribute
+  // changes, and so what their image has loaded.
+  const scoped_refptr<const CssPropertyValueSet>& HintsWithImage() const {
+    return hints_with_image_;
+  }
+  void SetHintsWithImage(scoped_refptr<const CssPropertyValueSet> hints) const {
+    hints_with_image_ = std::move(hints);
+  }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
   const std::u16string* FindAttribute(std::u16string_view name) const;
@@ -1375,6 +1384,7 @@ class Element : public Node {
   mutable std::vector<Attribute> attributes_;
   // Mutable, as a copy makes the declarations those of both.
   mutable scoped_refptr<const CssPropertyValueSet> inline_style_;
+  mutable scoped_refptr<const CssPropertyValueSet> hints_with_image_;
   // `inline_style_` if script has read it since the style attribute gave it, or
   // else null.
   mutable raw_ptr<MutableCssPropertyValueSet> mutable_inline_style_ = nullptr;

@@ -42,6 +42,7 @@
 #ifndef MITTO_STYLE_MATCH_RESULT_H_
 #define MITTO_STYLE_MATCH_RESULT_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <vector>
@@ -100,6 +101,8 @@ class MatchResult {
   // `matched` goes after those that are there, whose origin must not be a later
   // one. Its tree is the last that was begun.
   void AddMatchedProperties(MatchedProperties matched);
+  // `declarations` are those of a rule, which matched after those before.
+  void DidMatchRule(const CssPropertyValueSet& declarations);
   // From here on, rules are of the sheets in the tree of `tree_root`, a
   // document or a shadow root. Nothing but the author's rules has a tree.
   void BeginAddingAuthorRulesForTreeScope(const Node& tree_root);
@@ -114,6 +117,10 @@ class MatchResult {
   const std::vector<MatchedProperties>& GetMatchedProperties() const {
     return matched_properties_;
   }
+  // Which rules matched, and in what order, so that two results of an element
+  // have the same number if nothing but its attributes and what is around it
+  // can make a difference.
+  size_t RulesHash() const { return rules_hash_; }
   // Which pseudo-elements of the element rules give a style to.
   PseudoIdFlags PseudoElementStyles() const { return pseudo_element_styles_; }
   // The tree of a `tree_order`, as tree-scoped names are looked up in it.
@@ -126,6 +133,7 @@ class MatchResult {
   std::vector<MatchedProperties> matched_properties_;
   // The trees hold the element that this is for, which keeps them alive.
   std::vector<const Node*> tree_roots_;
+  size_t rules_hash_ = 0;
   uint16_t current_tree_order_ = 0;
   PseudoIdFlags pseudo_element_styles_;
   bool affected_by_starting_style_ = false;
