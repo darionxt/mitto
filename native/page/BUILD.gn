@@ -24,6 +24,24 @@ embedded_data("v8_snapshot") {
   deps = [ "//v8:run_mksnapshot_default" ]
 }
 
+# What plays the samples of an input, each when its time comes, which a test of
+# //mitto/dom:dom_test plays without a Page.
+source_set("input_player") {
+  sources = [
+    "frame_timer.cc",
+    "frame_timer.h",
+    "input_player.cc",
+    "input_player.h",
+    "precise_timers.cc",
+    "precise_timers.h",
+  ]
+  public_deps = [
+    "//base",
+    "//mitto:page_channel",
+    "//mitto/dom",
+  ]
+}
+
 executable("mitto_page") {
   sources = [
     "begin_frame_source.cc",
@@ -40,12 +58,8 @@ executable("mitto_page") {
     "document_loader.h",
     "favicon_loader.cc",
     "favicon_loader.h",
-    "frame_timer.cc",
-    "frame_timer.h",
     "idle_helper.cc",
     "idle_helper.h",
-    "input_player.cc",
-    "input_player.h",
     "input_queue.cc",
     "input_queue.h",
     "input_receiver.cc",
@@ -71,8 +85,6 @@ executable("mitto_page") {
     "page_storage_hosts.h",
     "page_window.cc",
     "page_window.h",
-    "precise_timers.cc",
-    "precise_timers.h",
     "page_worklet_scopes.cc",
     "page_worklet_scopes.h",
     "resource_timing.cc",
@@ -110,6 +122,7 @@ executable("mitto_page") {
   ]
   deps = [
     ":icu_data",
+    ":input_player",
     ":v8_snapshot",
     "//base",
     "//mitto:mime_types",
