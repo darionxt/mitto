@@ -158,6 +158,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -186,6 +187,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
+#include "mitto/dom/resize_observer.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/scoped_style_resolver.h"
@@ -454,6 +456,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(frame_scrolling_);
   visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
+  visitor->Trace(lazy_loaded_auto_sized_img_observer_);
   visitor->Trace(navigation_scroll_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
@@ -2286,6 +2289,9 @@ void Document::LayoutViewportWasResized(ViewportChange change) {
   } else if (media_query_matcher_) {
     media_query_matcher_->MediaFeaturesChanged();
   }
+  if (media_query_matcher_) {
+    media_query_matcher_->ViewportChanged();
+  }
   // `load_event_progress_` starts as completed, so it does not say whether the
   // document has loaded. Chrome's first frame lays the document out, after it
   // has given the viewport its first size.
@@ -2396,20 +2402,24 @@ namespace {
 
 enum class FramesIn { kDocument, kDocumentAndFrames };
 
-// Whether someone in a frame of the document in `window` listens for `resize`.
+// Whether something in a frame of the document in `window` listens for `resize`
+// or goes by the viewport as an image does that picks its source by it.
 // Of the frames in that one too, and there a document counts as well whose
 // transitions a new size may start.
 bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
   const Frame* const frame = window.GetFrame();
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
     const Window* const child = frame->ChildAt(i)->DomWindow();
+    const Document* const document =
+        child && child->HasDocument() ? &child->GetDocument() : nullptr;
     const FrameScrolling* const scrolling =
-        child && child->HasDocument()
-            ? child->GetDocument().ExistingFrameScrolling()
-            : nullptr;
+        document ? document->ExistingFrameScrolling() : nullptr;
+    const MediaQueryMatcher* const matcher =
+        document ? document->GetMediaQueryMatcher() : nullptr;
     if ((scrolling && scrolling->AwaitsResize()) ||
+        (matcher && matcher->HasListenerOfViewport()) ||
         (child && which == FramesIn::kDocumentAndFrames &&
-         ((child->HasDocument() && child->GetDocument().MayAnimateStyles()) ||
+         ((document && document->MayAnimateStyles()) ||
           HasFrameThatAwaitsResize(*child, which)))) {
       return true;
     }
@@ -3088,6 +3098,25 @@ bool Document::HasNewStyle(
   return false;
 }
 
+void Document::ObserveForLazyLoadedAutoSizedImg(HTMLImageElement& image) {
+  if (!window_) {
+    return;
+  }
+  if (!lazy_loaded_auto_sized_img_observer_) {
+    lazy_loaded_auto_sized_img_observer_ = ResizeObserver::CreateBeforeOthers(
+        *window_, base::BindRepeating([](Element& target) {
+          static_cast<HTMLImageElement&>(target).OnResize();
+        }));
+  }
+  lazy_loaded_auto_sized_img_observer_->Observe(&image);
+}
+
+void Document::UnobserveForLazyLoadedAutoSizedImg(HTMLImageElement& image) {
+  if (lazy_loaded_auto_sized_img_observer_) {
+    lazy_loaded_auto_sized_img_observer_->Unobserve(&image);
+  }
+}
+
 void Document::MediaQueryAffectingValueChanged() {
   if (media_query_matcher_) {
     evaluate_media_queries_on_style_recalc_ = true;
@@ -3109,6 +3138,21 @@ void Document::UpdateAnimationTimingIfNeeded() {
 
 void Document::SetMayHaveColorSchemeMeta() {
   may_have_color_scheme_meta_ = true;
+}
+
+void Document::RequestResizeResponsiveIframe(
+    bindings::ExceptionState& exception_state) {
+  if (!IsHTMLDocument() || !responsive_embedded_sizing_) {
+    exception_state.ThrowDOMException(
+        "NotAllowedError",
+        "Requesting resize is allowed only from HTML documents with "
+        "`responsive-embedded-sizing` meta tags.");
+    return;
+  }
+  // Blink throws another error in a frame that no element holds, whose
+  // document no meta element lets come this far.
+  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->ReportKnownGapOfBehaviour("Window.prototype.requestResize");
 }
 
 std::string Document::OutgoingReferrer() const {
@@ -4345,9 +4389,12 @@ void Document::DispatchLoadEventAndFinalize() {
     if (window->GetFrame()) {
       UpdateStylesForLoads();
       if (window->AwaitsFirstLayoutSize() ||
+          (frame_scrolling_ && frame_scrolling_->AwaitsResize()) ||
           (navigation_scroll_ && navigation_scroll_->AwaitsLayout() &&
            HaveRenderBlockingResourcesLoaded())) {
-        // What waits to scroll does so before the first frame then.
+        // What waits to scroll does so before the first frame then, and what
+        // listens for a new size hears of one that the load event's listeners
+        // gave.
         UpdateStyleAndLayout();
       }
     }

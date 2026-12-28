@@ -75,6 +75,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/data_images.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame_navigation.h"
@@ -88,6 +89,7 @@
 #include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
+#include "mitto/mime_types.h"
 #include "mitto/url_user_info.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "url/url_constants.h"
@@ -540,11 +542,11 @@ void ResourceFetcher::Trace(cppgc::Visitor* visitor) const {
 
 Resource* ResourceFetcher::CachedResource(const GURL& url,
                                           ResourceType type) const {
-  const GURL key = WithoutFragment(url);
+  const std::string_view key = CacheKeyOf(url);
   const bool svg_document = type == ResourceType::kSVGDocument;
   for (size_t i = resources_.size(); i > 0; --i) {
     Resource* const resource = resources_[i - 1];
-    if (WithoutFragment(resource->Url()) == key && resource->InMemoryCache() &&
+    if (CacheKeyOf(resource->Url()) == key && resource->InMemoryCache() &&
         (resource->GetType() == ResourceType::kSVGDocument) == svg_document &&
         !IsRevokedBlob(*resource)) {
       return resource;
@@ -698,7 +700,7 @@ bool ResourceFetcher::CanUse(const Resource& existing,
   if (existing.GetType() != params.type) {
     return false;
   }
-  // A data: URL's resource is static.
+  // A data: URL's resource is static, also one that failed.
   if (existing.Url().SchemeIs(url::kDataScheme)) {
     return true;
   }
@@ -912,8 +914,11 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     }
     existing->SetLastAsked(++asks_);
     // ResourceNeedsLoad().
-    if (!is_deferred) {
+    if (!is_deferred && existing->StillNeedsLoad()) {
       existing->StartLoadIfNeeded(params.load_blocking);
+      if (data_url && params.type == ResourceType::kImage) {
+        LoadWaitingDataImages(*document, params.url);
+      }
     }
     return existing;
   }
@@ -959,6 +964,9 @@ Resource* ResourceFetcher::RequestUpgradedResource(
   }
   resources_.push_back(resource);
   if (is_deferred) {
+    if (data_url && params.type == ResourceType::kImage) {
+      DataImageWillWait(*document, *resource);
+    }
     FetchRequestData request = MakeRequest(*resource, params);
     // PrepareResourceRequest() names the referrer now, which a script may
     // change until the load begins.
@@ -984,18 +992,27 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     // CreateResourceForStaticData(): parsed and loaded now, with no
     // request. One that does not parse fails, as its loader would.
     std::optional<DataUrlResponse> data = ParseDataUrl(params.url);
-    if (!data) {
-      resource->Finish(kInvalidUrl);
-      return resource;
+    const bool is_static = data && IsSupportedMimeType(data->mime_type);
+    if (data) {
+      FetchResponseHead head;
+      head.status = 200;
+      head.status_text = "OK";
+      head.url = params.url.spec();
+      head.headers = "Content-Type: " + data->content_type + "\n";
+      resource->ResponseReceived(std::move(head), std::move(data->mime_type));
+      resource->AppendData(data->body);
     }
-    FetchResponseHead head;
-    head.status = 200;
-    head.status_text = "OK";
-    head.url = params.url.spec();
-    head.headers = "Content-Type: " + data->content_type + "\n";
-    resource->ResponseReceived(std::move(head), std::move(data->mime_type));
-    resource->AppendData(data->body);
-    resource->Finish(0);
+    resource->Finish(data ? 0 : kInvalidUrl);
+    if (params.type == ResourceType::kImage) {
+      // One that is no image enters the memory cache after it has failed, and
+      // stays there. But one that a loader fails leaves it: one without data
+      // or of a type that Blink doesn't know, and the one that waited for its
+      // place, which Blink takes here.
+      const bool had_waited = LoadWaitingDataImages(*document, params.url);
+      if (resource->ErrorOccurred() && (had_waited || !is_static)) {
+        RemoveFromMemoryCache(*resource);
+      }
+    }
   } else {
     StartLoad(*resource, params, MakeRequest(*resource, params));
   }
@@ -1312,7 +1329,22 @@ void ResourceFetcher::MakePreloadedResourceBlockIfNeeded(
   }
 }
 
+void ResourceFetcher::RemoveFromMemoryCache(Resource& resource) {
+  resource.RemoveFromMemoryCache();
+  // Blink keeps a preload apart for the one request that takes it.
+  if (!resource.IsUnusedPreload()) {
+    resources_.EraseIf(
+        [&resource](Resource* cached) { return cached == &resource; });
+  }
+}
+
 void ResourceFetcher::LoadFinished(Resource& resource) {
+  // FinishAsError() and ImageResource::DecodeError() remove it. For other URLs
+  // and types CanUse() says whether a request takes one that failed.
+  if (resource.GetType() == ResourceType::kImage && resource.ErrorOccurred() &&
+      resource.Url().SchemeIs(url::kDataScheme)) {
+    RemoveFromMemoryCache(resource);
+  }
   bool was_blocking = false;
   blocking_.EraseIf([&resource, &was_blocking](Resource* item) {
     if (was_blocking || item != &resource) {

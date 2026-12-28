@@ -7,12 +7,15 @@
 // The frames are those of ShownDocument, which the tests run themselves.
 // tests/resize_observer_cases.js has what a page's scripts see of them.
 
+#include "mitto/dom/resize_observer.h"
+
 #include <stddef.h>
 
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -20,7 +23,6 @@
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/resize_observation.h"
-#include "mitto/dom/resize_observer.h"
 #include "mitto/dom/resize_observer_controller.h"
 #include "mitto/dom/resize_observer_entry.h"
 #include "mitto/dom/resize_observer_utilities.h"
@@ -230,6 +232,40 @@ TEST(ResizeObserverTest, Frames) {
   document.RunFrame();
   document.SetStyle(u"b", u"width: 400px; height: 100px");
   EXPECT_FALSE(document.WaitsForFrame());
+}
+
+// One that no page made hears first, though a page made its own before.
+TEST(ResizeObserverTest, BeforeOthers) {
+  ShownDocument document(
+      u"<div id=a style='width: 100px; height: 100px'></div>");
+  const CountingObserver observer(document);
+  observer->Observe(&document.ById(u"a"));
+  // How often the page's one was called before each call of the other one.
+  std::vector<size_t> calls;
+  const cppgc::Persistent<ResizeObserver> first =
+      ResizeObserver::CreateBeforeOthers(
+          *(*document).DefaultView(),
+          base::BindRepeating(
+              [](std::vector<size_t>* calls, const CountingObserver* observer,
+                 Element* expected, Element& target) {
+                EXPECT_TRUE(&target == expected);
+                calls->push_back(observer->Calls().size());
+              },
+              base::Unretained(&calls), base::Unretained(&observer),
+              base::Unretained(&document.ById(u"a"))));
+  first->Observe(&document.ById(u"a"));
+  document.RunFrame();
+  EXPECT_TRUE(calls == std::vector<size_t>({0}));
+  EXPECT_TRUE(observer.Calls() == std::vector<int>({1}));
+  document.SetStyle(u"a", u"width: 200px; height: 100px");
+  document.RunFrame();
+  EXPECT_TRUE(calls == std::vector<size_t>({0, 1}));
+  EXPECT_TRUE(observer.Calls() == std::vector<int>({1, 1}));
+  first->Unobserve(&document.ById(u"a"));
+  document.SetStyle(u"a", u"width: 300px; height: 100px");
+  document.RunFrame();
+  EXPECT_EQ(calls.size(), size_t{2});
+  EXPECT_TRUE(observer.Calls() == std::vector<int>({1, 1, 1}));
 }
 
 }  // namespace mitto

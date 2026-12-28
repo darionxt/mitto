@@ -645,6 +645,8 @@ bool HasSourceMatchInList(const std::vector<network::CSPSource>& list,
   return false;
 }
 
+}  // namespace
+
 network::CSPCheckResult CSPSourceListAllows(
     const network::CSPSourceList& source_list,
     const network::CSPSource& self_source,
@@ -680,6 +682,8 @@ network::CSPCheckResult CSPSourceListAllows(
 
   return network::CSPCheckResult::Blocked();
 }
+
+namespace {
 
 bool CSPSourceListAllowNonce(const network::CSPSourceList& source_list,
                              std::u16string_view nonce) {

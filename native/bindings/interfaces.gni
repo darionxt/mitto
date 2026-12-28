@@ -4322,6 +4322,7 @@ mitto_bindings_interfaces = [
       "postMessage",
       "reportError",
       "getSelection",
+      "requestResize",
     ]
   },
   {

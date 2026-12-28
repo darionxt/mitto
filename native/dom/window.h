@@ -240,6 +240,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // getSelection(): its document's while its frame shows it, as Blink's
   // IsCurrentlyDisplayedInFrame() asks, and null otherwise.
   mitto::Selection* GetSelection() const;
+  // Asks the element of the window's frame to take the size of the document,
+  // Document::RequestResizeResponsiveIframe().
+  void RequestResize(bindings::ExceptionState& exception_state);
   mitto::Performance* Performance() override;
   // The same, or null before the first call.
   mitto::Performance* ExistingPerformance() const { return performance_.Get(); }
@@ -637,9 +640,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   // does, has it updated first.
   bool IsViewportSizeOutdated() const;
   void UpdateViewportSize();
-  // The window or its visual viewport has got a listener for `resize`: if one
-  // of Blink's layouts gives the viewport its first size from here on, one of
-  // mitto's does so then, and not once something else asks for it.
+  // The window or its visual viewport has got a listener for `resize`, or an
+  // image a source that goes by the viewport: if one of Blink's layouts gives
+  // the viewport its first size from here on, one of mitto's does so then, and
+  // not once something else asks for it.
   void AwaitFirstLayoutSize();
   // Whether that is still to come at the end of the document's load.
   bool AwaitsFirstLayoutSize() const {

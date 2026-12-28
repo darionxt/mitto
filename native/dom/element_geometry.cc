@@ -676,6 +676,16 @@ uint32_t HTMLImageElement::Width() {
              : 0;
 }
 
+std::optional<float> HTMLImageElement::RenderedWidth() const {
+  const LayoutBox* const box = GetLayoutBox(*this);
+  if (!box) {
+    return std::nullopt;
+  }
+  return AdjustForAbsoluteZoom::AdjustLayoutUnit(
+             PhysicalContentBoxRect(*box).Width(), box->Style())
+      .Round();
+}
+
 uint32_t HTMLImageElement::Height() {
   UpdateStyleAndLayoutForNode(*this);
   if (!GetLayoutObject()) {

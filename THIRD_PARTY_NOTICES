@@ -17864,6 +17864,7 @@ Files:
   native/dom/html_canvas_element.cc
   native/dom/html_canvas_element.h
   native/dom/html_elements.cc
+  native/dom/html_elements.h
   native/dom/html_media_element.cc
   native/dom/html_media_element.h
   native/dom/html_video_element.cc
@@ -19647,6 +19648,8 @@ Files:
   native/dom/media_list.cc
   native/dom/media_list.h
   native/dom/media_query_list.h
+  native/dom/media_query_list_listener.cc
+  native/dom/media_query_list_listener.h
   native/dom/media_query_matcher.cc
   native/dom/media_query_matcher.h
   native/dom/menu_list_inner_element.cc
@@ -23696,6 +23699,8 @@ Files of mitto:
   native/dom/media_list.cc
   native/dom/media_list.h
   native/dom/media_query_list.h
+  native/dom/media_query_list_listener.cc
+  native/dom/media_query_list_listener.h
   native/dom/media_query_matcher.cc
   native/dom/media_query_matcher.h
   native/dom/menu_list_inner_element.cc

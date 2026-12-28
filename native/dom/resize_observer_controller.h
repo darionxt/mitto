@@ -61,6 +61,7 @@ class ResizeObserverController final
   void Trace(cppgc::Visitor* visitor) const;
 
   void AddObserver(ResizeObserver& observer);
+  void AddObserverBeforeOthers(ResizeObserver& observer);
 
   // Brings the boxes of every observed element up to date, as Blink has those
   // of all frames before the first of them runs Notify(). A callback of one
@@ -87,8 +88,8 @@ class ResizeObserverController final
   void DeliverObservations();
   void ClearObservations();
 
-  // In the order they were made. Weak: a page or an observed element holds
-  // each.
+  // In the order they were made, after those that no page made. Weak: a page,
+  // an observed element or the document holds each.
   WeakHeapVector<ResizeObserver> observers_;
   size_t min_depth_ = 0;
   bool loop_limit_error_dispatched_ = false;

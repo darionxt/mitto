@@ -50,6 +50,11 @@ void ResizeObserverController::AddObserver(ResizeObserver& observer) {
   observers_.PushBackInPlaceOfGone(&observer);
 }
 
+void ResizeObserverController::AddObserverBeforeOthers(
+    ResizeObserver& observer) {
+  observers_.insert(0, &observer);
+}
+
 void ResizeObserverController::UpdateLayoutOfTargets() {
   // The places of those that the collector took.
   observers_.EraseIf([](const ResizeObserver* each) { return !each; });
