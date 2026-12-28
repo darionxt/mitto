@@ -544,6 +544,7 @@ def record(
     windows: int,
     *,
     like: Recording | None = None,
+    display: Display | None = None,
     emulate_focus: bool = True,
 ) -> Recording:
     """Record Chrome's results for tests, each with how many seconds it has, in `windows` Chromes at once.
@@ -555,12 +556,15 @@ def record(
 
     `like` is a recording whose build and display this one must have too, which it checks before any test runs.
 
+    `display` is what the pages are to see. If every test drives the browser, all of them run in Chromes without windows,
+    and then no window opens to tell the display, so that the recording needs no desktop.
+
     It prints how far it has got, and why a Chrome started again. `emulate_focus` false brings each test's window to the
     front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
 
     Raises:
         ChromeError: Chrome got no seed or did not start, or a test failed twice, such as when its page saw another
-            display than the first window. Or the machine's clipboard changed while tests ran, which none of them may
+            display than the first window, or the first page saw another than `display`. Or the machine's clipboard changed while tests ran, which none of them may
             do. Or the directory is of another recording, or of one that another build, seed or display gave.
         DisplayError: The pages see a display that no Machine has, so no Page could run the tests on it.
         ResultsError: The directory's `results.jsonl` is not a recording.
@@ -598,9 +602,13 @@ def record(
         with contextlib.ExitStack() as stack:
             # One tells the display, even if no test is for a window.
             count = min(windows, max(1, len(in_windows)))
-            open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(count)]
+            given = None if in_windows else display
+            open_windows = [stack.enter_context(_Window(executable, directory, index, given)) for index in range(count)]
             version = open_windows[0].chrome.version
-            display, size = open_windows[0].chrome.probe()
+            seen, size = open_windows[0].chrome.probe()
+            if display is not None and seen != display:
+                raise ChromeError(f"the pages see {seen}, not {display}")
+            display = seen
             _must_match(earlier or like, version, display)
             # A run in Pages needs a Machine with this display, so find out now and not after two recordings.
             machine_with(display)

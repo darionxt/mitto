@@ -907,6 +907,31 @@ def test_a_recording_of_driving_tests_alone_opens_one_window_for_the_display(
     assert scripted_chrome.headless == {"1": None, "1-2": DISPLAY, "2": DISPLAY}
 
 
+def test_driving_tests_alone_need_no_window_on_a_known_display(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_chrome, "driving_tests", lambda: frozenset({"a.html", "b.html"}))
+    tests = [("a.html", 1), ("b.html", 1)]
+
+    recording = record(Path("chrome"), tmp_path / "1", tests, 2, display=DISPLAY)
+
+    assert scripted_chrome.headless == {"1": DISPLAY, "1-2": DISPLAY, "2": DISPLAY}
+    assert recording.display == DISPLAY
+
+    scripted_chrome.runs.clear()
+    with pytest.raises(ChromeError, match=r"the pages see .*dark.*, not .*light"):
+        record(Path("chrome"), tmp_path / "2", tests, 2, display=dataclasses.replace(DISPLAY, color_scheme="light"))
+    assert scripted_chrome.runs == []
+
+
+def test_a_window_tells_the_display_where_a_test_needs_one(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    record(Path("chrome"), tmp_path, [("a.html", 1)], 1, display=DISPLAY)
+
+    assert scripted_chrome.headless == {"1": None}
+
+
 def test_only_a_chrome_of_tests_takes_input_before_its_page_shows(tmp_path: Path) -> None:
     for_tests, for_the_seed = (
         wpt_chrome.Chrome(Path("chrome"), tmp_path, recording=recording) for recording in (True, False)

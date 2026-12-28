@@ -343,13 +343,14 @@ def _record(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    of_kept = loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) if kept else None
     recorded: list[ChromeResult] = []
     unsupported = set[str]()
     first: Recording | None = None
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
         # chrome.json and display.json describe one build and one display, so each recording must have the first one's.
-        recording = record(args.chrome, directory, plan, args.windows, like=first)
+        recording = record(args.chrome, directory, plan, args.windows, like=first, display=of_kept)
         (args.user_data_dirs / f"results-{number}.json").write_text(dumps_results(recording.results), encoding="utf-8")
         if recording.hidden:
             hidden = args.user_data_dirs / f"hidden-{number}.txt"
