@@ -876,6 +876,7 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
   } else if (name.local_name == u"disabled") {
     GetInputType().DisabledAttributeChanged();
   } else if (name.local_name == u"min" || name.local_name == u"max") {
+    GetInputType().MinOrMaxAttributeChanged();
     GetInputType().SanitizeValueInResponseToMinOrMaxAttributeChange();
     if (GetInputType().type() == InputType::Type::kNumber) {
       SetNeedsLayoutForAttribute();

@@ -316,6 +316,43 @@ TEST(ElementRuleCollectorTest, ElementsOfUserAgentShadowTrees) {
   EXPECT_EQ(collect(nullptr), "--r: 2; | --r: 1; | --r: 4; | --r: 3;");
 }
 
+// The number of the rules changes with which rules match and with their order,
+// also where they say the same or nothing, but not with rules for others or
+// with what attributes stand for.
+TEST(ElementRuleCollectorTest, RulesHash) {
+  const TestDocument document(u"<!doctype html><div id=a class=b></div>");
+  const StyleTarget target = {.element = &document.ById(u"a")};
+  const auto hash_of = [&](const Sheets& sheets, bool has_attributes = false) {
+    MatchResult result;
+    ElementRuleCollector collector(target, StartingStyle::kIgnored, result);
+    if (has_attributes) {
+      collector.AddElementStyleProperties(
+          ParseTestDeclarations(u"--r: 1"),
+          CascadeOrigin::kAuthorPresentationalHint);
+    }
+    result.BeginAddingAuthorRulesForTreeScope(*document);
+    collector.CollectMatchingRules(sheets.Request());
+    collector.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
+    if (has_attributes) {
+      collector.AddElementStyleProperties(ParseTestDeclarations(u"--r: 2"),
+                                          CascadeOrigin::kAuthor,
+                                          /*is_inline_style=*/true);
+    }
+    return result.RulesHash();
+  };
+  const Sheets none({u"p { --r: 1 }"}, &*document);
+  const Sheets one({u"#a { --r: 1 } p { --r: 1 }"}, &*document);
+  const Sheets another({u"#a { --r: 1 } p { --r: 1 }"}, &*document);
+  const Sheets empty({u"#a {}"}, &*document);
+  EXPECT_EQ(hash_of(none), 0u);
+  EXPECT_EQ(hash_of(none, /*has_attributes=*/true), 0u);
+  EXPECT_NE(hash_of(one), 0u);
+  EXPECT_EQ(hash_of(one), hash_of(one));
+  EXPECT_EQ(hash_of(one), hash_of(one, /*has_attributes=*/true));
+  EXPECT_NE(hash_of(one), hash_of(another));
+  EXPECT_NE(hash_of(empty), 0u);
+}
+
 TEST(ElementRuleCollectorTest, StyleAttribute) {
   const TestDocument document(u"<!doctype html><div id=a></div>");
   MatchResult result;

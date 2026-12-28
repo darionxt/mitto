@@ -37,6 +37,7 @@
 #define MITTO_CSS_CSS_PROPERTY_VALUE_SET_H_
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include <optional>
 #include <string>
@@ -67,6 +68,9 @@ class CssPropertyValueSet : public base::RefCounted<CssPropertyValueSet> {
   // As in Blink, it does not compare which properties they are for.
   bool operator==(const CssPropertyValueSet& other) const;
 
+  // Which set this is of all that were made. Unlike the address of one that is
+  // gone, no later one has it.
+  uint64_t id() const { return id_; }
   CssParserMode mode() const { return mode_; }
   base::span<const CssPropertyValue> Properties() const { return properties_; }
   size_t size() const { return properties_.size(); }
@@ -108,6 +112,7 @@ class CssPropertyValueSet : public base::RefCounted<CssPropertyValueSet> {
   bool has_all_ = false;
 
  private:
+  const uint64_t id_;
   const CssParserMode mode_;
 };
 
