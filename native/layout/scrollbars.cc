@@ -82,18 +82,56 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2008, 2009 Apple Inc. All Rights Reserved.
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/layout/scrollbars.h"
 
+#include <algorithm>
+#include <memory>
+#include <utility>
+
 #include "base/check.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/css/computed_style_base_constants.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/selector_checker.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/length.h"
+#include "mitto/style/length_functions.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -131,9 +169,74 @@ ScrollbarModes ModesFor(const LayoutBox& box) {
 }
 
 // ScrollbarStyleSource(): what is around an anonymous box, as a fieldset's
-// content has none of its style's `scrollbar-width`.
-const ComputedStyle& StyleOfScrollbars(const LayoutBox& box) {
-  return box.GetNode() || !box.Parent() ? box.Style() : box.Parent()->Style();
+// content has none of its style's `scrollbar-width`. The viewport has the
+// ::-webkit-scrollbar of the body, or else that of the root element, neither of
+// which its own style has.
+const LayoutObject& StyleSourceOf(const LayoutBox& box) {
+  if (!box.IsLayoutView()) {
+    const LayoutObject* const parent = box.GetNode() ? nullptr : box.Parent();
+    return parent ? *parent : box;
+  }
+  if (box.Style().UsesStandardScrollbarStyle()) {
+    return box;
+  }
+  const Document& document = box.GetDocument();
+  const Element* const body = document.Body();
+  const LayoutObject* const body_box = body ? body->GetLayoutObject() : nullptr;
+  if (body_box && body_box->IsBox() &&
+      body_box->Style().HasCustomScrollbarStyle()) {
+    return *body_box;
+  }
+  const Element* const root = document.DocumentElement();
+  const LayoutObject* const root_box = root ? root->GetLayoutObject() : nullptr;
+  return root_box && root_box->Style().HasCustomScrollbarStyle() ? *root_box
+                                                                 : box;
+}
+
+// Whether `source`, what StyleSourceOf() gives, has a ::-webkit-scrollbar for
+// the box: PaintLayerScrollableArea::GetElementForScrollStart() knows no
+// anonymous box but a fieldset's content.
+bool IsCustomBy(const LayoutObject& source) {
+  return source.IsBox() && source.GetElement() &&
+         source.Style().HasCustomScrollbarStyle();
+}
+
+// ScrollbarTheme::ScrollbarThickness() of the Fluent theme.
+int ThemeThickness(EScrollbarWidth width, const Document& document) {
+  if (width == EScrollbarWidth::kNone) {
+    return 0;
+  }
+  // ScrollableArea::ScaleFromDIP(): the display's scale alone. The zoom of a
+  // frame's element makes no scrollbar in the frame wider.
+  const Window* const window = document.DefaultView();
+  const float scale = window ? static_cast<float>(window->Start().scale) : 1;
+  return base::ClampRound(
+      kThickness * (width == EScrollbarWidth::kThin ? kThinProportion : 1) *
+      scale);
+}
+
+// LayoutCustomScrollbarPart::ComputeSize(), where a percentage is of nothing.
+int SizeOfPart(const Length& length,
+               const ComputedStyle& style,
+               const Document& document) {
+  if (!length.HasAutoOrContentOrIntrinsic() && !length.HasStretch()) {
+    CHECK(length.HasOnlyFixedAndPercent());
+    return MinimumValueForLength(length, LayoutUnit()).ToInt();
+  }
+  return ThemeThickness(style.ScrollbarWidth(), document);
+}
+
+// LayoutCustomScrollbarPart::ComputeThickness() for a scrollbar's own style.
+int ThicknessOfPart(const ComputedStyle& style,
+                    bool is_horizontal,
+                    const Document& document) {
+  const Length& length = is_horizontal ? style.Height() : style.Width();
+  const Length& min = is_horizontal ? style.MinHeight() : style.MinWidth();
+  const Length& max = is_horizontal ? style.MaxHeight() : style.MaxWidth();
+  const int size = SizeOfPart(length, style, document);
+  const int min_size = min.IsAuto() ? 0 : SizeOfPart(min, style, document);
+  const int max_size = max.IsNone() ? size : SizeOfPart(max, style, document);
+  return std::max(min_size, std::min(max_size, size));
 }
 
 // The size inside the borders, with the room of the scrollbars or without it.
@@ -150,6 +253,31 @@ PhysicalSize InnerSize(const LayoutBox& box, bool with_scrollbars) {
 }
 
 }  // namespace
+
+// Blink's Scrollbar and CustomScrollbar.
+struct Scrollbars::Bar {
+  explicit Bar(const LayoutObject& source)
+      : is_custom(IsCustomBy(source)),
+        width(source.Style().ScrollbarWidth()),
+        style_source(&source),
+        custom_thickness(ThemeThickness(width, source.GetDocument())) {}
+
+  // Whether ::-webkit-scrollbar gave it to the box.
+  const bool is_custom;
+  // The `scrollbar-width` that it was made with.
+  const EScrollbarWidth width;
+  // What StyleSourceOf() was, or null once that is gone.
+  const cppgc::WeakPersistent<const LayoutObject> style_source;
+  // How thick a custom one is. It is as thick as the theme's until the first
+  // UpdateThickness(), by which the other one may tell that there is a corner.
+  int custom_thickness;
+  // Whether there is something to scroll to along it, for a custom one.
+  bool is_enabled = true;
+};
+
+Scrollbars::Scrollbars() = default;
+
+Scrollbars::~Scrollbars() = default;
 
 Scrollbars::FreezeScope::FreezeScope(Scrollbars* scrollbars,
                                      bool horizontal,
@@ -176,45 +304,55 @@ Scrollbars::FreezeScope::~FreezeScope() {
 
 // static
 int Scrollbars::Thickness(const LayoutBox& box) {
-  const EScrollbarWidth width = StyleOfScrollbars(box).ScrollbarWidth();
-  if (width == EScrollbarWidth::kNone) {
-    return 0;
-  }
-  // ScrollableArea::ScaleFromDIP(): the display's scale alone. The zoom of a
-  // frame's element makes no scrollbar in the frame wider.
-  const Window* const window = box.GetDocument().DefaultView();
-  const float scale = window ? static_cast<float>(window->Start().scale) : 1;
-  return base::ClampRound(
-      kThickness * (width == EScrollbarWidth::kThin ? kThinProportion : 1) *
-      scale);
+  return ThemeThickness(StyleSourceOf(box).Style().ScrollbarWidth(),
+                        box.GetDocument());
+}
+
+bool Scrollbars::HasCustom() const {
+  return (horizontal_ && horizontal_->is_custom) ||
+         (vertical_ && vertical_->is_custom);
 }
 
 int Scrollbars::HorizontalHeight(const LayoutBox& box) const {
-  return has_horizontal_ ? Thickness(box) : 0;
+  return ThicknessOf(horizontal_.get(), box);
 }
 
 int Scrollbars::VerticalWidth(const LayoutBox& box) const {
-  return has_vertical_ ? Thickness(box) : 0;
+  return ThicknessOf(vertical_.get(), box);
 }
 
-void Scrollbars::UpdateAfterStyleChange(const LayoutBox& box) {
+int Scrollbars::GutterThickness(const LayoutBox& box) const {
+  return gutter_thickness_ && !box.NeedsLayout() ? *gutter_thickness_
+                                                 : ComputeGutterThickness(box);
+}
+
+void Scrollbars::UpdateAfterStyleChange(LayoutBox& box) {
   if (RemoveOutdated(box)) {
     return;
   }
   // An automatic one stays as it is until the next layout.
   const ScrollbarModes modes = ModesFor(box);
-  Set(modes.horizontal == ScrollbarMode::kAuto
-          ? has_horizontal_
-          : modes.horizontal == ScrollbarMode::kAlwaysOn,
-      modes.vertical == ScrollbarMode::kAuto
-          ? has_vertical_
-          : modes.vertical == ScrollbarMode::kAlwaysOn,
-      box);
+  const bool did_set_change =
+      Set(modes.horizontal == ScrollbarMode::kAuto
+              ? HasHorizontal()
+              : modes.horizontal == ScrollbarMode::kAlwaysOn,
+          modes.vertical == ScrollbarMode::kAuto
+              ? HasVertical()
+              : modes.vertical == ScrollbarMode::kAlwaysOn,
+          box);
+  // Once more, now that each knows of the other.
+  const bool did_change = UpdateThickness(box);
+  if (did_set_change || did_change) {
+    // As with a border of another width, the lines in the box are laid out
+    // again too.
+    box.SetChildNeedsLayout();
+    box.SetNeedsLayout();
+  }
 }
 
 void Scrollbars::ForceVerticalForFirstLayout(const LayoutBox& box) {
   if (ModesFor(box).vertical == ScrollbarMode::kAuto) {
-    Set(has_horizontal_, /*has_vertical=*/true, box);
+    Set(HasHorizontal(), /*has_vertical=*/true, box);
   }
 }
 
@@ -243,15 +381,107 @@ bool Scrollbars::UpdateAfterLayout(const LayoutBox& box) {
     needs_vertical = false;
   }
 
-  const bool horizontal_should_change = needs_horizontal != has_horizontal_;
-  const bool vertical_should_change = needs_vertical != has_vertical_;
-  if ((!horizontal_should_change || is_horizontal_frozen) &&
-      (!vertical_should_change || is_vertical_frozen)) {
+  const bool horizontal_should_change = needs_horizontal != HasHorizontal();
+  const bool vertical_should_change = needs_vertical != HasVertical();
+  const bool will_change =
+      (horizontal_should_change && !is_horizontal_frozen) ||
+      (vertical_should_change && !is_vertical_frozen);
+  // BlockNode::Layout() sees by itself that one takes another room.
+  if (will_change) {
+    Set(needs_horizontal, needs_vertical, box);
+  }
+  UpdateEnabled(box);
+  gutter_thickness_.reset();
+  if (box.HasScrollbarGutter()) {
+    gutter_thickness_ = ComputeGutterThickness(box);
+  }
+  return will_change &&
+         (box.IsHorizontalWritingMode() ? vertical_should_change
+                                        : horizontal_should_change);
+}
+
+// static
+int Scrollbars::ThicknessOf(const Bar* bar, const LayoutBox& box) {
+  if (!bar) {
+    return 0;
+  }
+  return bar->is_custom ? bar->custom_thickness : Thickness(box);
+}
+
+bool Scrollbars::IsCornerVisible(const LayoutBox& box) const {
+  // PaintLayerScrollableArea::ScrollCornerRect(). A box with scrollbars is a
+  // scroll container, which can be resized.
+  if (horizontal_ && vertical_) {
+    return HorizontalHeight(box) > 0 && VerticalWidth(box) > 0;
+  }
+  return box.Style().HasResize() &&
+         (HorizontalHeight(box) > 0 || VerticalWidth(box) > 0);
+}
+
+int Scrollbars::CustomThickness(const LayoutObject& source,
+                                bool is_horizontal,
+                                bool is_enabled,
+                                const LayoutBox& box) const {
+  const Document& document = box.GetDocument();
+  Element& element = *source.GetElement();
+  const ScrollbarState state{.is_horizontal = is_horizontal,
+                             .is_enabled = is_enabled,
+                             .is_corner_visible = IsCornerVisible(box)};
+  const scoped_refptr<const ComputedStyle> style =
+      document.GetStyleEngine()->StyleForScrollbar(element, state,
+                                                   source.Style());
+  if (style->DependsOnFontMetrics()) {
+    element.GetStyleMarks().do_scrollbars_depend_on_fonts = true;
+  }
+  return style->Display() == EDisplay::kNone
+             ? 0
+             : ThicknessOfPart(*style, is_horizontal, document);
+}
+
+bool Scrollbars::UpdateThickness(const LayoutBox& box) {
+  const bool did_horizontal_change =
+      UpdateThickness(/*is_horizontal=*/true, box);
+  const bool did_vertical_change =
+      UpdateThickness(/*is_horizontal=*/false, box);
+  return did_horizontal_change || did_vertical_change;
+}
+
+bool Scrollbars::UpdateThickness(bool is_horizontal, const LayoutBox& box) {
+  Bar* const bar = (is_horizontal ? horizontal_ : vertical_).get();
+  // One whose source is gone is outdated, which RemoveOutdated() finds.
+  if (!bar || !bar->is_custom || !bar->style_source) {
     return false;
   }
-  Set(needs_horizontal, needs_vertical, box);
-  return box.IsHorizontalWritingMode() ? vertical_should_change
-                                       : horizontal_should_change;
+  const int thickness =
+      CustomThickness(*bar->style_source, is_horizontal, bar->is_enabled, box);
+  return std::exchange(bar->custom_thickness, thickness) != thickness;
+}
+
+void Scrollbars::UpdateEnabled(const LayoutBox& box) {
+  // One that is frozen keeps its style too.
+  if (horizontal_ && horizontal_->is_custom && !IsHorizontalFrozen()) {
+    const bool is_enabled = HasHorizontalOverflow(box);
+    if (std::exchange(horizontal_->is_enabled, is_enabled) != is_enabled) {
+      UpdateThickness(/*is_horizontal=*/true, box);
+    }
+  }
+  if (vertical_ && vertical_->is_custom && !IsVerticalFrozen()) {
+    const bool is_enabled = HasVerticalOverflow(box);
+    if (std::exchange(vertical_->is_enabled, is_enabled) != is_enabled) {
+      UpdateThickness(/*is_horizontal=*/false, box);
+    }
+  }
+}
+
+int Scrollbars::ComputeGutterThickness(const LayoutBox& box) const {
+  const bool is_horizontal = !box.IsHorizontalWritingMode();
+  if (const Bar* const bar = (is_horizontal ? horizontal_ : vertical_).get()) {
+    return ThicknessOf(bar, box);
+  }
+  const LayoutObject& source = StyleSourceOf(box);
+  return IsCustomBy(source)
+             ? CustomThickness(source, is_horizontal, /*is_enabled=*/true, box)
+             : Thickness(box);
 }
 
 PhysicalSize Scrollbars::ContentsSize(const LayoutBox& box) const {
@@ -286,26 +516,47 @@ bool Scrollbars::CanRemoveBothAutomatic(const LayoutBox& box,
 }
 
 bool Scrollbars::RemoveOutdated(const LayoutBox& box) {
-  if ((!has_horizontal_ && !has_vertical_) ||
-      width_ == StyleOfScrollbars(box).ScrollbarWidth()) {
+  if (!horizontal_ && !vertical_) {
+    return false;
+  }
+  const LayoutObject& source = StyleSourceOf(box);
+  const bool needs_custom = IsCustomBy(source);
+  const EScrollbarWidth width = source.Style().ScrollbarWidth();
+  const auto is_outdated = [&](const std::unique_ptr<Bar>& bar) {
+    return bar && (bar->is_custom != needs_custom ||
+                   bar->style_source.Get() != &source ||
+                   (!needs_custom && bar->width != width));
+  };
+  if (!is_outdated(horizontal_) && !is_outdated(vertical_)) {
     return false;
   }
   // Frozen or not.
-  has_horizontal_ = false;
-  has_vertical_ = false;
+  horizontal_.reset();
+  vertical_.reset();
   return true;
 }
 
-void Scrollbars::Set(bool has_horizontal,
+bool Scrollbars::Set(bool has_horizontal,
                      bool has_vertical,
                      const LayoutBox& box) {
-  if (!IsHorizontalFrozen()) {
-    has_horizontal_ = has_horizontal;
+  const bool did_horizontal_change =
+      SetOne(/*is_horizontal=*/true, has_horizontal, box);
+  const bool did_vertical_change =
+      SetOne(/*is_horizontal=*/false, has_vertical, box);
+  return did_horizontal_change || did_vertical_change;
+}
+
+bool Scrollbars::SetOne(bool is_horizontal,
+                        bool is_there,
+                        const LayoutBox& box) {
+  std::unique_ptr<Bar>& bar = is_horizontal ? horizontal_ : vertical_;
+  if ((is_horizontal ? IsHorizontalFrozen() : IsVerticalFrozen()) ||
+      is_there == !!bar) {
+    return false;
   }
-  if (!IsVerticalFrozen()) {
-    has_vertical_ = has_vertical;
-  }
-  width_ = StyleOfScrollbars(box).ScrollbarWidth();
+  bar = is_there ? std::make_unique<Bar>(StyleSourceOf(box)) : nullptr;
+  // The corner may come or go with it, which the other's style can go by.
+  return UpdateThickness(box);
 }
 
 bool Scrollbars::IsHorizontalFrozen() const {

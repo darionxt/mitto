@@ -52,6 +52,7 @@ class CssPropertyValueSet;
 class Element;
 class StyleEngine;
 struct ContainerSizeValues;
+struct ScrollbarState;
 
 // The styles that the style of an element or a pseudo-element goes by.
 struct StyleParents {
@@ -114,6 +115,13 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine,
     const PositioningContext* positioning = nullptr);
+
+// The style that `element`'s ::-webkit-scrollbar gives `scrollbar`.
+scoped_refptr<const ComputedStyle> ResolveScrollbarStyle(
+    Element& element,
+    const ScrollbarState& scrollbar,
+    const StyleParents& parents,
+    StyleEngine& engine);
 
 // StyleResolver::StyleForInterpolations(): the style of `element`, or of its
 // pseudo-element that is not kPseudoIdNone, with `interpolations` in place of

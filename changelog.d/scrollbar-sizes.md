@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives a box the scrollbars that `::-webkit-scrollbar` styles, as Chrome 157 does, so `clientWidth`, `clientHeight` and the layout of what is in the box go by their width and height, and `display: none` takes them away ([runtime.md](docs/runtime.md#layout)). Before, they were always as wide as Windows'.

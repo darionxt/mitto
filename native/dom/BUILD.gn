@@ -1764,6 +1764,7 @@ executable("dom_test") {
     "//mitto/test/dom/resize_observer_test.cc",
     "//mitto/test/dom/responsiveness_metrics_test.cc",
     "//mitto/test/dom/scroll_anchor_test.cc",
+    "//mitto/test/dom/scrollbar_style_test.cc",
     "//mitto/test/dom/select_boxes_test.cc",
     "//mitto/test/dom/selected_document.cc",
     "//mitto/test/dom/selected_document.h",
