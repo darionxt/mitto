@@ -674,6 +674,23 @@ Range* RangeFromCurrentSelection(const Node& target) {
                            selection.End().ParentAnchoredEquivalent());
 }
 
+bool DispatchBeforeInputDataTransfer(Element& target,
+                                     InputEvent::Kind kind,
+                                     DataTransfer* data_transfer) {
+  target.GetDocument().UpdateStyleAndLayoutTree();
+  const bool has_data = data_transfer && !IsRichlyEditable(target);
+  InputEvent* const event =
+      has_data ? InputEvent::CreateBeforeInput(
+                     kind,
+                     std::optional<std::u16string>(
+                         data_transfer->GetData(u"text/plain")),
+                     RangeFromCurrentSelection(target))
+               : InputEvent::CreateBeforeInput(
+                     kind, data_transfer, RangeFromCurrentSelection(target));
+  event->SetTrusted(true);
+  return target.DispatchEvent(event);
+}
+
 bool IsInPasswordField(const Position& position) {
   const TextControlElement* const text_control = EnclosingTextControl(position);
   return text_control && IsHTMLElementNamed(*text_control, u"input") &&

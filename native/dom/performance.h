@@ -58,11 +58,11 @@
 // with now() and timeOrigin, coarsened as Chrome coarsens them, Blink's
 // memory, and the Performance Timeline as Blink keeps it for a window: the
 // navigation's entry, an entry for each of the Page's requests, User Timing's
-// marks and measures, and the legacy timing and navigation. Entries of paint,
-// layout and long tasks never come, since a Page paints nothing, nor do those
-// of input events, whose times end with a paint. Its PerformanceObservers get
-// each new entry of the types they observe, from a task of the performance
-// timeline task source, as Blink's do.
+// marks and measures, Event Timing's entries of the user's input, and the
+// legacy timing and navigation. Entries of paint, layout and long tasks never
+// come, since a Page paints nothing. Its PerformanceObservers get each new
+// entry of the types they observe, from a task of the performance timeline task
+// source, as Blink's do.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance.h
 // Upstream: third_party/blink/renderer/core/timing/performance.cc
@@ -91,23 +91,28 @@
 
 namespace mitto {
 
+class EventCounts;
+class EventTimingQueue;
 class MemoryInfo;
 class PerformanceEntry;
+class PerformanceEventTiming;
 class PerformanceMark;
 class PerformanceMeasure;
 class PerformanceNavigation;
 class PerformanceNavigationTiming;
 class PerformanceObserver;
 class PerformanceTiming;
+class Window;
 
 class Performance final : public EventTarget {
  public:
-  // Counts from `time_origin`: the start of the navigation that loaded the
-  // window's document, or when the window was made. `timing` is the window's,
-  // which its document's loading fills.
+  // `window`'s, which counts from `time_origin`: the start of the navigation
+  // that loaded the window's document, or when the window was made. `timing` is
+  // the window's, which its document's loading fills.
   // Its times are coarsened as those of a cross-origin isolated context are
   // if `cross_origin_isolated_capability`.
-  static Performance* Create(base::TimeTicks time_origin,
+  static Performance* Create(Window& window,
+                             base::TimeTicks time_origin,
                              DocumentLoadTiming* timing,
                              bool cross_origin_isolated_capability);
   // A worker's, as WorkerPerformance, which counts from when the worker
@@ -115,7 +120,8 @@ class Performance final : public EventTarget {
   static Performance* CreateForWorker(base::TimeTicks time_origin,
                                       bool cross_origin_isolated_capability);
 
-  Performance(base::TimeTicks time_origin,
+  Performance(Window* window,
+              base::TimeTicks time_origin,
               DocumentLoadTiming* timing,
               bool cross_origin_isolated_capability);
   ~Performance() override;
@@ -150,6 +156,9 @@ class Performance final : public EventTarget {
   // WindowPerformance::memory(): a new MemoryInfo for each call, precise while
   // the process is locked to a site.
   MemoryInfo* Memory() const;
+  // A window's alone, as the interface has them.
+  mitto::EventCounts* EventCounts() const;
+  uint64_t InteractionCount() const;
   v8::Local<v8::Object> ToJSONForBinding();
 
   // What the Page uses.
@@ -170,9 +179,16 @@ class Performance final : public EventTarget {
   static double ClampTimeResolution(base::TimeDelta time,
                                     bool cross_origin_isolated_capability);
 
-  // WindowPerformance::AddVisibilityStateEntry(): the page went visible or
-  // hidden now.
-  void AddVisibilityStateEntry(bool visible);
+  // WindowPerformance::PageVisibilityChanged(): the page went visible or hidden
+  // now.
+  void PageVisibilityChanged(bool visible);
+
+  // What measures the events of the window, or null for a worker's.
+  EventTimingQueue* EventTimings() const { return event_timings_.Get(); }
+  // TryReportAsFirstInputTiming() and ReportEventTimingToPerformanceTimeline():
+  // an event has its entry of the type `event`, and is the first input if it is
+  // the first that is an interaction.
+  void AddEventTiming(PerformanceEventTiming& entry);
 
   // Blink's MonotonicTimeToDOMHighResTimeStamp(): `time` in milliseconds since
   // `time_origin`, each coarsened before the difference, and 0 for a time
@@ -181,6 +197,8 @@ class Performance final : public EventTarget {
       base::TimeTicks time_origin,
       base::TimeTicks time,
       bool cross_origin_isolated_capability);
+  // The same from its own time origin.
+  double ToHighResTimeStamp(base::TimeTicks time) const;
 
   // What its PerformanceObservers call, as Blink's do.
   //
@@ -258,6 +276,10 @@ class Performance final : public EventTarget {
   cppgc::Member<PerformanceTiming> timing_;
   cppgc::Member<PerformanceNavigation> navigation_;
   cppgc::Member<PerformanceNavigationTiming> navigation_timing_;
+  const cppgc::Member<EventTimingQueue> event_timings_;
+  cppgc::Member<PerformanceEventTiming> first_input_timing_;
+  // The events that took long enough for getBufferedEntriesByType().
+  HeapVector<PerformanceEntry> event_timing_buffer_;
   HeapVector<PerformanceEntry> resource_timing_buffer_;
   HeapVector<PerformanceEntry> resource_timing_secondary_buffer_;
   uint32_t resource_timing_buffer_size_limit_;
@@ -273,9 +295,11 @@ class Performance final : public EventTarget {
   uint32_t observer_filter_options_ = 0;
   // Those that wait for the next delivery, in the order they began to wait.
   HeapVector<PerformanceObserver> active_observers_;
-  // The resource entries that went to the secondary buffer: of Blink's
-  // droppable types, the only one a Page makes.
+  // The resource entries that went to the secondary buffer, and the events'
+  // that found their buffer full: of Blink's droppable types, those that a Page
+  // makes.
   uint64_t dropped_resource_entries_ = 0;
+  uint64_t dropped_event_entries_ = 0;
 };
 
 }  // namespace mitto

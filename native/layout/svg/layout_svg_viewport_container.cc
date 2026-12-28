@@ -25,6 +25,8 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/svg_length.h"
 #include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/transform_helper.h"
 #include "mitto/layout/svg/transformed_hit_test_location.h"
@@ -91,7 +93,8 @@ bool LayoutSVGViewportContainer::NodeAtPoint(
     const PhysicalOffset& accumulated_offset,
     HitTestPhase phase) {
   // Respect the viewport clip which is in parent coordinates.
-  if (svg_layout_support::IsOverflowHidden(Style())) {
+  if (svg_layout_support::IsOverflowHidden(Style()) &&
+      !result.GetHitTestRequest().IsHitTestVisualOverflow()) {
     const TransformedHitTestLocation local_transformed_hit_location(
         hit_test_location, LocalSVGTransform());
     if (!local_transformed_hit_location ||

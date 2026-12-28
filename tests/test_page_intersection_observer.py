@@ -43,8 +43,7 @@ def compared(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, 
         try:
             with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
                 result = json.loads(page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS))
-                # The case "arguments" asks for trackVisibility.
-                assert page.known_gaps == ["IntersectionObserverEntry.prototype.isVisible"]
+                assert page.known_gaps == []
                 return result, _CHROME[request.param]
         finally:
             never.set()
@@ -88,6 +87,37 @@ def test_an_entry_reports_the_known_gaps_of_the_frames_around_its_target(
         with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == 1
             assert page.known_gaps == (["IntersectionObserver.prototype.observe"] if reports else [])
+
+
+@pytest.mark.parametrize(
+    ("keyframes", "expected"),
+    [("{ opacity: [1, 0] }", "long"), ("{ width: ['10px', '90px'] }", "within a frame")],
+)
+def test_idle_time_beside_an_animation_of_a_target(keyframes: str, expected: str) -> None:
+    """An observer hears of what an animation moves, and yet has no frame come for one that the compositor runs."""
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no native library with a Page program beside it")
+    script = f"""(async () => {{
+      const target = document.createElement("div");
+      target.style = "width: 50px; height: 50px; background: green";
+      document.body.append(target);
+      const options = {{ trackVisibility: true, delay: 100 }};
+      await new Promise((resolve) => new IntersectionObserver(resolve, options).observe(target));
+      target.animate({keyframes}, 100000);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      let longest = 0;
+      for (let i = 0; i < 20; ++i) {{
+        longest = Math.max(longest, await new Promise((resolve) =>
+          requestIdleCallback((deadline) => resolve(deadline.timeRemaining()))));
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }}
+      return longest > 17 ? "long" : "within a frame";
+    }})()"""
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"]) as session:
+        url = server.page("/", _PAGE)
+        with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == expected
 
 
 def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any], dict[str, Any]]) -> None:

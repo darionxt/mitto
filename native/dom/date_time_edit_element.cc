@@ -199,7 +199,8 @@ class DateTimeEditBuilder final : public date_time_format::TokenHandler {
   void VisitLiteral(const std::u16string& text) override {
     DCHECK(!text.empty());
     DateTimeEditElement::Part part;
-    part.texts = {text};
+    part.text = text;
+    part.measured = {text};
     parts_.push_back(std::move(part));
   }
 
@@ -218,34 +219,37 @@ class DateTimeEditBuilder final : public date_time_format::TokenHandler {
   }
 
   void AddField(std::u16string visible_value,
-                std::vector<std::u16string> others) {
+                std::vector<std::u16string> measured) {
     DateTimeEditElement::Part part;
     part.is_field = true;
-    part.texts = std::move(others);
-    part.texts.insert(part.texts.begin(), std::move(visible_value));
+    part.text = std::move(visible_value);
+    part.measured = std::move(measured);
     parts_.push_back(std::move(part));
   }
 
-  // `maximum` is the end of its range, which the value may be beyond.
+  // Has the texts of DateTimeNumericFieldElement::MaximumWidth(). `maximum` is
+  // the end of its range, which the value may be beyond.
   void AddNumericField(std::u16string placeholder,
                        int maximum,
                        const Range& hard_limits,
                        int value) {
-    AddField(has_value_
-                 ? FormatValue(hard_limits.ClampValue(value), hard_limits)
-                 : placeholder,
-             {placeholder, FormatValue(maximum, hard_limits)});
+    const std::u16string value_text =
+        has_value_ ? FormatValue(hard_limits.ClampValue(value), hard_limits)
+                   : std::u16string();
+    AddField(has_value_ ? value_text : placeholder,
+             {placeholder, FormatValue(maximum, hard_limits), value_text});
   }
 
+  // Has the texts of DateTimeSymbolicFieldElement::MaximumWidth().
   void AddSymbolicField(const std::vector<std::u16string>& symbols, int value) {
     size_t length = 0;
     for (const std::u16string& symbol : symbols) {
       length = std::max(length, symbol.size());
     }
     const std::u16string empty_value(length, u'-');
-    std::vector<std::u16string> others = symbols;
-    others.push_back(empty_value);
-    AddField(has_value_ ? symbols[value] : empty_value, std::move(others));
+    std::vector<std::u16string> measured = {empty_value};
+    measured.insert(measured.end(), symbols.begin(), symbols.end());
+    AddField(has_value_ ? symbols[value] : empty_value, std::move(measured));
   }
 
   const raw_ref<const DateTimeEditElement::LayoutParameters> parameters_;
@@ -306,7 +310,7 @@ void DateTimeEditElement::SetValue(const LayoutParameters& parameters,
 
   std::u16string text;
   for (const Part& part : parts_) {
-    text += part.texts.front();
+    text += part.text;
   }
   static_cast<Text*>(FirstChild()->FirstChild())->SetData(text);
   // AdjustStyle() goes by the value.
@@ -322,7 +326,7 @@ void DateTimeEditElement::AdjustStyle(ComputedStyleBuilder& builder) const {
   float width = 0;
   for (const Part& part : parts_) {
     float part_width = 0;
-    for (const std::u16string& text : part.texts) {
+    for (const std::u16string& text : part.measured) {
       part_width = std::max(
           part_width, ComputeTextWidth(text, builder.GetFont()->GetFont()));
     }

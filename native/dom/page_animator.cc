@@ -77,12 +77,18 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   }
   const std::vector<Frame*> frames = FramesInTreeOrder(*top_);
   // The moves of the mouse that wait ask for a frame too, as
-  // MainThreadEventQueue::SetNeedsMainFrame() does.
-  if (!top_->GetFrameWidget().HasQueuedMoves() && !needs_hover_update_ &&
-      std::ranges::none_of(frames, [](const Frame* frame) {
+  // MainThreadEventQueue::SetNeedsMainFrame() does. While somebody waits to
+  // hear when the display shows a frame, so does each change that it has yet to
+  // show, as every change does in Blink.
+  const FrameWidget& widget = top_->GetFrameWidget();
+  const bool awaits_presentation = widget.AwaitsPresentation();
+  if (!widget.HasQueuedMoves() && !widget.NeedsVisualUpdate() &&
+      !needs_hover_update_ &&
+      std::ranges::none_of(frames, [awaits_presentation](const Frame* frame) {
         const AnimationFrameController* const controller = ControllerOf(*frame);
         return controller && controller->CanBeginFrames() &&
-               controller->HasScheduledFrameTasks();
+               (controller->HasScheduledFrameTasks() ||
+                (awaits_presentation && controller->HasUnshownChange()));
       })) {
     return;
   }
@@ -91,6 +97,18 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   CHECK(event_loop);
   event_loop->RequestBeginFrame(base::BindOnce(
       &PageAnimator::ServiceScriptedAnimations, weak_factory_.GetWeakPtr()));
+}
+
+void PageAnimator::AssumeChangesShown() {
+  if (frame_requested_) {
+    return;
+  }
+  for (const Frame* const frame : FramesInTreeOrder(*top_)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && controller->CanBeginFrames()) {
+      controller->AssumeChangesShown();
+    }
+  }
 }
 
 void PageAnimator::ScheduleHoverUpdate() {
@@ -243,6 +261,15 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->UpdateAnimationsAtEnd();
     }
   }
+  // LocalFrameView::PaintTree(), which finds what changed.
+  bool needs_commit = false;
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->NotifyPaintFinished();
+      needs_commit |= controller->TakeUnshownChange();
+    }
+  }
   // LocalFrameView::RunPostLifecycleSteps(), with the intersection observers of
   // every document, also of those whose rendering waits, which may only hear of
   // a target that does not intersect.
@@ -267,6 +294,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   }
   if (weak_this) {
     servicing_animations_ = false;
+    top_->GetFrameWidget().DidFinishFrame(frame_time, needs_commit);
   }
 }
 

@@ -305,8 +305,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // in a container in it that waits for its size.
   void LoadFontsIn(LayoutObject& box);
   // Has the images of `style`, which is new, load once it is final.
+  // `old_style` is the one before it, or null.
   void AddImages(Element& element,
                  PseudoId pseudo_id,
+                 const ComputedStyle* old_style,
                  const ComputedStyle& style);
   // AddImages() of the backdrop of `element`, which come before those of its
   // other pseudo-elements, as in Element::RecalcStyle().

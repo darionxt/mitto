@@ -516,6 +516,9 @@ class Element : public Node {
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
   void FocusStateChanged();
+  // Element::FocusVisibleStateChanged(): :focus-visible may match the element
+  // now where it did not, or the other way round, with the focus as it was.
+  void FocusVisibleStateChanged();
   // UserActionElementTraversal::Next(): the parent in the flat tree, which
   // :focus-within goes up to, but none for an element of the top layer, whose
   // focus stays inside it.
@@ -755,6 +758,16 @@ class Element : public Node {
     }
     has_new_attributes_ = false;
   }
+  // The last presentational hints, if an attribute that gives any may stand for
+  // an image, or else null. Blink keeps the hints until an attribute that gives
+  // any is written, and so what their image has loaded. Here they stay unless
+  // the image's attribute is written, or another one makes them others.
+  const scoped_refptr<const CssPropertyValueSet>& HintsWithImage() const {
+    return hints_with_image_;
+  }
+  void SetHintsWithImage(scoped_refptr<const CssPropertyValueSet> hints) const {
+    hints_with_image_ = std::move(hints);
+  }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
   const std::u16string* FindAttribute(std::u16string_view name) const;
@@ -806,6 +819,9 @@ class Element : public Node {
     // ElementAnimations::IsAnimationStyleChange(): whether that is only because
     // of what animates it.
     bool is_only_animated = false;
+    // Whether the element has got a style for a change of its own that the box
+    // tree has not seen yet.
+    bool has_own_new_style = false;
     // Whether the element has been out of the tree since it got its style, from
     // which no transition starts then.
     bool has_left_tree = false;
@@ -1372,6 +1388,7 @@ class Element : public Node {
   mutable std::vector<Attribute> attributes_;
   // Mutable, as a copy makes the declarations those of both.
   mutable scoped_refptr<const CssPropertyValueSet> inline_style_;
+  mutable scoped_refptr<const CssPropertyValueSet> hints_with_image_;
   // `inline_style_` if script has read it since the style attribute gave it, or
   // else null.
   mutable raw_ptr<MutableCssPropertyValueSet> mutable_inline_style_ = nullptr;

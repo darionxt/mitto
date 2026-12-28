@@ -39,6 +39,7 @@
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/natural_sizing_info.h"
 #include "mitto/layout/pointer_events_hit_rules.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/layout/svg/transform_helper.h"
 #include "mitto/layout/svg/transformed_hit_test_location.h"
@@ -226,15 +227,21 @@ bool LayoutSVGImage::NodeAtPoint(HitTestResult& result,
     return false;
   }
 
-  if ((hit_rules.can_hit_fill || hit_rules.can_hit_bounding_box) &&
-      local_location->Intersects(object_bounding_box_)) {
+  const bool is_visual_overflow =
+      result.GetHitTestRequest().IsHitTestVisualOverflow();
+  const gfx::RectF bounds =
+      is_visual_overflow
+          ? svg_layout_support::ApplyFiltersToRect(*this, object_bounding_box_)
+          : object_bounding_box_;
+  if ((is_visual_overflow || hit_rules.can_hit_fill ||
+       hit_rules.can_hit_bounding_box) &&
+      local_location->Intersects(bounds)) {
     UpdateHitTestResult(
         *this, result,
         PhysicalOffset::FromPointFRound(local_location->TransformedPoint()));
     if (result.AddNodeToListBasedTestResult(
             GetElement(), *local_location,
-            PhysicalRect::EnclosingRect(object_bounding_box_)) ==
-        kStopHitTesting) {
+            PhysicalRect::EnclosingRect(bounds)) == kStopHitTesting) {
       return true;
     }
   }

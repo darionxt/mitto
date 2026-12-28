@@ -67,10 +67,13 @@ struct DeleteSelectionOptions {
 
 class DeleteSelectionCommand final : public CompositeEditCommand {
  public:
-  // Of the selection as the command starts.
+  // Of the selection as the command starts. It moves to
+  // `reference_move_position` unless that is null, and then leaves no empty
+  // paragraph behind.
   DeleteSelectionCommand(Document& document,
                          const DeleteSelectionOptions& options,
-                         InputEvent::Kind input_type = InputEvent::Kind::kNone);
+                         InputEvent::Kind input_type = InputEvent::Kind::kNone,
+                         const Position& reference_move_position = Position());
   // Of `selection_to_delete`, which is in `document`.
   DeleteSelectionCommand(Document& document,
                          const SelectionForUndoStep& selection_to_delete,
@@ -140,6 +143,7 @@ class DeleteSelectionCommand final : public CompositeEditCommand {
   cppgc::Member<const Element> end_root_;
   cppgc::Member<Node> start_table_row_;
   cppgc::Member<Node> end_table_row_;
+  const StoredPosition reference_move_position_;
 };
 
 }  // namespace mitto

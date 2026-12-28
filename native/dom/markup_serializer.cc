@@ -63,6 +63,7 @@
 #include <vector>
 
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -79,6 +80,7 @@
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
+#include "url/gurl.h"
 
 namespace mitto {
 
@@ -304,12 +306,74 @@ bool IsFeatureEnabled(bindings::RuntimeFeature feature) {
   return features && features->IsEnabled(feature);
 }
 
-// Blink's MarkupAccumulator with its MarkupFormatter, which resolves no URLs.
+// Element::IsURLAttribute(), by the elements that have such attributes.
+bool IsUrlAttribute(const Element& element,
+                    const Element::Attribute& attribute) {
+  struct Names {
+    std::u16string_view tag_name;
+    std::u16string_view attribute;
+  };
+  static constexpr Names kUrlAttributes[] = {
+      {u"a", u"href"},
+      {u"area", u"href"},
+      {u"audio", u"src"},
+      {u"base", u"href"},
+      {u"blockquote", u"cite"},
+      {u"body", u"background"},
+      {u"button", u"formaction"},
+      {u"del", u"cite"},
+      {u"embed", u"src"},
+      {u"form", u"action"},
+      {u"frame", u"longdesc"},
+      {u"frame", u"src"},
+      {u"html", u"manifest"},
+      {u"iframe", u"longdesc"},
+      {u"iframe", u"src"},
+      {u"img", u"longdesc"},
+      {u"img", u"lowsrc"},
+      {u"img", u"src"},
+      {u"img", u"usemap"},
+      {u"input", u"formaction"},
+      {u"input", u"src"},
+      {u"ins", u"cite"},
+      {u"link", u"href"},
+      {u"object", u"codebase"},
+      {u"object", u"data"},
+      {u"q", u"cite"},
+      {u"script", u"src"},
+      {u"source", u"src"},
+      {u"table", u"background"},
+      {u"td", u"background"},
+      {u"th", u"background"},
+      {u"track", u"src"},
+      {u"video", u"poster"},
+      {u"video", u"src"},
+  };
+  const std::u16string& name = attribute.name.local_name;
+  if (element.NamespaceURI() == html_names::kSvgNamespace &&
+      element.LocalName() == u"a") {
+    return name == u"href";
+  }
+  // The map of an image that is in its own document stays as it is.
+  if (attribute.name.namespace_uri || !element.IsHTMLElement() ||
+      (name == u"usemap" && attribute.value.starts_with(u'#'))) {
+    return false;
+  }
+  return std::ranges::any_of(kUrlAttributes, [&](const Names& names) {
+    return names.attribute == name && names.tag_name == element.LocalName();
+  });
+}
+
+// Blink's MarkupAccumulator with its MarkupFormatter.
 class MarkupAccumulator {
  public:
+  // Blink's ResolveUrls.
+  enum class ResolveUrls : uint8_t { kNever, kAll };
+
   explicit MarkupAccumulator(SerializationType type,
-                             const ShadowRootInclusion& inclusion = {})
-      : type_(type), inclusion_(inclusion) {}
+                             const ShadowRootInclusion& inclusion = {},
+                             ResolveUrls resolve_urls = ResolveUrls::kNever)
+      : type_(type), inclusion_(inclusion), resolve_urls_(resolve_urls) {}
 
   // MarkupAccumulator::SerializeNodes().
   std::u16string SerializeNodes(const Node& target, bool children_only) {
@@ -586,7 +650,8 @@ class MarkupAccumulator {
       }
       for (const Element::Attribute& attribute : element.attributes()) {
         AppendAttribute(markup_, ResolveAttributePrefixForHtml(attribute.name),
-                        attribute.name.local_name, attribute.value,
+                        attribute.name.local_name,
+                        ResolveUrlIfNeeded(element, attribute),
                         SerializationType::kHtml);
       }
     } else {
@@ -597,7 +662,8 @@ class MarkupAccumulator {
             !EqualIgnoringNullity(attribute.value, element.NamespaceURI())) {
           continue;
         }
-        AppendAttributeAsXmlWithNamespace(attribute);
+        AppendAttributeAsXmlWithNamespace(
+            attribute, ResolveUrlIfNeeded(element, attribute));
       }
     }
     AppendStartTagClose(element);
@@ -714,12 +780,13 @@ class MarkupAccumulator {
 
   // MarkupAccumulator::AppendAttributeAsXmlWithNamespace(), the DOM Parsing
   // specification's serializing of an element's attributes.
-  void AppendAttributeAsXmlWithNamespace(const Element::Attribute& attribute) {
+  void AppendAttributeAsXmlWithNamespace(const Element::Attribute& attribute,
+                                         const std::u16string& value) {
     const std::optional<std::u16string>& attribute_namespace =
         attribute.name.namespace_uri;
     if (!attribute_namespace) {
-      AppendAttribute(markup_, std::nullopt, attribute.name.local_name,
-                      attribute.value, SerializationType::kXml);
+      AppendAttribute(markup_, std::nullopt, attribute.name.local_name, value,
+                      SerializationType::kXml);
       return;
     }
     std::optional<std::u16string> candidate_prefix =
@@ -738,8 +805,23 @@ class MarkupAccumulator {
         AppendNamespace(*candidate_prefix, *attribute_namespace);
       }
     }
-    AppendAttribute(markup_, candidate_prefix, attribute.name.local_name,
-                    attribute.value, SerializationType::kXml);
+    AppendAttribute(markup_, candidate_prefix, attribute.name.local_name, value,
+                    SerializationType::kXml);
+  }
+
+  // MarkupFormatter::ResolveURLIfNeeded(): the value to write, which is there
+  // until the next call.
+  const std::u16string& ResolveUrlIfNeeded(
+      const Element& element,
+      const Element::Attribute& attribute) {
+    if (resolve_urls_ == ResolveUrls::kNever ||
+        !IsUrlAttribute(element, attribute)) {
+      return attribute.value;
+    }
+    resolved_url_ = base::UTF8ToUTF16(element.GetDocument()
+                                          .CompleteUrl(attribute.value)
+                                          .possibly_invalid_spec());
+    return resolved_url_;
   }
 
   bool ShouldAddNamespaceAttribute(
@@ -835,6 +917,8 @@ class MarkupAccumulator {
 
   const SerializationType type_;
   const ShadowRootInclusion inclusion_;
+  const ResolveUrls resolve_urls_;
+  std::u16string resolved_url_;
   std::u16string markup_;
   std::vector<NamespaceContext> namespace_stack_;
   int prefix_index_ = 1;
@@ -864,6 +948,12 @@ ShadowRootInclusion ShadowRootInclusionFor(
 
 std::u16string SerializeNode(const Node& node) {
   return MarkupAccumulator(SerializationTypeFor(node))
+      .SerializeNodes(node, /*children_only=*/false);
+}
+
+std::u16string SerializeNodeResolvingUrls(const Node& node) {
+  return MarkupAccumulator(SerializationTypeFor(node), /*inclusion=*/{},
+                           MarkupAccumulator::ResolveUrls::kAll)
       .SerializeNodes(node, /*children_only=*/false);
 }
 

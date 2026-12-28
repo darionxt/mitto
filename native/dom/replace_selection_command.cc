@@ -68,6 +68,7 @@
 #include "mitto/dom/replacement_fragment.h"
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/smart_replace.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/visible_position.h"
@@ -99,6 +100,37 @@ Element* AsElement(Node* node) {
 Element* EnclosingBlockOf(const Node& node) {
   return const_cast<Element*>(
       EnclosingBlock(Position::FirstPositionInOrBeforeNode(node)));
+}
+
+// CharacterAfter(), of a whole character.
+UChar32 CodePointAfter(const PositionWithAffinity& position) {
+  const Position forward = MostForwardCaretPosition(position.GetPosition());
+  if (forward.IsNull() || !forward.IsOffsetInAnchor() ||
+      !forward.AnchorNode()->IsTextNode()) {
+    return 0;
+  }
+  const std::u16string& data =
+      static_cast<const Text&>(*forward.AnchorNode()).Data();
+  const size_t offset = forward.OffsetInContainerNode();
+  if (offset >= data.size()) {
+    return 0;
+  }
+  UChar32 character = 0;
+  U16_GET(data, 0, offset, data.size(), character);
+  return character;
+}
+
+bool IsExemptFromSpace(UChar32 character, bool is_previous_character) {
+  return IsCharacterSmartReplaceExempt(
+      character == u'\u00A0' ? u' ' : character, is_previous_character);
+}
+
+// What shows as a space at an end of the text in `node`.
+std::u16string SpaceBeside(const Node& node) {
+  const LayoutObject* const layout_object = node.GetLayoutObject();
+  return !layout_object || layout_object->Style().ShouldCollapseWhiteSpaces()
+             ? u"\u00A0"
+             : u" ";
 }
 
 SelectionForUndoStep Caret(const Position& position) {
@@ -336,7 +368,9 @@ ReplaceSelectionCommand::ReplaceSelectionCommand(Document& document,
       input_type_(input_type),
       match_style_(options.match_style),
       prevent_nesting_(options.prevent_nesting),
-      moving_paragraph_(options.moving_paragraph) {}
+      moving_paragraph_(options.moving_paragraph),
+      select_replacement_(options.select_replacement),
+      smart_replace_(options.smart_replace) {}
 
 ReplaceSelectionCommand::~ReplaceSelectionCommand() = default;
 
@@ -376,7 +410,8 @@ bool ReplaceSelectionCommand::PerformTrivialReplace(
   input_event_data_ = fragment.TrivialReplacementText();
 
   // A moved text has an element with its style around it in Blink.
-  if (moving_paragraph_ || !fragment.IsTrivialTextOnlyFragment() ||
+  if (moving_paragraph_ || smart_replace_ ||
+      !fragment.IsTrivialTextOnlyFragment() ||
       fragment.HasInterchangeNewlineAtStart() ||
       fragment.HasInterchangeNewlineAtEnd()) {
     return false;
@@ -425,7 +460,9 @@ bool ReplaceSelectionCommand::PerformTrivialReplace(
   if (ShouldNormalizeNbspInInsertedContent()) {
     NormalizeNbspInInsertedContent();
   }
-  SetEndingSelection(Caret(end));
+  SetEndingSelection(select_replacement_
+                         ? SelectionForUndoStep(SelectionInDomTree{start, end})
+                         : Caret(end));
   return true;
 }
 
@@ -916,6 +953,13 @@ void ReplaceSelectionCommand::DoApply(EditingState& editing_state) {
     return;
   }
 
+  if (ShouldPerformSmartReplace()) {
+    AddSpacesForSmartReplace(editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+  }
+
   CompleteHtmlReplacement(last_position_to_select, editing_state);
   if (editing_state.IsAborted()) {
     return;
@@ -1376,6 +1420,91 @@ void ReplaceSelectionCommand::RemoveUnrenderedTextNodesAtEnds(
   }
 }
 
+bool ReplaceSelectionCommand::ShouldPerformSmartReplace() const {
+  return smart_replace_ &&
+         !IsInPasswordField(PositionAtStartOfInsertedContent());
+}
+
+void ReplaceSelectionCommand::AddSpacesForSmartReplace(
+    EditingState& editing_state) {
+  const PositionWithAffinity end_of_inserted_content(
+      PositionAtEndOfInsertedContent());
+  const Position end_upstream =
+      MostBackwardCaretPosition(end_of_inserted_content.GetPosition());
+  Node* end_node = end_upstream.ComputeNodeBeforePosition();
+  uint32_t end_offset =
+      end_node && end_node->IsTextNode()
+          ? static_cast<uint32_t>(
+                static_cast<const Text*>(end_node)->Data().size())
+          : 0;
+  if (end_upstream.IsOffsetInAnchor()) {
+    end_node = end_upstream.ComputeContainerNode();
+    end_offset = end_upstream.OffsetInContainerNode();
+  }
+
+  if (end_node && !IsEndOfParagraph(end_of_inserted_content.GetPosition()) &&
+      !IsExemptFromSpace(CodePointAfter(end_of_inserted_content),
+                         /*is_previous_character=*/false)) {
+    if (end_node->IsTextNode()) {
+      InsertTextIntoNode(static_cast<Text&>(*end_node), end_offset,
+                         SpaceBeside(*end_node));
+      const Position end = end_of_inserted_content_.ToPosition();
+      if (end.ComputeContainerNode() == end_node) {
+        end_of_inserted_content_ =
+            StoredPosition(Position(end_node, end.OffsetInContainerNode() + 1));
+      }
+    } else {
+      Text& node =
+          *Text::CreateEditingText(GetDocument(), SpaceBeside(*end_node));
+      InsertNodeAfter(node, *end_node, editing_state);
+      if (editing_state.IsAborted()) {
+        return;
+      }
+      end_of_inserted_content_ =
+          StoredPosition(Position::LastPositionInOrAfterNode(node));
+    }
+  }
+
+  const PositionWithAffinity start_of_inserted_content(
+      PositionAtStartOfInsertedContent());
+  const Position start_downstream =
+      MostForwardCaretPosition(start_of_inserted_content.GetPosition());
+  Node* start_node = start_downstream.ComputeNodeAfterPosition();
+  uint32_t start_offset = 0;
+  if (start_downstream.IsOffsetInAnchor()) {
+    start_node = start_downstream.ComputeContainerNode();
+    start_offset = start_downstream.OffsetInContainerNode();
+  }
+
+  if (!start_node ||
+      IsStartOfParagraph(start_of_inserted_content.GetPosition()) ||
+      IsExemptFromSpace(CodePointAfter(PreviousPositionOf(
+                            start_of_inserted_content.GetPosition())),
+                        /*is_previous_character=*/true)) {
+    return;
+  }
+  if (start_node->IsTextNode()) {
+    InsertTextIntoNode(static_cast<Text&>(*start_node), start_offset,
+                       SpaceBeside(*start_node));
+    const Position end = end_of_inserted_content_.ToPosition();
+    if (end.ComputeContainerNode() == start_node &&
+        end.OffsetInContainerNode()) {
+      end_of_inserted_content_ =
+          StoredPosition(Position(start_node, end.OffsetInContainerNode() + 1));
+    }
+  } else {
+    Text& node =
+        *Text::CreateEditingText(GetDocument(), SpaceBeside(*start_node));
+    // The end of what went in stays where it is.
+    InsertNodeBefore(node, *start_node, editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+    start_of_inserted_content_ =
+        StoredPosition(Position::FirstPositionInNode(node));
+  }
+}
+
 Position ReplaceSelectionCommand::PositionAtStartOfInsertedContent() const {
   GetDocument().UpdateStyleAndLayout();
   const Position start = start_of_inserted_content_.ToPosition();
@@ -1422,7 +1551,7 @@ void ReplaceSelectionCommand::CompleteHtmlReplacement(
 
   if (end.IsNull()) {
     SetEndingSelection(SelectionForUndoStep());
-  } else if (moving_paragraph_ && start.IsNotNull()) {
+  } else if ((moving_paragraph_ || select_replacement_) && start.IsNotNull()) {
     SetEndingSelection(SelectionForUndoStep(SelectionInDomTree{start, end}));
   } else {
     SetEndingSelection(Caret(end));
