@@ -198,6 +198,11 @@ class Scrollbars {
   // whether one came or went that takes room in the box's inline direction.
   bool UpdateAfterLayout(const LayoutBox& box);
 
+  // Whether there is something to scroll to, for the user or for scripts alone.
+  bool HasOverflow(const LayoutBox& box) const {
+    return HasHorizontalOverflow(box) || HasVerticalOverflow(box);
+  }
+
  private:
   struct Bar;
 

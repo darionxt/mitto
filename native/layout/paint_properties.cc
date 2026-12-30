@@ -343,6 +343,11 @@ const PaintProperties::State& PaintProperties::Contents(
   return BoxOf(object).contents;
 }
 
+const PaintProperties::Nodes& PaintProperties::NodesOf(
+    const LayoutObject& object) {
+  return BoxOf(object).nodes;
+}
+
 bool PaintProperties::MapToVisualRectInAncestorSpace(
     const LayoutObject& object,
     const LayoutBoxModelObject& ancestor,
@@ -592,17 +597,22 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   // and others, whose offset goes on as a whole, so that it changes nothing but
   // the paint offsets. Those are asked for on their own to tell when a box is
   // painted anew, and so with the spaces that come and go as something scrolls.
-  // That of an outermost svg must not get into the units of its viewBox.
+  // A box that is fixed to the view has its space for LayoutShifts, which
+  // counts from there. That of an outermost svg must not get into the units of
+  // its viewBox.
   const PhysicalOffset sticky_offset = StickyPositionOffset(object);
   const PhysicalOffset anchor_offset = AnchorPositionScrollOffset(object);
   const std::optional<gfx::Transform> layer_transform = LayerTransform(object);
   const bool isolates = NeedsIsolationNodes(object);
   const bool prevents_accumulation = PreventsSubpixelAccumulation(object);
+  Nodes nodes{.isolates = isolates};
   if (object.IsLayoutView() || IsA<LayoutSVGRoot>(object) || layer_transform ||
       isolates || prevents_accumulation ||
       NeedsAnchorPositionScrollAdjustment(object) ||
-      (!makes_clips_ && box && StartsSpaceWhileScrolled(*box))) {
+      (box && (makes_clips_ ? box->IsFixedToView()
+                            : StartsSpaceWhileScrolled(*box)))) {
     gfx::Vector2d translation = ToRoundedVector2d(current.paint_offset);
+    nodes.paint_offset_translation = translation;
     current.paint_offset -= PhysicalOffset(translation);
     // Don't propagate subpixel accumulation through paint isolation.
     current.paint_offset = isolates || prevents_accumulation
@@ -706,7 +716,9 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
           makes_clips_ ? OverflowClip(object, current.paint_offset)
                        : std::nullopt) {
     current.clip = AddClip(current, *clip_rect);
+    nodes.clips_overflow = true;
   }
+  result.nodes = nodes;
 
   // UpdatePerspective().
   if (box && HasPerspective(object)) {

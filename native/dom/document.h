@@ -180,6 +180,7 @@ class HTMLScriptElement;
 class HitTestRequest;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
+class LayoutShiftTracker;
 class LayoutView;
 class LazyLoadMediaObserver;
 class Location;
@@ -276,8 +277,10 @@ enum class LayoutReason {
   kUseShadowTrees,
   // What a frame paints is to have entries in the performance timeline.
   kPaintTiming,
+  // A script has asked for what a frame shifts from where it was in the last.
+  kLayoutShift,
   kMinValue = kPluginElements,
-  kMaxValue = kPaintTiming,
+  kMaxValue = kLayoutShift,
 };
 
 // Document::TopLayerReason: what an element is in the top layer as.
@@ -823,6 +826,9 @@ class Document : public Node {
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }
+  // Whether the boxes are where the window's last frame had them, whatever has
+  // changed since: they were laid out for it or later, but before that change.
+  bool HasLayoutOfLastFrame() const;
   // When the boxes were last laid out, or found to need no layout.
   const AnimationClock::Moment& LastLayout() const { return last_layout_; }
   // Whether the document has had a layout view, and so its frame a size, which
@@ -835,6 +841,10 @@ class Document : public Node {
   // callbacks, as Blink's frame runs style and layout after them. The frame
   // that runs now does it if its ResizeObservers have it lay out once more.
   void RequestLayoutInFrame(LayoutReason reason);
+  // The same for an observer that has something new to look at, for which
+  // LocalFrameView::ScheduleAnimation() asks for a frame also while one is
+  // being made, whatever else waits for that one.
+  void RequestLayoutForObserver(LayoutReason reason);
   // Holds the load event back until the shadow trees of the <use> elements that
   // wait are there, as Blink's attach_load_event_delayer_ does, for what these
   // load, which the next frame builds, if nothing else asks for them before.
@@ -845,7 +855,9 @@ class Document : public Node {
     return layout_reasons_.Has(reason);
   }
   // The same once something changes that can change a style or the flat tree,
-  // for what waits for a change that gives an element a box.
+  // for what waits for a change that gives an element a box. A change within a
+  // frame is for that one, and asks for no other, as in
+  // PageAnimator::ScheduleVisualUpdate().
   void RequestLayoutAtNextChange(LayoutReason reason);
   // An animation has put a style of the document out of date, which is no such
   // change, as most documents need no style for it. But it may be the size of a
@@ -1018,6 +1030,10 @@ class Document : public Node {
   // PaintTiming::NotifyInputEvent(), which counts before the document renders
   // too.
   void DidGetInput();
+  LayoutShiftTracker* GetLayoutShiftTracker() const {
+    return layout_shift_tracker_.Get();
+  }
+  LayoutShiftTracker& EnsureLayoutShiftTracker();
   // Null while no navigation has scrolled the document, nor anything else.
   NavigationScroll* ExistingNavigationScroll() const {
     return navigation_scroll_.Get();
@@ -2131,14 +2147,18 @@ class Document : public Node {
   bool UpdatePostLayoutSnapshots();
   // Has the next frame take them if one would no longer be the same.
   void RequestNextPostLayoutSnapshots();
+  // Which of the window's requests, RequestLayoutInFrame() or
+  // RequestLayoutForChange(), has a frame update the boxes for `reason`.
+  enum class LayoutRequest { kInFrame, kForChange };
+  void RequestLayout(LayoutReason reason, LayoutRequest request);
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
   // not the boxes alone.
   bool NeedsLayoutFor(LayoutReason reason) const;
-  // What a frame in the document would paint goes by where the frame is. The
-  // next frame looks at those that wait for a change.
-  void RequestPaintLooksInFrames();
+  // The next frame looks for `reasons` at the documents in this one's frames,
+  // at any depth, that wait for a change with one of them.
+  void RequestLooksInFrames(LayoutReasons reasons);
   // DidFinishNavigation() where there is nothing more that the frame waits for.
   void DidFinishLoadType();
   // What a layout does at its end, after which the viewport may show less or
@@ -2324,6 +2344,8 @@ class Document : public Node {
   bool did_first_layout_ = false;
   // Whether something was laid out since the last DidLayout().
   bool did_lay_out_ = false;
+  // StyleChangeCount() at the end of the last DidLayout().
+  std::optional<uint64_t> style_change_count_of_layout_;
   AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
   bool did_first_layout_with_body_ = false;
@@ -2355,6 +2377,7 @@ class Document : public Node {
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
   cppgc::Member<PaintTiming> paint_timing_;
+  cppgc::Member<LayoutShiftTracker> layout_shift_tracker_;
   cppgc::Member<LazyLoadMediaObserver> lazy_load_media_observer_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   cppgc::Member<ResizeObserver> lazy_loaded_auto_sized_img_observer_;

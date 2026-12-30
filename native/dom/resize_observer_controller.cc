@@ -79,7 +79,7 @@ bool ResizeObserverController::Notify(Window& window) {
   }
   loop_limit_error_dispatched_ = true;
   // The next frame tells of what was left out.
-  window.GetDocument().RequestLayoutInFrame(LayoutReason::kResizeObservers);
+  window.GetDocument().RequestLayoutForObserver(LayoutReason::kResizeObservers);
   bindings::ReportErrorWithoutException(
       v8::Isolate::GetCurrent(),
       u"ResizeObserver loop completed with undelivered notifications.");

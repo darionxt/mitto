@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives a `PerformanceObserver` of `layout-shift` the entries that Chrome 157 gives, with their score, their `sources` and `hadRecentInput`, from the first script on that asks for them. [runtime.md](docs/runtime.md#layout-shifts) says how and what is left out.

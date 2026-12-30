@@ -105,7 +105,7 @@ void ResizeObserver::ObserveInternal(Element& target,
       target, *this, box_option);
   observations_.push_back(observation);
   data.Add(*observation);
-  target.GetDocument().RequestLayoutInFrame(LayoutReason::kResizeObservers);
+  target.GetDocument().RequestLayoutForObserver(LayoutReason::kResizeObservers);
 }
 
 void ResizeObserver::Unobserve(Element* target) {

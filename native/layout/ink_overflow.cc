@@ -204,12 +204,14 @@ bool HasOverflow(const PhysicalRect& rect, const PhysicalSize& size) {
          rect.Bottom() > size.height;
 }
 
-// What InkOverflow::SetSingle() keeps of `rect`: with the box itself, or
-// nothing if it is all in there.
-PhysicalRect Kept(const PhysicalRect& rect, const PhysicalSize& size) {
-  return HasOverflow(rect, size)
-             ? UnionRect(rect, PhysicalRect(PhysicalOffset(), size))
-             : PhysicalRect();
+// What InkOverflow::SetSingle() keeps of `rect`: with the box itself, also one
+// that is empty, or nothing if it is all in there.
+PhysicalRect Kept(PhysicalRect rect, const PhysicalSize& size) {
+  if (!HasOverflow(rect, size)) {
+    return PhysicalRect();
+  }
+  rect.UniteEvenIfEmpty(PhysicalRect(PhysicalOffset(), size));
+  return rect;
 }
 
 // ComputedStyle::ImageOutsets().

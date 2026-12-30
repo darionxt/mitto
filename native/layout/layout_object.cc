@@ -1090,6 +1090,10 @@ void LayoutObject::ClearNeedsLayout() {
     }
     scroll_anchor_disabling_style_changed_ = false;
   }
+  if (!should_check_layout_for_shifts_) {
+    should_check_layout_for_shifts_ =
+        !LaidOutWith()->NeedsLayoutButNotInBlink();
+  }
   needs_layout_in_blink_ = false;
   self_needs_full_layout_ = false;
   child_needs_full_layout_ = false;

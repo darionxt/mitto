@@ -10,6 +10,8 @@
 #include <limits>
 
 #include "mitto/bindings/v8_dom_rect_read_only.h"
+#include "mitto/dom/performance_entry.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -77,6 +79,19 @@ double DOMRectReadOnly::Bottom() const {
 
 double DOMRectReadOnly::Left() const {
   return NanSafeMin(x_, x_ + width_);
+}
+
+v8::Local<v8::Object> DOMRectReadOnly::ToJSONForBinding() const {
+  V8ObjectBuilder builder(v8::Isolate::GetCurrent());
+  builder.AddNumber("x", X());
+  builder.AddNumber("y", Y());
+  builder.AddNumber("width", Width());
+  builder.AddNumber("height", Height());
+  builder.AddNumber("top", Top());
+  builder.AddNumber("right", Right());
+  builder.AddNumber("bottom", Bottom());
+  builder.AddNumber("left", Left());
+  return builder.Result();
 }
 
 }  // namespace mitto

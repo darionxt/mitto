@@ -73,6 +73,7 @@
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_timing.h"
 #include "mitto/dom/input_device_capabilities.h"
+#include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event.h"
@@ -252,7 +253,14 @@ DispatchEventResult EventDispatcher::Dispatch() {
   if (path.IsEmpty()) {
     return DispatchEventResult::kNotCanceled;
   }
-  const EventTiming event_timing(node_->GetDocument().GetFrame(), *event_);
+  const Document& document = node_->GetDocument();
+  const EventTiming event_timing(document.GetFrame(), *event_);
+  if (LayoutShiftTracker* const tracker =
+          event_->Type() == u"change" && event_->IsTrusted()
+              ? document.GetLayoutShiftTracker()
+              : nullptr) {
+    tracker->NotifyChangeEvent();
+  }
   path.EnsureWindowEventContext();
   const bool is_click = event_->IsMouseEvent() && event_->Type() == u"click";
   // A click is the activation event, and Blink's textInput, for the line break

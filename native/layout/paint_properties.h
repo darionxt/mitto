@@ -174,6 +174,18 @@ class PaintProperties {
     PhysicalOffset paint_offset;
   };
 
+  // Which nodes of ObjectPaintProperties a box has, for what asks how it came
+  // to be where it is.
+  struct Nodes {
+    // PaintOffsetTranslation(), without that of a sticky box: how far the space
+    // of the box starts from the corner of the one around it.
+    std::optional<gfx::Vector2d> paint_offset_translation;
+    // TransformIsolationNode().
+    bool isolates = false;
+    // OverflowClip().
+    bool clips_overflow = false;
+  };
+
   PaintProperties();
   PaintProperties(const PaintProperties&) = delete;
   PaintProperties& operator=(const PaintProperties&) = delete;
@@ -189,6 +201,7 @@ class PaintProperties {
   // FragmentData::ContentsProperties(): what the boxes in `object` are, if it
   // contains them. The paint offset is that of its border box.
   const State& Contents(const LayoutObject& object);
+  const Nodes& NodesOf(const LayoutObject& object);
 
   // LayoutObject::MapToVisualRectInAncestorSpace() with kUseGeometryMapper:
   // what of `rect`, in the coordinates of `object`, shows in those of the
@@ -231,6 +244,11 @@ class PaintProperties {
   // what is in an outermost svg to those that it is painted in itself.
   gfx::Transform ReplacedContentTransform(const LayoutSVGRoot& svg_root);
 
+  // GeometryMapper::SourceToDestinationProjection(), or nullopt where
+  // `destination` cannot be seen from its front.
+  std::optional<gfx::Transform> SourceToDestinationProjection(
+      const TransformNode& source,
+      const TransformNode& destination) const;
   // GeometryMapper::SourceToDestinationRect(): `rect` of the space of `source`
   // in that of `destination`, or `rect` itself if nothing leads back from the
   // screen to that, as after `scale(0)`.
@@ -265,6 +283,7 @@ class PaintProperties {
     State contents;
     // ObjectPaintProperties::ClipPathClip().
     raw_ptr<const ClipNode> clip_path_clip = nullptr;
+    Nodes nodes;
     Context context_for_children;
   };
 
@@ -284,11 +303,6 @@ class PaintProperties {
   // GeometryMapperTransformCache::UpdateScreenTransform().
   const TransformNode::ScreenTransform& ScreenTransformOf(
       const TransformNode& node) const;
-  // GeometryMapper::SourceToDestinationProjection(), or nullopt where
-  // `destination` cannot be seen from its front.
-  std::optional<gfx::Transform> SourceToDestinationProjection(
-      const TransformNode& source,
-      const TransformNode& destination) const;
   // GeometryMapper::LocalToAncestorClipRect(), or nullopt for no clip.
   std::optional<gfx::RectF> LocalToAncestorClipRect(
       const ClipNode* descendant_clip,
