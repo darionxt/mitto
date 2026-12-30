@@ -29,13 +29,16 @@
 
 #include <stddef.h>
 
+#include <algorithm>
 #include <utility>
 
 #include "base/check.h"
 #include "mitto/css/css_at_rule_descriptor_parser.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_pending_substitution_value.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
@@ -216,6 +219,7 @@ bool CssPropertyParser::ParseValue(CssPropertyId unresolved_property,
     return true;
   }
   const CssTokenStream::State savepoint = stream.Save();
+  const size_t old_size = properties.size();
   const CssProperty& property = CssProperty::Get(property_id);
   // One that is only a descriptor is no property.
   if (!property.IsProperty() || !IsPropertyAllowedIn(property, holder)) {
@@ -231,6 +235,12 @@ bool CssPropertyParser::ParseValue(CssPropertyId unresolved_property,
   if (property_id == CssPropertyId::kScrollSnapType ||
       property_id == CssPropertyId::kScrollInitialTarget) {
     context.DidNameScrollSnapping();
+  }
+  if (std::any_of(properties.begin() + old_size, properties.end(),
+                  [](const CssPropertyValue& parsed) {
+                    return MayLockDisplay(parsed.PropertyId(), parsed.Value());
+                  })) {
+    context.DidNameDisplayLock();
   }
   return true;
 }
@@ -287,6 +297,27 @@ scoped_refptr<const CssValue> CssPropertyParser::ConsumeCssWideKeyword(
     return nullptr;
   }
   return value;
+}
+
+bool MayLockDisplay(CssPropertyId property_id, const CssValue& value) {
+  switch (property_id) {
+    case CssPropertyId::kContentVisibility: {
+      const CssValueId value_id =
+          CssIdentifierValue::Is(value)
+              ? static_cast<const CssIdentifierValue&>(value).value_id()
+              : CssValueId::kInvalid;
+      return value_id != CssValueId::kVisible &&
+             value_id != CssValueId::kHidden;
+    }
+    case CssPropertyId::kContainIntrinsicWidth:
+    case CssPropertyId::kContainIntrinsicHeight:
+    case CssPropertyId::kContainIntrinsicInlineSize:
+    case CssPropertyId::kContainIntrinsicBlockSize:
+      // `none`, or a length alone.
+      return !CssIdentifierValue::Is(value) && !CssPrimitiveValue::Is(value);
+    default:
+      return false;
+  }
 }
 
 }  // namespace mitto

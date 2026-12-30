@@ -87,8 +87,7 @@
 // from an element that is removed or can't have it any more.
 //
 // The page always has the focus (focus_controller.h), so every move fires its
-// events. Nothing of a display lock or a snap container hears of a move, as a
-// Page has neither, and no EditContext is there to be activated.
+// events. No EditContext is there to be activated.
 //
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
@@ -102,6 +101,7 @@
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
@@ -283,6 +283,9 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     old_focused_element->SetFocused(false, params.type);
     old_focused_element->SetHasFocusWithinUpToAncestor(false, ancestor);
     old_focused_element->UpdateFocusDataOfSnapContainers();
+    if (display_lock_document_state_) {
+      display_lock_document_state_->ElementLostFocus(*old_focused_element);
+    }
 
     // The page has the focus, so the blur events fire unless the element is
     // being removed with OmitBlurEventOnElementRemoval, which is not in
@@ -344,6 +347,9 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     }
     focused_element_->SetHasFocusWithinUpToAncestor(true, ancestor);
     focused_element_->UpdateFocusDataOfSnapContainers();
+    if (display_lock_document_state_) {
+      display_lock_document_state_->ElementGainedFocus(*focused_element_);
+    }
     // Its focusgroup remembers it, unless it says nomemory.
     focusgroup::UpdateLastFocused(*focused_element_);
     if (shifted()) {

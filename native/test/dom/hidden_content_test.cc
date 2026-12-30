@@ -89,8 +89,8 @@ TEST(HiddenContentTest, PageWithoutPaysNothing) {
 
   const uint64_t count = (*document).GetStyleEngine()->MadeStyleCount();
   const LayoutObject* const box = document.ById(u"i").GetLayoutObject();
-  EXPECT_FALSE(
-      BoxesOf(document).OpenHiddenContentAround(document.ById(u"i"), true));
+  EXPECT_FALSE(BoxesOf(document).OpenHiddenContentAround(
+      document.ById(u"i"), /*includes_self=*/true, /*only_auto=*/false));
   EXPECT_NE(RectOf(document, u"i"), "0x0 at 0");
   EXPECT_EQ((*document).GetStyleEngine()->MadeStyleCount(), count);
   EXPECT_EQ(document.ById(u"i").GetLayoutObject(), box);

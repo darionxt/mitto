@@ -82,6 +82,12 @@ MutableCssPropertyValueSet::SetResult ParseCssValue(
     if (scoped_refptr<const CssValue> value =
             CssPropertyParser::ParseSingleValue(unresolved_property, stream,
                                                 *mode_context)) {
+      if (MayLockDisplay(resolved_property, *value)) {
+        mode_context->DidNameDisplayLock();
+      }
+      if (resolved_property == CssPropertyId::kScrollInitialTarget) {
+        mode_context->DidNameScrollSnapping();
+      }
       return declaration.SetLonghandProperty(CssPropertyValue(
           CssPropertyName(resolved_property), std::move(value), important));
     }

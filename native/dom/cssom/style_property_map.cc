@@ -24,6 +24,7 @@
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_property_parser.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_scoped_keyword_value.h"
 #include "mitto/css/css_typed_om.h"
@@ -442,6 +443,9 @@ void StylePropertyMap::SetLonghand(const CssPropertyName& name,
   if (name.id() == CssPropertyId::kScrollSnapType ||
       name.id() == CssPropertyId::kScrollInitialTarget) {
     ParserContext()->DidNameScrollSnapping();
+  }
+  if (MayLockDisplay(name.id(), *value)) {
+    ParserContext()->DidNameDisplayLock();
   }
   Change([&](MutableCssPropertyValueSet& declarations) {
     declarations.SetLonghandProperty(CssPropertyValue(name, value));

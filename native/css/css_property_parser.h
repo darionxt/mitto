@@ -100,6 +100,12 @@ class CssPropertyParser {
       bool& important);
 };
 
+// Whether `value` of `property_id`, a longhand, may have an element skip its
+// contents while nobody sees them, or remember its size: `content-visibility`
+// other than `visible` and `hidden`, and `contain-intrinsic-size` with `auto`,
+// or either with a reference.
+bool MayLockDisplay(CssPropertyId property_id, const CssValue& value);
+
 }  // namespace mitto
 
 #endif  // MITTO_CSS_CSS_PROPERTY_PARSER_H_

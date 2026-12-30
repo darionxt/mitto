@@ -114,6 +114,7 @@
 
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
@@ -446,12 +447,21 @@ DOMRect* Element::GetBoundingClientRectForBinding() {
 }
 
 bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
-  // content-visibility: auto locks nothing here, as it is as visible, so the
-  // option asks for nothing more. What an ancestor's hidden hides has no box,
-  // or shows nothing of it.
-  UpdateStyleAndLayoutTreeForNode(*this);
+  // If we're checking content-visibility: auto, then we can just check if we're
+  // display locked at all. This is because, content-visibility: hidden is
+  // always checked, so regardless of _why_ we're locked, the answer will be
+  // false if we're locked.
+  if (options.content_visibility_auto &&
+      DisplayLockDocumentState::IsInSkippedContents(*this)) {
+    return false;
+  }
 
-  if (!GetLayoutObject() || IsInOpenHiddenContent(*this)) {
+  // If this element is offscreen and locked due to content-visibility:auto,
+  // this method should not count that as invisible. That's checked above. What
+  // an ancestor's hidden hides has no box, or shows nothing of it.
+  GetDocument().UpdateStyleAndLayoutTreeForNodeInAuto(*this);
+
+  if (!GetLayoutObject() || IsInOpenContentOfHidden(*this)) {
     return false;
   }
 

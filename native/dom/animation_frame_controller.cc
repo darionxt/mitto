@@ -89,6 +89,7 @@
 #include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/event.h"
@@ -98,6 +99,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/page_animator.h"
@@ -708,27 +710,34 @@ bool AnimationFrameController::MayHaveHadFrameSince(
 // static
 void AnimationFrameController::UpdateLifecyclePhases(
     base::span<const base::WeakPtr<AnimationFrameController>> controllers) {
-  const auto run_style_and_layout = [&controllers] {
+  ForEachDisplayLockState(controllers, [](DisplayLockDocumentState& locks) {
+    locks.WillStartLifecycleUpdate();
+  });
+  // Once, and then again only after what the observers may have changed.
+  bool updates_snapshots = true;
+  bool needs_to_repeat = true;
+  while (needs_to_repeat) {
+    needs_to_repeat = false;
     for (const base::WeakPtr<AnimationFrameController>& controller :
          controllers) {
       if (controller) {
         controller->RunStyleAndLayout();
       }
     }
-  };
-  while (true) {
-    run_style_and_layout();
-    bool needs_to_repeat = false;
-    for (const base::WeakPtr<AnimationFrameController>& controller :
-         controllers) {
-      if (controller && controller->UpdatePostLayoutSnapshots()) {
-        needs_to_repeat = true;
+    if (std::exchange(updates_snapshots, false)) {
+      for (const base::WeakPtr<AnimationFrameController>& controller :
+           controllers) {
+        if (controller && controller->UpdatePostLayoutSnapshots()) {
+          needs_to_repeat = true;
+        }
+      }
+      if (needs_to_repeat) {
+        continue;
       }
     }
-    // Once, and then again only after what the observers may have changed.
-    if (std::exchange(needs_to_repeat, false)) {
-      run_style_and_layout();
-    }
+    ForEachDisplayLockState(controllers, [](DisplayLockDocumentState& locks) {
+      locks.DidFinishLayout();
+    });
     for (const base::WeakPtr<AnimationFrameController>& controller :
          controllers) {
       if (controller) {
@@ -741,15 +750,17 @@ void AnimationFrameController::UpdateLifecyclePhases(
         controller->TrackLayoutShifts();
       }
     }
+    if (RunPostLayoutIntersectionObserverSteps(controllers)) {
+      needs_to_repeat = true;
+      continue;
+    }
     for (const base::WeakPtr<AnimationFrameController>& controller :
          controllers) {
       if (controller && controller->RunResizeObserverSteps()) {
         needs_to_repeat = true;
       }
     }
-    if (!needs_to_repeat) {
-      break;
-    }
+    updates_snapshots = needs_to_repeat;
   }
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
@@ -758,6 +769,52 @@ void AnimationFrameController::UpdateLifecyclePhases(
       controller->ScheduleNextPostLayoutSnapshots();
     }
   }
+  // What one of them asked for meanwhile has come with this frame.
+  ForEachDisplayLockState(controllers, [](DisplayLockDocumentState& locks) {
+    locks.RequestFrameIfNeeded();
+  });
+}
+
+// static
+void AnimationFrameController::ForEachDisplayLockState(
+    base::span<const base::WeakPtr<AnimationFrameController>> controllers,
+    base::FunctionRef<void(DisplayLockDocumentState&)> function) {
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    const Window* const window = controller ? controller->GetWindow() : nullptr;
+    if (DisplayLockDocumentState* const locks =
+            window && window->HasDocument()
+                ? window->GetDocument().GetDisplayLockDocumentState()
+                : nullptr) {
+      function(*locks);
+    }
+  }
+}
+
+// static
+bool AnimationFrameController::RunPostLayoutIntersectionObserverSteps(
+    base::span<const base::WeakPtr<AnimationFrameController>> controllers) {
+  bool needs_update = false;
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    const Window* const window = controller ? controller->GetWindow() : nullptr;
+    if (window && window->HasDocument()) {
+      needs_update |= window->GetDocument().TakeNeedsDisplayLockUpdate();
+    }
+  }
+  if (!needs_update) {
+    return false;
+  }
+  HeapValueVector<cppgc::Member<DisplayLockDocumentState>> states;
+  ForEachDisplayLockState(controllers,
+                          [&states](DisplayLockDocumentState& locks) {
+                            if (locks.IsObservingViewport()) {
+                              states.push_back(&locks);
+                            }
+                          });
+  return !states.empty() &&
+         DisplayLockDocumentState::RunPostLayoutIntersectionObserverSteps(
+             states);
 }
 
 void AnimationFrameController::RunStyleAndLayout() {
@@ -800,6 +857,11 @@ bool AnimationFrameController::RunResizeObserverSteps() {
   const cppgc::Persistent<Window> window(&Window::Current());
   if (!window->HasDocument()) {
     return false;
+  }
+  if (DisplayLockDocumentState* const locks =
+          window->GetDocument().GetDisplayLockDocumentState()) {
+    // LocalFrameView::RunResizeObserverSteps().
+    locks->ForgetSizesOfDisconnectedElements();
   }
   // UpdateLastSuccessfulPositionFallbacksAndAnchorScrollShift().
   const bool is_invalidated =

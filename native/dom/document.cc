@@ -141,6 +141,7 @@
 #include "mitto/dom/cookie_jar.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_registry.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/document_named_properties.h"
@@ -475,6 +476,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(frame_scrolling_);
   visitor->Trace(paint_timing_);
   visitor->Trace(layout_shift_tracker_);
+  visitor->Trace(display_lock_document_state_);
   visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
   visitor->Trace(lazy_loaded_auto_sized_img_observer_);
@@ -2234,8 +2236,8 @@ bool Document::OpenHiddenContent() {
     return false;
   }
   if (forced_node_) {
-    did_open |= box_tree_->OpenHiddenContentAround(*forced_node_,
-                                                   forced_node_includes_self_);
+    did_open |= box_tree_->OpenHiddenContentAround(
+        *forced_node_, forced_node_includes_self_, forced_node_only_auto_);
   }
   if (forced_range_) {
     // What hides its content opens if the range has it, and not only what is in
@@ -2244,7 +2246,8 @@ bool Document::OpenHiddenContent() {
     for (const Node* node = forced_range_->FirstNode();
          node && node != past_last; node = NodeTraversal::Next(*node)) {
       did_open |=
-          box_tree_->OpenHiddenContentAround(*node, /*includes_self=*/true);
+          box_tree_->OpenHiddenContentAround(*node, /*includes_self=*/true,
+                                             /*only_auto=*/false);
     }
   }
   if (did_open) {
@@ -2360,12 +2363,21 @@ void Document::UpdateStyleAndLayoutForNode(const Node& node,
     return;
   }
   const Node* const outer_node = forced_node_.Get();
-  const bool outer_includes_self = forced_node_includes_self_;
+  const base::AutoReset<bool> includes(&forced_node_includes_self_,
+                                       includes_self);
+  const base::AutoReset<bool> only_auto(&forced_node_only_auto_, false);
   forced_node_ = &node;
-  forced_node_includes_self_ = includes_self;
   UpdateStyleAndLayout();
   forced_node_ = outer_node;
-  forced_node_includes_self_ = outer_includes_self;
+}
+
+void Document::UpdateStyleAndLayoutTreeForNodeInAuto(const Node& node) {
+  const Node* const outer_node = forced_node_.Get();
+  const base::AutoReset<bool> includes(&forced_node_includes_self_, false);
+  const base::AutoReset<bool> only_auto(&forced_node_only_auto_, true);
+  forced_node_ = node.IsConnected() ? &node : nullptr;
+  UpdateStyleAndLayoutTree();
+  forced_node_ = outer_node;
 }
 
 void Document::UpdateStyleAndLayoutForRange(const Range& range) {
@@ -2474,6 +2486,9 @@ void Document::DidLayout() {
   }
   if (navigation_scroll_) {
     navigation_scroll_->ApplyScrollRestorationLogic();
+  }
+  if (display_lock_document_state_) {
+    display_lock_document_state_->DidLayout();
   }
   if (frame_scrolling_) {
     frame_scrolling_->RestoreStashedScrollOffsets();
@@ -2704,6 +2719,14 @@ void Document::UpdateLayoutInFrame() {
       RequestLayoutAtNextChange(LayoutReason::kIntersectionObservers);
     }
   }
+  if (reasons.Has(LayoutReason::kDisplayLocks)) {
+    RequestLayoutAtNextChange(LayoutReason::kDisplayLocks);
+  }
+  // A frame around this one, or a scroll, moves an element too, for which the
+  // second is there.
+  needs_display_lock_update_ |=
+      reasons.Has(LayoutReason::kDisplayLocks) ||
+      reasons.Has(LayoutReason::kIntersectionObservers);
   if (reasons.Has(LayoutReason::kPaintTiming)) {
     paint_timing_->DidUpdateLayoutInFrame();
   }
@@ -2883,6 +2906,10 @@ bool Document::TakeNeedsIntersectionUpdate() {
   return std::exchange(needs_intersection_update_, false);
 }
 
+bool Document::TakeNeedsDisplayLockUpdate() {
+  return std::exchange(needs_display_lock_update_, false);
+}
+
 void Document::UpdateLayoutForResizeObservers() {
   const AnimationFrameController* const frames =
       window_ ? window_->GetAnimationFrames() : nullptr;
@@ -2925,6 +2952,8 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
       return NeedsLayoutForFonts();
     case LayoutReason::kScrollSnapping:
       return HasScrollSnapping();
+    case LayoutReason::kDisplayLocks:
+      return display_lock_document_state_ != nullptr;
     case LayoutReason::kNavigationScroll:
       return navigation_scroll_ && navigation_scroll_->AwaitsLayout();
   }
@@ -2967,6 +2996,29 @@ void Document::SetIsSvgResourceOf(Document& user) {
   is_svg_resource_ = true;
   style_image_names_ = user.StyleImageNames();
   style_animation_use_ = user.StyleAnimationUse();
+}
+
+void Document::DidNameDisplayLock() {
+  may_lock_display_ = true;
+  RequestLayoutInFrame(LayoutReason::kDisplayLocks);
+}
+
+base::RepeatingClosure Document::DisplayLockCallback() {
+  return base::BindRepeating(
+      [](const cppgc::WeakPersistent<Document>& document) {
+        if (document) {
+          document->DidNameDisplayLock();
+        }
+      },
+      cppgc::WeakPersistent<Document>(this));
+}
+
+DisplayLockDocumentState& Document::EnsureDisplayLockDocumentState() {
+  if (!display_lock_document_state_) {
+    display_lock_document_state_ =
+        bindings::MakeGarbageCollected<DisplayLockDocumentState>(*this);
+  }
+  return *display_lock_document_state_;
 }
 
 void Document::DidNameScrollSnapping() {
@@ -3114,8 +3166,11 @@ void Document::UpdateStylesForLoads() {
   if (!MayUpdateLayoutTreeAtLoad()) {
     return;
   }
+  // What the fragment indicates may be in something that skips its contents,
+  // which has a lock to open once it has a style.
   if (NamesStyleImages() || NamesFontSources() || MayAnimateStyles() ||
-      delays_load_until_use_shadow_trees_) {
+      delays_load_until_use_shadow_trees_ ||
+      (may_lock_display_ && GURL(UrlForBinding()).has_ref())) {
     UpdateStyleAndLayoutTree();
   }
   // Blink's update begins with the documents around, and the frames in each of
@@ -3190,6 +3245,9 @@ void Document::AddToTopLayer(Element& element) {
   if (box_tree_) {
     SetNeedsReattachLayoutTree(element);
   }
+  if (display_lock_document_state_) {
+    display_lock_document_state_->ElementAddedToTopLayer(element);
+  }
 }
 
 void Document::ScheduleForTopLayerRemoval(Element& element,
@@ -3197,8 +3255,9 @@ void Document::ScheduleForTopLayerRemoval(Element& element,
   if (!std::ranges::contains(top_layer_elements_.ToStdVector(), &element)) {
     return;
   }
-  // The next style has `overlay: none` for sure if nothing animates it.
-  if (!MayAnimateStyles()) {
+  // The next style has `overlay: none` for sure if nothing animates it. Only a
+  // display lock tells when the element left.
+  if (!MayAnimateStyles() && !display_lock_document_state_) {
     RemoveFromTopLayer(element);
     return;
   }
@@ -3231,6 +3290,9 @@ void Document::RemoveFromTopLayer(Element& element) {
   top_layer_elements_.EraseIf(is_element);
   if (top_layer_elements_.size() == old_size) {
     return;
+  }
+  if (display_lock_document_state_) {
+    display_lock_document_state_->ElementRemovedFromTopLayer();
   }
   // A popover that leaves has no implicit anchor any more.
   if (element.IsHTMLElement()) {
@@ -3455,7 +3517,8 @@ void Document::ObserveForLazyLoadedAutoSizedImg(HTMLImageElement& image) {
   }
   if (!lazy_loaded_auto_sized_img_observer_) {
     lazy_loaded_auto_sized_img_observer_ = ResizeObserver::CreateBeforeOthers(
-        *window_, base::BindRepeating([](Element& target) {
+        *window_,
+        base::BindRepeating([](Element& target, const LogicalSize& size) {
           static_cast<HTMLImageElement&>(target).OnResize();
         }));
   }
@@ -3659,6 +3722,9 @@ ElementFragmentAnchor* Document::TryCreateFragmentAnchor(const GURL& url,
   css_target_ = anchor && anchor->IsElementNode()
                     ? static_cast<Element*>(anchor)
                     : nullptr;
+  if (css_target_ && display_lock_document_state_) {
+    display_lock_document_state_->ActivateDisplayLocksAround(*css_target_);
+  }
   if (css_target_ && may_scroll_snap_) {
     // SetTargetedSnapAreaIdsForSnapContainers().
     EnsureFrameScrolling().SetNeedsSnapUpdate();
@@ -4140,6 +4206,7 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.on_font_source = FontSourceCallback();
     options.animation_use = StyleAnimationUse();
     options.on_scroll_snapping = ScrollSnappingCallback();
+    options.on_display_lock = DisplayLockCallback();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =

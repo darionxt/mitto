@@ -78,6 +78,7 @@
 #include "base/strings/string_util.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_serialization.h"
+#include "mitto/dom/display_lock_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
@@ -424,6 +425,11 @@ void ScrollAnchor::FindAnchor() {
   }
   if (const LayoutObject* const anchor_object = AnchorObject()) {
     saved_relative_offset_ = ComputeRelativeOffset(*anchor_object);
+    const Element* const element = anchor_object->GetElement();
+    const DisplayLockContext* const context =
+        element ? element->GetDisplayLockContext() : nullptr;
+    anchor_is_cv_auto_without_layout_ =
+        context && context->IsAutoWithoutLayout();
   }
 }
 
@@ -611,10 +617,33 @@ gfx::Vector2d ScrollAnchor::ComputeAdjustment() const {
   // the ScrollableArea actually uses fractional scroll positions.
   //
   // Only adjust on the block layout axis.
-  const int delta =
-      ComputeRelativeOffset(*AnchorObject()).block_offset.Round() -
-      saved_relative_offset_.block_offset.Round();
+  int delta = ComputeRelativeOffset(*AnchorObject()).block_offset.Round() -
+              saved_relative_offset_.block_offset.Round();
   const ComputedStyle& style = ScrollerBox().Style();
+  if (anchor_is_cv_auto_without_layout_) {
+    // See the effect delta would have on the anchor rect.
+    // If the anchor is now off-screen (in block direction) then make sure it's
+    // just at the edge.
+    PhysicalRect anchor_rect = RelativeBounds(*AnchorObject(), ScrollerBox());
+    if (style.IsHorizontalWritingMode()) {
+      anchor_rect.Move(PhysicalOffset(LayoutUnit(), LayoutUnit(-delta)));
+      if (anchor_rect.Bottom() < 0) {
+        delta += anchor_rect.Bottom().ToInt();
+      }
+    } else {
+      anchor_rect.Move(PhysicalOffset(LayoutUnit(-delta), LayoutUnit()));
+      // For the flipped blocks writing mode, we need to adjust the offset to
+      // align the opposite edge of the block (MaxX edge instead of X edge).
+      if (IsFlippedBlocksWritingMode(style.GetWritingMode())) {
+        const PhysicalRect visible_rect = GetVisibleRect(ScrollerBox());
+        if (anchor_rect.X() > visible_rect.Right()) {
+          delta -= anchor_rect.X().ToInt() - visible_rect.Right().ToInt();
+        }
+      } else if (anchor_rect.Right() < 0) {
+        delta += anchor_rect.Right().ToInt();
+      }
+    }
+  }
   if (style.IsHorizontalWritingMode()) {
     return gfx::Vector2d(0, delta);
   }
@@ -630,6 +659,12 @@ void ScrollAnchor::Adjust() {
     return;
   }
   const gfx::Vector2d adjustment = ComputeAdjustment();
+  // We should pick a new anchor if we had an unlaid-out content-visibility
+  // auto. It should have been laid out, so if it is still the best candidate,
+  // we will select it without this boolean set.
+  if (anchor_is_cv_auto_without_layout_) {
+    ClearSelf();
+  }
   if (adjustment.IsZero()) {
     return;
   }

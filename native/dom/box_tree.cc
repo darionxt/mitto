@@ -175,6 +175,7 @@
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/counter_directives.h"
 #include "mitto/dom/counters_attachment_context.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
@@ -361,9 +362,8 @@ bool HidesContentWithAnyDisplay(const Element& element) {
 
 }  // namespace
 
-bool HidesContent(const Element& element, const ComputedStyle& style) {
-  if (style.ContentVisibility() != EContentVisibility::kHidden ||
-      style.Display() == EDisplay::kContents) {
+bool MaySkipContents(const Element& element, const ComputedStyle& style) {
+  if (style.Display() == EDisplay::kContents) {
     return false;
   }
   return HidesContentWithAnyDisplay(element) ||
@@ -371,6 +371,12 @@ bool HidesContent(const Element& element, const ComputedStyle& style) {
           (!style.IsDisplayTableType() ||
            style.Display() == EDisplay::kTableCell) &&
           style.Display() != EDisplay::kRubyText);
+}
+
+bool HidesContent(const Element& element, const ComputedStyle& style) {
+  return (style.ContentVisibility() == EContentVisibility::kHidden ||
+          style.SkipsContents()) &&
+         MaySkipContents(element, style);
 }
 
 bool KeepsContentShut(const Element& element, const ComputedStyle& style) {
@@ -544,6 +550,10 @@ bool BoxTree::Update() {
   if (style_engine_->StyleAffectedByLayout()) {
     LoadFontsIn(*view_);
   }
+  if (DisplayLockDocumentState* const locks =
+          document_->GetDisplayLockDocumentState()) {
+    locks->DidUpdateStyles();
+  }
   return true;
 }
 
@@ -564,7 +574,9 @@ void BoxTree::InvalidatePositionTry() {
   }
 }
 
-bool BoxTree::OpenHiddenContentAround(const Node& node, bool includes_self) {
+bool BoxTree::OpenHiddenContentAround(const Node& node,
+                                      bool includes_self,
+                                      bool only_auto) {
   if (!has_hidden_content_) {
     return false;
   }
@@ -582,6 +594,13 @@ bool BoxTree::OpenHiddenContentAround(const Node& node, bool includes_self) {
     const ComputedStyle* const style = element->BoxStyle();
     if (!style) {
       // It is in `display: none`, or in a closed <details>.
+      break;
+    }
+    if (only_auto &&
+        style->ContentVisibility() == EContentVisibility::kHidden &&
+        HidesContent(*element, *style)) {
+      // ScopedForcedUpdate::Impl::ForceDisplayLockIfNeeded() leaves it shut, so
+      // nothing in there gets a style.
       break;
     }
     did_open |= OpenContentOf(*element, *style);
@@ -1138,6 +1157,10 @@ void BoxTree::DidUpdateStyleOfPseudoElement(PseudoElement& element,
   if (style.MayUseImplicitAnchor()) {
     traversal::ParentElement(element)->SetMayBeImplicitAnchor();
   }
+  if (style.ContentVisibility() == EContentVisibility::kAuto) {
+    // Chrome skips its content while nobody can see it.
+    view_->SetHasStandInLayout();
+  }
   UpdateOwnStyle(element, style);
 }
 
@@ -1365,6 +1388,21 @@ bool IsInOpenHiddenContent(const Node& node) {
   for (const Element* element = node.FlatTreeParentElement(); element;
        element = element->FlatTreeParentElement()) {
     if (element->BoxState().is_hidden_content_open) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool IsInOpenContentOfHidden(const Node& node) {
+  if (!IsInOpenHiddenContent(node)) {
+    return false;
+  }
+  for (const Element* element = node.FlatTreeParentElement(); element;
+       element = element->FlatTreeParentElement()) {
+    const ComputedStyle* const style = element->BoxStyle();
+    if (style && style->ContentVisibility() == EContentVisibility::kHidden &&
+        HidesContent(*element, *style)) {
       return true;
     }
   }

@@ -27,6 +27,7 @@
 #include "mitto/dom/resize_observer_entry.h"
 #include "mitto/dom/resize_observer_utilities.h"
 #include "mitto/dom/window.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/test/dom/shown_document.h"
 #include "mitto/test/unit_test.h"
@@ -108,6 +109,40 @@ bindings::ResizeObserverOptions BorderBox() {
 }
 
 }  // namespace
+
+// One that no page made hears of the size of each target, and nothing of an
+// inline box that lines break if it has no use for those.
+TEST(ResizeObserverTest, SizesWithoutInlineBoxes) {
+  ShownDocument document(
+      u"<body><div id=a style='width: 40px; height: 20px'></div><span id=b>t"
+      u"</span><span id=c style='display: inline-block; width: 7px'></span>");
+  std::vector<LogicalSize> sizes;
+  const cppgc::Persistent<ResizeObserver> observer =
+      ResizeObserver::CreateBeforeOthers(
+          *(*document).DefaultView(),
+          base::BindRepeating(
+              [](std::vector<LogicalSize>* sizes, Element& target,
+                 const LogicalSize& size) { sizes->push_back(size); },
+              base::Unretained(&sizes)),
+          ResizeObserver::InlineBoxes::kSkip);
+  observer->Observe(&document.ById(u"a"));
+  observer->Observe(&document.ById(u"b"));
+  observer->Observe(&document.ById(u"c"));
+  document.RunFrame();
+  ASSERT_EQ(sizes.size(), 2u);
+  EXPECT_TRUE(sizes[0] == LogicalSize(LayoutUnit(40), LayoutUnit(20)));
+  EXPECT_TRUE(sizes[1].inline_size == LayoutUnit(7));
+
+  document.SetStyle(u"a", u"width: 40px; height: 30px");
+  document.RunFrame();
+  ASSERT_EQ(sizes.size(), 3u);
+  EXPECT_TRUE(sizes[2] == LogicalSize(LayoutUnit(40), LayoutUnit(30)));
+
+  observer->Unobserve(&document.ById(u"a"));
+  document.SetStyle(u"a", u"width: 40px; height: 20px");
+  document.RunFrame();
+  EXPECT_EQ(sizes.size(), 3u);
+}
 
 TEST(ResizeObserverTest, ContentBox) {
   const ShownDocument document(
@@ -247,7 +282,7 @@ TEST(ResizeObserverTest, BeforeOthers) {
           *(*document).DefaultView(),
           base::BindRepeating(
               [](std::vector<size_t>* calls, const CountingObserver* observer,
-                 Element* expected, Element& target) {
+                 Element* expected, Element& target, const LogicalSize& size) {
                 EXPECT_TRUE(&target == expected);
                 calls->push_back(observer->Calls().size());
               },

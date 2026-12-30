@@ -187,9 +187,13 @@ class StyleEngine;
 class StyleImages;
 class Text;
 
-// DisplayLockContext::ShouldForceUnlock(): whether `content-visibility: hidden`
-// in `style`, that of `element`, keeps its children from being laid out. Of the
-// parts of a table, it does in a cell alone.
+// Not DisplayLockContext::ShouldForceUnlock(): whether an element like
+// `element`, which has `style`, can be kept from laying out its children. Of
+// the parts of a table, a cell alone can.
+bool MaySkipContents(const Element& element, const ComputedStyle& style);
+// Whether `style`, that of `element`, does keep its children from being laid
+// out: with `content-visibility: hidden`, or with `auto` while nobody sees them
+// (DisplayLockContext).
 bool HidesContent(const Element& element, const ComputedStyle& style);
 // Element::ChildStyleRecalcBlockedByDisplayLock(): whether `element`, which has
 // `style`, hides its content and no read has opened it since the last change.
@@ -212,6 +216,11 @@ bool MayBeInHiddenContent(const Node& node);
 // has opened. It may have a box, but nothing of it shows. This costs next to
 // nothing while nothing is open.
 bool IsInOpenHiddenContent(const Node& node);
+// DisplayLockUtilities::ShouldIgnoreNodeDueToDisplayLock(): the same for what
+// `content-visibility: hidden` hides alone. Nothing scrolls to that, and it
+// can't have the focus, both of which have an element with `auto` show its
+// contents.
+bool IsInOpenContentOfHidden(const Node& node);
 // DisplayLockUtilities::LockedAncestorPreventingPaint(), as of the last update
 // of the boxes, which has left `element` out of any `display: none`: whether
 // something that it is in, or that its pseudo-element `pseudo_id` is in, hides
@@ -243,7 +252,11 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // `includes_self`. What else is hidden in there stays without. Nothing of it
   // shows for that: see IsContentHidden(). Returns false if there is nothing to
   // do, else RebuildOpenHiddenContent() is to follow, once for all that opens.
-  bool OpenHiddenContentAround(const Node& node, bool includes_self = false);
+  // With `only_auto`, this is for what `auto` skips: it goes no further than to
+  // the first element whose `content-visibility: hidden` hides `node`.
+  bool OpenHiddenContentAround(const Node& node,
+                               bool includes_self,
+                               bool only_auto);
   // Gives that content its boxes, which need a layout then.
   void RebuildOpenHiddenContent();
   // The next Update() is only for what a frame's snapshots have changed, for

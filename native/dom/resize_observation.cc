@@ -44,7 +44,14 @@ bool ResizeObservation::ObservationSizeOutOfSync() const {
     return false;
   }
   Element* const target = target_.Get();
-  return target && !IsInHiddenContentCrossingFrames(*target);
+  if (!target || IsInHiddenContentCrossingFrames(*target)) {
+    return false;
+  }
+  // Skip resize observations on locked elements, and on inline boxes that lines
+  // break if the observer has no use for them.
+  const LayoutObject* const layout_object = target->GetLayoutObject();
+  return !observer_->SkipsInlineBoxes() || !layout_object ||
+         !layout_object->IsLayoutInline();
 }
 
 void ResizeObservation::SetObservationSize(

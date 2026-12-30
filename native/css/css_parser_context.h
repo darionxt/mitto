@@ -123,6 +123,9 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
     base::RepeatingClosure on_scroll_snapping;
     // The same at each scroll-state() of an @container rule.
     base::RepeatingClosure on_scroll_state;
+    // The same at each declaration that may have an element skip its contents
+    // while nobody sees them, or remember its size.
+    base::RepeatingClosure on_display_lock;
     // Whether script may read the rules:
     // https://drafts.csswg.org/cssom/#concept-css-style-sheet-origin-clean-flag
     bool origin_clean = true;
@@ -168,6 +171,8 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
   void DidNameScrollSnapping() const;
   // The text has a query for the scroll-state() of a container.
   void DidNameScrollState() const;
+  // The text has a declaration for which MayLockDisplay() holds.
+  void DidNameDisplayLock() const;
 
   // `url` resolved against the base URL. See ResolveCssUrl().
   GURL CompleteUrl(std::u16string_view url) const;

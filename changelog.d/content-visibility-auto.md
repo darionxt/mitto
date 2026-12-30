@@ -1,0 +1,2 @@
+- In a Page, whose API stays private, `content-visibility: auto` skips the contents of an element far from the viewport, as in Chrome 157, where it was as `visible`: they take no space and no part in layout until the element is near the viewport, or the focus, a selection, a dialog or `scrollIntoView()` is in there. `checkVisibility({contentVisibilityAuto: true})`, `innerText` and `contentvisibilityautostatechange` say so.
+- In a Page, `contain-intrinsic-size` with `auto` gives an element the size that it last had, as in Chrome, where it gave the length after `auto`.

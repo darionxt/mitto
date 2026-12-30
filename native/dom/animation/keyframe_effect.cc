@@ -203,6 +203,24 @@ bool PaintsItself(const LayoutObject& object) {
   return object.IsText() && object.HasInlineFragments();
 }
 
+// Whether `model` has a property with values for which MayLockDisplay() of the
+// CSS parser holds.
+bool MayLockDisplay(const KeyframeEffectModel& model) {
+  return std::ranges::any_of(
+      model.Properties(), [](const CssPropertyName& property) {
+        switch (property.id()) {
+          case CssPropertyId::kContentVisibility:
+          case CssPropertyId::kContainIntrinsicWidth:
+          case CssPropertyId::kContainIntrinsicHeight:
+          case CssPropertyId::kContainIntrinsicInlineSize:
+          case CssPropertyId::kContainIntrinsicBlockSize:
+            return true;
+          default:
+            return false;
+        }
+      });
+}
+
 // The pseudo-element that `selector` names, whose text becomes the canonical
 // one, or nullopt with a SyntaxError pending.
 // https://drafts.csswg.org/web-animations-1/#dom-keyframeeffect-pseudoelement
@@ -514,6 +532,11 @@ void KeyframeEffect::RefreshTarget(Element* target, PseudoId pseudo_id) {
   target_ = target;
   pseudo_id_ = pseudo_id;
   effect_target_ = effect_target;
+  if (target && !target->GetDocument().MayLockDisplay() &&
+      MayLockDisplay(*model_)) {
+    // The keyframes were parsed for another document.
+    target->GetDocument().DidNameDisplayLock();
+  }
   AttachTarget();
   InvalidateAndNotifyOwner();
 }

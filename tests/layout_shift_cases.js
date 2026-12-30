@@ -90,6 +90,15 @@
     pushed_svg: [strip(`<svg id=b width=60 height=50 style="display: block"><rect width=9 height=9 /></svg>`), pushed],
     pushed_row: [`<table style="border-spacing: 0"><tr><td id=a style="padding: 0; height: 20px"></td></tr>
       <tr id=b><td id=c style="padding: 0; width: 60px; height: 20px; background: red"></td></tr></table>`, pushed],
+    // A row can't skip its contents.
+    pushed_auto: [strip(red("b", "content-visibility: auto", box("c", "height: 9px; background: blue"))), pushed],
+    pushed_auto_row: [`<table style="border-spacing: 0"><tr><td id=a style="padding: 0; height: 20px"></td></tr>
+      <tr id=b style="content-visibility: auto"><td id=c style="padding: 0; width: 60px; height: 20px; background: red"></td></tr></table>`, pushed],
+    // One that skipped its contents while it was far away.
+    back_from_afar: [strip(red("b", "content-visibility: auto", box("c", "height: 9px; background: blue"))),
+      { a: "height: 4000px" }, { a: "height: 40px" }, { a: "height: 60px" }],
+    back_and_visible: [strip(red("b", "content-visibility: auto", box("c", "height: 9px; background: blue"))),
+      { a: "height: 4000px" }, { a: "height: 40px", b: "content-visibility: visible" }, { a: "height: 60px" }],
     stays_in_a_moved_one: [strip(red("b", "display: flow-root", box("c", "height: 9px; background: blue; margin-top: 20px"))),
       { a: "height: 40px", c: "margin-top: 0" }],
     moves_in_a_moved_one: [at("b", 0, "width: 100px; height: 100px", at("c", 10, "left: 10px; width: 20px; height: 20px")),
