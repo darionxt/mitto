@@ -16,12 +16,14 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect_read_only.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/layout_shift.h"
 #include "mitto/dom/layout_shift_attribution.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/performance_entry.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/ink_overflow.h"
 #include "mitto/layout/layout_object.h"
@@ -151,11 +153,33 @@ void LayoutShiftTracker::DidAttachMovedBox(const Node& node) {
   moved_node_indexes_.erase(found);
 }
 
-void LayoutShiftTracker::WillRemoveMovedNodes(const Node& node) {
-  std::erase_if(moved_node_indexes_, [this, &node](const auto& entry) {
-    const Node* const moved = moved_nodes_[entry.second].node.Get();
-    return !moved || node.IsShadowIncludingInclusiveAncestorOf(*moved);
-  });
+void LayoutShiftTracker::DidRemoveNode(const Node& node) {
+  if (moved_node_indexes_.empty()) {
+    return;
+  }
+  moved_node_indexes_.erase(&node);
+  if (!node.IsElementNode()) {
+    return;
+  }
+  const auto& element = static_cast<const Element&>(node);
+  if (!element.HasPseudoElements()) {
+    return;
+  }
+  // Those that moveBefore() has left there, as Detach() keeps some for their
+  // animations. In Blink they go with the boxes.
+  for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
+    if (pseudo_id == kPseudoIdNone) {
+      continue;
+    }
+    if (const PseudoElement* const pseudo_element =
+            element.GetPseudoElement(pseudo_id)) {
+      DidRemoveNode(*pseudo_element);
+    }
+  }
+  if (const PseudoElement* const first_letter =
+          element.GetPseudoElement(kPseudoIdFirstLetter)) {
+    DidRemoveNode(*first_letter);
+  }
 }
 
 void LayoutShiftTracker::NotifyPrePaintFinished() {

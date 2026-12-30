@@ -54,6 +54,22 @@
   const strip = (content) => box("a", "height: 20px") + content;
   const pushed = { a: "height: 40px" };
   const two = box("p", "height: 60px", red("b", "", box("c", "height: 20px; background: blue"))) + box("q", "height: 60px");
+  const move = (byId) => byId("q").moveBefore(byId("b"), null);
+  // What the box moved into leaves and comes back before the next frame.
+  const putBack = (node, doc) => {
+    node.remove();
+    doc.body.append(node);
+  };
+  const inShadow = (then) => [box("o"), (byId) => { byId("o").attachShadow({ mode: "open" }).innerHTML = two; }, (byId, doc) => {
+    move((id) => byId("o").shadowRoot.getElementById(id));
+    then(byId("o"), doc);
+  }];
+  // An animation keeps the ::before as its box moves.
+  const animated = (then) => [`<style>#b::before { content: ""; display: block; height: 20px; background: blue }</style>${two}`,
+    (byId) => { byId("b").animate({ color: ["red", "red"] }, { duration: 1e6, pseudoElement: "::before" }); }, (byId, doc) => {
+      move(byId);
+      then(byId("q"), doc);
+    }];
   const start = "transform-origin: 0 0";
 
   const all = {
@@ -122,6 +138,14 @@
       byId("q").moveBefore(byId("b"), null);
       byId("q").append(byId("b"));
     }],
+    moved_and_put_back: [two, (byId, doc) => {
+      move(byId);
+      putBack(byId("q"), doc);
+    }],
+    moved_in_a_shadow_tree: inShadow(() => {}),
+    moved_in_a_shadow_tree_and_put_back: inShadow(putBack),
+    moved_with_an_animated_before: animated(() => {}),
+    moved_with_an_animated_before_and_put_back: animated(putBack),
     of_columns: [strip(box("b", "columns: 2; column-gap: 0; height: 60px", red("c"))), pushed],
     in_columns: [box("o", "columns: 2; column-gap: 0; height: 60px", box("a", "height: 5px") + red("b", "height: 20px")),
       { a: "height: 25px" }],

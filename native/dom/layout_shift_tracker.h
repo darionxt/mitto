@@ -72,9 +72,11 @@ class LayoutShiftTracker final
   // moveBefore() moves `node`, whose box goes. In Blink the box stays until the
   // next one takes its place, which starts from where it was.
   void WillMoveBox(const Node& node);
-  // `node` has its next box, or it and what is in it leaves the document.
+  // `node` has its next box.
   void DidAttachMovedBox(const Node& node);
-  void WillRemoveMovedNodes(const Node& node);
+  // `node` has left the document, alone or with one that it was in, so that its
+  // next box is a new one.
+  void DidRemoveNode(const Node& node);
 
  private:
   // One of the nodes that shifted most.

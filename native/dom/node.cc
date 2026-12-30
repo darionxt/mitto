@@ -1574,10 +1574,6 @@ void Node::UnlinkChild(Node& child) {
       frame_scrolling && GetDocument().StatePreservingAtomicMoveInProgress()) {
     frame_scrolling->WillMoveInDocument(child);
   }
-  if (LayoutShiftTracker* const tracker = GetDocument().GetLayoutShiftTracker();
-      tracker && !GetDocument().StatePreservingAtomicMoveInProgress()) {
-    tracker->WillRemoveMovedNodes(child);
-  }
   // Blink's keeps the boxes of a node that moveBefore() moves.
   DetachLayoutTree(child, GetDocument().StatePreservingAtomicMoveInProgress()
                               ? DetachKind::kForNewPlace
@@ -1660,9 +1656,16 @@ void Node::NotifyNodeRemoved(Node& root,
   // A leaf is told only if it was connected or in a shadow tree, as Blink
   // skips one that is in no tree scope: every node of a shadow tree is.
   const NotificationWalkScope walk(in_shadow_tree);
+  LayoutShiftTracker* const shift_tracker =
+      GetDocument().StatePreservingAtomicMoveInProgress()
+          ? nullptr
+          : GetDocument().GetLayoutShiftTracker();
   for (Node* node = &root; node; node = node->NextInTree(&root)) {
     if (!tell_leaves && !node->IsContainerNode()) {
       continue;
+    }
+    if (shift_tracker) {
+      shift_tracker->DidRemoveNode(*node);
     }
     node->RemovedFrom(*this);
     if (node->IsElementNode()) {
