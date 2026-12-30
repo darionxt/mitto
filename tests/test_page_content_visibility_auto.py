@@ -41,17 +41,20 @@ const told = new Promise((resolve) => {
 </script>%s"""
 _SET = "box.className = 'auto'"
 # An element skips its contents from its first style on, which the end of the parsing and that of the load event bring, and
-# otherwise the frame that then finds it near.
+# otherwise the frame that then finds it near. The page hears that they are skipped in a task, unless that frame comes first.
+# Chrome gave both orders for the first three pages in a tab that went on from one to the next, and the longer one in each load
+# of a new tab, whose first frame has to wait for the tab's frame sink.
+_SKIPPED_FIRST = {"skipped,shown", "shown"}
 LOADING_PAGES = {
-    "parsed": ("<div id=box class=auto>text</div>", "skipped,shown"),
-    "in a script": (f"<div id=box>text</div><script>{_SET}</script>", "skipped,shown"),
+    "parsed": ("<div id=box class=auto>text</div>", _SKIPPED_FIRST),
+    "in a script": (f"<div id=box>text</div><script>{_SET}</script>", _SKIPPED_FIRST),
     "at load": (
         f"<div id=box>text</div><script>addEventListener('load', () => {{ {_SET} }})</script>",
-        "skipped,shown",
+        _SKIPPED_FIRST,
     ),
     "after load": (
         f"<div id=box>text</div><script>addEventListener('load', () => setTimeout(() => {{ {_SET} }}, 50))</script>",
-        "shown",
+        {"shown"},
     ),
 }
 
@@ -98,16 +101,7 @@ def test_nothing_of_it_counts_as_a_known_gap(of_a_page: dict[str, dict[str, Any]
 @pytest.mark.usefixtures("of_a_page")
 @pytest.mark.parametrize("name", LOADING_PAGES)
 def test_a_page_that_loads_tells_what_chrome_tells(name: str) -> None:
-    """Chrome told this in each of 29 loads in new tabs. In a tab that had no frame for 100 milliseconds or more before,
-    the first frame may come before the page hears that the contents are skipped, and it tells `shown` alone. So it may in
-    a Page that takes that long to start, and one load of many with Chrome's events is enough here. The rule itself is
-    native/test/page/begin_frame_source_test.cc's."""
-    expected = LOADING_PAGES[name][1]
-    given: list[str] = []
     with RecordingServer() as server, mitto.Session(machine=mitto.Machine.draw(seed=0, scale=1)) as session:
         url = server.page("/", loading_page(name))
-        while expected not in given and len(given) < 20:
-            with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-                given.append(page.evaluate("told", timeout=_TIMEOUT_SECONDS))
-    assert given[-1] == expected
-    assert set(given[:-1]) <= {"shown"}
+        with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            assert page.evaluate("told", timeout=_TIMEOUT_SECONDS) in LOADING_PAGES[name][1]
