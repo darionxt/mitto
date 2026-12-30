@@ -42,10 +42,24 @@ source_set("input_player") {
   ]
 }
 
-executable("mitto_page") {
+# What begins the frames, and the idle periods between them, which a test of
+# //mitto/dom:dom_test runs without a Page.
+source_set("begin_frame_source") {
   sources = [
     "begin_frame_source.cc",
     "begin_frame_source.h",
+    "idle_helper.cc",
+    "idle_helper.h",
+  ]
+  public_deps = [
+    ":input_player",
+    "//base",
+    "//mitto/dom",
+  ]
+}
+
+executable("mitto_page") {
+  sources = [
     "browsing_context_groups.cc",
     "browsing_context_groups.h",
     "chrome_object.cc",
@@ -58,8 +72,6 @@ executable("mitto_page") {
     "document_loader.h",
     "favicon_loader.cc",
     "favicon_loader.h",
-    "idle_helper.cc",
-    "idle_helper.h",
     "input_queue.cc",
     "input_queue.h",
     "input_receiver.cc",
@@ -121,6 +133,7 @@ executable("mitto_page") {
     "worker_scheduler.h",
   ]
   deps = [
+    ":begin_frame_source",
     ":icu_data",
     ":input_player",
     ":v8_snapshot",

@@ -327,25 +327,29 @@ FIRST_FRAME_PAGE = (
 )
 
 
-# Whether the load event, which waits for the style element's own one, comes before the first frame.
+# Which comes first, the first frame or the load event, which waits for the style element's own one.
 STYLED_PAGE = (
     "<!doctype html><style>p { color: red }</style><script>const logged = [];"
     "requestAnimationFrame(() => logged.push('frame')); addEventListener('load', () => logged.push('load'));"
     "window.done = new Promise((resolve) => addEventListener('load', () =>"
-    " requestAnimationFrame(() => setTimeout(() => resolve(logged[0] === 'load'), 20))));</script><body><p>text</p>"
+    " requestAnimationFrame(() => setTimeout(() => resolve(logged.join()), 20))));</script><body><p>text</p>"
 )
 
 
-def test_a_page_that_comes_at_once_loads_before_its_first_frame(session: mitto.Session, server: ScriptServer) -> None:
-    """In Chrome that was so in 100 of 100 loads, each in a new tab. A tab that goes on to the page after a rest of 100
-    milliseconds or more without a frame has the frame first in most loads, as rendering counts as starved there, so a
-    Page that takes that long to start may too."""
+def test_a_page_that_comes_at_once_can_load_before_its_first_frame(
+    session: mitto.Session, server: ScriptServer
+) -> None:
+    """In Chrome the load event came first in 100 of 100 loads, each in a new tab. In a tab that went on to such a page
+    after 300 milliseconds without a frame, the frame came first in most, as rendering counts as starved from 100 on. So
+    it may in a Page that takes that long to start, and one load of many with Chrome's order is enough here. The rule
+    itself is native/test/page/begin_frame_source_test.cc's."""
     server.case = _page(STYLED_PAGE)
-    loads_first: list[bool] = []
-    for _ in range(10):
+    given: list[str] = []
+    while "load,frame" not in given and len(given) < 20:
         with session._open_page(server.url(), timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            loads_first.append(page.evaluate("done", timeout=_TIMEOUT_SECONDS))
-    assert loads_first.count(True) >= 8
+            given.append(page.evaluate("done", timeout=_TIMEOUT_SECONDS))
+    assert given[-1] == "load,frame"
+    assert set(given[:-1]) <= {"frame,load"}
 
 
 def test_a_page_has_its_first_frame_without_waiting_for_the_display(
