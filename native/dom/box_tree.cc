@@ -576,7 +576,8 @@ void BoxTree::InvalidatePositionTry() {
 
 bool BoxTree::OpenHiddenContentAround(const Node& node,
                                       bool includes_self,
-                                      bool only_auto) {
+                                      bool only_auto,
+                                      ForcedPhase phase) {
   if (!has_hidden_content_) {
     return false;
   }
@@ -603,19 +604,55 @@ bool BoxTree::OpenHiddenContentAround(const Node& node,
       // nothing in there gets a style.
       break;
     }
-    did_open |= OpenContentOf(*element, *style);
+    did_open |= OpenContentOf(*element, *style, phase);
   }
   return did_open;
 }
 
-bool BoxTree::OpenContentOf(Element& element, const ComputedStyle& style) {
+bool BoxTree::OpenContentOf(Element& element,
+                            const ComputedStyle& style,
+                            ForcedPhase phase) {
+  NodeBoxState& state = element.BoxState();
   if (!KeepsContentShut(element, style)) {
+    if (phase == ForcedPhase::kLayout) {
+      state.is_hidden_content_open_without_layout = false;
+    }
     return false;
   }
-  element.BoxState().is_hidden_content_open = true;
+  state.is_hidden_content_open = true;
+  state.is_hidden_content_open_without_layout =
+      phase == ForcedPhase::kStyleAndLayoutTree;
+  has_opened_without_layout_ |= state.is_hidden_content_open_without_layout;
   opened_.push_back(&element);
   style_engine_->UpdateStylesInHiddenContent(element, *this);
   return true;
+}
+
+void BoxTree::ShutHiddenContentWithoutLayout() {
+  if (!std::exchange(has_opened_without_layout_, false)) {
+    return;
+  }
+  const HeapValueVector<cppgc::Member<Element>> opened = opened_.ToVector();
+  opened_.clear();
+  bool did_shut = false;
+  for (const cppgc::Member<Element>& element : opened) {
+    NodeBoxState& state = element->BoxState();
+    if (&element->GetDocument() != document_.Get() ||
+        !state.is_hidden_content_open) {
+      // It is in another document since, or in content that shut just now.
+      continue;
+    }
+    if (!state.is_hidden_content_open_without_layout) {
+      opened_.push_back(element.Get());
+      continue;
+    }
+    state.is_hidden_content_open = false;
+    style_engine_->UpdateStylesInHiddenContent(*element, *this);
+    did_shut = true;
+  }
+  if (did_shut) {
+    RebuildOpenHiddenContent();
+  }
 }
 
 void BoxTree::KeepHiddenContentOpen() {
@@ -627,7 +664,7 @@ bool BoxTree::OpenKeptHiddenContent() {
   for (const cppgc::Member<Element>& element : std::exchange(kept_open_, {})) {
     // One in content that is shut has none.
     if (const ComputedStyle* const style = element->BoxStyle()) {
-      did_open |= OpenContentOf(*element, *style);
+      did_open |= OpenContentOf(*element, *style, ForcedPhase::kLayout);
     }
   }
   return did_open;

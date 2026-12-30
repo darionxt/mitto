@@ -2365,8 +2365,6 @@ class Document : public Node {
   // What UpdateStyleAndLayoutForNode() or ...ForRange() runs for, or null.
   cppgc::Member<const Node> forced_node_;
   bool forced_node_includes_self_ = false;
-  // Only the contents that `content-visibility: auto` skips.
-  bool forced_node_only_auto_ = false;
   cppgc::Member<const Range> forced_range_;
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;

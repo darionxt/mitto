@@ -1,3 +1,4 @@
 - In a Page, whose API stays private, `content-visibility: auto` skips the contents of an element far from the viewport, as in Chrome 157, where it was as `visible`: they take no space and no part in layout until the element is near the viewport, or the focus, a selection, a dialog or `scrollIntoView()` is in there. `checkVisibility({contentVisibilityAuto: true})`, `innerText` and `contentvisibilityautostatechange` say so.
-- A page that loads within 100 ms of its Page's start has its `load` event before its first frame, as in a new tab of Chrome, also with a `style` element.
+- In a Page, `currentCSSZoom` of an element in contents that `content-visibility` hides or skips is the element's own zoom, as in Chrome, where it was 1.
+- A page that waits for no other resource and loads within 100 ms of its Page's start has its `load` event before its first frame, as in a new tab of Chrome, also with a `style` element.
 - In a Page, `contain-intrinsic-size` with `auto` gives an element the size that it last had, as in Chrome, where it gave the length after `auto`.

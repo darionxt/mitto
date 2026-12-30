@@ -178,6 +178,35 @@ TEST(DisplayLockContextTest, QuestionLeavesHiddenOnesShut) {
   EXPECT_FALSE(document.HasBox(u"k"));
 }
 
+// What asks for styles and boxes alone leaves the contents out of the next
+// layout, unless something asks for their layout before that.
+TEST(DisplayLockContextTest, QuestionLeavesContentOutOfLayout) {
+  for (const std::u16string_view style :
+       {kAuto, std::u16string_view(u"content-visibility: hidden")}) {
+    SCOPED_TRACE(style);
+    LockableDocument document(
+        u"<!doctype html><body><div style='height: 5000px'></div>"
+        u"<div id=f><p id=j></p></div>");
+    document.SetStyle(u"f", style);
+    document.RunFrame();
+    ASSERT_FALSE(document.HasBox(u"j"));
+
+    Element& inside = document.ById(u"j");
+    document.GetDocument().UpdateStyleAndLayoutTreeForNode(inside);
+    EXPECT_TRUE(document.HasBox(u"j"));
+    document.GetDocument().UpdateStyleAndLayoutTreeForNode(inside);
+    EXPECT_TRUE(document.HasBox(u"j"));
+    document.GetDocument().UpdateStyleAndLayout();
+    EXPECT_FALSE(document.HasBox(u"j"));
+
+    document.GetDocument().UpdateStyleAndLayoutTreeForNode(inside);
+    document.GetDocument().UpdateStyleAndLayoutForNode(inside);
+    EXPECT_TRUE(document.HasBox(u"j"));
+    document.GetDocument().UpdateStyleAndLayout();
+    EXPECT_TRUE(document.HasBox(u"j"));
+  }
+}
+
 // One with `auto` always shows its content, unlike Chrome's.
 TEST(DisplayLockContextTest, PseudoElementIsKnownGap) {
   struct Case {

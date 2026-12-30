@@ -229,6 +229,13 @@ bool WasHiddenByAncestor(Element& element, PseudoId pseudo_id);
 
 class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
  public:
+  // DisplayLockContext::ForcedPhase: what a read needs of hidden content.
+  enum class ForcedPhase {
+    // Its styles and boxes. A layout leaves it out.
+    kStyleAndLayoutTree,
+    kLayout,
+  };
+
   BoxTree(Document& document, StyleEngine& style_engine);
   BoxTree(const BoxTree&) = delete;
   BoxTree& operator=(const BoxTree&) = delete;
@@ -256,7 +263,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // the first element whose `content-visibility: hidden` hides `node`.
   bool OpenHiddenContentAround(const Node& node,
                                bool includes_self,
-                               bool only_auto);
+                               bool only_auto,
+                               ForcedPhase phase);
+  // Before a layout: shuts what is open for its styles and boxes alone.
+  void ShutHiddenContentWithoutLayout();
   // Gives that content its boxes, which need a layout then.
   void RebuildOpenHiddenContent();
   // The next Update() is only for what a frame's snapshots have changed, for
@@ -407,7 +417,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void ReattachFieldsets(const Element* element_in_layout);
   // OpenHiddenContentAround() for what `element`, whose style is `style`,
   // hides.
-  bool OpenContentOf(Element& element, const ComputedStyle& style);
+  bool OpenContentOf(Element& element,
+                     const ComputedStyle& style,
+                     ForcedPhase phase);
   // `element_in_layout` is the one whose box is being laid out, if any.
   void Rebuild(const Element* element_in_layout = nullptr);
   // The texts that go by all of the document, after a Rebuild(): those of the
@@ -470,6 +482,7 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::WeakMember<const Element> innermost_hiding_element_;
   // Those that OpenHiddenContentAround() has opened since the last Update().
   HeapVector<Element> opened_;
+  bool has_opened_without_layout_ = false;
   // KeepHiddenContentOpen(), in the same order: what is around comes first.
   HeapValueVector<cppgc::Member<Element>> kept_open_;
   bool has_hidden_content_ = false;

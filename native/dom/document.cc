@@ -2237,7 +2237,8 @@ bool Document::OpenHiddenContent() {
   }
   if (forced_node_) {
     did_open |= box_tree_->OpenHiddenContentAround(
-        *forced_node_, forced_node_includes_self_, forced_node_only_auto_);
+        *forced_node_, forced_node_includes_self_, /*only_auto=*/false,
+        BoxTree::ForcedPhase::kLayout);
   }
   if (forced_range_) {
     // What hides its content opens if the range has it, and not only what is in
@@ -2245,9 +2246,9 @@ bool Document::OpenHiddenContent() {
     const Node* const past_last = forced_range_->PastLastNode();
     for (const Node* node = forced_range_->FirstNode();
          node && node != past_last; node = NodeTraversal::Next(*node)) {
-      did_open |=
-          box_tree_->OpenHiddenContentAround(*node, /*includes_self=*/true,
-                                             /*only_auto=*/false);
+      did_open |= box_tree_->OpenHiddenContentAround(
+          *node, /*includes_self=*/true, /*only_auto=*/false,
+          BoxTree::ForcedPhase::kLayout);
     }
   }
   if (did_open) {
@@ -2298,6 +2299,7 @@ void Document::UpdateSVGDocumentsInFrames() {
 }
 
 void Document::LayOutBoxTree() {
+  box_tree_->ShutHiddenContentWithoutLayout();
   UpdateSVGDocumentsInFrames();
   const bool did_lay_out =
       box_tree_->Layout(style_engine_->InitialContainingBlockSize());
@@ -2365,7 +2367,6 @@ void Document::UpdateStyleAndLayoutForNode(const Node& node,
   const Node* const outer_node = forced_node_.Get();
   const base::AutoReset<bool> includes(&forced_node_includes_self_,
                                        includes_self);
-  const base::AutoReset<bool> only_auto(&forced_node_only_auto_, false);
   forced_node_ = &node;
   UpdateStyleAndLayout();
   forced_node_ = outer_node;
@@ -2376,12 +2377,21 @@ void Document::UpdateStyleAndLayoutTreeForNode(const Node& node,
   if (!node.IsConnected()) {
     return;
   }
-  const Node* const outer_node = forced_node_.Get();
-  const base::AutoReset<bool> includes(&forced_node_includes_self_, false);
-  const base::AutoReset<bool> only(&forced_node_only_auto_, only_auto);
-  forced_node_ = &node;
   UpdateStyleAndLayoutTree();
-  forced_node_ = outer_node;
+  if (!box_tree_ || !box_tree_->HasHiddenContent()) {
+    return;
+  }
+  // Only now, as a layout in there may have been for the styles.
+  PostStyleUpdateScope animation_update(*style_engine_);
+  // The images of what opens load too.
+  box_tree_->Update();
+  if (box_tree_->OpenHiddenContentAround(
+          node, /*includes_self=*/false, only_auto,
+          BoxTree::ForcedPhase::kStyleAndLayoutTree)) {
+    box_tree_->RebuildOpenHiddenContent();
+  }
+  animation_update.Apply();
+  box_tree_->LoadImages();
 }
 
 void Document::UpdateStyleAndLayoutForRange(const Range& range) {

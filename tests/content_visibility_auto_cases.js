@@ -202,6 +202,7 @@
     }],
   });
 
+  const small = "overflow: hidden; width: 100px; height: 20px";
   await cases("reads", {
     rect: [far(), async () => { styled(); await frames(3); return [height("p"), height(), state()]; }],
     text: [far(), async () => { styled(); await frames(3); return [byId("o").innerText, byId("p").innerText, byId("p").textContent]; }],
@@ -221,6 +222,22 @@
     zoom_in_a_hidden_one: [box("o", "content-visibility: hidden", box("p", "zoom: 2", "t")), async () => {
       styled();
       return [byId("p").currentCSSZoom, state(), byId("o").currentCSSZoom];
+    }],
+    // What needs only styles and boxes leaves the contents out of the next layout. Chrome gives no size to the first read
+    // of a geometry after that, so the second one counts here.
+    overflow_after_zoom: [box("o", `content-visibility: hidden; ${small}`, box("p", "zoom: 1.5; width: 200px; height: 10px")), async () => {
+      const width = () => byId("o").scrollWidth;
+      const given = [width(), byId("p").currentCSSZoom, width()];
+      height("p");
+      return [...given, height("p"), width()];
+    }],
+    overflow_after_visibility: [space(FAR) + auto(small, box("p", "width: 300px; height: 10px")), async () => {
+      const width = () => byId("o").scrollWidth;
+      styled();
+      await frames(3);
+      const given = [width(), byId("p").checkVisibility(), width()];
+      height("p");
+      return [...given, height("p"), width(), state()];
     }],
     visibility: [far(), async () => {
       styled();
