@@ -66,6 +66,7 @@
 #include "mitto/layout/paint_layer.h"
 #include "mitto/layout/paint_properties.h"
 #include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/scrollbars.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -265,17 +266,15 @@ std::optional<gfx::Vector2dF> ScrollTranslationOf(const LayoutBox& box) {
              : std::optional(-gfx::Vector2dF(origin.OffsetFromOrigin()));
 }
 
-// LayoutBox::IsFixedToView().
-bool IsFixedToView(const LayoutObject& object) {
-  return object.IsFixedPositioned() &&
-         object.ContainingBlock() == object.View();
-}
-
-// Whether `object` is fixed to a viewport that has something to scroll to.
-bool IsFixedInScroller(const LayoutObject& object) {
-  const ScrollableArea* const area =
-      IsFixedToView(object) ? object.View()->GetScrollableArea() : nullptr;
-  return area && area->ScrollsOverflow();
+// Whether `box` is fixed to a viewport that has something to scroll to, whether
+// or not the user can scroll there.
+bool IsFixedInScroller(const LayoutBox& box) {
+  if (!box.IsFixedToView()) {
+    return false;
+  }
+  const LayoutView& view = *box.View();
+  const Scrollbars* const scrollbars = view.GetScrollbars();
+  return scrollbars && scrollbars->HasOverflow(view);
 }
 
 // Whether `object` needs one of ObjectPaintProperties beside those of its
@@ -283,7 +282,7 @@ bool IsFixedInScroller(const LayoutObject& object) {
 bool NeedsPropertiesOfItsOwn(const LayoutObject& object,
                              const PaintProperties::Nodes& nodes) {
   const ComputedStyle& style = object.Style();
-  if (nodes.paint_offset_translation || IsFixedToView(object) ||
+  if (nodes.paint_offset_translation ||
       HasTransformRelatedProperty(object) || HasCSSClip(object) ||
       style.BackfaceVisibility() == EBackfaceVisibility::kHidden) {
     return true;
@@ -423,15 +422,16 @@ class LayoutShifts::Walker {
         old_places_[next_old_place_].object == &object) {
       return &old_places_[next_old_place_++];
     }
-    if (old_indexes_.empty()) {
+    if (!old_indexes_) {
+      old_indexes_.emplace();
       for (size_t i = 0; i < old_places_.size(); ++i) {
         if (const LayoutObject* const old_object = old_places_[i].object) {
-          old_indexes_.insert_or_assign(old_object, i);
+          old_indexes_->insert_or_assign(old_object, i);
         }
       }
     }
-    const auto found = old_indexes_.find(&object);
-    if (found == old_indexes_.end()) {
+    const auto found = old_indexes_->find(&object);
+    if (found == old_indexes_->end()) {
       return nullptr;
     }
     next_old_place_ = found->second + 1;
@@ -526,7 +526,7 @@ class LayoutShifts::Walker {
     const bool is_root_by_itself =
         object.IsLayoutView() || transforms.has_root ||
         IsA<LayoutSVGRoot>(object) || has_sticky_constraints ||
-        IsFixedInScroller(object) ||
+        (box && IsFixedInScroller(*box)) ||
         NeedsAnchorPositionScrollAdjustment(object);
     place.is_root_by_contents = nodes.isolates || nodes.clips_overflow;
     const auto update_root = [&current, &old](bool is_layout_shift_root) {
@@ -800,7 +800,7 @@ class LayoutShifts::Walker {
   size_t next_old_place_ = 0;
   // Made once a box is not where it is looked for first. The old places are not
   // collected while it is there, as they are on the stack.
-  std::unordered_map<const LayoutObject*, size_t> old_indexes_;
+  std::optional<std::unordered_map<const LayoutObject*, size_t>> old_indexes_;
   // GeometryMapperClipCache: what the clips up to each leave in the view.
   std::unordered_map<const PaintProperties::ClipNode*,
                      std::optional<gfx::RectF>>
@@ -830,7 +830,7 @@ void LayoutShifts::Look(const LayoutView& view,
   const HeapValueVector<Place> old_places = std::move(places_);
   places_ = {};
   places_.reserve(old_places.size());
-  indexes_.clear();
+  indexes_.reset();
   Walker(view, old_places, places_, paint_properties, ink_overflow, client)
       .Walk();
 }
@@ -840,16 +840,17 @@ std::optional<LayoutShifts::Geometry> LayoutShifts::GeometryOf(
   if (!object.IsBox() || places_.empty()) {
     return std::nullopt;
   }
-  if (indexes_.empty()) {
-    indexes_.reserve(places_.size());
+  if (!indexes_) {
+    indexes_.emplace();
+    indexes_->reserve(places_.size());
     for (size_t i = 0; i < places_.size(); ++i) {
       if (const LayoutObject* const old_object = places_[i].object) {
-        indexes_.insert_or_assign(old_object, i);
+        indexes_->insert_or_assign(old_object, i);
       }
     }
   }
-  const auto found = indexes_.find(&object);
-  if (found == indexes_.end()) {
+  const auto found = indexes_->find(&object);
+  if (found == indexes_->end()) {
     return std::nullopt;
   }
   const Place& place = places_[found->second];
@@ -875,8 +876,8 @@ void LayoutShifts::SetGeometry(const LayoutObject& new_object,
   place.assumes_paint_offset_translation =
       geometry.has_paint_offset_translation;
   place.is_of_old_box = true;
-  if (!indexes_.empty()) {
-    indexes_.insert_or_assign(&new_object, places_.size());
+  if (indexes_) {
+    indexes_->insert_or_assign(&new_object, places_.size());
   }
   places_.push_back(place);
 }

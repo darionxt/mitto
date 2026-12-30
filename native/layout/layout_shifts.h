@@ -162,7 +162,7 @@ class LayoutShifts {
   HeapValueVector<Place> places_;
   // Where each box was in the list when GeometryOf() was first asked since the
   // last look. The box may be gone meanwhile, and another one at its address.
-  std::unordered_map<const void*, size_t> indexes_;
+  std::optional<std::unordered_map<const void*, size_t>> indexes_;
 };
 
 }  // namespace mitto

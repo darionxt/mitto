@@ -48,7 +48,8 @@
   const red = (id, style = "", content = "") => box(id, `width: 60px; height: 50px; background: red; ${style}`, content);
   const at = (id, top, style = "", content = "") => red(id, `position: absolute; top: ${top}px; ${style}`, content);
   // One beside the box that it is in.
-  const corner = () => at("c", 60, "left: 70px; width: 20px; height: 20px");
+  const corner = (style = "") => at("c", 60, `left: 70px; width: 20px; height: 20px; ${style}`);
+  const fixed = (style) => red("b", "position: fixed; top: 0", corner(style));
   // A strip whose height a case changes, with what it pushes.
   const strip = (content) => box("a", "height: 20px") + content;
   const pushed = { a: "height: 40px" };
@@ -194,6 +195,14 @@
     in_a_scrolled_page: [red("a") + red("b", "height: 400px"), (byId, doc) => doc.defaultView.scrollTo(0, 40),
       { a: "margin-bottom: 20px" }],
     fixed: [red("b", "position: fixed; top: 0") + box("c", "height: 400px"), (byId, doc) => doc.defaultView.scrollTo(0, 40), { b: "top: 20px" }],
+    fixed_with_a_child: [fixed() + box("d", "height: 400px"), { b: "top: 20px" }],
+    fixed_with_a_child_and_nothing_to_scroll: [fixed(), { b: "top: 20px" }],
+    fixed_and_its_child_move: [fixed() + box("d", "height: 400px"), { b: "top: 20px", c: "top: 65px" }],
+    // What flows in a fixed box counts from there, once the page has something to scroll to.
+    fixed_and_one_in_it_move: [fixed("position: relative") + box("d", "height: 400px"), { b: "top: 20px", c: "top: 65px" }],
+    fixed_and_one_in_it_move_once_scrolled: [fixed("position: relative") + box("d", "height: 400px"),
+      (byId, doc) => doc.defaultView.scrollTo(0, 40), { b: "top: 20px", c: "top: 65px" }],
+    fixed_and_one_in_it_move_with_nothing_to_scroll: [fixed("position: relative"), { b: "top: 20px", c: "top: 65px" }],
     // Several at once.
     two: [at("b", 0) + at("c", 60, "left: 100px"), { b: "top: 10px", c: "top: 90px" }],
     that_overlap: [at("b", 0, "width: 30px") + at("c", 0), { b: "top: 20px", c: "top: 20px" }],

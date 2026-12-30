@@ -167,6 +167,8 @@ class LayoutBox : public LayoutBoxModelObject {
   // The box that PhysicalLocation() is relative to.
   LayoutBox* LocationContainer() const;
   virtual PhysicalOffset PhysicalLocation() const;
+  // Whether it stays where it is as the page scrolls.
+  bool IsFixedToView() const;
   void SetLocation(const PhysicalOffset& location) {
     if (location == location_) {
       return;
