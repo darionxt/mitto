@@ -1999,8 +1999,9 @@ def test_an_images_request_gets_chromes_priorities(session: _Session, name: str)
     assert session.close() == 0
 
 
-@pytest.mark.parametrize("name", ["img", "input", "object", "embed"])
-def test_an_image_is_raised_whose_box_a_frame_lays_out_before_the_parse_ends(session: _Session, name: str) -> None:
+@pytest.mark.parametrize("name", ["object", "embed"])
+def test_a_plugins_image_is_raised_if_a_frame_comes_before_the_parse_ends(session: _Session, name: str) -> None:
+    # Their images start as the elements attach, most others before the first frame. Chrome raises these too.
     priorities, _ = _image_priorities(session, image_priorities.CASES[name].page(), ends_late=True)
 
     assert priorities == image_priorities.CHROME[name]
