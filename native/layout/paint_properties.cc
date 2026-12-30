@@ -597,9 +597,9 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   // and others, whose offset goes on as a whole, so that it changes nothing but
   // the paint offsets. Those are asked for on their own to tell when a box is
   // painted anew, and so with the spaces that come and go as something scrolls.
-  // A box that is fixed to the view has its space for LayoutShifts, which counts
-  // from there.
-  // That of an outermost svg must not get into the units of its viewBox.
+  // A box that is fixed to the view has its space for LayoutShifts, which
+  // counts from there. That of an outermost svg must not get into the units of
+  // its viewBox.
   const PhysicalOffset sticky_offset = StickyPositionOffset(object);
   const PhysicalOffset anchor_offset = AnchorPositionScrollOffset(object);
   const std::optional<gfx::Transform> layer_transform = LayerTransform(object);

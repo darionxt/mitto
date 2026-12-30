@@ -282,8 +282,8 @@ bool IsFixedInScroller(const LayoutBox& box) {
 bool NeedsPropertiesOfItsOwn(const LayoutObject& object,
                              const PaintProperties::Nodes& nodes) {
   const ComputedStyle& style = object.Style();
-  if (nodes.paint_offset_translation ||
-      HasTransformRelatedProperty(object) || HasCSSClip(object) ||
+  if (nodes.paint_offset_translation || HasTransformRelatedProperty(object) ||
+      HasCSSClip(object) ||
       style.BackfaceVisibility() == EBackfaceVisibility::kHidden) {
     return true;
   }
