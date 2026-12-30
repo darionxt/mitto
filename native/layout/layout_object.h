@@ -630,9 +630,12 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void SetHasRecordedTextPaint() const { has_recorded_text_paint_ = true; }
 
   // ShouldCheckLayoutForPaintInvalidation(), as far as a layout sets it: Blink
-  // laid it out since LayoutShifts last looked at it.
+  // laid it out or put it elsewhere since LayoutShifts last looked at it.
   bool ShouldCheckLayoutForShifts() const {
     return should_check_layout_for_shifts_;
+  }
+  void SetShouldCheckLayoutForShifts() {
+    should_check_layout_for_shifts_ = true;
   }
   void ClearShouldCheckLayoutForShifts() const {
     should_check_layout_for_shifts_ = false;

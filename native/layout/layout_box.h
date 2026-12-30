@@ -167,7 +167,14 @@ class LayoutBox : public LayoutBoxModelObject {
   // The box that PhysicalLocation() is relative to.
   LayoutBox* LocationContainer() const;
   virtual PhysicalOffset PhysicalLocation() const;
-  void SetLocation(const PhysicalOffset& location) { location_ = location; }
+  void SetLocation(const PhysicalOffset& location) {
+    if (location == location_) {
+      return;
+    }
+    location_ = location;
+    // LocationChanged(): the layout of another box may have moved this one.
+    SetShouldCheckLayoutForShifts();
+  }
 
   // The fragment items of an atomic inline or a float in a line.
   bool HasInlineFragments() const final;

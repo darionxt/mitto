@@ -549,9 +549,10 @@ class LayoutShifts::Walker {
       place.size = box->StitchedSize();
       place.visual_overflow_rect = ink_overflow_.VisualOverflowRect(*box);
     }
-    // Blink only looks at boxes that it laid out or that have another offset in
-    // their space, so what stays as it is in a space that moves tells of
-    // nothing, and what shows or hides a box counts from its next change on.
+    // Blink only looks at boxes that it laid out or put elsewhere, or that have
+    // another offset in their space, so what stays as it is in a space that
+    // moves tells of nothing, and what shows or hides a box counts from its
+    // next change on.
     if (!old_place || old.is_of_old_box ||
         object.ShouldCheckLayoutForShifts() ||
         place.paint_offset != old.paint_offset || place.size != old.size ||
