@@ -47,6 +47,8 @@
   const box = (id, style = "", content = "") => `<div id=${id} style="${style}">${content}</div>`;
   const red = (id, style = "", content = "") => box(id, `width: 60px; height: 50px; background: red; ${style}`, content);
   const at = (id, top, style = "", content = "") => red(id, `position: absolute; top: ${top}px; ${style}`, content);
+  // One beside the box that it is in.
+  const corner = () => at("c", 60, "left: 70px; width: 20px; height: 20px");
   // A strip whose height a case changes, with what it pushes.
   const strip = (content) => box("a", "height: 20px") + content;
   const pushed = { a: "height: 40px" };
@@ -152,6 +154,15 @@
     will_change: [at("b", 0, "will-change: transform"), { b: "top: 20px" }],
     will_change_later: [at("b", 20), { b: "will-change: transform" }, { b: "will-change: auto" }],
     will_change_and_moves: [at("b", 0), { b: "top: 20px; will-change: transform" }],
+    // What stays as it is in a space that moves isn't looked at, but for what is laid out again.
+    stays_in_a_space_that_moves: [at("b", 0, "will-change: transform", corner()), { b: "top: 20px" }],
+    stays_in_a_space_that_is_pushed: [strip(red("b", "position: relative; will-change: transform", corner())), pushed],
+    stays_in_a_translated_one_that_moves: [at("b", 0, "transform: translateX(0)", corner()), { b: "top: 20px" }],
+    stays_in_one_that_moves: [at("b", 0, "", corner()), { b: "top: 20px" }],
+    laid_out_in_a_space_that_moves: [at("b", 0, "will-change: transform", corner()),
+      { b: "top: 20px", c: "height: 15px; padding-top: 5px" }],
+    moves_in_a_space_that_moves: [at("b", 0, "will-change: transform", corner()), { b: "top: 20px", c: "top: 70px" }],
+    text_in_a_space_that_moves: [at("b", 0, "will-change: transform; height: 10px", box("c", "", "A<br>AAAA")), { b: "top: 20px" }],
     // Clips and isolation, which make another root of a box for what is in it, but not yet for itself.
     gets_a_clip: [at("b", 0, "", red("c", "height: 20px")), { b: "top: 20px; overflow: hidden", c: "margin-top: 5px" }],
     loses_a_clip: [at("b", 0, "overflow: hidden", red("c", "height: 20px")), { b: "top: 20px; overflow: visible", c: "margin-top: 5px" }],

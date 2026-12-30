@@ -629,6 +629,15 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool HasRecordedTextPaint() const { return has_recorded_text_paint_; }
   void SetHasRecordedTextPaint() const { has_recorded_text_paint_ = true; }
 
+  // ShouldCheckLayoutForPaintInvalidation(), as far as a layout sets it: Blink
+  // laid it out since LayoutShifts last looked at it.
+  bool ShouldCheckLayoutForShifts() const {
+    return should_check_layout_for_shifts_;
+  }
+  void ClearShouldCheckLayoutForShifts() const {
+    should_check_layout_for_shifts_ = false;
+  }
+
   // Whether its last results are not to be used again, as they are from a
   // layout that did not come to its end.
   bool ShouldSkipLayoutCache() const { return should_skip_layout_cache_; }
@@ -911,6 +920,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool being_destroyed_ : 1 = false;
   bool has_viewport_dependence_ : 1 = false;
   mutable bool has_recorded_text_paint_ : 1 = false;
+  mutable bool should_check_layout_for_shifts_ : 1 = true;
 };
 
 }  // namespace mitto

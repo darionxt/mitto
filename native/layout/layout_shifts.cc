@@ -549,14 +549,18 @@ class LayoutShifts::Walker {
       place.size = box->StitchedSize();
       place.visual_overflow_rect = ink_overflow_.VisualOverflowRect(*box);
     }
-    Track(object, state, old, place, context);
-    // Blink only looks at boxes with another layout or another offset. What
-    // shows or hides one that stays as it is counts from its next change on.
-    if (old_place && !old.is_of_old_box &&
-        place.paint_offset == old.paint_offset && place.size == old.size &&
-        place.visual_overflow_rect == old.visual_overflow_rect) {
+    // Blink only looks at boxes that it laid out or that have another offset in
+    // their space, so what stays as it is in a space that moves tells of
+    // nothing, and what shows or hides a box counts from its next change on.
+    if (!old_place || old.is_of_old_box ||
+        object.ShouldCheckLayoutForShifts() ||
+        place.paint_offset != old.paint_offset || place.size != old.size ||
+        place.visual_overflow_rect != old.visual_overflow_rect) {
+      Track(object, state, old, place, context);
+    } else {
       place.skips_next = old.skips_next;
     }
+    object.ClearShouldCheckLayoutForShifts();
     context.parent_transform = state.transform;
     context.parent_skips_next = place.skips_next;
     context.parent_movement = place.paint_offset - old.paint_offset;
@@ -600,8 +604,8 @@ class LayoutShifts::Walker {
     new_places_.push_back(place);
   }
 
-  // PaintInvalidator::UpdateLayoutShiftTracking(). Blink asks only of a box
-  // with another layout. One without tells of nothing, as it is where it was.
+  // PaintInvalidator::UpdateLayoutShiftTracking(), of an object that Blink
+  // checks.
   void Track(const LayoutObject& object,
              const PaintProperties::State& state,
              const Place& old,
