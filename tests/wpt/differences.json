@@ -2544,7 +2544,7 @@
 {"test": "largest-contentful-paint/image-sw-same-origin.https.html", "subtest": "Same-origin images served from a service-worker should have a correct renderTime", "chrome": "PASS", "mitto": "FAIL: promise_test: Unhandled rejection with value: object \"Error: wait_for_state needs a ServiceWorker object to be passed.\"", "owner": "out"},
 {"test": "largest-contentful-paint/video-data-uri.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "layout-instability/content-visibility-auto-offscreen.html", "subtest": "off-screen content-visibility:auto", "chrome": "PASS", "mitto": "FAIL: assert_approx_equals: before scroll to top expected <number> +/- 1e-8 but got <number>"},
-{"test": "layout-instability/recent-input.html", "subtest": null, "chrome": null, "mitto": "FLAKY"},
+{"test": "layout-instability/recent-input.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "out"},
 {"test": "layout-instability/video.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "long-animation-frame/loaf-basic.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "long-animation-frame/loaf-blocking-duration.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},

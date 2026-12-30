@@ -935,6 +935,7 @@ Known Gaps:
 
 - What shifted before the first script asked has no entry, so that `buffered` gives none of it. What has moved since the last frame has one, if the Page had laid that frame out.
 - What `content-visibility: hidden` has hidden starts anew when it shows again, as it has no box meanwhile.
+- An observer hears of an entry sooner after its `startTime` than in Chrome, which paints the frame in between. A page that reads `performance.now()` first thing in the observer's callback often gets the `startTime` itself.
 
 [`tests/test_page_layout_shift.py`](../tests/test_page_layout_shift.py) compares all of this with what Chrome 157 gave.
 
