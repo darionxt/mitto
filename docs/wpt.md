@@ -68,6 +68,7 @@ Where the two still differ from a person or from each other:
 - Windows tells a window once more where the mouse is about 16 ms after a press, while the button is held and nothing else has come. A Page's mouse does so too, as recorded with a real one. The debugging port goes past Windows, so a test that writes down each event has one `pointermove` and `mousemove` fewer in Chrome's results if it holds the button that long.
 - In a drop, Windows gives the target an `effectAllowed` of `all` where the page set none, or none that exists, and so does a Page. The debugging port gives `uninitialized`.
 - A key of the debugging port writes into an element with `contenteditable` that has the focus but no caret. A real key, and a Page's, writes nothing there.
+- A test whose script in a frame of another origin asks for a click gets it in Chrome alone, since the harness reaches no such frame of a Page. `focus-event-after-switching-iframes.sub.html` runs out of time there.
 - Nobody closes an `alert()` in a recording, so a test that opens one runs out of time in Chrome. In a Page `alert()` returns at once.
 - A place that counts from the viewport counts from the window's own corner, also in a sequence that a test sends to a frame. The WebDriver standard means the frame's corner, but ChromeDriver adds no offset, so Chrome's public results have none either.
 
