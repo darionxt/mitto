@@ -476,7 +476,7 @@ Element::FocusableState Element::SupportsFocus() const {
 
 bool Element::IsFocusableStyle() const {
   Document& document = GetDocument();
-  document.UpdateStyleAndLayoutTreeForNodeInAuto(*this);
+  document.UpdateStyleAndLayoutTreeForNode(*this, /*only_auto=*/true);
   if (IsInOpenContentOfHidden(*this)) {
     return false;
   }

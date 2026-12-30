@@ -100,7 +100,8 @@ def test_nothing_of_it_counts_as_a_known_gap(of_a_page: dict[str, dict[str, Any]
 def test_a_page_that_loads_tells_what_chrome_tells(name: str) -> None:
     """Chrome told this in each of 29 loads in new tabs. In a tab that had no frame for 100 milliseconds or more before,
     the first frame may come before the page hears that the contents are skipped, and it tells `shown` alone. So it may in
-    a Page that takes that long to start, and one load of many with Chrome's events is enough here."""
+    a Page that takes that long to start, and one load of many with Chrome's events is enough here. The rule itself is
+    native/test/page/begin_frame_source_test.cc's."""
     expected = LOADING_PAGES[name][1]
     given: list[str] = []
     with RecordingServer() as server, mitto.Session(machine=mitto.Machine.draw(seed=0, scale=1)) as session:

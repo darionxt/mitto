@@ -212,6 +212,16 @@
       const { contentVisibility, contain, overflow } = getComputedStyle(byId("o"));
       return [getComputedStyle(byId("p")).height, contentVisibility, contain, overflow, getComputedStyle(byId("o")).height];
     }],
+    zoom: [far(box("p", "zoom: 2", "t")), async () => {
+      styled();
+      const given = [byId("p").currentCSSZoom, state()];
+      await frames(3);
+      return [...given, byId("p").currentCSSZoom, state()];
+    }],
+    zoom_in_a_hidden_one: [box("o", "content-visibility: hidden", box("p", "zoom: 2", "t")), async () => {
+      styled();
+      return [byId("p").currentCSSZoom, state(), byId("o").currentCSSZoom];
+    }],
     visibility: [far(), async () => {
       styled();
       await frames(3);

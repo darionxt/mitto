@@ -1157,7 +1157,8 @@ void BoxTree::DidUpdateStyleOfPseudoElement(PseudoElement& element,
   if (style.MayUseImplicitAnchor()) {
     traversal::ParentElement(element)->SetMayBeImplicitAnchor();
   }
-  if (style.ContentVisibility() == EContentVisibility::kAuto) {
+  if (style.ContentVisibility() == EContentVisibility::kAuto &&
+      MaySkipContents(element, style)) {
     // Chrome skips its content while nobody can see it.
     view_->SetHasStandInLayout();
   }

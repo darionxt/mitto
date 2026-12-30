@@ -2371,11 +2371,15 @@ void Document::UpdateStyleAndLayoutForNode(const Node& node,
   forced_node_ = outer_node;
 }
 
-void Document::UpdateStyleAndLayoutTreeForNodeInAuto(const Node& node) {
+void Document::UpdateStyleAndLayoutTreeForNode(const Node& node,
+                                               bool only_auto) {
+  if (!node.IsConnected()) {
+    return;
+  }
   const Node* const outer_node = forced_node_.Get();
   const base::AutoReset<bool> includes(&forced_node_includes_self_, false);
-  const base::AutoReset<bool> only_auto(&forced_node_only_auto_, true);
-  forced_node_ = node.IsConnected() ? &node : nullptr;
+  const base::AutoReset<bool> only(&forced_node_only_auto_, only_auto);
+  forced_node_ = &node;
   UpdateStyleAndLayoutTree();
   forced_node_ = outer_node;
 }
@@ -2471,7 +2475,8 @@ void Document::LayoutViewportWasResized(ViewportChange change) {
 }
 
 void Document::DidLayout() {
-  if (std::exchange(did_lay_out_, false) && fetcher_) {
+  const bool did_lay_out = std::exchange(did_lay_out_, false);
+  if (did_lay_out && fetcher_) {
     fetcher_->UpdateImagePriorities();
   }
   // LocalFrameView::UpdateGeometriesIfNeeded().
@@ -2487,7 +2492,7 @@ void Document::DidLayout() {
   if (navigation_scroll_) {
     navigation_scroll_->ApplyScrollRestorationLogic();
   }
-  if (display_lock_document_state_) {
+  if (did_lay_out && display_lock_document_state_) {
     display_lock_document_state_->DidLayout();
   }
   if (frame_scrolling_) {

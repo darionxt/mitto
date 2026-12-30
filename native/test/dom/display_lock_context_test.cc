@@ -170,8 +170,8 @@ TEST(DisplayLockContextTest, QuestionLeavesHiddenOnesShut) {
   document.RunFrame();
   EXPECT_FALSE(document.HasBox(u"j"));
 
-  document.GetDocument().UpdateStyleAndLayoutTreeForNodeInAuto(
-      document.ById(u"k"));
+  document.GetDocument().UpdateStyleAndLayoutTreeForNode(document.ById(u"k"),
+                                                         /*only_auto=*/true);
   EXPECT_TRUE(document.IsLocked(u"f"));
   EXPECT_TRUE(document.HasBox(u"j"));
   EXPECT_TRUE(document.HasBox(u"h"));
@@ -180,16 +180,24 @@ TEST(DisplayLockContextTest, QuestionLeavesHiddenOnesShut) {
 
 // One with `auto` always shows its content, unlike Chrome's.
 TEST(DisplayLockContextTest, PseudoElementIsKnownGap) {
-  for (const std::u16string_view value : {u"auto", u"hidden"}) {
-    SCOPED_TRACE(value);
+  struct Case {
+    std::u16string_view style;
+    bool is_known_gap;
+  };
+  for (const Case& test : {
+           Case{u"display: block; content-visibility: auto", true},
+           // Nothing in Chrome skips the contents of an inline box.
+           Case{u"content-visibility: auto", false},
+           Case{u"display: block; content-visibility: hidden", false},
+       }) {
+    SCOPED_TRACE(test.style);
     const LockableDocument document(
-        base::StrCat({u"<!doctype html><style>#o::before { content: 'x'; "
-                      u"content-visibility: ",
-                      value, u" }</style><body><div id=o></div>"}));
+        base::StrCat({u"<!doctype html><style>#o::before { content: 'x'; ",
+                      test.style, u" }</style><body><div id=o></div>"}));
     document.GetDocument().UpdateStyleAndLayout();
     ASSERT_TRUE(document.HasBox(u"o"));
     EXPECT_EQ(document.ById(u"o").GetLayoutObject()->View()->HasStandInLayout(),
-              value == u"auto");
+              test.is_known_gap);
   }
 }
 

@@ -150,15 +150,6 @@ namespace mitto {
 
 namespace {
 
-// Document::UpdateStyleAndLayoutTreeForElement(): the same for the styles and
-// the boxes alone. Blink's brings the boxes up to date too, where the
-// Document's of that name updates the element's style alone.
-void UpdateStyleAndLayoutTreeForNode(const Node& node) {
-  if (node.IsConnected()) {
-    node.GetDocument().UpdateStyleAndLayoutTree();
-  }
-}
-
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
 // of layout, as one with columns is.
@@ -459,7 +450,7 @@ bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
   // If this element is offscreen and locked due to content-visibility:auto,
   // this method should not count that as invisible. That's checked above. What
   // an ancestor's hidden hides has no box, or shows nothing of it.
-  GetDocument().UpdateStyleAndLayoutTreeForNodeInAuto(*this);
+  GetDocument().UpdateStyleAndLayoutTreeForNode(*this, /*only_auto=*/true);
 
   if (!GetLayoutObject() || IsInOpenContentOfHidden(*this)) {
     return false;
@@ -617,7 +608,7 @@ int32_t Element::ClientHeight() {
 }
 
 double Element::CurrentCSSZoom() {
-  UpdateStyleAndLayoutTreeForNode(*this);
+  GetDocument().UpdateStyleAndLayoutTreeForNode(*this);
   if (const LayoutObject* layout_object = GetLayoutObject()) {
     return layout_object->Style().EffectiveZoom() /
            GetDocument().GetStyleEngine()->InitialZoom();

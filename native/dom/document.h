@@ -813,11 +813,12 @@ class Document : public Node {
   void UpdateStyleAndLayoutForNode(const Node& node,
                                    bool includes_self = false);
   void UpdateStyleAndLayoutForRange(const Range& range);
-  // Document::UpdateStyleAndLayoutTreeForElement() with `only_cv_auto`: as
-  // UpdateStyleAndLayoutTree(), and for the contents with `node` in them that
-  // an element with `content-visibility: auto` skips, unless `hidden` hides
-  // `node` too.
-  void UpdateStyleAndLayoutTreeForNodeInAuto(const Node& node);
+  // Document::UpdateStyleAndLayoutTreeForElement(): as
+  // UpdateStyleAndLayoutTree(), and for the skipped contents with `node` in
+  // them. `only_auto` has those stay shut that `content-visibility: hidden`
+  // hides, and what `auto` skips in there.
+  void UpdateStyleAndLayoutTreeForNode(const Node& node,
+                                       bool only_auto = false);
   // Document::LayoutViewportWasResized(): the viewport of a frame's document
   // has another size than before, by a layout around it.
   enum class ViewportChange {

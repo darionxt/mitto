@@ -1,6 +1,6 @@
 // When rendering starves, and what a frame comes before by then, on a clock
 // that only the tests move. What a page sees of it is
-// tests/test_page_rendering_order.py's.
+// tests/test_page_content_visibility_auto.py's.
 
 #include "mitto/page/begin_frame_source.h"
 
