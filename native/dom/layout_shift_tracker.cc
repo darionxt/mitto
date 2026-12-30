@@ -134,30 +134,30 @@ void LayoutShiftTracker::WillMoveBox(const Node& node) {
     MovedNode moved;
     moved.node = &node;
     moved.geometry = *geometry;
+    moved_node_indexes_.insert_or_assign(&node, moved_nodes_.size());
     moved_nodes_.push_back(moved);
   }
 }
 
 void LayoutShiftTracker::DidAttachMovedBox(const Node& node) {
-  if (moved_nodes_.empty()) {
+  const auto found = moved_node_indexes_.find(&node);
+  if (found == moved_node_indexes_.end()) {
     return;
   }
-  moved_nodes_.EraseIf([this, &node](const MovedNode& moved) {
-    if (moved.node.Get() != &node) {
-      return false;
-    }
+  MovedNode& moved = moved_nodes_[found->second];
+  if (moved.node.Get() == &node) {
     shifts_.SetGeometry(*node.GetLayoutObject(), moved.geometry);
-    return true;
-  });
+    moved.node = nullptr;
+  }
+  moved_node_indexes_.erase(found);
 }
 
 void LayoutShiftTracker::WillRemoveMovedNodes(const Node& node) {
-  if (moved_nodes_.empty()) {
-    return;
+  for (MovedNode& moved : moved_nodes_) {
+    if (moved.node && node.IsShadowIncludingInclusiveAncestorOf(*moved.node)) {
+      moved.node = nullptr;
+    }
   }
-  moved_nodes_.EraseIf([&node](const MovedNode& moved) {
-    return moved.node && node.IsShadowIncludingInclusiveAncestorOf(*moved.node);
-  });
 }
 
 void LayoutShiftTracker::NotifyPrePaintFinished() {
@@ -179,6 +179,7 @@ void LayoutShiftTracker::Look(const LayoutView& view) {
     shifts_.Look(view, paint_properties, ink_overflow, *this);
   }
   moved_nodes_.clear();
+  moved_node_indexes_.clear();
   MarkShift();
   region_.Reset();
   frame_max_distance_ = 0;

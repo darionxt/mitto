@@ -11,7 +11,10 @@
 #ifndef MITTO_DOM_LAYOUT_SHIFT_TRACKER_H_
 #define MITTO_DOM_LAYOUT_SHIFT_TRACKER_H_
 
+#include <stddef.h>
 #include <stdint.h>
+
+#include <unordered_map>
 
 #include "base/time/time.h"
 #include "mitto/dom/heap_value_vector.h"
@@ -131,8 +134,10 @@ class LayoutShiftTracker final
   bool is_asked_ = false;
   bool needs_look_ = false;
   LayoutShifts shifts_;
-  // Since the last look.
+  // Since the last look, and where each node is in that list. One that has its
+  // next box, or left the document, is null there.
   HeapValueVector<MovedNode> moved_nodes_;
+  std::unordered_map<const void*, size_t> moved_node_indexes_;
 
   // Of the frame that runs.
   LayoutShiftRegion region_;
