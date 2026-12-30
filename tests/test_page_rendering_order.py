@@ -327,6 +327,27 @@ FIRST_FRAME_PAGE = (
 )
 
 
+# Whether the load event, which waits for the style element's own one, comes before the first frame.
+STYLED_PAGE = (
+    "<!doctype html><style>p { color: red }</style><script>const logged = [];"
+    "requestAnimationFrame(() => logged.push('frame')); addEventListener('load', () => logged.push('load'));"
+    "window.done = new Promise((resolve) => addEventListener('load', () =>"
+    " requestAnimationFrame(() => setTimeout(() => resolve(logged[0] === 'load'), 20))));</script><body><p>text</p>"
+)
+
+
+def test_a_page_that_comes_at_once_loads_before_its_first_frame(session: mitto.Session, server: ScriptServer) -> None:
+    """In Chrome that was so in 100 of 100 loads, each in a new tab. A tab that goes on to the page after a rest of 100
+    milliseconds or more without a frame has the frame first in most loads, as rendering counts as starved there, so a
+    Page that takes that long to start may too."""
+    server.case = _page(STYLED_PAGE)
+    loads_first: list[bool] = []
+    for _ in range(10):
+        with session._open_page(server.url(), timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            loads_first.append(page.evaluate("done", timeout=_TIMEOUT_SECONDS))
+    assert loads_first.count(True) >= 8
+
+
 def test_a_page_has_its_first_frame_without_waiting_for_the_display(
     session: mitto.Session, server: ScriptServer
 ) -> None:

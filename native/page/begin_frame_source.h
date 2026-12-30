@@ -150,7 +150,8 @@ class BeginFrameSource final : public base::TaskObserver {
   bool in_frame_ = false;
   // The time of the last frame that began.
   base::TimeTicks last_frame_time_;
-  // When the last frame's task ended, and whether the current task is a frame.
+  // When the last frame's task ended, the start if there was none, and whether
+  // the current task is a frame.
   base::TimeTicks last_frame_end_;
   bool current_task_is_frame_ = false;
   bool rendering_starved_ = false;

@@ -78,6 +78,7 @@ BeginFrameSource::BeginFrameSource(
       priorities_(priorities),
       idle_helper_(idle_helper),
       did_process_frame_(std::move(did_process_frame)),
+      last_frame_end_(base::TimeTicks::Now()),
       frame_timer_(compositor_queue->task_runner()),
       stop_observing_timer_(compositor_queue->task_runner()) {
   compositor_queue_->SetQueuePriority(priorities_.normal);
@@ -242,7 +243,9 @@ void BeginFrameSource::WillProcessTask(const base::PendingTask& pending_task,
 
 // MainThreadSchedulerImpl::UpdateRenderingPrioritizationStateOnTaskCompleted():
 // a frame ends the starvation, and any other task that ends long enough after
-// the last frame, or before any frame, starts it.
+// the last frame, or after the start if there was none, starts it. So what the
+// first document of a Page posts while it loads runs before its first frame, as
+// in a new tab of Chrome.
 void BeginFrameSource::DidProcessTask(const base::PendingTask& pending_task) {
   const base::TimeTicks now = base::TimeTicks::Now();
   if (current_task_is_frame_) {
