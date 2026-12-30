@@ -30,6 +30,7 @@ namespace mitto {
 
 class Document;
 class LayoutObject;
+class LayoutView;
 class Node;
 
 // Blink measures the shifts of every document, as it goes over the boxes before
@@ -116,6 +117,8 @@ class LayoutShiftTracker final
   };
 
   bool IsObserved() const;
+  // Finds what moved since the last look in the boxes as they are laid out.
+  void Look(const LayoutView& view);
   void MaybeRecordAttribution(const Attribution& attribution);
   // Adds an entry, or holds the score back while a button is down.
   void MarkShift();

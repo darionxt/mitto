@@ -582,6 +582,11 @@ bool Window::HadFrameSinceStyleChange() const {
   return animation_frames_ && animation_frames_->HadFrameSinceStyleChange();
 }
 
+std::optional<uint64_t> Window::StyleChangeCountAfterFrame() const {
+  return animation_frames_ ? animation_frames_->StyleChangeCountAfterFrame()
+                           : std::nullopt;
+}
+
 size_t Window::AnimationFrameCallbackCount() const {
   return animation_frames_ ? animation_frames_->size() : 0;
 }

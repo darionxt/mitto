@@ -726,6 +726,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   // Whether a frame came after the last change that can change a style.
   bool HadFrameSinceStyleChange() const;
   // AnimationFrameController's.
+  std::optional<uint64_t> StyleChangeCountAfterFrame() const;
   bool HasHadTimeForFrame() const;
   bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
   bool HasBegunFrameSince(const AnimationClock::Moment& moment) const;

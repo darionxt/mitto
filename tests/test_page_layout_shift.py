@@ -30,9 +30,7 @@ _CASES: dict[str, dict[str, Any]] = json.loads(
     (_TESTS / "data" / "layout_shift_cases.json").read_text(encoding="utf-8")
 )["scales"]
 _PAGES: dict[str, Any] = json.loads((_TESTS / "data" / "layout_shift_pages.json").read_text(encoding="utf-8"))["pages"]
-_KNOWN_GAPS = dict.fromkeys(
-    ("asked_just_after", "asked_late"), "a Page looks for shifts from the first script on that asks for them"
-)
+_KNOWN_GAPS = {"asked_late": "a Page looks for shifts from the first script on that asks for them"}
 
 
 @pytest.fixture(scope="module")

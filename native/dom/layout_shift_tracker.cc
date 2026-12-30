@@ -112,14 +112,17 @@ void LayoutShiftTracker::DidChangeObservers() {
     return;
   }
   is_asked_ = true;
-  if (!document_->DefaultView()->HasHadTimeForFrameSinceStyleChange()) {
-    document_->RequestLayoutInFrame(LayoutReason::kLayoutShift);
+  // The next frame tells of what has moved since Chrome's last one, if the
+  // boxes are still, or again, where that had them.
+  if (document_->DefaultView()->HasHadTimeForFrameSinceStyleChange()) {
+    needs_look_ = true;
+    NotifyPrePaintFinished();
     return;
   }
-  // The boxes are where Chrome's last frame had them. The next one tells of
-  // what the script moves now.
-  needs_look_ = true;
-  NotifyPrePaintFinished();
+  if (document_->HasLayoutOfLastFrame()) {
+    Look(*document_->GetLayoutView());
+  }
+  document_->RequestLayoutInFrame(LayoutReason::kLayoutShift);
 }
 
 void LayoutShiftTracker::WillMoveBox(const Node& node) {
@@ -164,14 +167,16 @@ void LayoutShiftTracker::NotifyPrePaintFinished() {
   // Layouts of the documents in this one's frames may have changed something.
   document_->UpdateStyleAndLayout();
   document_->RequestLayoutAtNextChange(LayoutReason::kLayoutShift);
-  const LayoutView* const view = document_->GetLayoutView();
-  if (!view) {
-    return;
+  if (const LayoutView* const view = document_->GetLayoutView()) {
+    Look(*view);
   }
+}
+
+void LayoutShiftTracker::Look(const LayoutView& view) {
   {
     InkOverflow ink_overflow;
     PaintProperties paint_properties;
-    shifts_.Look(*view, paint_properties, ink_overflow, *this);
+    shifts_.Look(view, paint_properties, ink_overflow, *this);
   }
   moved_nodes_.clear();
   MarkShift();

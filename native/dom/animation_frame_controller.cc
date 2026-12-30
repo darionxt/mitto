@@ -821,6 +821,7 @@ void AnimationFrameController::ClearResizeObserverLimit() {
 
 void AnimationFrameController::RunPostLifecycleSteps() {
   lifecycle_end_ = base::TimeTicks::Now();
+  style_change_count_after_frame_ = StyleChangeCount();
   RunInContext(post_lifecycle_steps_);
 }
 

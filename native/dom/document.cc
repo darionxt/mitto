@@ -2480,6 +2480,14 @@ void Document::DidLayout() {
     frame_scrolling_->PerformScrollAnchoringAdjustments();
     frame_scrolling_->UpdateSnapContainers();
   }
+  style_change_count_of_layout_ = StyleChangeCount();
+}
+
+bool Document::HasLayoutOfLastFrame() const {
+  // The boxes of nodes that have left the document are gone already.
+  return box_tree_ && !box_tree_->View().NeedsLayout() &&
+         style_change_count_of_layout_ && window_ &&
+         style_change_count_of_layout_ == window_->StyleChangeCountAfterFrame();
 }
 
 namespace {

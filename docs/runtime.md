@@ -933,7 +933,7 @@ A `layout-shift` entry tells how much of a document's viewport changed its place
 
 Known Gaps:
 
-- What shifted before the first script asked has no entry, so that `buffered` gives none of it.
+- What shifted before the first script asked has no entry, so that `buffered` gives none of it. What has moved since the last frame has one, if the Page had laid that frame out.
 - What `content-visibility: hidden` has hidden starts anew when it shows again, as it has no box meanwhile.
 
 [`tests/test_page_layout_shift.py`](../tests/test_page_layout_shift.py) compares all of this with what Chrome 157 gave.

@@ -826,6 +826,9 @@ class Document : public Node {
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }
+  // Whether the boxes are where the window's last frame had them, whatever has
+  // changed since: they were laid out for it or later, but before that change.
+  bool HasLayoutOfLastFrame() const;
   // When the boxes were last laid out, or found to need no layout.
   const AnimationClock::Moment& LastLayout() const { return last_layout_; }
   // Whether the document has had a layout view, and so its frame a size, which
@@ -2334,6 +2337,8 @@ class Document : public Node {
   bool did_first_layout_ = false;
   // Whether something was laid out since the last DidLayout().
   bool did_lay_out_ = false;
+  // StyleChangeCount() at the end of the last DidLayout().
+  std::optional<uint64_t> style_change_count_of_layout_;
   AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
   bool did_first_layout_with_body_ = false;
