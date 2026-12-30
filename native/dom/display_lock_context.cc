@@ -507,12 +507,11 @@ void DisplayLockContext::NotifyHasTopLayerElement() {
 }
 
 void DisplayLockContext::AddPlacedByAnchor(Element& positioned) {
-  placed_by_anchors_.PushBackInPlaceOfGone(&positioned);
+  placed_by_anchors_.insert(&positioned);
 }
 
 void DisplayLockContext::RemovePlacedByAnchor(const Element& positioned) {
-  placed_by_anchors_.EraseIf(
-      [&positioned](const Element* each) { return each == &positioned; });
+  placed_by_anchors_.erase(&positioned);
 }
 
 void DisplayLockContext::UpdateDescendantIsAnchorTarget() {

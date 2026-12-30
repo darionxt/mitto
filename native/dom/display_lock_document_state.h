@@ -184,7 +184,7 @@ class DisplayLockDocumentState final
 
   const cppgc::Member<Document> document_;
   // In the order in which they came. Weak: each element holds its own.
-  WeakHeapVector<DisplayLockContext> contexts_;
+  WeakHeapSet<DisplayLockContext> contexts_;
   // Between ComputeIntersections() and DeliverIntersections().
   HeapValueVector<Notice> found_;
   HeapValueVector<Notice> waiting_;

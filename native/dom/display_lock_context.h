@@ -204,7 +204,7 @@ class DisplayLockContext final
 
   const cppgc::Member<Element> element_;
   // Those of AddPlacedByAnchor().
-  WeakHeapVector<Element> placed_by_anchors_;
+  WeakHeapSet<Element> placed_by_anchors_;
   RenderAffectingStates render_affecting_state_;
   int keep_unlocked_count_ = 0;
   std::optional<size_t> last_threshold_index_;

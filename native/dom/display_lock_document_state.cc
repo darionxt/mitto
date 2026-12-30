@@ -193,14 +193,12 @@ void DisplayLockDocumentState::Trace(cppgc::Visitor* visitor) const {
 
 void DisplayLockDocumentState::AddDisplayLockContext(
     DisplayLockContext& context) {
-  contexts_.PushBackInPlaceOfGone(&context);
+  contexts_.insert(&context);
 }
 
 void DisplayLockDocumentState::RemoveDisplayLockContext(
     DisplayLockContext& context) {
-  contexts_.EraseIf([&context](const DisplayLockContext* each) {
-    return !each || each == &context;
-  });
+  contexts_.erase(&context);
 }
 
 bool DisplayLockDocumentState::IsObservingViewport() const {
