@@ -417,6 +417,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // JSONValue::QuoteString() quotes it, in place of its "{}".
   void AddWarningToConsole(std::string_view format,
                            std::u16string_view value) const;
+  // Uses up the user activation that a type needs to open its chooser as it is
+  // activated, or warns with `message` and returns false without one.
+  bool ConsumeActivationForChooser(std::string message) const;
   // The parts of the messages that a type gives, as Blink's InputType has
   // them.
   virtual std::u16string BadInputText() const;

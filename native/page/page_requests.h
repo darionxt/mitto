@@ -75,9 +75,9 @@ class PageRequests {
     // Nothing more comes.
     virtual void OnRestore() {}
     // For a navigation: what its response's headers say of its document's
-    // permissions policy, which the Session says just before the response
-    // starts.
-    virtual void OnPermissionsPolicy(PermissionsPolicyHeaders headers) {}
+    // permissions policy and document policy, which the Session says just
+    // before the response starts.
+    virtual void OnPermissionsPolicy(PagePermissionsPolicy policy) {}
     // For a navigation, as its response, its restore or its end without either
     // comes: whether that waits, as Chrome's browser took something before it
     // that it has yet to answer. The client then has DeliverHeld() called.

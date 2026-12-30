@@ -77,6 +77,9 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   base::span<const cppgc::Member<Node>> ReadingFlowNodes() const {
     return reading_flow_nodes_.AsSpan();
   }
+  // Takes the order that `last` has, the fragment that Blink still has where
+  // only the Page did a layout.
+  void KeepReadingFlowNodes(const PhysicalBoxFragment& last) const;
 
   std::optional<LayoutUnit> FirstBaseline() const { return first_baseline_; }
   std::optional<LayoutUnit> LastBaseline() const { return last_baseline_; }

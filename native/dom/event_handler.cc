@@ -24,6 +24,34 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2014 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/dom/event_handler.h"
 
@@ -65,6 +93,7 @@
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
@@ -214,6 +243,7 @@ void EventHandler::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(selection_controller_);
   visitor->Trace(mouse_wheel_event_manager_);
   visitor->Trace(capturing_subframe_element_);
+  visitor->Trace(embedded_object_with_mouse_);
   visitor->Trace(drag_target_);
 }
 
@@ -222,8 +252,21 @@ WebInputEventResult EventHandler::HandleQueuedMouseEvent(
     const std::vector<WebMouseEvent>& coalesced_events) {
   const std::vector<WebMouseEvent> predicted_events =
       event_prediction_.HandleEvents(mouse_event, coalesced_events);
+  if (embedded_object_with_mouse_) {
+    return HandleCapturedMouseEvent(mouse_event, coalesced_events,
+                                    predicted_events);
+  }
   switch (mouse_event.type) {
     case WebMouseEvent::Type::kMouseDown:
+      // Take capture on a mouse down on a plugin so we can send it mouse
+      // events.
+      if (mouse_event.button == WebPointerProperties::Button::kLeft) {
+        embedded_object_with_mouse_ = EmbeddedObjectAt(mouse_event);
+        if (Frame* const frame = document_->GetFrame();
+            frame && embedded_object_with_mouse_) {
+          frame->Top().GetFrameWidget().SetMouseCapture(*frame, true);
+        }
+      }
       return HandleMousePressEvent(mouse_event);
     case WebMouseEvent::Type::kMouseUp:
       return HandleMouseReleaseEvent(mouse_event);
@@ -237,7 +280,75 @@ WebInputEventResult EventHandler::HandleQueuedMouseEvent(
 WebInputEventResult EventHandler::HandlePointerRawUpdate(
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events) {
+  // Skip the pointerrawupdate for mouse capture case.
+  if (embedded_object_with_mouse_) {
+    return WebInputEventResult::kHandledSystem;
+  }
   return pointer_event_manager_->HandleRawUpdate(mouse_event, coalesced_events);
+}
+
+Element* EventHandler::EmbeddedObjectAt(const WebMouseEvent& mouse_event) {
+  Document* document = document_;
+  while (true) {
+    const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
+        *document, mouse_event.position_in_widget,
+        HitTestRequest::kReadOnly | HitTestRequest::kActive);
+    if (const Frame* const subframe =
+            LocalSubframeOf(event_handling_util::GetTargetSubframe(result))) {
+      document = event_handling_util::DocumentOf(*subframe);
+      continue;
+    }
+    Element* const element = result.InnerElement();
+    const LayoutObject* const box =
+        element ? element->GetLayoutObject() : nullptr;
+    return box && IsA<LayoutEmbeddedObject>(*box) ? element : nullptr;
+  }
+}
+
+WebInputEventResult EventHandler::HandleCapturedMouseEvent(
+    const WebMouseEvent& mouse_event,
+    const std::vector<WebMouseEvent>& coalesced_events,
+    const std::vector<WebMouseEvent>& predicted_events) {
+  Element& element = *embedded_object_with_mouse_;
+  Frame* const element_frame = element.GetDocument().GetFrame();
+  std::u16string_view type;
+  switch (mouse_event.type) {
+    case WebMouseEvent::Type::kMouseMove:
+      type = u"mousemove";
+      break;
+    case WebMouseEvent::Type::kMouseLeave:
+      type = u"mouseout";
+      break;
+    case WebMouseEvent::Type::kMouseDown:
+      type = u"mousedown";
+      if (element_frame) {
+        element_frame->NotifyUserActivation();
+      }
+      break;
+    case WebMouseEvent::Type::kMouseUp:
+      type = u"mouseup";
+      embedded_object_with_mouse_ = nullptr;
+      if (Frame* const frame = document_->GetFrame()) {
+        frame->Top().GetFrameWidget().SetMouseCapture(*frame, false);
+      }
+      break;
+  }
+  if (element_frame) {
+    element.GetDocument().EnsureEventHandler().HandleTargetedMouseEvent(
+        element, mouse_event, type, coalesced_events, predicted_events);
+  }
+  return WebInputEventResult::kHandledSystem;
+}
+
+WebInputEventResult EventHandler::HandleTargetedMouseEvent(
+    Element& target,
+    const WebMouseEvent& mouse_event,
+    std::u16string_view type,
+    const std::vector<WebMouseEvent>& coalesced_events,
+    const std::vector<WebMouseEvent>& predicted_events) {
+  mouse_event_manager_->SetClickCount(mouse_event.click_count);
+  return pointer_event_manager_->DirectDispatchMousePointerEvent(
+      target, mouse_event, type, coalesced_events, predicted_events);
 }
 
 WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
@@ -359,6 +470,7 @@ WebInputEventResult EventHandler::HandleMousePressEvent(
     return WebInputEventResult::kNotHandled;
   }
 
+  mouse_event_manager_->SetMousePressNode(inner_node);
   document_->SetSequentialFocusNavigationStartingPoint(inner_node);
 
   if (target.subframe) {
@@ -863,6 +975,10 @@ void EventHandler::HoverTimerFired() {
       HitTestRequest::kMove);
   document_->UpdateHoverActiveState(result.GetHitTestRequest(),
                                     result.InnerPossiblyPseudoElement());
+}
+
+Node* EventHandler::MousePressNode() const {
+  return mouse_event_manager_->MousePressNode();
 }
 
 void EventHandler::MarkHoverStateDirty() {

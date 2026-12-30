@@ -29,6 +29,7 @@
 #include "mitto/dom/blob_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/file.h"
 #include "mitto/dom/file_list.h"
 #include "mitto/dom/form_data.h"
@@ -182,6 +183,14 @@ void FileInputType::UpdateView() {
 
 void FileInputType::AdjustStyle(ComputedStyleBuilder& builder) const {
   builder.SetShouldIgnoreOverflowPropertyForInlineBlockBaseline();
+}
+
+void FileInputType::HandleDOMActivateEvent(Event& event) {
+  if (!GetElement().IsDisabledFormControl() &&
+      ConsumeActivationForChooser(
+          "File chooser dialog can only be shown with a user activation.")) {
+    event.SetDefaultHandled();
+  }
 }
 
 bool FileInputType::SetFiles(FileList* files) {

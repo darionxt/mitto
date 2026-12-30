@@ -95,9 +95,10 @@ class ScrollManager {
     kContained,
   };
 
-  // Scrolls the innermost box around `start_node`, or around the element with
-  // the focus for null, that can go further in `direction`. The `scrollend` of
-  // a scroll `via_key` waits for the key to come up.
+  // Scrolls the innermost box around `start_node` that can go further in
+  // `direction`. For null that is the element with the focus, or else what the
+  // mouse was last pressed on. The `scrollend` of a scroll `via_key` waits for
+  // the key to come up.
   static LogicalScrollResult LogicalScroll(Frame& frame,
                                            ScrollDirection direction,
                                            ScrollGranularity granularity,

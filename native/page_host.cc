@@ -4551,7 +4551,10 @@ bool PageHost::StartResponse(Request& request,
     policy.headers = ParsePermissionsPolicyHeaders(
         HeaderValue(event.headers, "Feature-Policy"),
         HeaderValue(event.headers, "Permissions-Policy"));
-    if (channel_ && !policy.headers.empty()) {
+    policy.expects_no_linked_resources =
+        ExpectsNoLinkedResources(HeaderValue(event.headers, "Document-Policy"));
+    if (channel_ &&
+        (!policy.headers.empty() || policy.expects_no_linked_resources)) {
       channel_->Send(EncodePermissionsPolicy(policy));
     }
     policy.headers.DropMessages();

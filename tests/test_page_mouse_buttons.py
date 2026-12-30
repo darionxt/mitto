@@ -109,6 +109,10 @@ class Case:
 
 
 _TWO = '<div id="a"></div><div id="b"></div>'
+_OBJECT = (
+    '<object id="o" style="position: absolute; width: 100px; height: 100px"></object><div id="a" style="top: 200px">'
+    '</div><iframe src="OTHER/frame" style="left: 200px"></iframe>'
+)
 _CLICK: Sequence[str] = ("+left", "-left")
 _ACTIVE = "[...document.querySelectorAll(':active')].map(nameOf)"
 
@@ -243,6 +247,31 @@ CASES: Mapping[str, Case] = {
         '<div id="a" style="top: 200px"></div><iframe src="OTHER/frame"></iframe>',
         [(50, 250), "+left", (50, 50), "-left"],
         [*_down("a"), *_in_frame("pointerup inside 0,0,0", "mouseup inside 0,0,0")],
+    ),
+    # An object with nothing to show has the mouse until a button is up, and gives no click. Chrome for Testing
+    # 157.0.8103.79 on Windows gave both logs for its own synthetic mouse, chrome.gpuBenchmarking's, headless and in a
+    # window. Input.dispatchMouseEvent goes around the window, which ends a capture at each release.
+    "a right click elsewhere while an object has the mouse": Case(
+        _OBJECT,
+        [(50, 50), "+left", (50, 250), "+right", "-right", "-left"],
+        [*_down("o"), "focus o", "mousedown o 2,3,1", "mouseup o 2,1,1", *_up("a"), "click body 0,0,1"],
+    ),
+    # The capture that the script ends is the object's too, so the release goes to what is under the mouse. In its own
+    # process the object has the mouse until then.
+    "a release in a frame of another site while an object has the mouse": Case(
+        _OBJECT
+        + """<script>
+          o.onpointerdown = ({pointerId}) => { o.setPointerCapture(pointerId); o.releasePointerCapture(pointerId); };
+        </script>""",
+        [(50, 50), "+left", (250, 50), "-left", (50, 250), *_CLICK],
+        [
+            *_down("o"),
+            "focus o",
+            *_down("a"),
+            "blur o",
+            *_click("a")[2:],
+            *_in_frame("pointerup inside 0,0,0", "mouseup inside 0,0,0"),
+        ],
     ),
     "a click outside a popover": Case(
         '<div id="a"></div><div id="p" popover style="inset: auto; top: 200px"></div><script>p.showPopover();</script>',

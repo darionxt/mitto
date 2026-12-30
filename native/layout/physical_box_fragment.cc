@@ -262,6 +262,12 @@ void PhysicalBoxFragment::MergeOutOfFlow(
   UpdateScrollableOverflow();
 }
 
+void PhysicalBoxFragment::KeepReadingFlowNodes(
+    const PhysicalBoxFragment& last) const {
+  const_cast<PhysicalBoxFragment*>(this)->reading_flow_nodes_ =
+      last.reading_flow_nodes_;
+}
+
 void PhysicalBoxFragment::AddColumn(const PhysicalBoxFragment& column,
                                     LogicalOffset offset) const {
   // We should only end up here when updating a nested multicol container that

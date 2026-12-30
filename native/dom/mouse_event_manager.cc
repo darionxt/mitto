@@ -216,6 +216,7 @@ void MouseEventManager::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   element_under_mouse_.Trace(visitor);
   visitor->Trace(mousedown_element_);
+  visitor->Trace(mouse_press_node_);
 }
 
 // static
@@ -441,6 +442,7 @@ WebInputEventResult MouseEventManager::HandleMousePressEvent(
   // A listener of the focus may have changed the document.
   document_->UpdateStyleAndLayout();
 
+  mouse_press_node_ = result.InnerNode();
   document_->SetSequentialFocusNavigationStartingPoint(result.InnerNode());
   drag_start_pos_in_root_frame_ =
       gfx::ToFlooredPoint(mouse_event.position_in_widget);
@@ -850,6 +852,13 @@ void MouseEventManager::NodeWillBeRemoved(Node& node) {
     // before a mouseup event. It is compatible with IE and Firefox.
     mousedown_element_ = nullptr;
   }
+  if (mouse_press_node_ &&
+      node.IsShadowIncludingInclusiveAncestorOf(
+          event_handling_util::OriginatingNodeOf(*mouse_press_node_))) {
+    // If the mouse_press_node_ is removed, we should dispatch future default
+    // keyboard actions (i.e. scrolling) to the still connected parent.
+    mouse_press_node_ = node.ParentNode();
+  }
 }
 
 void MouseEventManager::PseudoElementWillBeRemoved(
@@ -858,6 +867,9 @@ void MouseEventManager::PseudoElementWillBeRemoved(
   element_under_mouse_.PseudoElementWillBeRemoved(pseudo_element, parent);
   if (mousedown_element_.Get() == &pseudo_element) {
     mousedown_element_ = &parent;
+  }
+  if (mouse_press_node_.Get() == &pseudo_element) {
+    mouse_press_node_ = &parent;
   }
 }
 

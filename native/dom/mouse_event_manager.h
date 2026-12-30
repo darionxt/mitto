@@ -155,6 +155,11 @@ class MouseEventManager final
   void HandleMousePressEventUpdateStates(const WebMouseEvent& mouse_event);
   void HandleMouseReleaseEventUpdateStates();
 
+  // What a button last went down on, or the nearest node left around it, from
+  // which the keys scroll while nothing has the focus. Null before any press.
+  Node* MousePressNode() const { return mouse_press_node_.Get(); }
+  void SetMousePressNode(Node* node) { mouse_press_node_ = node; }
+
   // Whether a button went down in the document and is not up yet.
   bool MousePressed() const { return mouse_pressed_; }
   void ReleaseMousePress() { mouse_pressed_ = false; }
@@ -162,6 +167,7 @@ class MouseEventManager final
   void SetMouseDown(Element* element, int click_count);
   // No click comes of it.
   void InvalidateClick();
+  void SetClickCount(int click_count) { click_count_ = click_count; }
 
   // Fires the events of the elements that the mouse leaves and enters.
   void SetElementUnderMouse(Element* target, const WebMouseEvent& mouse_event);
@@ -219,6 +225,7 @@ class MouseEventManager final
   // The element that the button went down on, until that goes out of the
   // document or the button is up.
   cppgc::Member<Element> mousedown_element_;
+  cppgc::Member<Node> mouse_press_node_;
   // Until the first event, and once the mouse has left the document.
   bool is_mouse_position_unknown_ = true;
   bool hover_state_dirty_ = false;

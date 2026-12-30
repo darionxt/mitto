@@ -59,6 +59,7 @@
 #include "base/functional/bind.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -148,8 +149,13 @@ ScrollManager::LogicalScrollResult ScrollManager::LogicalScroll(
   Document& document = frame.DomWindow()->GetDocument();
   // The layout needs to be up to date to determine if we can scroll.
   document.UpdateStyleAndLayout();
-  // Blink then takes what the mouse was pressed on, before the document.
-  const Node* const node = start_node ? start_node : document.FocusedElement();
+  const Node* node = start_node ? start_node : document.FocusedElement();
+  if (!node) {
+    if (const EventHandler* const event_handler =
+            document.ExistingEventHandler()) {
+      node = event_handler->MousePressNode();
+    }
+  }
   const LayoutObject* layout_object = node ? node->GetLayoutObject() : nullptr;
   if (!layout_object) {
     layout_object = document.GetLayoutView();

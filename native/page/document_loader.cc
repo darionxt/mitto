@@ -132,8 +132,9 @@ bool DocumentLoader::ShouldWaitForBrowser() {
   return frame_->QueueResponse(number_);
 }
 
-void DocumentLoader::OnPermissionsPolicy(PermissionsPolicyHeaders headers) {
-  policy_headers_ = std::move(headers);
+void DocumentLoader::OnPermissionsPolicy(PagePermissionsPolicy policy) {
+  policy_headers_ = std::move(policy.headers);
+  expects_no_linked_resources_ = policy.expects_no_linked_resources;
 }
 
 void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
@@ -295,6 +296,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
   document_id_ = document_->DefaultView()->DocumentId();
   document_->SetEmbedderPolicyIsolates(embedder_policy_isolates_);
   document_->SetCoopSuppressesOpeners(coop_suppresses_openers_);
+  document_->SetExpectsNoLinkedResources(expects_no_linked_resources_);
   // The Referer that the navigation's last hop sent, as //net kept it through
   // its redirects.
   document_->SetReferrer(base::UTF8ToUTF16(response.referrer));
