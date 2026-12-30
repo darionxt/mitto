@@ -65,7 +65,7 @@
     then(byId("o"), doc);
   }];
   // An animation keeps the ::before of the box that moves.
-  const animated = (then) => [`<style>#b::before { content: ""; display: block; height: 20px; background: blue }</style>${two}`,
+  const animated = (then) => [`<style>#b::before { content: ""; position: absolute; width: 60px; height: 20px; background: blue }</style>${two}`,
     (byId) => { byId("b").animate({ color: ["red", "red"] }, { duration: 1e6, pseudoElement: "::before" }); }, (byId, doc) => {
       move(byId);
       then(byId("b"), doc);
@@ -138,6 +138,9 @@
       byId("q").moveBefore(byId("b"), null);
       byId("q").append(byId("b"));
     }],
+    moved_without_a_box: [box("p", "height: 60px", box("b", "display: contents", red("c"))) + box("q", "height: 60px"), move],
+    moved_with_one_without_a_box: [box("p", "height: 60px", red("b", "", box("d", "display: contents", red("c", "background: blue")))) +
+      box("q", "height: 60px"), move],
     moved_and_put_back: [two, (byId, doc) => {
       move(byId);
       putBack(byId("q"), doc);
@@ -146,6 +149,7 @@
     moved_in_a_shadow_tree_and_put_back: inShadow(putBack),
     moved_with_an_animated_before: animated(() => {}),
     moved_with_an_animated_before_and_put_back: animated(putBack),
+    moved_with_an_animated_before_and_put_back_with_its_parent: animated((node, doc) => putBack(node.parentNode, doc)),
     of_columns: [strip(box("b", "columns: 2; column-gap: 0; height: 60px", red("c"))), pushed],
     in_columns: [box("o", "columns: 2; column-gap: 0; height: 60px", box("a", "height: 5px") + red("b", "height: 20px")),
       { a: "height: 25px" }],

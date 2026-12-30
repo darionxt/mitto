@@ -69,8 +69,10 @@ class LayoutShiftTracker final
   // Where the boxes were at the last look, or null if nobody asks.
   LayoutShifts* GetShifts() { return is_asked_ ? &shifts_ : nullptr; }
 
-  // moveBefore() moves `node`, whose box goes. In Blink the box stays until the
-  // next one takes its place, which starts from where it was.
+  // moveBefore() moves `root`.
+  void WillMove(const Node& root);
+  // With it goes the box of `node`. In Blink the box stays until the next one
+  // takes its place, which starts from where it was.
   void WillMoveBox(const Node& node);
   // `node` has its next box.
   void DidAttachMovedBox(const Node& node);
@@ -136,6 +138,8 @@ class LayoutShiftTracker final
   bool is_asked_ = false;
   bool needs_look_ = false;
   LayoutShifts shifts_;
+  // Whether what moves now is to be found again.
+  bool keeps_moved_boxes_ = false;
   // Since the last look, and where in that list each node is that has neither
   // got its next box nor left the document.
   HeapValueVector<MovedNode> moved_nodes_;

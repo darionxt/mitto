@@ -1574,6 +1574,10 @@ void Node::UnlinkChild(Node& child) {
       frame_scrolling && GetDocument().StatePreservingAtomicMoveInProgress()) {
     frame_scrolling->WillMoveInDocument(child);
   }
+  if (LayoutShiftTracker* const tracker = GetDocument().GetLayoutShiftTracker();
+      tracker && GetDocument().StatePreservingAtomicMoveInProgress()) {
+    tracker->WillMove(child);
+  }
   // Blink's keeps the boxes of a node that moveBefore() moves.
   DetachLayoutTree(child, GetDocument().StatePreservingAtomicMoveInProgress()
                               ? DetachKind::kForNewPlace

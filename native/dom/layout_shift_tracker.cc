@@ -127,8 +127,14 @@ void LayoutShiftTracker::DidChangeObservers() {
   document_->RequestLayoutInFrame(LayoutReason::kLayoutShift);
 }
 
+void LayoutShiftTracker::WillMove(const Node& root) {
+  // A ReattachHookScope of a node without a box, as one of `display: contents`
+  // is, keeps nothing of what is in it.
+  keeps_moved_boxes_ = root.GetLayoutObject();
+}
+
 void LayoutShiftTracker::WillMoveBox(const Node& node) {
-  if (!is_asked_ || !node.GetLayoutObject()) {
+  if (!is_asked_ || !keeps_moved_boxes_ || !node.GetLayoutObject()) {
     return;
   }
   if (const std::optional<LayoutShifts::Geometry> geometry =
