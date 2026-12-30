@@ -4,6 +4,9 @@ tests/content_visibility_auto_cases.js runs in a Page at an empty page that a lo
 compared with what Chrome for Testing 157 gave for the same script on the same page, headless on macOS, in
 tests/data/content_visibility_auto_cases.json, at two scales of the display. docs/runtime.md, "Geometry", says how a Page
 decides what an element skips.
+
+What an element near the viewport tells while its page loads is asked in pages of their own. For each of them, Chrome told the
+same in each of 20 loads.
 """
 
 import json
@@ -25,6 +28,37 @@ _PAGE = "<!doctype html><meta charset=utf-8><title>t</title><body style='margin:
 _CHROME: dict[str, dict[str, Any]] = json.loads(
     (_TESTS / "data" / "content_visibility_auto_cases.json").read_text(encoding="utf-8")
 )["scales"]
+
+_LOADING_PAGE = """<!doctype html><meta charset=utf-8><title>t</title><style>.auto { content-visibility: auto }</style>
+<body><script>
+const heard = [];
+const told = new Promise((resolve) => {
+  document.addEventListener("contentvisibilityautostatechange", (event) => {
+    heard.push(event.skipped ? "skipped" : "shown");
+    if (!event.skipped) requestAnimationFrame(() => setTimeout(() => resolve(heard.join()), 20));
+  }, true);
+});
+</script>%s"""
+_SET = "box.className = 'auto'"
+# An element skips its contents from its first style on, which the end of the parsing and that of the load event bring, and
+# otherwise the frame that then finds it near.
+LOADING_PAGES = {
+    "parsed": ("<div id=box class=auto>text</div>", "skipped,shown"),
+    "in a script": (f"<div id=box>text</div><script>{_SET}</script>", "skipped,shown"),
+    "at load": (
+        f"<div id=box>text</div><script>addEventListener('load', () => {{ {_SET} }})</script>",
+        "skipped,shown",
+    ),
+    "after load": (
+        f"<div id=box>text</div><script>addEventListener('load', () => setTimeout(() => {{ {_SET} }}, 50))</script>",
+        "shown",
+    ),
+}
+
+
+def loading_page(name: str) -> str:
+    """Return the page of LOADING_PAGES by that name."""
+    return _LOADING_PAGE % LOADING_PAGES[name][0]
 
 
 @pytest.fixture(scope="module")
@@ -59,3 +93,12 @@ def test_the_cases_give_what_chrome_gives(of_a_page: dict[str, dict[str, Any]], 
 @pytest.mark.parametrize("scale", _CHROME)
 def test_nothing_of_it_counts_as_a_known_gap(of_a_page: dict[str, dict[str, Any]], scale: str) -> None:
     assert _given(of_a_page, scale)["known_gaps"] == []
+
+
+@pytest.mark.usefixtures("of_a_page")
+@pytest.mark.parametrize("name", LOADING_PAGES)
+def test_a_page_that_loads_tells_what_chrome_tells(name: str) -> None:
+    with RecordingServer() as server, mitto.Session(machine=mitto.Machine.draw(seed=0, scale=1)) as session:
+        url = server.page("/", loading_page(name))
+        with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            assert page.evaluate("told", timeout=_TIMEOUT_SECONDS) == LOADING_PAGES[name][1]

@@ -3166,11 +3166,10 @@ void Document::UpdateStylesForLoads() {
   if (!MayUpdateLayoutTreeAtLoad()) {
     return;
   }
-  // What the fragment indicates may be in something that skips its contents,
-  // which has a lock to open once it has a style.
+  // An element that may skip its contents starts so with its first style, of
+  // which an event tells, and the fragment may indicate something in there.
   if (NamesStyleImages() || NamesFontSources() || MayAnimateStyles() ||
-      delays_load_until_use_shadow_trees_ ||
-      (may_lock_display_ && GURL(UrlForBinding()).has_ref())) {
+      delays_load_until_use_shadow_trees_ || may_lock_display_) {
     UpdateStyleAndLayoutTree();
   }
   // Blink's update begins with the documents around, and the frames in each of

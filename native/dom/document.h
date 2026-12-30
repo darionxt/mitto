@@ -1001,9 +1001,9 @@ class Document : public Node {
   // A node with the listeners of `old_document` may be here now.
   void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
-  // event, for the images of the document's styles, its faces and the locks
-  // around what its fragment indicates alone. The boxes of frames' elements and
-  // their zoom only count as updated.
+  // event, for the images of the document's styles, its faces and its display
+  // locks alone. The boxes of frames' elements and their zoom only count as
+  // updated.
   void UpdateStylesForLoads();
   // Whether both of these updates come at all, as they do with no style sheet
   // that blocks rendering left, in the top-level frame or one that had loaded
