@@ -57,9 +57,11 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -372,6 +374,13 @@ void HTMLPlugInElement::AttachLayoutTree() {
   // load event back.
   if (!had_layout_object && IsImageType()) {
     UpdateImageLoader(/*ignore_previous_error=*/false);
+    // Chrome lays out the box after that, which raises an image in the
+    // viewport. Here a frame may have laid it out already.
+    Document& document = GetDocument();
+    if (const LayoutView* const view = document.GetLayoutView();
+        view && !view->NeedsLayout()) {
+      document.Fetcher().UpdateImagePriorities();
+    }
   }
   has_layout_object_ = true;
   if (UsesFallbackContent()) {

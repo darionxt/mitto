@@ -1942,9 +1942,11 @@ def _image_priorities(
     protocol: str = "h2",
     timing: bytes = _FROM_NETWORK,
     start: dict[str, object] = _DEFAULT_START,
+    ends_late: bool = False,
 ) -> tuple[dict[str, list[str]], dict[str, int]]:
     """Load `page`, which came over `protocol`, until its promise `done` settles, and return the priorities that each
-    image's request had, by the name of the image, and the request's number."""
+    image's request had, by the name of the image, and the request's number. One that `ends_late` ends once it has asked
+    for its first image."""
     numbers: dict[str, int] = {}
     images: dict[int, str] = {}
     priorities: dict[str, list[str]] = {}
@@ -1952,7 +1954,8 @@ def _image_priorities(
     session.start(start)
     _respond(session, 0, _DOCUMENT_URL, "text/html", protocol=protocol, timing=timing)
     _body(session, 0, page.encode())
-    _end(session, 0)
+    if not ends_late:
+        _end(session, 0)
 
     while (message := session.receive())[0] != _EVALUATED:
         message_type, payload = message
@@ -1970,6 +1973,8 @@ def _image_priorities(
                 if len(images) == 1:
                     # The document is there, whose script defines `done`.
                     session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"done")
+                    if ends_late:
+                        _end(session, 0)
             if script is not None and len(images) == 2:
                 _respond(
                     session, script, f"http://www.example.test/{image_priorities.BLOCKING_SCRIPT}", "text/javascript"
@@ -1989,6 +1994,14 @@ def _image_priorities(
 @pytest.mark.parametrize("name", list(image_priorities.CASES))
 def test_an_images_request_gets_chromes_priorities(session: _Session, name: str) -> None:
     priorities, _ = _image_priorities(session, image_priorities.CASES[name].page())
+
+    assert priorities == image_priorities.CHROME[name]
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize("name", ["img", "input", "object", "embed"])
+def test_an_image_is_raised_whose_box_a_frame_lays_out_before_the_parse_ends(session: _Session, name: str) -> None:
+    priorities, _ = _image_priorities(session, image_priorities.CASES[name].page(), ends_late=True)
 
     assert priorities == image_priorities.CHROME[name]
     assert session.close() == 0
