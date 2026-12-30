@@ -61,6 +61,13 @@ addEventListener("mouseup", all); addEventListener("keyup", all);
 addEventListener("message", ({ data }) => { if (data === "shift") shift(); });
 </script>"""
 
+_ADD = "document.body.append(document.createElement('div'))"
+_ADD_BOX = "document.body.insertAdjacentHTML('beforeend', '<div id=b></div>')"
+# A change in a task between two frames, the second of which asks for shifts and moves the box.
+_BETWEEN_FRAMES = (
+    "frames(1).then(() => { setTimeout(() => $CHANGE); return frames(1); }).then(() => { observe(); shift(); })"
+)
+
 
 @dataclass(frozen=True)
 class ShiftedPage:
@@ -190,5 +197,19 @@ PAGES: dict[str, ShiftedPage] = {
     "a_frame_that_moves": ShiftedPage(_FRAME, _TELL_BOTH, ("document.querySelector('iframe').style.top = '30px'",)),
     "asked_just_before": ShiftedPage(steps=("(observe(), shift())",), is_observed=False),
     "asked_just_after": ShiftedPage(steps=("(shift(), observe())",), is_observed=False),
+    # Something else has changed since the last frame, as another task or the asking one has done.
+    "asked_after_another_change": ShiftedPage(steps=(f"({_ADD}, observe(), shift())",), is_observed=False),
+    "asked_after_another_tasks_change": ShiftedPage(
+        steps=(_BETWEEN_FRAMES.replace("$CHANGE", _ADD),), is_observed=False
+    ),
+    # No frame has had the box in its first place.
+    "asked_for_a_new_box": ShiftedPage("", steps=(f"({_ADD_BOX}, observe(), shift())",), is_observed=False),
+    "asked_for_another_tasks_new_box": ShiftedPage(
+        "", steps=(_BETWEEN_FRAMES.replace("$CHANGE", _ADD_BOX),), is_observed=False
+    ),
+    "asked_in_the_second_frame": ShiftedPage(
+        _BOX + "<script>frames(2).then(() => { observe(); shift(); });</script>", is_observed=False
+    ),
+    "asked_before_the_first_frame": ShiftedPage(_BOX + "<script>observe(); shift();</script>", is_observed=False),
     "asked_late": ShiftedPage(steps=("shift()", "observe({ buffered: true })", "shift()"), is_observed=False),
 }

@@ -29,6 +29,12 @@
   "a_frame_that_moves": [[[1080000, false, false, 1]], []],
   "asked_just_before": [[84000, false, false, 1]],
   "asked_just_after": [[84000, false, false, 1]],
+  "asked_after_another_change": [[84000, false, false, 1]],
+  "asked_after_another_tasks_change": [[84000, false, false, 1]],
+  "asked_for_a_new_box": [],
+  "asked_for_another_tasks_new_box": [],
+  "asked_in_the_second_frame": [[84000, false, false, 1]],
+  "asked_before_the_first_frame": [],
   "asked_late": [[84000, false, false, 1], [84000, false, false, 1]]
  }
 }
