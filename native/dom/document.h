@@ -186,6 +186,7 @@ class Location;
 class MediaQueryMatcher;
 class NavigationScroll;
 class NodeIterator;
+class PaintTiming;
 class PermissionsPolicy;
 class PostLayoutSnapshotClient;
 class ProcessingInstruction;
@@ -273,8 +274,10 @@ enum class LayoutReason {
   // A <use> of an element in another file, which came, and which loads the
   // images of its copy.
   kUseShadowTrees,
+  // What a frame paints is to have entries in the performance timeline.
+  kPaintTiming,
   kMinValue = kPluginElements,
-  kMaxValue = kUseShadowTrees,
+  kMaxValue = kPaintTiming,
 };
 
 // Document::TopLayerReason: what an element is in the top layer as.
@@ -875,6 +878,9 @@ class Document : public Node {
   // Something in the document is at another scroll offset, which moves what is
   // in it for an IntersectionObserver, and what is anchored to that.
   void DidScroll();
+  // Has the reasons that go by where things are in the view hear in the next
+  // frame, though nothing has another style or layout.
+  void RequestLayoutForReasonsOfPlaces();
   // LocalFrameView::SetIntersectionObservationState() with kRequired: the next
   // frame updates the boxes for the IntersectionObservers, also while the
   // rendering of this document waits, as ShouldThrottleRendering() has it.
@@ -959,7 +965,7 @@ class Document : public Node {
   void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
   // event, for the images of the document's styles and its faces alone. The
-  // zoom of frames only counts as updated.
+  // boxes of frames' elements and their zoom only count as updated.
   void UpdateStylesForLoads();
   // Whether both of these updates come at all, as they do with no style sheet
   // that blocks rendering left, in the top-level frame or one that had loaded
@@ -1007,6 +1013,11 @@ class Document : public Node {
   // lists hear of that with the next update of the styles, before which a
   // script may read the new answer of one, which then fires no `change`.
   void MediaQueryAffectingValueChanged();
+  // Null until the document renders, and for one that no window shows.
+  PaintTiming* GetPaintTiming() const { return paint_timing_.Get(); }
+  // PaintTiming::NotifyInputEvent(), which counts before the document renders
+  // too.
+  void DidGetInput();
   // Null while no navigation has scrolled the document, nor anything else.
   NavigationScroll* ExistingNavigationScroll() const {
     return navigation_scroll_.Get();
@@ -2125,6 +2136,9 @@ class Document : public Node {
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
   // not the boxes alone.
   bool NeedsLayoutFor(LayoutReason reason) const;
+  // What a frame in the document would paint goes by where the frame is. The
+  // next frame looks at those that wait for a change.
+  void RequestPaintLooksInFrames();
   // DidFinishNavigation() where there is nothing more that the frame waits for.
   void DidFinishLoadType();
   // What a layout does at its end, after which the viewport may show less or
@@ -2340,6 +2354,7 @@ class Document : public Node {
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
+  cppgc::Member<PaintTiming> paint_timing_;
   cppgc::Member<LazyLoadMediaObserver> lazy_load_media_observer_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   cppgc::Member<ResizeObserver> lazy_loaded_auto_sized_img_observer_;
@@ -2354,6 +2369,7 @@ class Document : public Node {
   bool names_scroll_state_ = false;
   bool may_have_scroll_initial_target_ = false;
   bool rendering_has_begun_ = false;
+  bool had_input_before_rendering_ = false;
   // Whether one of its trees has had a style sheet or an element for one.
   bool may_have_style_sheets_ = false;
   bool updates_svg_documents_in_frames_ = false;

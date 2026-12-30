@@ -283,5 +283,32 @@
   await play("auto in a source alone",
     `<picture><source sizes=auto srcset="${three("a")}"><img id=a loading=lazy style="width: 100px"></picture>`,
     [imageWidth(300)], 900);
+
+  // An iframe has its box, whose width a `picture` goes by, once its document has been parsed, also if the page has
+  // drawn nothing since the iframe came, as here, where the callbacks have the next drawing wait for the display.
+  let goesOn = true;
+  const next = () => { if (goesOn) requestAnimationFrame(next); };
+  next();
+  const sources = [];
+  for (let i = 0; i < 20; i++) {
+    const element = document.createElement("iframe");
+    element.width = 350;
+    element.srcdoc = "<!DOCTYPE html>";
+    await new Promise((resolve) => {
+      element.onload = () => {
+        const inner = element.contentDocument;
+        const [picture, source, image] = ["picture", "source", "img"].map((name) => inner.createElement(name));
+        source.media = "(min-width: 300px)";
+        source.srcset = "data:,wide";
+        image.src = "data:,narrow";
+        picture.append(source, image);
+        queueMicrotask(() => resolve(sources.push(image.currentSrc.split(",")[1])));
+      };
+      work.append(element);
+    });
+    element.remove();
+  }
+  goesOn = false;
+  cases["pictures made at the load of their frames, before the next frame"] = sources.join(" ");
   return JSON.stringify(cases);
 })()

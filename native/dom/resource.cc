@@ -26,6 +26,7 @@
 // Copyright 2024 The Chromium Authors
 // Copyright 2018 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -449,10 +450,16 @@ void Resource::NotifyDataReceived() {
   }
 }
 
+uint64_t Resource::ContentSizeForEntropy() const {
+  const int64_t length = ExpectedContentLength(response_);
+  return length > 0 ? static_cast<uint64_t>(length) : image_size_;
+}
+
 void Resource::Finish(int net_error) {
   if (!IsLoading()) {
     return;
   }
+  load_end_ = base::TimeTicks::Now();
   // ResourceLoader::DidReceiveResponse(), for a resource whose head a
   // background processor held until all of its body had come: a status of
   // 400 or more fails a resource that does not ignore it.
@@ -501,6 +508,7 @@ void Resource::Finish(int net_error) {
     // An image fails as a decode error when no decoder reads its header.
     image_ = ReadImageHeader(body_, mime_type_, FeaturesOfPage());
     status_ = image_ ? ResourceStatus::kCached : ResourceStatus::kDecodeError;
+    image_size_ = body_.size();
     // The Page decodes no pixels, so nothing reads the body again.
     body_.clear();
     body_.shrink_to_fit();
@@ -639,6 +647,11 @@ void Resource::NotifyFinished() {
           cppgc::Persistent<Resource>(this)));
     }
     return;
+  }
+  if (type_ == ResourceType::kImage) {
+    if (ResourceFetcher* const fetcher = fetcher_.Get()) {
+      fetcher->DidLoadImage(*this);
+    }
   }
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {

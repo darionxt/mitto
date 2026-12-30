@@ -103,7 +103,6 @@
 
 #include <memory>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -170,6 +169,10 @@ class AnimationFrameController {
   // `update` lays out the window's document where the next frame lays out
   // each, or the frame that runs now, if it has yet to do so once more.
   void RequestLayout(base::OnceClosure update);
+  // The same for what goes by a change alone, for which
+  // PageAnimator::ScheduleVisualUpdate() asks for the frame.
+  void RequestLayoutForChange(base::OnceClosure update);
+  bool HasLayoutUpdates() const { return !layout_updates_.empty(); }
   // LocalFrameView's post-lifecycle steps, where an intersection observer
   // that delivers in them, as Blink's observer of lazy images does, hears of
   // what came near the viewport: `steps` runs at the end of the next frame,
@@ -193,12 +196,16 @@ class AnimationFrameController {
   void SetNeedsCommit() { needs_commit_ = true; }
   // Whether anything changed since the last frame that the display would show.
   bool HasUnshownChange() const;
-  // The same at the end of a frame, which shows it.
-  bool TakeUnshownChange() { return std::exchange(needs_commit_, false); }
+  // The same at the end of a frame, which shows it, and also what its own
+  // layout changed, such as the inner editor that a text field gets with its
+  // style.
+  bool TakeUnshownChange();
   // PageAnimator::AssumeChangesShown().
   void AssumeChangesShown();
   // PaintTiming::NotifyPaintFinished(): a frame has painted the document.
   void NotifyPaintFinished();
+  // The same for the document's PaintTiming.
+  void MarkPaintTiming();
 
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.

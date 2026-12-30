@@ -100,6 +100,7 @@
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/page_animator.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/resize_observer_controller.h"
 #include "mitto/dom/scheduler_task_context.h"
@@ -264,6 +265,19 @@ void AnimationFrameController::EnqueueMediaQueryListeners(
 
 void AnimationFrameController::RequestLayout(base::OnceClosure update) {
   layout_updates_.push_back(std::move(update));
+  ScheduleAnimationIfNeeded();
+}
+
+void AnimationFrameController::RequestLayoutForChange(
+    base::OnceClosure update) {
+  layout_updates_.push_back(std::move(update));
+  if (lifecycle_updates_deferred_ || frozen_) {
+    return;
+  }
+  if (PageAnimator* const animator = GetPageAnimator()) {
+    animator->ScheduleVisualUpdate();
+    return;
+  }
   ScheduleAnimationIfNeeded();
 }
 
@@ -620,6 +634,12 @@ bool AnimationFrameController::HasUnshownChange() const {
   return needs_commit_ || shown_style_change_count_ != StyleChangeCount();
 }
 
+bool AnimationFrameController::TakeUnshownChange() {
+  const bool has_change = HasUnshownChange();
+  AssumeChangesShown();
+  return has_change;
+}
+
 void AnimationFrameController::AssumeChangesShown() {
   needs_commit_ = false;
   shown_style_change_count_ = StyleChangeCount();
@@ -630,6 +650,17 @@ void AnimationFrameController::NotifyPaintFinished() {
   if (const Performance* const performance =
           window ? window->ExistingPerformance() : nullptr) {
     performance->EventTimings()->OnPaintFinished();
+  }
+}
+
+void AnimationFrameController::MarkPaintTiming() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  Window& window = Window::Current();
+  if (PaintTiming* const timing = window.HasDocument()
+                                      ? window.GetDocument().GetPaintTiming()
+                                      : nullptr) {
+    timing->NotifyPaintFinished();
   }
 }
 

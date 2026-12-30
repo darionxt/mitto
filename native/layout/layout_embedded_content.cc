@@ -53,7 +53,7 @@
 
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
@@ -68,14 +68,14 @@ namespace mitto {
 
 namespace {
 
-// LocalFrameView::EmbeddedReplacedContent() of the frame of `owner`: the box of
-// the svg that is its document's root, or null for any other document.
-const LayoutSVGRoot* EmbeddedReplacedContent(
-    const HTMLFrameOwnerElement& owner) {
-  const Window* const window = owner.ContentWindow();
-  const LayoutView* const view = window && window->HasDocument()
-                                     ? window->GetDocument().GetLayoutView()
-                                     : nullptr;
+// LocalFrameView::EmbeddedReplacedContent() of the view that the box of `owner`
+// has: the box of the svg that is its document's root, or null for any other
+// document.
+const LayoutSVGRoot* EmbeddedReplacedContent(const HTMLPlugInElement& owner) {
+  const LayoutView* const view =
+      owner.HasFrameViewInBox()
+          ? owner.ContentWindow()->GetDocument().GetLayoutView()
+          : nullptr;
   return view ? DynamicTo<LayoutSVGRoot>(view->FirstChild()) : nullptr;
 }
 
@@ -135,7 +135,7 @@ void LayoutEmbeddedObject::NaturalSizeChanged() {
 
 PhysicalNaturalSizingInfo LayoutEmbeddedObject::GetNaturalDimensions() const {
   const LayoutSVGRoot* const svg_root = EmbeddedReplacedContent(
-      static_cast<const HTMLFrameOwnerElement&>(*GetElement()));
+      static_cast<const HTMLPlugInElement&>(*GetElement()));
   if (!svg_root) {
     return LayoutEmbeddedContent::GetNaturalDimensions();
   }

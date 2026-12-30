@@ -45,6 +45,8 @@ void ShownDocument::RunFrame() {
   const base::WeakPtr<AnimationFrameController> controllers[] = {
       frames_.GetWeakPtr()};
   AnimationFrameController::UpdateLifecyclePhases(controllers);
+  frames_.TakeUnshownChange();
+  frames_.MarkPaintTiming();
   IntersectionObserverController::RunIntersectionObserverSteps(
       *document_->DefaultView());
   frames_.RunPostLifecycleSteps();

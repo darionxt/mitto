@@ -25,9 +25,16 @@
 
 #include "base/check.h"
 #include "mitto/dom/element.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/path.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/layout_image.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/style/basic_shape_path.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/length_functions.h"
+#include "mitto/style/length_types.h"
+#include "mitto/style/style_box_types.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size_f.h"
 
@@ -98,6 +105,101 @@ std::optional<PhysicalRect> LayoutReplaced::ComputeObjectViewBoxRect(
     return std::nullopt;
   }
   return view_box_rect;
+}
+
+PhysicalRect LayoutReplaced::ComputeObjectFitAndPositionRect(
+    const PhysicalRect& base_content_rect,
+    const PhysicalNaturalSizingInfo& sizing_info) const {
+  const PhysicalSize natural_size = sizing_info.size;
+  const PhysicalSize aspect_ratio = sizing_info.aspect_ratio;
+  if (natural_size.IsEmpty() && aspect_ratio.IsEmpty()) {
+    return base_content_rect;
+  }
+
+  const EObjectFit object_fit = Style().GetObjectFit();
+  PhysicalSize scaled_natural_size = natural_size;
+  PhysicalSize object_size = base_content_rect.size;
+  switch (object_fit) {
+    case EObjectFit::kScaleDown:
+      // Srcset images have an intrinsic size depending on their destination,
+      // but with object-fit: scale-down they need to use the underlying image
+      // src's size. So revert back to the original size in that case.
+      if (const auto* const image = DynamicTo<LayoutImage>(this)) {
+        scaled_natural_size.Scale(1.0f / image->ImageDevicePixelRatio());
+      }
+      [[fallthrough]];
+    case EObjectFit::kContain:
+    case EObjectFit::kCover:
+      if (!aspect_ratio.IsEmpty()) {
+        object_size = object_size.FitToAspectRatio(
+            aspect_ratio, object_fit == EObjectFit::kCover
+                              ? kAspectRatioFitGrow
+                              : kAspectRatioFitShrink);
+      }
+      if (object_fit != EObjectFit::kScaleDown ||
+          object_size.width <= scaled_natural_size.width) {
+        break;
+      }
+      [[fallthrough]];
+    case EObjectFit::kNone:
+      object_size =
+          natural_size.IsEmpty()
+              ? ConcreteObjectSize(sizing_info, base_content_rect.size)
+              : scaled_natural_size;
+      break;
+    case EObjectFit::kFill:
+      break;
+  }
+
+  const LengthPoint& position = Style().ObjectPosition();
+  const PhysicalOffset object_offset(
+      MinimumValueForLength(position.X(),
+                            base_content_rect.Width() - object_size.width),
+      MinimumValueForLength(position.Y(),
+                            base_content_rect.Height() - object_size.height));
+  return {base_content_rect.offset + object_offset, object_size};
+}
+
+PhysicalRect LayoutReplaced::ReplacedContentRect() const {
+  // ComputeReplacedContentRect().
+  const PhysicalRect base_content_rect = PhysicalContentBoxRect(*this);
+  const PhysicalNaturalSizingInfo sizing_info = GetNaturalDimensions();
+  const std::optional<PhysicalRect> view_box =
+      ComputeObjectViewBoxRect(sizing_info);
+  if (!view_box) {
+    return ComputeObjectFitAndPositionRect(base_content_rect, sizing_info);
+  }
+
+  // Compute the paint rect based on bounds provided by the view box.
+  const PhysicalRect view_box_paint_rect = ComputeObjectFitAndPositionRect(
+      base_content_rect, PhysicalNaturalSizingInfo::MakeFixed(view_box->size));
+  if (view_box_paint_rect.IsEmpty()) {
+    return view_box_paint_rect;
+  }
+  // Scale the original image bounds, and the offset from their origin, by the
+  // scale applied to the view box.
+  const LayoutUnit width = view_box_paint_rect.Width();
+  const LayoutUnit height = view_box_paint_rect.Height();
+  return PhysicalRect(
+      view_box_paint_rect.offset -
+          PhysicalOffset(view_box->X().MulDiv(width, view_box->Width()),
+                         view_box->Y().MulDiv(height, view_box->Height())),
+      PhysicalSize(sizing_info.size.width.MulDiv(width, view_box->Width()),
+                   sizing_info.size.height.MulDiv(height, view_box->Height())));
+}
+
+bool LayoutReplaced::ClipsToContentBox() const {
+  if (!RespectsCSSOverflow()) {
+    // If an svg is clipped, it is guaranteed to be clipped to the element's
+    // content box.
+    return !IsSVGRoot() || GetOverflowClipAxes() == kOverflowClipBothAxis;
+  }
+  const std::optional<StyleOverflowClipMargin>& margin =
+      Style().OverflowClipMargin();
+  return GetOverflowClipAxes() == kOverflowClipBothAxis && margin &&
+         margin->GetReferenceBox() ==
+             StyleOverflowClipMargin::ReferenceBox::kContentBox &&
+         !margin->GetMargin();
 }
 
 }  // namespace mitto

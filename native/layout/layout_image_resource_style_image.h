@@ -102,6 +102,14 @@ class LayoutImageResourceStyleImage final : public LayoutImageResource {
 
 // Whether some part of `image` has failed to load in `document`.
 bool HasStyleImageFailed(const StyleImage& image, Document& document);
+// StyleImage::CanRender(): whether it has loaded all that it takes.
+bool CanRenderStyleImage(const StyleImage& image, const StyleImages& images);
+// StyleImage::GetNaturalSizingInfo(), in layout's units for a zoom of
+// `multiplier`.
+NaturalSizingInfo StyleImageSizingInfo(const StyleImage& image,
+                                       const StyleImages& images,
+                                       float multiplier,
+                                       RespectImageOrientationEnum orientation);
 
 }  // namespace mitto
 

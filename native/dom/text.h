@@ -58,6 +58,13 @@ class Text : public CharacterData {
   // Node's.
   uint16_t GetNodeType() const override;
   std::u16string NodeName() const override;
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+
+  // PaintTiming::DidInsertContent(), as it came into its document with some
+  // data or got some there, or 0.
+  uint32_t FrameOfFirstPaint() const { return frame_of_first_paint_; }
+  // It had none.
+  void DidGetData();
 
  protected:
   Node* CloneWithoutChildren(Document& document) const override;
@@ -69,6 +76,7 @@ class Text : public CharacterData {
 
  private:
   bool is_editing_text_ = false;
+  uint32_t frame_of_first_paint_ = 0;
 };
 
 }  // namespace mitto

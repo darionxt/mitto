@@ -27,7 +27,7 @@ class Route:
     that it names, separated by commas, have come, and the connection closes at the end.
     """
 
-    body: str = ""
+    body: str | bytes = ""
     content_type: str = "text/javascript"
     status: int = 200
     headers: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
@@ -135,7 +135,7 @@ class ScriptServer:
             handler.send_header("Content-Type", route.content_type)
         for name, value in route.headers:
             handler.send_header(name, value)
-        body = route.body.encode()
+        body = route.body.encode() if isinstance(route.body, str) else route.body
         handler.send_header("Content-Length", str(len(body)))
         handler.end_headers()
         handler.wfile.write(body)

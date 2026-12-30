@@ -529,6 +529,45 @@ void StyleEngine::ClearStylesIn(Element& container) {
   outdated_from = std::max(outdated_from, version_);
 }
 
+bool StyleEngine::HasOutdatedStylesIn(Element& container, bool counts_cleared) {
+  std::vector<Element*> pending = {&container};
+  while (!pending.empty()) {
+    Element* const parent = pending.back();
+    pending.pop_back();
+    for (Node* const child : FlatTreeChildren(*parent)) {
+      if (!child->IsElementNode()) {
+        continue;
+      }
+      auto& element = static_cast<Element&>(*child);
+      const Element::StyleMarks& marks = element.GetStyleMarks();
+      const ComputedStyle* style = element.LastComputedStyle().get();
+      const bool has_style =
+          style && element.ComputedStyleVersion() >= valid_from_;
+      if (marks.is_outdated || marks.has_own_new_style ||
+          (!has_style && counts_cleared)) {
+        return true;
+      }
+      // A change around the container marks none of the elements that it may
+      // reach, where Blink's invalidation sets mark those that the rules name.
+      if (has_style && parent->ComputedStyleOf(version_)) {
+        const scoped_refptr<const ComputedStyle> last(
+            element.BoxStyle() ? element.BoxStyle() : style);
+        style = element.ComputedStyleOf(version_);
+        if (!style) {
+          style = &UpdateStyle(element);
+        }
+        if (style->RulesHash() != last->RulesHash()) {
+          return true;
+        }
+      }
+      if (!style || style->Display() != EDisplay::kNone) {
+        pending.push_back(&element);
+      }
+    }
+  }
+  return false;
+}
+
 void StyleEngine::UpdateStylesFrom(Element& root,
                                    BoxTree* box_tree,
                                    const Element* last) {

@@ -57,6 +57,10 @@ bool Font::ShouldSkipDrawing() const {
   return fallback_list_ && fallback_list_->ShouldSkipDrawing();
 }
 
+uint32_t Font::FrameWithoutWait(uint32_t frame) const {
+  return fallback_list_ ? fallback_list_->FrameWithoutWait(frame) : frame;
+}
+
 const SimpleFontData& Font::PrimaryFont() const {
   return EnsureFontFallbackList().PrimaryFontWithSpace();
 }

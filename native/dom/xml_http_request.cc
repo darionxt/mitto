@@ -25,7 +25,6 @@
 #include "mitto/dom/xml_http_request.h"
 
 #include <algorithm>
-#include <array>
 #include <limits>
 #include <map>
 #include <set>
@@ -36,7 +35,6 @@
 #include "base/functional/bind.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -92,18 +90,6 @@ constexpr int kFailed = -2;
 constexpr int kAborted = -3;
 constexpr int kTimedOut = -7;
 
-// HttpResponseHeaders::GetContentLength() of the Content-Length `field`: what
-// its first value says, or -1.
-int64_t ContentLength(std::string_view field) {
-  const std::string_view first = base::TrimWhitespaceASCII(
-      field.substr(0, field.find(',')), base::TRIM_ALL);
-  int64_t length = -1;
-  if (first.starts_with('+') || !base::StringToInt64(first, &length)) {
-    return -1;
-  }
-  return std::max<int64_t>(length, -1);
-}
-
 // Blink's FindCharsetInMediaType(): where the charset parameter's value is in
 // `media_type`, from `position`, and how long it is, 0 for none.
 std::pair<size_t, size_t> FindCharsetInMediaType(std::string_view media_type,
@@ -144,23 +130,6 @@ std::pair<size_t, size_t> FindCharsetInMediaType(std::string_view media_type,
     ++end;
   }
   return {position, end - position};
-}
-
-// FilterSourceStream::GetContentEncodingTypes(): whether //net decodes a body
-// of the Content-Encoding `field`, which it leaves as it is if it does not know
-// one of its encodings.
-bool IsDecodedBody(std::string_view field) {
-  const std::vector<std::string_view> encodings = base::SplitStringPiece(
-      field, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_ALL);
-  return !encodings.empty() &&
-         std::ranges::all_of(encodings, [](std::string_view encoding) {
-           return std::ranges::any_of(
-               std::to_array<std::string_view>(
-                   {"br", "deflate", "gzip", "x-gzip", "zstd"}),
-               [&](std::string_view known) {
-                 return base::EqualsCaseInsensitiveASCII(encoding, known);
-               });
-         });
 }
 
 std::string ExtractCharsetFromMediaType(std::string_view media_type) {
@@ -1431,17 +1400,7 @@ void XMLHttpRequest::DidReceiveResponse(const FetchResponseHead& head) {
       base::StrAppend(&response_headers_[place->second].second, {", ", value});
     }
   }
-  // ExpectedContentLength(): the bytes of a data: URL, and otherwise what
-  // Content-Length says, unless the body is decoded, of which URLRequestJob
-  // expects no size.
-  if (head.expected_length) {
-    expected_length_ = static_cast<int64_t>(*head.expected_length);
-  } else if (!IsDecodedBody(ResponseHeader("content-encoding").value_or(""))) {
-    expected_length_ =
-        ContentLength(ResponseHeader("content-length").value_or(""));
-  } else {
-    expected_length_ = -1;
-  }
+  expected_length_ = ExpectedContentLength(head);
   exposed_names_ =
       head.cors
           ? CorsExposedHeaderNames(

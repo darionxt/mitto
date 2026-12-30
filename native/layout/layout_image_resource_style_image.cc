@@ -366,4 +366,16 @@ bool HasStyleImageFailed(const StyleImage& image, Document& document) {
   return HasFailed(document.EnsureStyleImages(), image.Value());
 }
 
+bool CanRenderStyleImage(const StyleImage& image, const StyleImages& images) {
+  return CanRender(images, image.Value());
+}
+
+NaturalSizingInfo StyleImageSizingInfo(
+    const StyleImage& image,
+    const StyleImages& images,
+    float multiplier,
+    RespectImageOrientationEnum orientation) {
+  return SizingInfoOf(images, image.Value(), multiplier, orientation);
+}
+
 }  // namespace mitto

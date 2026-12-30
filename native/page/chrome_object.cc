@@ -160,8 +160,10 @@ void LoadTimes(const v8::FunctionCallbackInfo<v8::Value>& info) {
   load_times.Number("finishDocumentLoadTime",
                     InSeconds(timing.DomContentLoadedEventEnd()));
   load_times.Number("finishLoadTime", InSeconds(timing.LoadEventEnd()));
-  // A Page paints nothing, so its first paint has not come.
-  load_times.Number("firstPaintTime", 0);
+  load_times.Number(
+      "firstPaintTime",
+      InSeconds(load_timing.ToIntegerMilliseconds(load_timing.first_paint)));
+  // It always is, for compatibility.
   load_times.Number("firstPaintAfterLoadTime", 0);
   load_times.Text("navigationType", load_timing.is_back_forward
                                         ? kBackForwardNavigationType

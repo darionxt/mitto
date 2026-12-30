@@ -55,6 +55,11 @@ class LayoutReplaced : public LayoutBox {
   // The same with an `object-view-box` applied.
   PhysicalNaturalSizingInfo ComputeNaturalSizingInfo() const;
 
+  // Where `object-fit` and `object-position` put all of the content, in the
+  // coordinates of the box, which cuts it where ClipsToContentBox().
+  PhysicalRect ReplacedContentRect() const;
+  bool ClipsToContentBox() const;
+
  protected:
   virtual bool ShouldApplyObjectViewBox() const;
 
@@ -63,6 +68,9 @@ class LayoutReplaced : public LayoutBox {
   // changes nothing: a shape without an area and one around the whole content
   // don't, and neither does any for a content that lacks a size.
   std::optional<PhysicalRect> ComputeObjectViewBoxRect(
+      const PhysicalNaturalSizingInfo& sizing_info) const;
+  PhysicalRect ComputeObjectFitAndPositionRect(
+      const PhysicalRect& base_content_rect,
       const PhysicalNaturalSizingInfo& sizing_info) const;
 };
 

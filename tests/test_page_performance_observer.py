@@ -376,8 +376,7 @@ CASES: dict[str, tuple[str, str]] = {
 # Observers of the types that a Page never makes, buffered and not, for the test of their silence.
 _NEVER_MADE = """<!DOCTYPE html><script>
 window.said = [];
-const types = ['paint', 'largest-contentful-paint', 'layout-shift', 'longtask', 'long-animation-frame', 'element',
-               'soft-navigation', 'interaction-contentful-paint'];
+const types = ['layout-shift', 'longtask', 'long-animation-frame', 'soft-navigation', 'interaction-contentful-paint'];
 for (const type of types) {
   new PerformanceObserver(() => said.push(type)).observe({type, buffered: true});
 }
@@ -503,8 +502,8 @@ def test_an_observer_gets_the_timeline_s_entries_as_chrome_s_does(name: str) -> 
 
 @pytest.mark.usefixtures("page_program")
 def test_an_observer_of_a_type_that_a_page_never_makes_gets_nothing_though_the_type_is_supported() -> None:
-    # A Page paints nothing and takes no input, so Chrome's paint, input, layout and long task entries never come.
+    # Chrome's entries of layout shifts and long tasks never come.
     with _page("/never-made") as (_, page, _):
         assert page.evaluate("said", timeout=_TIMEOUT_SECONDS) == []
-        assert len(page.evaluate("supported", timeout=_TIMEOUT_SECONDS)) == 8
+        assert len(page.evaluate("supported", timeout=_TIMEOUT_SECONDS)) == 5
         assert page.console_messages == []

@@ -545,6 +545,12 @@ void Window::RequestLayoutInFrame(base::OnceClosure update) {
   }
 }
 
+void Window::RequestLayoutForChange(base::OnceClosure update) {
+  if (animation_frames_) {
+    animation_frames_->RequestLayoutForChange(std::move(update));
+  }
+}
+
 void Window::RequestPostLifecycleSteps(base::OnceClosure steps) {
   if (animation_frames_) {
     animation_frames_->RequestPostLifecycleSteps(std::move(steps));

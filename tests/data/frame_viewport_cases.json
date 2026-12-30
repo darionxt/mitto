@@ -35,6 +35,8 @@
   "size: object, as the svg document changes": "300x150 100x150 100x60 100x60 80x60 500x375 500x100 500x100 300x150 300x150",
   "size: embed, as the svg document changes": "300x150 100x150 100x60 100x60 80x60 500x375 500x100 500x100 300x150 300x150",
   "size: iframe, as the svg document changes": "304x154 304x154 304x154 304x154 304x154 304x154 304x154 304x154 304x154 304x154",
+  "size: an embed with an svg document, as its type changes": "100x60 100x60 100x60 100x60 100x60",
+  "size: an object with an svg document that falls back to its content": "100x60 300x150 30x20 30x20",
   "size: what the svg document reads": "100x60 120x60 120x60 120x60 120x60",
   "size: the svg document's `resize`": "130x60",
   "size: what a script of the svg document sees first": "100x60, 100x60",

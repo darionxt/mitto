@@ -22,9 +22,19 @@
 #ifndef MITTO_FONTS_CUSTOM_FONT_DATA_H_
 #define MITTO_FONTS_CUSTOM_FONT_DATA_H_
 
+#include <stdint.h>
+
 #include "base/memory/ref_counted.h"
 
 namespace mitto::fonts {
+
+// The numbers of the frames, as PaintTiming counts them, in which a page waited
+// for a font and showed no text of it: from `begin` on, and before `end`, each
+// of which is 0 as long as nobody knows it.
+struct FramesOfWait {
+  uint32_t begin = 0;
+  uint32_t end = 0;
+};
 
 // This one is of a face that is there. Whoever loads faces derives another from
 // it, for those that are not there yet. None of its functions runs script.
@@ -45,6 +55,7 @@ class CustomFontData : public base::RefCounted<CustomFontData> {
   // Whether the font is in a `data:` URL, whose load takes nothing from the
   // network.
   virtual bool IsPendingDataUrl() const;
+  virtual FramesOfWait GetFramesOfWait() const;
 
  protected:
   friend class base::RefCounted<CustomFontData>;

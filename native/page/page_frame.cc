@@ -649,6 +649,11 @@ void PageFrame::StartWindow(const PageConnection& connection,
                                          ? kWindowSandboxed
                                          : 0))};
   StartFrom(connection, params.opener_suppressed ? nullptr : &opener);
+  // WebViewImpl::DidAttachLocalMainFrame(): it has no frames until its document
+  // has a body that the parser made, as the about:blank of an open() without a
+  // URL has at once. A Page that opens at about:blank has its first document
+  // for the one that Chrome's browser commits, so it has frames.
+  window_->DeferLifecycleUpdates();
   browsing_instances_[window_->DocumentId()] = browsing_instance_;
 }
 
@@ -6434,6 +6439,11 @@ void PageFrame::AttachWindow(const PageConnection& connection,
   window.SetWorkerStarter(worker_starter_.get());
   if (source == PageDocumentSource::kInitialEmpty) {
     window.GetDocument().SetInitialEmptyDocument();
+    // It has begun rendering before it had any frames, and paints something
+    // only once it has changed. A frame before that, or one for the document
+    // that a new window has until its own one comes, would take the vsync at
+    // which the next document can have its first.
+    window.GetDocument().RequestLayoutAtNextChange(LayoutReason::kPaintTiming);
     // The tab's initial entry, which the first navigation replaces, and a
     // child frame's own about:blank, which has none in the session history
     // until frames have entries of their own.

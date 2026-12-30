@@ -116,6 +116,10 @@ class LayoutView;
 // of `view`'s document, or null for the outermost document.
 const LayoutBox* OwnerLayoutBox(const LayoutView& view);
 
+// EffectPaintPropertyNode::HasFilterThatMovesPixels(), of the node that a box
+// has for its filters and its reflection.
+bool MovesPixelsByFilter(const LayoutObject& object);
+
 // Blink makes the property trees of all boxes before it paints them. A Page
 // paints nothing, so this makes the part of them that something asks for: that
 // of a box and of those around it, through the frames that hold its document.
@@ -226,6 +230,25 @@ class PaintProperties {
   // ObjectPaintProperties::ReplacedContentTransform(): from the coordinates of
   // what is in an outermost svg to those that it is painted in itself.
   gfx::Transform ReplacedContentTransform(const LayoutSVGRoot& svg_root);
+
+  // GeometryMapper::SourceToDestinationRect(): `rect` of the space of `source`
+  // in that of `destination`, or `rect` itself if nothing leads back from the
+  // screen to that, as after `scale(0)`.
+  gfx::RectF MapRect(const TransformNode& source,
+                     const TransformNode& destination,
+                     const gfx::RectF& rect) const;
+  // GeometryMapper::LocalToAncestorClipRect(): what the clips between
+  // `ancestor` and `local` leave, in the space of `ancestor`, or nullopt for no
+  // clip.
+  std::optional<gfx::RectF> ClipRectBelow(const State& local,
+                                          const State& ancestor) const;
+  // GeometryMapper::LocalToAncestorVisualRect(): what of `rect`, in the space
+  // that `object` is painted in, shows in that of `view`, the view of its
+  // document or of one around it, with what the filters on the way make of it.
+  gfx::RectF VisualRectIn(const LayoutView& view,
+                          const LayoutObject& object,
+                          gfx::RectF rect,
+                          InkOverflow& ink_overflow);
 
  private:
   // PaintPropertyTreeBuilderFragmentContext, as it is for the children of a

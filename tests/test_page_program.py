@@ -1942,9 +1942,11 @@ def _image_priorities(
     protocol: str = "h2",
     timing: bytes = _FROM_NETWORK,
     start: dict[str, object] = _DEFAULT_START,
+    ends_late: bool = False,
 ) -> tuple[dict[str, list[str]], dict[str, int]]:
     """Load `page`, which came over `protocol`, until its promise `done` settles, and return the priorities that each
-    image's request had, by the name of the image, and the request's number."""
+    image's request had, by the name of the image, and the request's number. One that `ends_late` ends once it has asked
+    for its first image."""
     numbers: dict[str, int] = {}
     images: dict[int, str] = {}
     priorities: dict[str, list[str]] = {}
@@ -1952,7 +1954,8 @@ def _image_priorities(
     session.start(start)
     _respond(session, 0, _DOCUMENT_URL, "text/html", protocol=protocol, timing=timing)
     _body(session, 0, page.encode())
-    _end(session, 0)
+    if not ends_late:
+        _end(session, 0)
 
     while (message := session.receive())[0] != _EVALUATED:
         message_type, payload = message
@@ -1970,6 +1973,8 @@ def _image_priorities(
                 if len(images) == 1:
                     # The document is there, whose script defines `done`.
                     session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"done")
+                    if ends_late:
+                        _end(session, 0)
             if script is not None and len(images) == 2:
                 _respond(
                     session, script, f"http://www.example.test/{image_priorities.BLOCKING_SCRIPT}", "text/javascript"
@@ -1994,15 +1999,34 @@ def test_an_images_request_gets_chromes_priorities(session: _Session, name: str)
     assert session.close() == 0
 
 
-@pytest.mark.parametrize("name", ["img", "img_moved_into_view", "img_inserted_later", "input"])
-def test_a_page_lays_out_nothing_for_an_image_of_a_server_that_speaks_http1(session: _Session, name: str) -> None:
-    # Any layout would raise the image, as the new priority would show over HTTP/2.
+@pytest.mark.parametrize("name", ["object", "embed"])
+def test_a_plugins_image_is_raised_if_a_frame_comes_before_the_parse_ends(session: _Session, name: str) -> None:
+    # Their images start as the elements attach, most others before the first frame. Chrome raises these too.
+    priorities, _ = _image_priorities(session, image_priorities.CASES[name].page(), ends_late=True)
+
+    assert priorities == image_priorities.CHROME[name]
+    assert session.close() == 0
+
+
+def _after_the_first_paint(case: image_priorities.Case) -> image_priorities.Case:
+    """The case with its markup inserted once the page has painted a text, which takes a layout itself."""
+    script = f"document.body.insertAdjacentHTML('beforeend', `{case.markup}`);"
+    return replace(case, markup="text", script=script)
+
+
+@pytest.mark.parametrize("name", ["img", "input"])
+@pytest.mark.parametrize(("protocol", "is_laid_out"), [("h2", True), ("http/1.1", False)])
+def test_a_page_lays_out_nothing_for_an_image_of_a_server_that_speaks_http1(
+    session: _Session, name: str, protocol: str, is_laid_out: bool
+) -> None:
+    # A layout would raise the image, as the new priority would show over HTTP/2.
     [(image, (first, *raised))] = image_priorities.CHROME[name].items()
     assert raised
+    case = _after_the_first_paint(image_priorities.CASES[name])
 
-    priorities, _ = _image_priorities(session, image_priorities.CASES[name].page(), protocol="http/1.1")
+    priorities, _ = _image_priorities(session, case.page(), protocol=protocol)
 
-    assert priorities == {image: [first]}
+    assert priorities == {image: [first, *raised] if is_laid_out else [first]}
     assert session.close() == 0
 
 
@@ -2052,8 +2076,8 @@ def test_an_image_is_raised_before_it_follows_a_redirect_to_a_server_that_may_se
     session: _Session, url: str, raised: bool
 ) -> None:
     # Chrome has raised it in the frames before, and its next request goes with that.
-    page = image_priorities.CASES["img"].page()
-    priorities, numbers = _image_priorities(session, page, protocol="http/1.1")
+    case = _after_the_first_paint(image_priorities.CASES["img"])
+    priorities, numbers = _image_priorities(session, case.page(), protocol="http/1.1")
     [(first, *_)] = priorities.values()
     [(_, in_view)] = image_priorities.CHROME["img"].values()
     assert first != in_view

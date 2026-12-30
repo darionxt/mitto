@@ -36,6 +36,7 @@
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/style_invalidation.h"
+#include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
@@ -277,9 +278,13 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
                                         bool by_parser) {
   // Blink's SetDataAndUpdate() counts each change.
   GetDocument().IncDOMTreeVersion();
+  const bool had_data = !data_.empty();
   ModifyData([offset, count, &data](std::u16string& current) {
     current.replace(offset, count, data);
   });
+  if (!had_data && !data_.empty() && IsTextNode()) {
+    static_cast<Text*>(this)->DidGetData();
+  }
   DidChangeData();
   if (AttachedTraversals* const traversals =
           GetDocument().ExistingTraversals()) {

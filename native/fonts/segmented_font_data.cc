@@ -82,6 +82,13 @@ bool SegmentedFontData::ShouldSkipDrawing() const {
   });
 }
 
+uint32_t SegmentedFontData::FrameWithoutWait(uint32_t frame) const {
+  for (const auto& face : faces_) {
+    frame = face.font_data->FrameWithoutWait(frame);
+  }
+  return frame;
+}
+
 const SegmentedFontData* SegmentedFontData::AsSegmented() const {
   return this;
 }

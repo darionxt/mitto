@@ -475,6 +475,7 @@ LayoutObject* CreateForPlugIn(HTMLPlugInElement& element) {
   if (element.IsImageType()) {
     return CreateImage(element);
   }
+  element.DidGetEmbeddedObject();
   return MakeGarbageCollected<LayoutEmbeddedObject>(&element);
 }
 

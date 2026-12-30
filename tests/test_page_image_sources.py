@@ -7,7 +7,8 @@ tests/data/image_source_cases.json has. The cases are the images of a frame that
 referrer policies, and lazy images whose `sizes` is `auto`, which go by the width of their own box. A case has the
 order of `resize`, the `change` of a media query and a frame's callback, what `currentSrc` says at each while the server
 holds its answers back and once they have come, the images' `load` by then, and the files that the server was asked for,
-in order, with the headers of the image's first request. No value depends on a font or on when an image arrives.
+in order, with the headers of the image's first request. The last case has the source that a `picture` picks as a script
+makes it at the load of its frame. No value depends on a font or on when an image arrives.
 docs/runtime.md, "Images", says what a Page does.
 """
 
