@@ -23,5 +23,12 @@
   "a link that is editable": "stayed, caret",
   "a link in an editing host": "stayed, caret",
   "a link in an editing host that is not editable": "#there, active"
+ },
+ "scripted": {
+  "nothing": "#there",
+  "a frame": "stayed",
+  "a frame and a text beside it": "stayed",
+  "a frame and the end of the host": "stayed",
+  "a frame, for a link that is not editable": "#there"
  }
 }

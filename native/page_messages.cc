@@ -2172,16 +2172,26 @@ bool ReadPolicyNode(MessageReader& reader, PolicyNode& node) {
   return true;
 }
 
+// The flags of a kPermissionsPolicy.
+constexpr uint8_t kPolicyExpectsNoLinkedResources = 1;
+
 base::expected<PagePermissionsPolicy, std::string> ReadPermissionsPolicy(
     std::string_view payload) {
   PagePermissionsPolicy policy;
+  uint8_t flags = 0;
   MessageReader reader(payload);
   if (!reader.U64(policy.navigation) ||
       !ReadPolicyNode(reader, policy.headers.feature_policy) ||
       !ReadPolicyNode(reader, policy.headers.permissions_policy) ||
-      !reader.AtEnd()) {
+      !reader.Byte(flags) || !reader.AtEnd()) {
     return base::unexpected("a permissions policy that is not valid");
   }
+  if ((flags & ~kPolicyExpectsNoLinkedResources) != 0) {
+    return base::unexpected(base::StrCat(
+        {"a permissions policy with the unknown flags ",
+         base::NumberToString(flags & ~kPolicyExpectsNoLinkedResources)}));
+  }
+  policy.expects_no_linked_resources = flags != 0;
   return policy;
 }
 
@@ -2903,6 +2913,8 @@ std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy) {
   writer.U64(policy.navigation);
   WritePolicyNode(policy.headers.feature_policy, writer);
   WritePolicyNode(policy.headers.permissions_policy, writer);
+  writer.Byte(
+      policy.expects_no_linked_resources ? kPolicyExpectsNoLinkedResources : 0);
   return EncodeFrame(PageMessage::kPermissionsPolicy, writer.Take());
 }
 

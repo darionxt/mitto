@@ -312,9 +312,10 @@ enum class PageMessage : uint32_t {
   // kUploadProgress the Page has taken, as Blink acknowledges each report,
   // before which the Session sends no other but the last.
   kUploadProgressTaken = 222,
-  // To the Page: what the Permissions-Policy and Feature-Policy headers of a
-  // navigation's response say, as PagePermissionsPolicy says, just before the
-  // response starts, for a response that has any.
+  // To the Page: what the Permissions-Policy, Feature-Policy and
+  // Document-Policy headers of a navigation's response say, as
+  // PagePermissionsPolicy says, just before the response starts, for a response
+  // that has any that says something.
   kPermissionsPolicy = 251,
   // To the Session: the ID of the frame's document that a traversal of the
   // session history leaves, and the navigation that repeats the navigation of
@@ -1210,10 +1211,12 @@ struct PageMixedContent {
 // opened the Page. Its payload is the number, and Feature-Policy's node and
 // Permissions-Policy's: the messages, each a byte that is 1 for an error and
 // its text, and the entries, each its feature and its tokens, with how many
-// there are before each list, a 32-bit number, as a text's size is.
+// there are before each list, a 32-bit number, as a text's size is. A byte of
+// flags ends it: 1 if its Document-Policy says expect-no-linked-resources.
 struct PagePermissionsPolicy {
   uint64_t navigation = kNavigationRequest;
   PermissionsPolicyHeaders headers;
+  bool expects_no_linked_resources = false;
 };
 
 // A traversal of the session history to an entry of another document, which

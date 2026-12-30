@@ -107,6 +107,84 @@ def test_the_scanner_fetches_what_follows_a_script_that_the_parser_waits_for(
         assert server.paths().count(path) == 1, path
 
 
+_LATE_MARKUP = (
+    "<!DOCTYPE html><body><script src=held.js></script><img src=late.png><script src=late.js></script>"
+    "<link rel=preload as=style href=late.css>"
+)
+_LATE_PATHS = ("/late.png", "/late.js", "/late.css")
+
+
+def _serve_what_comes_late(server: RecordingServer) -> None:
+    server.route("/held.js", b"", _JS)
+    server.image("/late.png", png(2, 2))
+    server.route("/late.js", b"", _JS)
+    server.route("/late.css", b"p {}", _CSS)
+
+
+@pytest.mark.parametrize(
+    ("policy", "scans"),
+    [
+        (None, True),
+        ("expect-no-linked-resources", False),
+        ("expect-no-linked-resources;x=1", False),
+        ("expect-no-linked-resources;report-to=a", False),
+        ("expect-no-linked-resources, no-such-feature", False),
+        ('expect-no-linked-resources;x="\xe9"', False),
+        ('expect-no-linked-resources, no-such-feature;x="\xe9"', False),
+        ("expect-no-linked-resources=?0", True),
+        ("expect-no-linked-resources=1", True),
+        ('expect-no-linked-resources;report-to="a"', True),
+        ("expect-no-linked-resources, =", True),
+        ("expect-no-linked-resources,\tno-such-feature", True),
+        ("expect-no-linked-resources, no-such-feature;x=\xe9", True),
+        ("expect-no-linked-resources, expect-no-linked-resources=?0", True),
+        ("expect-no-linked-resources=(?1)", True),
+        ("(expect-no-linked-resources)", True),
+        ("Expect-No-Linked-Resources", True),
+    ],
+)
+def test_no_scanner_reads_ahead_in_a_document_that_expects_no_linked_resources(
+    session: mitto.Session, server: RecordingServer, policy: str | None, scans: bool
+) -> None:
+    _serve_what_comes_late(server)
+    url = server.page("/", _LATE_MARKUP, [("Document-Policy", policy)] if policy else None)
+
+    asked = _open_page_holding(session, server, url, ["/held.js"], lambda: set(server.paths()), then=_LATE_PATHS)
+
+    # As headless Chrome for Testing 157.0.8103.79 gave for an image after a script that waits, with each header.
+    assert asked.intersection(_LATE_PATHS) == (set(_LATE_PATHS) if scans else set())
+    # The parser's elements ask for what no scanner fetched, and take what one did.
+    for path in _LATE_PATHS:
+        assert server.paths().count(path) == 1, path
+
+
+def test_a_document_policy_that_only_reports_leaves_the_scanner(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    _serve_what_comes_late(server)
+    url = server.page("/", _LATE_MARKUP, [("Document-Policy-Report-Only", "expect-no-linked-resources")])
+
+    asked = _open_page_holding(session, server, url, ["/held.js"], lambda: set(server.paths()), then=_LATE_PATHS)
+
+    assert asked.issuperset(_LATE_PATHS)
+
+
+def test_a_srcdoc_document_does_not_take_its_parents_document_policy(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    _serve_what_comes_late(server)
+    # A srcdoc document has no response of its own, and so no document policy.
+    url = server.page(
+        "/",
+        f'<!DOCTYPE html><iframe srcdoc="{_LATE_MARKUP}"></iframe>',
+        [("Document-Policy", "expect-no-linked-resources")],
+    )
+
+    asked = _open_page_holding(session, server, url, ["/held.js"], lambda: set(server.paths()), then=_LATE_PATHS)
+
+    assert asked.issuperset(_LATE_PATHS)
+
+
 def test_before_the_body_requests_below_high_start_two_at_a_time(
     session: mitto.Session, server: RecordingServer
 ) -> None:

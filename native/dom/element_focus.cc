@@ -102,6 +102,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 namespace {
@@ -673,6 +674,13 @@ void Element::EnqueueAutofocus() {
 }
 
 bool Element::MayTriggerVirtualKeyboard() const {
+  // :focus-visible asks as the element's style is made anew, when Blink still
+  // has the one of before.
+  const ComputedStyle* const last_style = LastComputedStyle().get();
+  if (last_style && !last_style->IsEnsuredInDisplayNone() && IsHTMLElement() &&
+      !GetStyleMarks().has_left_tree && !GetComputedStyle()) {
+    return last_style->UsedUserModify() != EUserModify::kReadOnly;
+  }
   return IsEditable(*this);
 }
 

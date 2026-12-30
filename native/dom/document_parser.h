@@ -277,7 +277,8 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
     return parser_blocking_script_ || waiting_for_stylesheets_;
   }
   // Whether Blink's parser would have an HTMLResourcePreloader: for a
-  // document of a window.
+  // document of a window, unless ShouldSkipPreloadScan(), as its response's
+  // Document-Policy expects no linked resources.
   bool HasPreloader() const;
   // ScanAndPreload(): what `scanner` finds goes on the queue, which is
   // fetched unless a CSP meta element has been seen.

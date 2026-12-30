@@ -1,7 +1,8 @@
 // What the keys do that type nothing: key_case_harness.js says what a case is. The input that gets the focus back, the
 // keys beside selects in an editing host, the page keys that select, and what undo and one deletion after another leave
 // are from Chrome 157 for Testing on a Mac, where a DevTools client sent Windows' commands for the page keys, for
-// deletions and for undo. Enter on a link that is editable and Tab through what a popover has are from it on Windows.
+// deletions and for undo. Enter on a link that is editable, Tab through what a popover has and Tab through positioned
+// items of a reading flow are from it on Windows.
 keyCases.add((() => {
   "use strict";
   const { find, nameOf, note, tree } = keyCases;
@@ -79,6 +80,36 @@ keyCases.add((() => {
     `<input id="${id}" type="radio" name="r" ${id === "r2" ? more : ""}>`).join("");
   const POPOVERS = `<button id="source"></button><div id="p1" popover="manual">${stop("p1a")}</div>` +
     `<div id="p2" popover="manual">${stop("p2a")}</div>`;
+  // Items that `reading-flow` puts in the order i1 i2 i3 p1 p2 p3, of which the last three are positioned.
+  const READING = (container, style = "") => {
+    const at = (left) => `; position: absolute; left: ${left}px`;
+    const ITEMS = { p1: `9${at(0)}`, i2: "2", p2: `3${at(60)}`, i1: "1", p3: `0${at(120)}`, i3: "4" };
+    return `<style>#box :focus { ${style} }</style><div id="box" style="${container}; position: relative">` +
+      Object.entries(ITEMS).map(([id, order]) => `<div id="${id}" tabindex="0" style="order: ${order}">${id}</div>`)
+        .join("") + `</div>`;
+  };
+  const GRID = "display: grid; reading-flow: grid-order";
+  const FLEX = "display: flex; reading-flow: flex-flow";
+  const all_in = (inside, more = {}) => reached(inside, Array(7).fill("Tab"), () => find("before").focus(), more);
+  // `act` runs as i2 gets the focus, so its change and that of the ring come with one layout.
+  const as_second_gets_it = (inside, count, act) => reached(inside, Array(count).fill("Tab"), () => {
+    find("i2").addEventListener("focus", act, { once: true });
+    find("before").focus();
+  });
+  const item = (id, order) => `<div id="${id}" tabindex="0" style="order: ${order}">${id}</div>`;
+  // Three columns fit i1 and i2 in the first row and i3 and i4 in the second, two i1 alone, then i2 and i4, then i3.
+  const DENSE = (style = "", more = "") => `<div id="around" style="width: 150px"><div style="display: grid; ` +
+    `reading-flow: grid-rows; grid: auto-flow dense / repeat(auto-fill, 50px); ${style}">` +
+    `${[["i1", 2], ["i2", 1], ["i3", 2], ["i4", 1]].map(([id, span]) =>
+      `<div id="${id}" tabindex="0" style="grid-column: span ${span}">${id}</div>`).join("")}${more}</div></div>`;
+  // The container's own layout takes several passes there.
+  const IN_COLUMN = (inside) => `<div style="display: flex; flex-direction: column">${inside}</div>`;
+  const wider = () => {
+    document.body.offsetWidth;
+    find("p2").style.width = "50px";
+    document.body.offsetWidth;
+    find("before").focus();
+  };
   const show_both = () => {
     for (const id of ["p1", "p2"]) find(id).showPopover({ source: find("source") });
   };
@@ -95,6 +126,38 @@ keyCases.add((() => {
   };
 
   return {
+    // Tab through what has a reading-flow, as the ring of the focus comes and goes or a script changes the items.
+    // They come first, since the drop-down's picker leaves a style that goes by layout for every case after it.
+    "Tab through a grid with positioned items": all_in(READING(GRID)),
+    "Tab back through a grid with positioned items": reached(READING(GRID), Array(7).fill("Shift+Tab"),
+      () => find("after").focus()),
+    "Tab through a flex container with positioned items": all_in(READING(FLEX)),
+    "Tab through a grid with positioned items without rings": all_in(READING(GRID, "outline: none")),
+    "Tab through a grid whose focus makes an item of another color": all_in(READING(GRID, "color: green")),
+    "Tab through a grid whose focus moves a positioned item": all_in(READING(GRID, "margin-left: 5px")),
+    "Tab through a grid after a positioned item gets another width":
+      reached(READING(GRID), Array(7).fill("Tab"), wider),
+    "Tab through a grid in a column with positioned items": all_in(IN_COLUMN(READING(GRID))),
+    "Tab through a grid in a column whose focus moves a positioned item":
+      all_in(IN_COLUMN(READING(GRID, "margin-left: 5px"))),
+    "Tab through a grid in a column after a positioned item gets another width":
+      reached(IN_COLUMN(READING(GRID)), Array(7).fill("Tab"), wider),
+    "Tab through a grid that gets narrower at a focus":
+      as_second_gets_it(DENSE(), 5, () => { find("around").style.width = "100px"; }),
+    // Another transform alone needs no layout, but a first one does, and a scrollbar.
+    "Tab through a grid that gets a scrollbar at a focus":
+      as_second_gets_it(DENSE("position: relative; overflow: auto; height: 60px",
+        `<div id="far" style="position: absolute; top: 0; width: 1px; height: 1px; ` +
+        `transform: translateY(0)"></div>`), 5, () => { find("far").style.transform = "translateY(200px)"; }),
+    "Tab through a grid that gets an item at a focus":
+      as_second_gets_it(READING(GRID), 8, () => find("box").insertAdjacentHTML("beforeend", item("i4", 3))),
+    "Tab through a grid that loses an item at a focus": as_second_gets_it(READING(GRID), 6, () => find("i3").remove()),
+    "Tab through a grid that gets a positioned item at a focus":
+      as_second_gets_it(READING(GRID), 8, () =>
+        find("box").insertAdjacentHTML("beforeend", item("p4", "0; position: absolute"))),
+    "Tab through a grid that loses a positioned item at a focus":
+      as_second_gets_it(READING(GRID), 6, () => find("p2").remove()),
+
     // Buttons.
     "Enter on a button": {
       html: `<button id="a">a</button>`, focus: "a", keys: ["Enter"],

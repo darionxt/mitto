@@ -2496,43 +2496,55 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
         pytest.param(_REQUEST, struct.pack("<QB", 1, 1) + b"x", "message type 8 only goes to a Session", id="request"),
         pytest.param(
             _PERMISSIONS_POLICY,
-            struct.pack("<QIIII", 5, 0, 0, 0, 0),
+            struct.pack("<QIIIIB", 5, 0, 0, 0, 0, 0),
             "a permissions policy of request 5, which is not in progress",
             id="permissions-policy-of-no-request",
         ),
         pytest.param(
             _PERMISSIONS_POLICY,
-            struct.pack("<QIIII", 5, 0, 0, 0, 1),
+            struct.pack("<QIIIIB", 5, 0, 0, 0, 1, 0),
             "a permissions policy that is not valid",
             id="permissions-policy-too-short",
         ),
         pytest.param(
             _PERMISSIONS_POLICY,
-            struct.pack("<QIBIIII", 5, 1, 2, 0, 0, 0, 0),
+            struct.pack("<QIIII", 5, 0, 0, 0, 0),
+            "a permissions policy that is not valid",
+            id="permissions-policy-without-flags",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIIIIB", 5, 0, 0, 0, 0, 2),
+            "a permissions policy with the unknown flags 2",
+            id="permissions-policy-of-an-unknown-flag",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIBIIIIB", 5, 1, 2, 0, 0, 0, 0, 0),
             "a permissions policy that is not valid",
             id="permissions-policy-of-an-unknown-level",
         ),
         pytest.param(
             _PERMISSIONS_POLICY,
-            struct.pack("<QIIII", 5, 0, 0, 0, 0) + b"x",
+            struct.pack("<QIIIIB", 5, 0, 0, 0, 0, 0) + b"x",
             "a permissions policy that is not valid",
             id="permissions-policy-too-long",
         ),
         pytest.param(
             _PERMISSIONS_POLICY,
-            struct.pack("<QIBI", 5, 1, 0, 1) + b"\xff" + struct.pack("<III", 0, 0, 0),
+            struct.pack("<QIBI", 5, 1, 0, 1) + b"\xff" + struct.pack("<IIIB", 0, 0, 0, 0),
             "a permissions policy that is not valid",
             id="permissions-policy-of-a-message-not-utf-8",
         ),
         pytest.param(
             _PERMISSIONS_POLICY,
-            struct.pack("<QIII", 5, 0, 1, 1) + b"\xff" + struct.pack("<III", 0, 0, 0),
+            struct.pack("<QIII", 5, 0, 1, 1) + b"\xff" + struct.pack("<IIIB", 0, 0, 0, 0),
             "a permissions policy that is not valid",
             id="permissions-policy-of-a-feature-not-utf-8",
         ),
         pytest.param(
             _PERMISSIONS_POLICY,
-            struct.pack("<QIII", 5, 0, 1, 1) + b"a" + struct.pack("<II", 1, 1) + b"\xff" + struct.pack("<II", 0, 0),
+            struct.pack("<QIII", 5, 0, 1, 1) + b"a" + struct.pack("<II", 1, 1) + b"\xff" + struct.pack("<IIB", 0, 0, 0),
             "a permissions policy that is not valid",
             id="permissions-policy-of-a-token-not-utf-8",
         ),
@@ -2679,7 +2691,7 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
 
 
 _ISOLATION_OF_NAVIGATION = struct.pack("<QBBBB", 0, 0, 0, 0, 0)
-_POLICY_OF_NAVIGATION = struct.pack("<QIIII", 0, 0, 0, 0, 0)
+_POLICY_OF_NAVIGATION = struct.pack("<QIIIIB", 0, 0, 0, 0, 0, 0)
 _NOT_THE_FIRST_SAID = (
     "an agent cluster request of request 0, which is not a navigation whose response has yet to start and has said "
     "nothing yet"

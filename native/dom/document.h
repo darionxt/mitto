@@ -1546,6 +1546,13 @@ class Document : public Node {
   void SetCoopSuppressesOpeners(bool suppresses) {
     coop_suppresses_openers_ = suppresses;
   }
+  // Whether the Document-Policy of the document's own response says
+  // expect-no-linked-resources: it takes none from another document, as
+  // DocumentLoader::CreateDocumentPolicy() has it.
+  bool ExpectsNoLinkedResources() const { return expects_no_linked_resources_; }
+  void SetExpectsNoLinkedResources(bool expects) {
+    expects_no_linked_resources_ = expects;
+  }
   // Whether the document is credentialless, as its policy container's
   // is_credentialless says, which Chrome's browser fixes as its navigation
   // starts: its frame's element is credentialless, or its parent's document
@@ -2447,6 +2454,7 @@ class Document : public Node {
       FetchReferrerPolicy::kDefault;
   bool embedder_policy_isolates_ = false;
   bool coop_suppresses_openers_ = false;
+  bool expects_no_linked_resources_ = false;
   bool credentialless_ = false;
   bool credentialless_partition_ = false;
   mutable std::optional<base::UnguessableToken> credentialless_nonce_;
