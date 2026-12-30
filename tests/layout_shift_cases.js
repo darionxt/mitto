@@ -55,7 +55,7 @@
   const pushed = { a: "height: 40px" };
   const two = box("p", "height: 60px", red("b", "", box("c", "height: 20px; background: blue"))) + box("q", "height: 60px");
   const move = (byId) => byId("q").moveBefore(byId("b"), null);
-  // What the box moved into leaves and comes back before the next frame.
+  // Leaves and comes back before the next frame.
   const putBack = (node, doc) => {
     node.remove();
     doc.body.append(node);
@@ -64,11 +64,11 @@
     move((id) => byId("o").shadowRoot.getElementById(id));
     then(byId("o"), doc);
   }];
-  // An animation keeps the ::before as its box moves.
+  // An animation keeps the ::before of the box that moves.
   const animated = (then) => [`<style>#b::before { content: ""; display: block; height: 20px; background: blue }</style>${two}`,
     (byId) => { byId("b").animate({ color: ["red", "red"] }, { duration: 1e6, pseudoElement: "::before" }); }, (byId, doc) => {
       move(byId);
-      then(byId("q"), doc);
+      then(byId("b"), doc);
     }];
   const start = "transform-origin: 0 0";
 
