@@ -86,6 +86,7 @@
 #include "mitto/dom/event_queue_scope.h"
 #include "mitto/dom/file_input_type.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/hidden_input_type.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/image_input_type.h"
@@ -356,6 +357,20 @@ void InputType::AddWarningToConsole(std::string_view format,
   text += QuoteString(value);
   text += format.substr(placeholder + 2);
   window->AddConsoleMessage(ConsoleLevel::kWarning, std::move(text));
+}
+
+bool InputType::ConsumeActivationForChooser(std::string message) const {
+  Document& document = GetElement().GetDocument();
+  Frame* const frame = document.GetFrame();
+  if (frame && frame->HasTransientUserActivation()) {
+    frame->ConsumeTransientUserActivation();
+    return true;
+  }
+  if (Window* const window = document.DefaultView();
+      window && !window->LostFrame()) {
+    window->AddConsoleMessage(ConsoleLevel::kWarning, std::move(message));
+  }
+  return false;
 }
 
 std::u16string InputType::ValueInFilenameValueMode() const {

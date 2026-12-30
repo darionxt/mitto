@@ -47,6 +47,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/physical_box_fragment.h"
 
 namespace mitto {
 
@@ -87,24 +88,30 @@ void LayoutView::WillLayOutButNotInBlink(LayoutBox& box) {
       box.PhysicalFragmentCount() > 0 ? box.GetLayoutResult(0) : nullptr);
 }
 
-void LayoutView::RestoreScrollAnchorDisablingStyleChanges() {
-  if (!kept_scroll_anchor_disabling_.empty()) {
-    std::set<const LayoutObject*> laid_out_in_blink;
-    for (size_t i = 0; i < laid_out_but_not_in_blink_.size(); ++i) {
-      LayoutBox* const box = laid_out_but_not_in_blink_[i];
-      const LayoutResult* const last_result = last_results_[i];
-      // A container query may have taken it out of the tree since.
-      if (!box->View() || !last_result ||
-          box->IsInAnotherSpaceSince(*last_result)) {
-        laid_out_in_blink.insert(box);
-      }
+void LayoutView::RestoreAfterLayoutsNotInBlink() {
+  std::set<const LayoutObject*> laid_out_in_blink;
+  // From the last one on, as what a box had before the layout comes with the
+  // first of those that tell of it.
+  for (size_t i = laid_out_but_not_in_blink_.size(); i > 0; --i) {
+    LayoutBox* const box = laid_out_but_not_in_blink_[i - 1];
+    const LayoutResult* const last_result = last_results_[i - 1];
+    // A container query may have taken it out of the tree since.
+    const bool has_reading_flow = box->View() && box->IsReadingFlowContainer();
+    if (kept_scroll_anchor_disabling_.empty() && !has_reading_flow) {
+      continue;
     }
-    for (size_t i = 0; i < kept_scroll_anchor_disabling_.size(); ++i) {
-      LayoutObject* const object = kept_scroll_anchor_disabling_[i];
-      if (object->View() &&
-          !laid_out_in_blink.contains(object->LaidOutWith())) {
-        object->SetScrollAnchorDisablingStyleChanged(true);
-      }
+    if (!box->View() || !last_result ||
+        box->IsInAnotherSpaceSince(*last_result)) {
+      laid_out_in_blink.insert(box);
+    } else if (has_reading_flow) {
+      box->GetPhysicalFragment(0)->KeepReadingFlowNodes(
+          To<PhysicalBoxFragment>(last_result->GetPhysicalFragment()));
+    }
+  }
+  for (size_t i = 0; i < kept_scroll_anchor_disabling_.size(); ++i) {
+    LayoutObject* const object = kept_scroll_anchor_disabling_[i];
+    if (object->View() && !laid_out_in_blink.contains(object->LaidOutWith())) {
+      object->SetScrollAnchorDisablingStyleChanged(true);
     }
   }
   kept_scroll_anchor_disabling_.clear();

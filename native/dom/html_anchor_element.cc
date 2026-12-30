@@ -207,7 +207,15 @@ void HTMLAnchorElementBase::DefaultEventHandler(Event& event) {
 bool HTMLAnchorElementBase::IsLinkClick(const Event& event) const {
   // AnchorElementUtils::IsLinkClick() and IsLiveLink(): a click of the left or
   // the middle button at a link that can be followed.
-  return MouseEvent::IsLinkClick(event) && IsLiveLink();
+  if (!MouseEvent::IsLinkClick(event) || !FindAttribute(u"href")) {
+    return false;
+  }
+  // Blink has the styles of its last frame here, where a Page may have none.
+  const Window* const window = GetDocument().DefaultView();
+  if (IsConnected() && window && window->HadFrameSinceStyleChange()) {
+    GetDocument().UpdateStyleAndLayoutTree();
+  }
+  return IsLiveLink();
 }
 
 bool HTMLAnchorElementBase::IsLiveLink() const {

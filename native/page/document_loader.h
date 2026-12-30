@@ -190,7 +190,7 @@ class DocumentLoader final : public PageRequests::Client,
   void OnAgentClusterRequest(const GURL& url,
                              OriginAgentClusterValue requested) override;
   void OnIsolation(const PageIsolation& isolation) override;
-  void OnPermissionsPolicy(PermissionsPolicyHeaders headers) override;
+  void OnPermissionsPolicy(PagePermissionsPolicy policy) override;
   void OnResponseStarted(const PageResponseStarted& response) override;
   void OnResponseBody(std::string bytes) override;
   void OnResponseTotals(const PageResponseEnded& ended) override;
@@ -256,6 +256,7 @@ class DocumentLoader final : public PageRequests::Client,
   OriginAgentClusterValue origin_agent_cluster_ =
       OriginAgentClusterValue::kAbsent;
   PermissionsPolicyHeaders policy_headers_;
+  bool expects_no_linked_resources_ = false;
   // Whether its embedder policy is compatible with cross-origin isolation.
   bool embedder_policy_isolates_ = false;
   // Whether the response's COOP, a top-level document's, is "same-origin",

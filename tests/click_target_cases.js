@@ -51,6 +51,24 @@ globalThis.clickCases = (() => {
       link(`<p contenteditable>to <a ${TARGET} href="#there" contenteditable="false">text</a></p>`),
   };
   let current = null;
+  const settled = async () => {
+    for (let i = 0; i < 3; ++i) {
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    }
+  };
+
+  // What a script's click does at a link in an editing host, by what comes between the link and the click. Nothing here
+  // reads a style or a place.
+  const SCRIPTED = {
+    "nothing": () => {},
+    "a frame": settled,
+    "a frame and a text beside it": async () => { await settled(); document.body.append("text"); },
+    "a frame and the end of the host": async () => { await settled(); find("host").removeAttribute("contenteditable"); },
+    "a frame, for a link that is not editable": async () => {
+      find("a").setAttribute("contenteditable", "false");
+      await settled();
+    },
+  };
 
   return {
     names: () => JSON.stringify(Object.keys(CASES)),
@@ -63,11 +81,19 @@ globalThis.clickCases = (() => {
       const { left, top, width, height } = find("a").getBoundingClientRect();
       return JSON.stringify([left + width / 2, top + height / 2]);
     },
-    settled: async () => {
-      for (let i = 0; i < 3; ++i) {
-        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-      }
-    },
+    settled,
     result: () => current.report(),
+    scripted: async () => {
+      const results = {};
+      for (const [name, between] of Object.entries(SCRIPTED)) {
+        history.replaceState(null, "", location.pathname);
+        document.body.innerHTML = `<p id="host" contenteditable>to <a ${TARGET} href="#there">text</a></p>`;
+        await between();
+        find("a").click();
+        await settled();
+        results[name] = location.hash || "stayed";
+      }
+      return JSON.stringify(results);
+    },
   };
 })();

@@ -1,6 +1,7 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2012 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -46,6 +47,8 @@
 // Upstream: third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc
 // Upstream: third_party/blink/common/input/web_mouse_event.cc
 // Upstream: components/input/render_widget_host_input_event_router.cc
+// Upstream: content/browser/renderer_host/render_widget_host_view_event_handler.cc
+// Upstream: content/browser/renderer_host/render_widget_host_view_aura.cc
 
 #ifndef MITTO_DOM_FRAME_WIDGET_H_
 #define MITTO_DOM_FRAME_WIDGET_H_

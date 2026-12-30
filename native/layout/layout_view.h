@@ -115,16 +115,18 @@ class LayoutView final : public LayoutBlockFlow {
   void ClearLayoutSubtreeRoots();
 
   // A layout ends what a change of an object's style says of scroll anchoring,
-  // but only where Blink lays the object out too. That shows at the end, as a
-  // box may be laid out in several passes and get another size in the last. So
-  // each box that Blink has no other reason to lay out is told of before the
-  // first pass, and each object whose word such a layout ends.
+  // and gives the items of a reading flow an order, which Blink's simplified
+  // layout loses, but only where Blink lays the object out too. That shows at
+  // the end, as a box may be laid out in several passes and get another size in
+  // the last. So each box that Blink has no other reason to lay out is told of
+  // before the first pass, and each object whose word such a layout ends.
   void WillLayOutButNotInBlink(LayoutBox& box);
   void KeepScrollAnchorDisablingStyleChange(LayoutObject& object) {
     kept_scroll_anchor_disabling_.push_back(&object);
   }
-  // Gives those of the objects their word back that Blink does not lay out.
-  void RestoreScrollAnchorDisablingStyleChanges();
+  // Gives those of the objects their word back, and those of the boxes the
+  // order of their items, or the lack of one, that Blink does not lay out.
+  void RestoreAfterLayoutsNotInBlink();
 
   // True if the document contains any ruby annotations or emphasis marks, or
   // did. It enables annotation space computation for all inline formatting

@@ -56,6 +56,8 @@ class ColorInputType final : public InputType {
   void WarnIfValueIsInvalid(std::u16string_view value) const override;
   bool SupportsRequired() const override;
   void UpdateView() override;
+  // A Page has no choosers, so the activation is used up and none opens.
+  void HandleDOMActivateEvent(Event& event) override;
 
  protected:
   // InputType: the swatch of its color, in a box of its own.

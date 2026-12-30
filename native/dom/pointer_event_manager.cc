@@ -394,6 +394,38 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
   return result;
 }
 
+WebInputEventResult PointerEventManager::DirectDispatchMousePointerEvent(
+    Element& target,
+    const WebMouseEvent& mouse_event,
+    std::u16string_view mouse_event_type,
+    const std::vector<WebMouseEvent>& coalesced_events,
+    const std::vector<WebMouseEvent>& predicted_events) {
+  // Fetch the last_mouse_position for creating MouseEvent before
+  // pointer_event_factory updates it.
+  const gfx::PointF last_mouse_position =
+      pointer_event_factory_.GetLastPointerPosition(mouse_event);
+  PointerEvent* const pointer_event = pointer_event_factory_.Create(
+      mouse_event, coalesced_events, predicted_events,
+      target.GetDocument().DefaultView());
+  if (mouse_event.IsFake()) {
+    return WebInputEventResult::kHandledSuppressed;
+  }
+
+  // CreateAndDispatchPointerEvent(), which has none for a "mouseout".
+  WebInputEventResult result = WebInputEventResult::kNotHandled;
+  if (mouse_event_type != u"mouseout") {
+    ProcessCaptureAndPositionOfPointerEvent(*pointer_event, &target,
+                                            mouse_event);
+    result = DispatchPointerEvent(&target, *pointer_event);
+  }
+  return event_handling_util::MergeEventResult(
+      result, mouse_event_manager_
+                  ->DispatchMouseEvent(&target, mouse_event_type, mouse_event,
+                                       &last_mouse_position,
+                                       /*related_target=*/nullptr)
+                  .result);
+}
+
 WebInputEventResult PointerEventManager::HandleRawUpdate(
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events) {

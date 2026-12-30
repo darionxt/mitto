@@ -1009,7 +1009,7 @@ void PageRequests::OnPermissionsPolicy(PagePermissionsPolicy policy) {
   }
   open->policy_said = true;
   if (open->client) {
-    open->client->OnPermissionsPolicy(std::move(policy.headers));
+    open->client->OnPermissionsPolicy(std::move(policy));
   }
 }
 

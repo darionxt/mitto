@@ -90,6 +90,8 @@ class FileInputType final : public InputType {
   void MultipleAttributeChanged() override;
   void DisabledAttributeChanged() override;
   void AdjustStyle(ComputedStyleBuilder& builder) const override;
+  // A Page has no choosers, so the activation is used up and none opens.
+  void HandleDOMActivateEvent(Event& event) override;
 
   // Required, and no file selected.
   bool ValueMissing(std::u16string_view value) const override;
