@@ -78,6 +78,8 @@
 #include "mitto/dom/event_timing_queue.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/largest_contentful_paint.h"
+#include "mitto/dom/layout_shift.h"
+#include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/paint_timing.h"
@@ -114,6 +116,7 @@ constexpr size_t kMaxEventTimingEntries = 150;
 // kDefaultElementTimingBufferSize.
 constexpr size_t kMaxPaintEntries = 102;
 constexpr size_t kMaxLargestContentfulPaintEntries = 150;
+constexpr size_t kMaxLayoutShiftEntries = 150;
 constexpr size_t kMaxElementTimingEntries = 150;
 
 // PerformanceTimelineEntryIdInfo's kMinId and kMaxIdForReset.
@@ -272,6 +275,7 @@ void Performance::Trace(cppgc::Visitor* visitor) const {
   event_timing_buffer_.Trace(visitor);
   paint_timing_buffer_.Trace(visitor);
   largest_contentful_paint_buffer_.Trace(visitor);
+  layout_shift_buffer_.Trace(visitor);
   element_timing_buffer_.Trace(visitor);
   resource_timing_buffer_.Trace(visitor);
   resource_timing_secondary_buffer_.Trace(visitor);
@@ -374,9 +378,12 @@ Performance::EntryList Performance::EntriesOfKind(
     case PerformanceEntry::kElement:
       entries = element_timing_buffer_.ToStdVector();
       break;
+    case PerformanceEntry::kLayoutShift:
+      entries = layout_shift_buffer_.ToStdVector();
+      break;
     default:
-      // Shifts of the layout, the back/forward cache, soft navigations and long
-      // animation frames never come to a Page.
+      // The back/forward cache, soft navigations and long animation frames
+      // never come to a Page.
       break;
   }
   if (!name) {
@@ -786,6 +793,15 @@ void Performance::AddLargestContentfulPaint(LargestContentfulPaint& entry) {
   }
 }
 
+void Performance::AddLayoutShift(LayoutShift& entry) {
+  NotifyObserversOfEntry(entry);
+  if (layout_shift_buffer_.size() < kMaxLayoutShiftEntries) {
+    InsertEntryIntoSortedBuffer(layout_shift_buffer_, entry);
+  } else {
+    ++dropped_layout_shift_entries_;
+  }
+}
+
 // WindowPerformance::AddElementTiming(), which asks whether the buffer is full
 // before AddToElementTimingBuffer() would count what it drops, so that no
 // element is ever counted.
@@ -832,10 +848,15 @@ void Performance::DidChangeObservers() {
     return;
   }
   const Window& window = *static_cast<Window*>(context);
-  if (PaintTiming* const timing = window.HasDocument()
-                                      ? window.GetDocument().GetPaintTiming()
-                                      : nullptr) {
+  if (!window.HasDocument()) {
+    return;
+  }
+  const Document& document = window.GetDocument();
+  if (PaintTiming* const timing = document.GetPaintTiming()) {
     timing->DidChangeObservers();
+  }
+  if (LayoutShiftTracker* const tracker = document.GetLayoutShiftTracker()) {
+    tracker->DidChangeObservers();
   }
 }
 
@@ -902,6 +923,9 @@ uint64_t Performance::GetDroppedEntriesForTypes(uint32_t types) const {
   }
   if (types & PerformanceEntry::kLargestContentfulPaint) {
     dropped += dropped_largest_contentful_paint_entries_;
+  }
+  if (types & PerformanceEntry::kLayoutShift) {
+    dropped += dropped_layout_shift_entries_;
   }
   return dropped;
 }

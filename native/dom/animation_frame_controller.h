@@ -181,6 +181,11 @@ class AnimationFrameController {
   // Whether the lifecycle of a frame has seen the last change that
   // StyleChangeCount() counts.
   bool HadFrameSinceStyleChange() const;
+  // StyleChangeCount() at the end of the last frame's lifecycle, with what its
+  // own layout changed, or none before the first frame.
+  std::optional<uint64_t> StyleChangeCountAfterFrame() const {
+    return style_change_count_after_frame_;
+  }
   // The same of Chrome, which has frames that nothing here asks for.
   bool HasHadTimeForFrameSinceStyleChange() const;
   // Whether the lifecycle of a frame, here or in Chrome, may have seen
@@ -206,6 +211,9 @@ class AnimationFrameController {
   void NotifyPaintFinished();
   // The same for the document's PaintTiming.
   void MarkPaintTiming();
+  // LocalFrameView::RunPrePaintLifecyclePhase(), after each layout of a frame:
+  // finds what is not where it was.
+  void TrackLayoutShifts();
 
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.
@@ -361,6 +369,7 @@ class AnimationFrameController {
   // StyleChangeCount() where the last frame laid out last, or none before the
   // first frame.
   std::optional<uint64_t> style_change_count_of_frame_;
+  std::optional<uint64_t> style_change_count_after_frame_;
   // When that was.
   base::TimeTicks lifecycle_time_;
   // What HasUnshownChange() goes by: StyleChangeCount() at the last change of

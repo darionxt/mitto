@@ -99,6 +99,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/intersection_observer_controller.h"
+#include "mitto/dom/layout_shift_tracker.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/paint_timing.h"
 #include "mitto/dom/performance.h"
@@ -664,6 +665,17 @@ void AnimationFrameController::MarkPaintTiming() {
   }
 }
 
+void AnimationFrameController::TrackLayoutShifts() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const Window& window = Window::Current();
+  if (LayoutShiftTracker* const tracker =
+          window.HasDocument() ? window.GetDocument().GetLayoutShiftTracker()
+                               : nullptr) {
+    tracker->NotifyPrePaintFinished();
+  }
+}
+
 bool AnimationFrameController::HasHadTimeForFrameSinceStyleChange() const {
   if (HadFrameSinceStyleChange()) {
     return true;
@@ -721,6 +733,12 @@ void AnimationFrameController::UpdateLifecyclePhases(
          controllers) {
       if (controller) {
         controller->UpdateLayoutForResizeObservers();
+      }
+    }
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         controllers) {
+      if (controller) {
+        controller->TrackLayoutShifts();
       }
     }
     for (const base::WeakPtr<AnimationFrameController>& controller :
@@ -803,6 +821,7 @@ void AnimationFrameController::ClearResizeObserverLimit() {
 
 void AnimationFrameController::RunPostLifecycleSteps() {
   lifecycle_end_ = base::TimeTicks::Now();
+  style_change_count_after_frame_ = StyleChangeCount();
   RunInContext(post_lifecycle_steps_);
 }
 

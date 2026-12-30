@@ -19896,6 +19896,8 @@ Files:
   native/layout/layout_quote.h
   native/layout/layout_replaced.cc
   native/layout/layout_replaced.h
+  native/layout/layout_shifts.cc
+  native/layout/layout_shifts.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
   native/layout/layout_text_fragment.cc
@@ -23975,6 +23977,8 @@ Files of mitto:
   native/layout/layout_quote.h
   native/layout/layout_replaced.cc
   native/layout/layout_replaced.h
+  native/layout/layout_shifts.cc
+  native/layout/layout_shifts.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
   native/layout/layout_text_fragment.cc

@@ -377,6 +377,10 @@ BoxStrut LayoutBox::ComputeLogicalScrollbars() const {
   return ComputeScrollbars().ConvertToLogical(Style().GetWritingDirection());
 }
 
+bool LayoutBox::IsFixedToView() const {
+  return IsFixedPositioned() && ContainingBlock() == View();
+}
+
 ScrollableArea& LayoutBox::EnsureScrollableArea() {
   DCHECK(IsScrollContainer());
   if (!scrollable_area_) {
