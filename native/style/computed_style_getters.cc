@@ -350,12 +350,13 @@ bool ComputedStyleGetters::IsFixedTableLayout() const {
 }
 
 bool ComputedStyleGetters::HasBoxDecorationBackground() const {
-  // A visited link's color has the same alpha.
-  return ResolvedColor(BackgroundColor()).Alpha() > 0 || HasBorder() ||
-         EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
+  return HasBackground() || HasBorder() || BorderImageSource() ||
+         BorderShape() || EffectiveAppearance() != AppearanceValue::kNone ||
+         BoxShadow();
 }
 
 bool ComputedStyleGetters::HasBackground() const {
+  // A visited link's color has the same alpha.
   return ResolvedColor(BackgroundColor()).Alpha() > 0 ||
          BackgroundLayers().HasImage();
 }

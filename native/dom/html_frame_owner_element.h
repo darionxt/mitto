@@ -157,6 +157,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // Blink updates the element's style here, and with it the frame's zoom. A
   // Page does so once something asks for that.
   void WillTakeFrameZoom() { is_frame_zoom_outdated_ = true; }
+  // The same where Blink updates the layout tree of the element's document
+  // outside of a frame, which gives the element its box too.
+  void DidUpdateLayoutTreeInBlink();
   // The size of its box's frame, in layout's pixels, or nullopt without a box
   // or before the box is laid out.
   std::optional<gfx::Size> LaidOutFrameSize() const;
@@ -173,8 +176,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   bool PrefersDark() const { return prefers_dark_; }
   // Whether Chrome's element would have a box by now, which media queries in
   // the frame's documents bring up to date first: its last style gives it one,
-  // or the page has drawn a frame since the element got its own or since a
-  // change that may have given it a box.
+  // or the page has drawn a frame, or a document has ended its parse or its
+  // load, since the element got its own or since a change that may have given
+  // it a box.
   bool MayHaveBox() const { return may_have_box_; }
   // The quota of fetchLater() that the element reserves, as its FramePolicy's
   // deferred_fetch_policy holds it, which a navigation that its frame's
@@ -249,6 +253,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   void MayHaveBoxAfterFrame(Window& window);
   // Does so at the next change of the document's styles.
   void AwaitChangeForBox();
+  // Has it count as one now, unless its style says that it has none.
+  void TakeBoxOfBlink();
   // Works out the container policy again, as Blink's UpdateContainerPolicy()
   // does when an attribute that it comes from changes and before each load.
   void UpdateContainerPolicy();

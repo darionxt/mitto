@@ -130,6 +130,12 @@ class HeapValueVector {
     pop_back();
   }
 
+  // Takes out those that `remove` says so of.
+  template <typename Predicate>
+  void EraseIf(Predicate remove) {
+    resize(std::remove_if(begin(), end(), remove) - begin());
+  }
+
   void resize(size_t size) {
     reserve(size);
     while (size_ > size) {

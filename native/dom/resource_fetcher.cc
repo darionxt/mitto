@@ -81,6 +81,7 @@
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource_load_scheduler.h"
 #include "mitto/dom/style_images.h"
@@ -166,10 +167,12 @@ FetchPriority ImagePriority(bool is_visible, FetchPriorityHint hint) {
       ResourceType::kImage, hint, /*render_blocking=*/false);
 }
 
-// Whether `image` would go on with a higher priority in the view.
+// Whether the Session would go on with `image` at a higher priority in the
+// view.
 bool CanRaiseImage(const Resource& image) {
-  return ImagePriority(/*is_visible=*/true, image.PriorityHint()) >
-         image.Priority();
+  return image.Url().SchemeIsHTTPOrHTTPS() &&
+         ImagePriority(/*is_visible=*/true, image.PriorityHint()) >
+             image.Priority();
 }
 
 // ResourceFetcher::DetermineRequestContext() of a resource of `params`: a
@@ -1120,7 +1123,7 @@ void ResourceFetcher::StartLoad(Resource& resource,
   resource.SetPriority(priority, params.priority_hint);
   resource.SetPriorityCallback(base::BindRepeating(
       &ResourceLoader::DidChangePriority, loader->GetWeakPtr()));
-  if (params.type == ResourceType::kImage && params.url.SchemeIsHTTPOrHTTPS()) {
+  if (params.type == ResourceType::kImage) {
     not_loaded_images_.PushBackInPlaceOfGone(&resource);
     if (CanRaiseImage(resource)) {
       document_->RequestLayoutInFrame(LayoutReason::kLoadingImages);
@@ -1435,6 +1438,22 @@ bool ResourceFetcher::NeedsLayoutForImages() const {
         return image && image->IsLoading() && CanRaiseImage(*image) &&
                image->MayShowImage() && MayShowNewPriority(*image);
       });
+}
+
+void ResourceFetcher::DidLoadImage(Resource& image) {
+  if (PaintTiming* const timing =
+          document_ ? document_->GetPaintTiming() : nullptr) {
+    timing->DidLoadImage(image);
+  }
+}
+
+void ResourceFetcher::AddLoadingImagesTo(
+    WeakHeapVector<Resource>& images) const {
+  for (Resource* const image : not_loaded_images_.ToVector()) {
+    if (image && image->IsLoading()) {
+      images.push_back(image);
+    }
+  }
 }
 
 bool ResourceFetcher::DidUpdateImagesInFrame() {

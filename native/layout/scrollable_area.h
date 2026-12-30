@@ -494,6 +494,11 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
 
   gfx::Vector2d MaximumScrollOffset() const;
 
+  // NeedsScrollAndScrollTranslation(): whether the compositor knows of the box.
+  bool HasScrollNode() const;
+  // Whether it does so only until the box has scrolled back.
+  bool HasScrollNodeWhileScrolled() const;
+
  private:
   friend class CompositorScroll;
   friend class ProgrammaticScrollAnimator;
@@ -542,8 +547,6 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   bool CanPropagateScroll() const;
   // The same for one axis, as the compositor's scroll node has it.
   bool CanPropagateScroll(Axis axis) const;
-  // NeedsScrollAndScrollTranslation(): whether the compositor knows of the box.
-  bool HasScrollNode() const;
   ScrollThread GetScrollThread() const;
   // Returns whether there was something to tell of.
   bool EnqueueScrollEventIfNeeded();

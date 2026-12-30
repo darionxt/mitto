@@ -39,9 +39,13 @@ class PageAnimator {
   // document that takes part waits for one, or moves of the mouse do, and the
   // top-level document's rendering has begun.
   void ScheduleAnimationIfNeeded();
-  // ScheduleVisualUpdate(): asks for a frame, as a layout or a scroll may have
-  // brought something else under the mouse, which rests. Blink has one for each
-  // change of what the display shows. One that is being made asks for no other.
+  // The same for a change that the display is to show, and for who waits to
+  // hear of that. A frame that is being made shows it as well, and asks for no
+  // other.
+  void ScheduleVisualUpdate();
+  // ScheduleVisualUpdate(), as a layout or a scroll may have brought something
+  // else under the mouse, which rests. Blink has one for each change of what
+  // the display shows.
   void ScheduleHoverUpdate();
 
   // Blink has a frame for each change of what the display shows, and a Page

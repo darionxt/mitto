@@ -57,9 +57,11 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -305,6 +307,7 @@ Node::InsertionNotificationRequest HTMLPlugInElement::InsertedInto(
 void HTMLPlugInElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFrameOwnerElement::Trace(visitor);
   visitor->Trace(image_loader_);
+  visitor->Trace(former_document_);
 }
 
 void HTMLPlugInElement::DidMoveToNewDocument(Document& old_document) {
@@ -371,6 +374,13 @@ void HTMLPlugInElement::AttachLayoutTree() {
   // load event back.
   if (!had_layout_object && IsImageType()) {
     UpdateImageLoader(/*ignore_previous_error=*/false);
+    // Chrome lays out the box after that, which raises an image in the
+    // viewport. Here a frame may have laid it out already.
+    Document& document = GetDocument();
+    if (const LayoutView* const view = document.GetLayoutView();
+        view && !view->NeedsLayout()) {
+      document.Fetcher().UpdateImagePriorities();
+    }
   }
   has_layout_object_ = true;
   if (UsesFallbackContent()) {
@@ -383,6 +393,8 @@ void HTMLPlugInElement::AttachLayoutTree() {
     plugin_is_available_ = true;
   }
   PluginUpdates& updates = GetDocument().GetPluginUpdates();
+  former_document_ = nullptr;
+  DidGetEmbeddedObject();
   if (ContentFrame() && !dispose_view_) {
     // The frame that the element kept, which loads nothing again.
     has_embedded_view_ = true;
@@ -399,6 +411,21 @@ void HTMLPlugInElement::AttachLayoutTree() {
     updates.ScheduleLayout(*this);
   }
   dispose_view_ = false;
+}
+
+void HTMLPlugInElement::DidGetEmbeddedObject() {
+  if (!dispose_view_) {
+    return;
+  }
+  const Window* const window = ContentWindow();
+  former_document_ =
+      window && window->HasDocument() ? &window->GetDocument() : nullptr;
+}
+
+bool HTMLPlugInElement::HasFrameViewInBox() const {
+  const Window* const window = ContentWindow();
+  return window && window->HasDocument() &&
+         &window->GetDocument() != former_document_.Get();
 }
 
 void HTMLPlugInElement::DetachLayoutTree() {

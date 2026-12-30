@@ -89,6 +89,18 @@ bool FontFallbackList::ShouldSkipDrawing() const {
          });
 }
 
+uint32_t FontFallbackList::FrameWithoutWait(uint32_t frame) const {
+  DCHECK(IsValid());
+  // Until none of them moves it on.
+  for (uint32_t last = 0; last != frame;) {
+    last = frame;
+    for (const auto& font : fonts_) {
+      frame = font->FrameWithoutWait(frame);
+    }
+  }
+  return frame;
+}
+
 const SimpleFontData& FontFallbackList::PrimaryFontWithSpace() {
   if (!primary_font_with_space_) {
     primary_font_with_space_ = &DeterminePrimarySimpleFontData(kSpace);

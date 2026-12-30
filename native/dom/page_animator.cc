@@ -99,6 +99,12 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
       &PageAnimator::ServiceScriptedAnimations, weak_factory_.GetWeakPtr()));
 }
 
+void PageAnimator::ScheduleVisualUpdate() {
+  if (!servicing_animations_) {
+    ScheduleAnimationIfNeeded();
+  }
+}
+
 void PageAnimator::AssumeChangesShown() {
   if (frame_requested_) {
     return;
@@ -269,6 +275,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
     if (controller) {
       controller->NotifyPaintFinished();
       needs_commit |= controller->TakeUnshownChange();
+      controller->MarkPaintTiming();
     }
   }
   // LocalFrameView::RunPostLifecycleSteps(), with the intersection observers of
@@ -296,6 +303,15 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   if (weak_this) {
     servicing_animations_ = false;
     top_->GetFrameWidget().DidFinishFrame(frame_time, needs_commit);
+    // What changed after the last layout of this frame, or in a document that
+    // came later, waits for another one.
+    if (std::ranges::any_of(
+            UnthrottledControllers(*top_),
+            [](const base::WeakPtr<AnimationFrameController>& controller) {
+              return controller && controller->HasLayoutUpdates();
+            })) {
+      ScheduleAnimationIfNeeded();
+    }
   }
 }
 

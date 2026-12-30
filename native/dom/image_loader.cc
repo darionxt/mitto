@@ -42,6 +42,7 @@
 #include "mitto/dom/data_images.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
@@ -52,8 +53,10 @@
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_video_element.h"
 #include "mitto/dom/lazy_load_media_observer.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_image_element.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
@@ -259,6 +262,7 @@ void ImageLoader::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element_);
   visitor->Trace(image_content_);
   visitor->Trace(image_content_for_image_document_);
+  visitor->Trace(first_painted_image_);
   visitor->Trace(decode_requests_);
 }
 
@@ -675,6 +679,9 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
 void ImageLoader::UpdateImageState(Resource* new_image_content) {
   image_content_ = new_image_content;
   image_complete_ = !new_image_content;
+  if (!new_image_content) {
+    first_painted_image_ = nullptr;
+  }
   if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
     if (!new_image_content) {
       LazyLoadMediaObserver::StopMonitoring(*element_);
@@ -715,9 +722,51 @@ ImageVisibility ImageLoader::GetImageVisibility() const {
 }
 
 void ImageLoader::OnAttachLayoutTree() {
+  if (std::exchange(awaits_box_, false)) {
+    time_of_first_paint_ = base::TimeTicks::Now();
+  }
   LayoutImageResource* const image_resource = GetLayoutImageResource();
   if (image_resource && !image_resource->HasImage()) {
     image_resource->SetImageResource(image_content_.Get());
+  }
+}
+
+// static
+const ImageLoader* ImageLoader::Of(const Element& element) {
+  if (element.HasHTMLTagName(u"img")) {
+    return static_cast<const HTMLImageElement&>(element).GetImageLoader();
+  }
+  if (element.HasHTMLTagName(u"input")) {
+    return static_cast<const HTMLInputElement&>(element).GetImageLoader();
+  }
+  if (element.HasHTMLTagName(u"video")) {
+    return static_cast<const HTMLVideoElement&>(element).GetImageLoader();
+  }
+  return IsSVGElementNamed(&element, u"image")
+             ? static_cast<const SVGImageElement&>(element).GetImageLoader()
+             : nullptr;
+}
+
+void ImageLoader::DidInsertElement() {
+  first_painted_image_ = nullptr;
+  awaits_box_ = false;
+  insertion_ = StyleChangeTask::Current();
+  // One that is still to come says so itself.
+  if (image_content_ && image_complete_) {
+    NoteFirstPaint();
+  }
+}
+
+void ImageLoader::NoteFirstPaint() {
+  PaintTiming* const timing = element_->IsConnected()
+                                  ? element_->GetDocument().GetPaintTiming()
+                                  : nullptr;
+  if (timing) {
+    first_painted_image_ = image_content_.Get();
+    frame_of_first_paint_ = timing->DidInsertContent();
+    time_of_first_paint_ = base::TimeTicks::Now();
+    awaits_box_ = !element_->GetLayoutObject() &&
+                  !timing->MayHaveLeftOutFrameSince(insertion_);
   }
 }
 
@@ -801,6 +850,11 @@ void ImageLoader::NotifyFinished(Resource& resource) {
     return;
   }
   image_complete_ = true;
+  // An image that the document had already shows in its place from now on,
+  // unless it has shown there all along, as after `img.src = img.src`.
+  if (first_painted_image_ != &resource) {
+    NoteFirstPaint();
+  }
   UpdateLayoutObject();
   DispatchDecodeRequestsIfComplete();
   if (resource.ErrorOccurred()) {

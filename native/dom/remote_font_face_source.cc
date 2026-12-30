@@ -35,10 +35,10 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/css_font_face.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/paint_timing.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
-#include "mitto/fonts/custom_font_data.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_selector.h"
 #include "mitto/page_messages.h"
@@ -54,7 +54,10 @@ class RemoteFontFaceSource::LoadingFontData final
     : public fonts::CustomFontData {
  public:
   explicit LoadingFontData(RemoteFontFaceSource& source)
-      : source_(&source), is_loading_(source.IsLoading()) {}
+      : source_(&source),
+        is_visible_(source.period_ != DisplayPeriod::kBlock),
+        frames_of_wait_(source.frames_of_wait_),
+        is_loading_(source.IsLoading()) {}
 
   // fonts::CustomFontData:
   void BeginLoadIfNeeded() const override {
@@ -65,15 +68,41 @@ class RemoteFontFaceSource::LoadingFontData final
   }
   bool IsLoading() const override { return is_loading_; }
   bool IsLoadingFallback() const override { return true; }
+  bool ShouldSkipDrawing() const override {
+    return !is_visible_ && is_loading_;
+  }
   bool IsPendingDataUrl() const override {
     return source_ && source_->IsPendingDataUrl();
+  }
+  fonts::FramesOfWait GetFramesOfWait() const override {
+    return frames_of_wait_;
   }
 
  private:
   ~LoadingFontData() override = default;
 
   const cppgc::WeakPersistent<RemoteFontFaceSource> source_;
+  const bool is_visible_;
+  const fonts::FramesOfWait frames_of_wait_;
   mutable bool is_loading_;
+};
+
+// Of a font that has come.
+class RemoteFontFaceSource::LoadedFontData final
+    : public fonts::CustomFontData {
+ public:
+  explicit LoadedFontData(const fonts::FramesOfWait& frames_of_wait)
+      : frames_of_wait_(frames_of_wait) {}
+
+  // fonts::CustomFontData:
+  fonts::FramesOfWait GetFramesOfWait() const override {
+    return frames_of_wait_;
+  }
+
+ private:
+  ~LoadedFontData() override = default;
+
+  const fonts::FramesOfWait frames_of_wait_;
 };
 
 RemoteFontFaceSource::RemoteFontFaceSource(Document& document,
@@ -130,6 +159,7 @@ void RemoteFontFaceSource::BeginLoadIfNeeded() {
   resource_->StartLoadIfNeeded(/*load_blocking=*/true);
   // A link preload may have begun the load without them.
   resource_->StartLoadLimitTimersIfNecessary(*window);
+  NoteBeginOfWait();
   font_face_->DidBeginLoad();
 }
 
@@ -187,6 +217,10 @@ void RemoteFontFaceSource::NotifyFinished(Resource& resource) {
     }
   }
 
+  if (font_ && period_ == DisplayPeriod::kBlock) {
+    NoteEndOfWait();
+  }
+
   resource_ = nullptr;
   resource.RemoveClient(this);
   ClearTable();
@@ -219,6 +253,44 @@ void RemoteFontFaceSource::FontLoadLongLimitExceeded(Resource& resource) {
   }
   phase_ = Phase::kLongLimitExceeded;
   UpdatePeriod();
+}
+
+void RemoteFontFaceSource::UpdatePeriod() {
+  const DisplayPeriod last_period = std::exchange(period_, ComputePeriod());
+  // The font that stands in is not to be seen while this one loads in its block
+  // period.
+  if (!IsLoading() || last_period == period_ ||
+      (last_period != DisplayPeriod::kBlock &&
+       period_ != DisplayPeriod::kBlock)) {
+    return;
+  }
+  if (period_ == DisplayPeriod::kBlock) {
+    NoteBeginOfWait();
+  } else {
+    NoteEndOfWait();
+  }
+  ClearTable();
+  if (font_face_->FallbackVisibilityChanged(*this)) {
+    if (StyleEngine* const engine = document_->GetStyleEngine()) {
+      engine->FontsNeedUpdate(
+          fonts::FontInvalidationReason::kGeneralInvalidation);
+    }
+  }
+}
+
+void RemoteFontFaceSource::NoteBeginOfWait() {
+  if (!frames_of_wait_.begin && IsLoading() &&
+      period_ == DisplayPeriod::kBlock) {
+    const PaintTiming* const timing = document_->GetPaintTiming();
+    frames_of_wait_.begin =
+        timing ? timing->NextFrame() : PaintTiming::kFirstFrame;
+  }
+}
+
+void RemoteFontFaceSource::NoteEndOfWait() {
+  if (PaintTiming* const timing = document_->GetPaintTiming()) {
+    frames_of_wait_.end = timing->DidEndWaitForFont();
+  }
 }
 
 RemoteFontFaceSource::DisplayPeriod RemoteFontFaceSource::ComputePeriod()
@@ -261,11 +333,13 @@ scoped_refptr<const fonts::SimpleFontData> RemoteFontFaceSource::CreateFontData(
       return nullptr;
     }
     has_fallback_ = true;
+    NoteBeginOfWait();
     return engine->GetFontCache().GetLoadingFallbackFontData(
         description, base::MakeRefCounted<LoadingFontData>(*this));
   }
-  return font_->GetFontData(description, capabilities,
-                            base::MakeRefCounted<fonts::CustomFontData>());
+  return font_->GetFontData(
+      description, capabilities,
+      base::MakeRefCounted<LoadedFontData>(frames_of_wait_));
 }
 
 }  // namespace mitto

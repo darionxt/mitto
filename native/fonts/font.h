@@ -27,6 +27,8 @@
 #ifndef MITTO_FONTS_FONT_H_
 #define MITTO_FONTS_FONT_H_
 
+#include <stdint.h>
+
 #include <memory>
 #include <string_view>
 
@@ -66,6 +68,8 @@ class Font {
   bool HasValidFallbackList() const;
   // Whether a text in it is not painted, as a face is still to come.
   bool ShouldSkipDrawing() const;
+  // FontFallbackList::FrameWithoutWait().
+  uint32_t FrameWithoutWait(uint32_t frame) const;
 
   // The font whose metrics lines and the font's units go by, those that `ch`
   // and `ic` go by, and the one whose space the width of a tab goes by. Looking

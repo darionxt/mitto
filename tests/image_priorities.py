@@ -33,16 +33,20 @@ class Case:
     """A page that has three frames, runs `script`, the body of an async function, and has three more.
 
     A script inserts `markup`, so that the preload scanner does not see it, unless `is_scanned`: then the markup is the
-    page's own, behind a script that holds the parser back. `head` ends the page's head.
+    page's own, behind a script that holds the parser back. `head` ends the page's head. One that `lays_out` has its
+    body laid out as soon as the markup is in it.
     """
 
     markup: str
     script: str = ""
     head: str = ""
     is_scanned: bool = False
+    lays_out: bool = False
 
     def page(self) -> str:
         end = f"(async () => {{ await frames(3); {self.script} await frames(3); finish(null); }})();"
+        if self.lays_out:
+            end = f"document.body.offsetHeight; {end}"
         if self.is_scanned:
             body = f"<script src={BLOCKING_SCRIPT}></script>{self.markup}<script>{end}</script>"
         else:
@@ -126,6 +130,11 @@ CASES: dict[str, Case] = {
     "poster": Case("<video class='in box' poster=seen></video>"),
     "object": Case("<object class='in box' type=image/png data=seen></object>"),
     "embed": Case("<embed class='in box' type=image/png src=seen>"),
+    # Only an object or an embed starts its image before that layout, which raises it.
+    "img_laid_out_at_once": Case(_IN, lays_out=True),
+    "input_laid_out_at_once": Case("<input type=image class='in box' src=seen>", lays_out=True),
+    "object_laid_out_at_once": Case("<object class='in box' type=image/png data=seen></object>", lays_out=True),
+    "embed_laid_out_at_once": Case("<embed class='in box' type=image/png src=seen>", lays_out=True),
     "preload_unused": Case(_PRELOAD),
     "preload_then_img": Case(_PRELOAD, f"document.body.insertAdjacentHTML('beforeend', `{_IN}`);"),
     "preload_then_background": Case(

@@ -111,6 +111,14 @@ std::u16string_view PerformanceEntry::TypeName() const {
   return u"";
 }
 
+double PerformanceEntry::PaintTime() const {
+  return paint_timing_info_ ? paint_timing_info_->paint_time : 0;
+}
+
+std::optional<double> PerformanceEntry::PresentationTime() const {
+  return paint_timing_info_ ? paint_timing_info_->presentation_time : 0;
+}
+
 v8::Local<v8::Object> PerformanceEntry::ToJSONForBinding() const {
   V8ObjectBuilder builder(v8::Isolate::GetCurrent());
   BuildJSONValue(builder);
@@ -123,6 +131,11 @@ void PerformanceEntry::BuildJSONValue(V8ObjectBuilder& builder) const {
   builder.AddNumber("startTime", StartTime());
   builder.AddNumber("duration", Duration());
   builder.AddNumber("navigationId", static_cast<double>(NavigationId()));
+  if (paint_timing_info_) {
+    builder.AddNumber("paintTime", paint_timing_info_->paint_time);
+    builder.AddNumber("presentationTime",
+                      paint_timing_info_->presentation_time);
+  }
 }
 
 // static

@@ -123,11 +123,14 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/scrollbars.h"
 #include "mitto/layout/svg/layout_svg_foreign_object.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/fill_layers.h"
 #include "mitto/style/nine_piece_image.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -177,15 +180,15 @@ bool NeedsIsolationNodes(const LayoutObject& object) {
                                object.ShouldApplyLayoutContainment()));
 }
 
-// EffectPaintPropertyNode::NeedsPixelMovingFilterClipExpander(), of the node
-// that a box has if NeedsFilter() is true of it.
-bool MovesPixelsByFilter(const LayoutObject& object) {
-  if (object.IsSVGChild() ? object.IsText() : !HasLayer(object)) {
-    return false;
-  }
-  const ComputedStyle& style = object.Style();
-  return HasReflection(object) ||
-         HasFilterEffectThatMovesPixels(object, style.Filter());
+// NeedsPaintOffsetTranslation(), of a box that starts a space only while it has
+// scrolled, as a user cannot scroll it.
+bool StartsSpaceWhileScrolled(const LayoutBox& box) {
+  const ScrollableArea* const area = box.GetScrollableArea();
+  const Scrollbars* const scrollbars = box.GetScrollbars();
+  return area && area->HasScrollNodeWhileScrolled() &&
+         box.Style().Resize() == EResize::kNone &&
+         !(scrollbars &&
+           (scrollbars->HasHorizontal() || scrollbars->HasVertical()));
 }
 
 // FragmentPaintPropertyTreeBuilder::CanPropagateSubpixelAccumulation(): what of
@@ -305,6 +308,16 @@ const LayoutBox* OwnerLayoutBox(const LayoutView& view) {
   return owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
 }
 
+bool MovesPixelsByFilter(const LayoutObject& object) {
+  // NeedsFilter().
+  if (object.IsSVGChild() ? object.IsText() : !HasLayer(object)) {
+    return false;
+  }
+  const ComputedStyle& style = object.Style();
+  return HasReflection(object) ||
+         HasFilterEffectThatMovesPixels(object, style.Filter());
+}
+
 PaintProperties::PaintProperties() {
   TransformNode& root = transforms_.emplace_back();
   root.plane_root = &root;
@@ -388,6 +401,17 @@ bool PaintProperties::MapVisualRect(State local,
     filter_clip = NearestFilterClip(local.clip);
   }
   return LocalToAncestorVisualRect(local, ancestor, rect, visual_rect_flags);
+}
+
+gfx::RectF PaintProperties::VisualRectIn(const LayoutView& view,
+                                         const LayoutObject& object,
+                                         gfx::RectF rect,
+                                         InkOverflow& ink_overflow) {
+  // The first may move what the second looks up.
+  const State local = LocalBorderBox(object);
+  const State ancestor = LocalBorderBox(view);
+  return MapVisualRect(local, ancestor, rect, {}, &ink_overflow) ? rect
+                                                                 : gfx::RectF();
 }
 
 std::optional<PhysicalRect> PaintProperties::ClipRectInContainer(
@@ -486,6 +510,20 @@ gfx::Transform PaintProperties::ReplacedContentTransform(
       .ToTransform();
 }
 
+gfx::RectF PaintProperties::MapRect(const TransformNode& source,
+                                    const TransformNode& destination,
+                                    const gfx::RectF& rect) const {
+  const std::optional<gfx::Transform> projection =
+      SourceToDestinationProjection(source, destination);
+  return projection ? projection->MapRect(rect) : rect;
+}
+
+std::optional<gfx::RectF> PaintProperties::ClipRectBelow(
+    const State& local,
+    const State& ancestor) const {
+  return LocalToAncestorClipRect(local.clip, ancestor, {});
+}
+
 const PaintProperties::Box& PaintProperties::BoxOf(const LayoutObject& object) {
   if (const auto it = boxes_.find(&object); it != boxes_.end()) {
     return it->second;
@@ -551,7 +589,9 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   // UpdateStickyTranslation() and UpdateAnchorPositionScrollTranslation(). The
   // last does not round, and is no part of the paint offset. It has its space
   // before anything has scrolled too. Blink also starts a space for a scroller
-  // and others, whose offset goes on as a whole, so that it changes nothing.
+  // and others, whose offset goes on as a whole, so that it changes nothing but
+  // the paint offsets. Those are asked for on their own to tell when a box is
+  // painted anew, and so with the spaces that come and go as something scrolls.
   // That of an outermost svg must not get into the units of its viewBox.
   const PhysicalOffset sticky_offset = StickyPositionOffset(object);
   const PhysicalOffset anchor_offset = AnchorPositionScrollOffset(object);
@@ -560,7 +600,8 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   const bool prevents_accumulation = PreventsSubpixelAccumulation(object);
   if (object.IsLayoutView() || IsA<LayoutSVGRoot>(object) || layer_transform ||
       isolates || prevents_accumulation ||
-      NeedsAnchorPositionScrollAdjustment(object)) {
+      NeedsAnchorPositionScrollAdjustment(object) ||
+      (!makes_clips_ && box && StartsSpaceWhileScrolled(*box))) {
     gfx::Vector2d translation = ToRoundedVector2d(current.paint_offset);
     current.paint_offset -= PhysicalOffset(translation);
     // Don't propagate subpixel accumulation through paint isolation.

@@ -78,6 +78,9 @@ class FontFallbackList : public base::LinkNode<FontFallbackList> {
   bool HasLoadingFallback() const { return has_loading_fallback_; }
   // Whether a face that is still to come leaves the text unpainted for now.
   bool ShouldSkipDrawing() const;
+  // The number of the first frame from `frame` on that could paint text of
+  // these fonts, as the page waited for none of them.
+  uint32_t FrameWithoutWait(uint32_t frame) const;
   bool HasCustomFont() const { return has_custom_font_; }
 
   bool IsValid() const { return !is_invalid_; }

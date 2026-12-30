@@ -332,11 +332,12 @@ def _html(markup: str, *headers: tuple[str, str]) -> Callable[[], _Route]:
     return lambda: (200, [("Content-Type", "text/html; charset=utf-8"), *headers], markup.encode())
 
 
-# What the navigation and the requests of the page below give, after its load and five fetches: of each entry, what
+# What the navigation and the requests of the page below give, after its first paint and five fetches: of each entry, what
 # says nothing of the run, which of its times are 0, and whether the others are in order.
 _NAVIGATION_CASE = """
 (async (OTHER) => {
   await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => new PerformanceObserver(r).observe({ type: 'paint', buffered: true }));
   const read = (u, o) => fetch(u, o).then((r) => r.text()).catch((e) => `failed ${e.name}`);
   await read('/data.json');
   await read('/redirect');
@@ -621,7 +622,7 @@ def test_the_timeline_holds_the_navigation_and_the_page_s_requests_as_chrome_s(
             _resource("<x>/z.json", "fetch", content_type="application/json", hidden=True),
             _resource("<o>/missing", "fetch", status=404, content_type="text/plain", sizes=(2, 2)),
         ],
-        "types": ["navigation", "visibility-state", *["resource"] * 7],
+        "types": ["navigation", "visibility-state", *["resource"] * 2, *["paint"] * 2, *["resource"] * 5],
         "longtask": 0,
     }
     assert console == ["Deprecated API for given entry type."]

@@ -1159,6 +1159,12 @@ bool ScrollableArea::HasScrollNode() const {
          !CanPropagateScroll();
 }
 
+bool ScrollableArea::HasScrollNodeWhileScrolled() const {
+  return !scroll_offset_.IsZero() && !ScrollsOverflow() &&
+         ScrollOffsetToPosition(ScrollOffset()).IsOrigin() &&
+         CanPropagateScroll();
+}
+
 ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
   const ComputedStyle& style = box_->Style();
   // UserInputScrollable(), and then GetMainThreadRepaintReasonsForScroll().

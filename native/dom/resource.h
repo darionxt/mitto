@@ -26,6 +26,7 @@
 // Copyright 2024 The Chromium Authors
 // Copyright 2018 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -64,6 +65,7 @@
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_response.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/image_resource_content.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/script_resource.cc
@@ -273,6 +275,11 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // An image's header, once it has loaded without a decode error.
   const std::optional<ImageHeader>& Image() const { return image_; }
   bool HasImage() const { return image_.has_value(); }
+  // ImageResourceContent::ContentSizeForEntropy(): how long the image's body
+  // is, by its response or else as it came.
+  uint64_t ContentSizeForEntropy() const;
+  // When its load ended, or null.
+  base::TimeTicks LoadEnd() const { return load_end_; }
 
   // The integrity metadata it was requested with, which a request with
   // other metadata does not reuse it for.
@@ -462,6 +469,9 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool image_in_parts_ = false;
   std::string body_;
   std::optional<ImageHeader> image_;
+  // How long the body was that an image does not keep.
+  size_t image_size_ = 0;
+  base::TimeTicks load_end_;
   scoped_refptr<const fonts::FontCustomPlatformData> font_;
   std::string ots_parsing_message_;
   cppgc::Member<Document> svg_document_;

@@ -509,7 +509,10 @@ def _heap_size_limit(memory_gib: int) -> int:
 def test_a_document_s_load_times_follow_its_loading(server: _PageServer) -> None:
     with mitto.Session() as session, _open_page(session, server.url()) as page:
         result = page.evaluate(
-            """(() => {
+            """(async () => {
+              const painted = await new Promise((resolve) => new PerformanceObserver((list) => {
+                resolve(list.getEntriesByName("first-paint")[0].startTime);
+              }).observe({ type: "paint", buffered: true }));
               const t = chrome.loadTimes();
               const csi = chrome.csi();
               return {
@@ -520,7 +523,8 @@ def test_a_document_s_load_times_follow_its_loading(server: _PageServer) -> None
                   (s) => Math.abs(Math.round(s * 1000) - s * 1000) < 1e-3),
                 csi: [csi.startE === t.requestTime * 1000, csi.onloadT === t.finishDocumentLoadTime * 1000,
                       csi.pageT > 0, csi.tran],
-                paint: t.firstPaintTime,
+                paint: painted - (t.firstPaintTime - t.requestTime) * 1000,
+                paint_after_load: t.firstPaintAfterLoadTime,
                 connection: [t.wasFetchedViaSpdy, t.wasNpnNegotiated, t.npnNegotiatedProtocol, t.connectionInfo],
               };
             })()"""
@@ -532,12 +536,13 @@ def test_a_document_s_load_times_follow_its_loading(server: _PageServer) -> None
     # their doubles lose about 0.0002 ms at this size.
     origin = result.pop("origin")
     assert -0.1 - 1e-3 <= origin <= 1.0 + 1e-3
+    # Each is cut to whole milliseconds, and the entry has the next multiple of 4 ms.
+    assert -1.0 - 1e-3 <= result.pop("paint") <= 5.0 + 1e-3
     assert result == {
         "order": True,
         "milliseconds": True,
         "csi": [True, True, True, 15],
-        # The Runtime paints nothing.
-        "paint": 0,
+        "paint_after_load": 0,
         # Chrome's for a page over HTTP/1.1 with no TLS.
         "connection": [False, False, "unknown", "http/1.1"],
     }

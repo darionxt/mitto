@@ -54,6 +54,10 @@ class FontData : public base::RefCounted<FontData> {
   // loaded.
   virtual bool IsLoadingFallback() const = 0;
   virtual bool ShouldSkipDrawing() const = 0;
+  // The number of the first frame from `frame` on in which the page no longer
+  // waited for the font. Several faces are asked one after another, so that the
+  // page may have waited in it for one of the first ones again.
+  virtual uint32_t FrameWithoutWait(uint32_t frame) const = 0;
 
   // This, if it is the page's faces for a family, and else null.
   virtual const SegmentedFontData* AsSegmented() const;

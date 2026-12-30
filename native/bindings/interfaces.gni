@@ -2310,6 +2310,10 @@ mitto_bindings_interfaces = [
     missing = [ "iterationComposite" ]
   },
   {
+    name = "LargestContentfulPaint"
+    file = "largest_contentful_paint"
+  },
+  {
     name = "Location"
     file = "location"
     made_by_known_gaps = true
@@ -2661,8 +2665,8 @@ mitto_bindings_interfaces = [
     ]
   },
   {
-    # Its descendants without a class, such as PerformancePaintTiming, are
-    # entries that never come to a Page.
+    # Its descendants without a class, such as LayoutShift, are entries that
+    # never come to a Page.
     name = "PerformanceEntry"
     file = "performance_entry"
     made_by_known_gaps = true
@@ -2674,6 +2678,10 @@ mitto_bindings_interfaces = [
       "navigationId",
       "toJSON",
     ]
+  },
+  {
+    name = "PerformanceElementTiming"
+    file = "performance_element_timing"
   },
   {
     name = "PerformanceEventTiming"
@@ -2706,6 +2714,10 @@ mitto_bindings_interfaces = [
   {
     name = "PerformanceObserverEntryList"
     file = "performance_observer_entry_list"
+  },
+  {
+    name = "PerformancePaintTiming"
+    file = "performance_paint_timing"
   },
   {
     name = "PerformanceResourceTiming"

@@ -763,22 +763,35 @@ void HTMLFrameOwnerElement::AwaitChangeForBox() {
 void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
   window.RequestPostLifecycleSteps(base::BindOnce(
       [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
-        if (!element || !element->IsConnected() || !element->content_frame_) {
-          return;
+        if (element) {
+          element->TakeBoxOfBlink();
         }
-        // Nothing has gone by a style that was never asked for.
-        if (element->LastComputedStyle()) {
-          element->GetDocument().UpdateStyleAndLayoutTreeForElement(*element);
-          if (element->LastComputedStyle()->IsEnsuredInDisplayNone()) {
-            element->AwaitChangeForBox();
-            return;
-          }
-        } else {
-          element->WillTakeFrameZoom();
-        }
-        element->may_have_box_ = true;
       },
       cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
+}
+
+void HTMLFrameOwnerElement::DidUpdateLayoutTreeInBlink() {
+  WillTakeFrameZoom();
+  if (!may_have_box_ && !awaits_change_for_box_) {
+    TakeBoxOfBlink();
+  }
+}
+
+void HTMLFrameOwnerElement::TakeBoxOfBlink() {
+  if (!IsConnected() || !content_frame_) {
+    return;
+  }
+  // Nothing has gone by a style that was never asked for.
+  if (LastComputedStyle()) {
+    GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+    if (LastComputedStyle()->IsEnsuredInDisplayNone()) {
+      AwaitChangeForBox();
+      return;
+    }
+  } else {
+    WillTakeFrameZoom();
+  }
+  may_have_box_ = true;
 }
 
 void HTMLFrameOwnerElement::CancelPendingLazyLoad() {

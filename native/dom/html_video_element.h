@@ -71,6 +71,8 @@ class HTMLVideoElement final : public HTMLMediaElement {
   // HTMLMediaElement::SourceWasAdded(): a `source` has come into it, or with
   // it into the document.
   void SourceWasAdded();
+  // The poster's, or null without one.
+  const ImageLoader* GetImageLoader() const { return image_loader_.Get(); }
   // One that waits has come near the viewport, or is lazy no longer.
   void LoadDeferredMediaIfNeeded();
 

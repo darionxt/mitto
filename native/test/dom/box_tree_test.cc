@@ -1337,6 +1337,65 @@ TEST(BoxTreeTest, SizesOfContainerWithSameResults) {
   EXPECT_EQ(document.Place(u"e", 80), "80x8@0,0");
 }
 
+// A box that cannot contain its size has none for what is in it, once something
+// there needs a new style, or layout comes to a table or a part of one.
+TEST(BoxTreeTest, SizeOfContainerThatCannotContainIt) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>#e { top: 3px }"
+      u"@container (width > 100px) { #e { top: 1px } }"
+      u"@container (width <= 100px) { #e { top: 2px } }"
+      u".inside #e { left: 1px } .beside #o { left: 1px }</style>"
+      u"<section id=r><div id=o style='width: 200px'>"
+      u"<div id=c style='container-type: inline-size'><p><b id=e></b></p></div>"
+      u"</div></section>");
+  const auto expect = [&](std::string_view before, std::string_view after) {
+    document.Update();
+    EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), before), before);
+    document.Place(u"o");
+    EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), after), after);
+  };
+  constexpr std::u16string_view kContainer = u"container-type: inline-size; ";
+  for (const std::u16string_view display :
+       {u"inline", u"table", u"table-cell", u"table-row"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(display));
+    const std::u16string style =
+        base::StrCat({kContainer, u"display: ", display});
+    const std::string_view kept =
+        display == u"inline" ? "top: 1px" : "top: 3px";
+    const auto start = [&] {
+      document.SetStyle(u"c", kContainer);
+      document.Place(u"o");
+      expect("top: 1px", "top: 1px");
+    };
+    start();
+    document.SetStyle(u"c", style);
+    expect("top: 1px", kept);
+    document.SetStyle(u"e", u"left: 1px");
+    expect(kept, kept);
+
+    start();
+    document.SetStyle(u"c", style);
+    document.SetStyle(u"e", u"");
+    expect("top: 3px", "top: 3px");
+
+    start();
+    document.SetStyle(u"c", base::StrCat({style, u"; color: red"}));
+    expect("top: 3px", "top: 3px");
+
+    // A class around the container, for a rule about what is in it or not.
+    start();
+    document.SetStyle(u"c", style);
+    document.SetClass(u"r", u"inside");
+    expect("top: 3px", "top: 3px");
+    document.SetClass(u"r", u"");
+    start();
+    document.SetStyle(u"c", style);
+    document.SetClass(u"r", u"beside");
+    expect("top: 1px", kept);
+    document.SetClass(u"r", u"");
+  }
+}
+
 // What `content-visibility` hides has no boxes, but a container in it keeps its
 // size while it could have a box.
 TEST(BoxTreeTest, SizeOfContainerInHiddenContent) {
