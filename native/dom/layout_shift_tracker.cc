@@ -144,20 +144,18 @@ void LayoutShiftTracker::DidAttachMovedBox(const Node& node) {
   if (found == moved_node_indexes_.end()) {
     return;
   }
-  MovedNode& moved = moved_nodes_[found->second];
+  const MovedNode& moved = moved_nodes_[found->second];
   if (moved.node.Get() == &node) {
     shifts_.SetGeometry(*node.GetLayoutObject(), moved.geometry);
-    moved.node = nullptr;
   }
   moved_node_indexes_.erase(found);
 }
 
 void LayoutShiftTracker::WillRemoveMovedNodes(const Node& node) {
-  for (MovedNode& moved : moved_nodes_) {
-    if (moved.node && node.IsShadowIncludingInclusiveAncestorOf(*moved.node)) {
-      moved.node = nullptr;
-    }
-  }
+  std::erase_if(moved_node_indexes_, [this, &node](const auto& entry) {
+    const Node* const moved = moved_nodes_[entry.second].node.Get();
+    return !moved || node.IsShadowIncludingInclusiveAncestorOf(*moved);
+  });
 }
 
 void LayoutShiftTracker::NotifyPrePaintFinished() {

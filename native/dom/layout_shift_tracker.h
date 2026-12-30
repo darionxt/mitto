@@ -134,8 +134,8 @@ class LayoutShiftTracker final
   bool is_asked_ = false;
   bool needs_look_ = false;
   LayoutShifts shifts_;
-  // Since the last look, and where each node is in that list. One that has its
-  // next box, or left the document, is null there.
+  // Since the last look, and where in that list each node is that has neither
+  // got its next box nor left the document.
   HeapValueVector<MovedNode> moved_nodes_;
   std::unordered_map<const void*, size_t> moved_node_indexes_;
 
