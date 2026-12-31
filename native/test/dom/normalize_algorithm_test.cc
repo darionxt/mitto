@@ -6,6 +6,7 @@
 #include "mitto/dom/normalize_algorithm.h"
 
 #include <stdint.h>
+#include <stdio.h>
 
 #include <optional>
 #include <string>
@@ -164,12 +165,6 @@ TEST(NormalizeAlgorithmTest, RefusesWithBlinksMessages) {
        "publicExponent: new Uint8Array(new ArrayBuffer(3, {maxByteLength: "
        "4}))}",
        "TypeError: The provided Uint8Array value must not be resizable."},
-      // One byte more than Blink takes. Nothing touches its memory.
-      {kWebCryptoOperationGenerateKey,
-       "{name: 'RSA-PSS', modulusLength: 1024, "
-       "publicExponent: new Uint8Array(2 ** 31 - 2 ** 21 + 1)}",
-       "RangeError: The ArrayBuffer/ArrayBufferView size exceeds the "
-       "supported range."},
       {kWebCryptoOperationGenerateKey,
        "{name: 'RSA-OAEP', modulusLength: 1024, "
        "publicExponent: new Uint8Array([1, 0, 1])}",
@@ -232,6 +227,31 @@ TEST(NormalizeAlgorithmTest, RefusesWithBlinksMessages) {
     EXPECT_EQ(test.error,
               Normalize(context, test.operation, test.source).error);
   }
+}
+
+TEST(NormalizeAlgorithmTest, RefusesAnExponentOfTooManyBytes) {
+  const ScriptContext context;
+  // One byte more than Blink takes. Nothing touches this memory, but Windows
+  // may refuse it, as it counts all of it as in use.
+  const v8::Local<v8::Value> exponent = context.Evaluate(
+      "(() => { try { return new Uint8Array(2 ** 31 - 2 ** 21 + 1); } "
+      "catch (error) { return String(error); } })()");
+  if (!exponent->IsUint8Array()) {
+    EXPECT_EQ(std::string_view("RangeError: Array buffer allocation failed"),
+              context.ToString(exponent));
+    printf(
+        "SKIPPED NormalizeAlgorithmTest.RefusesAnExponentOfTooManyBytes: no "
+        "memory for an array of 2 GiB\n");
+    return;
+  }
+  context.SetGlobal("exponent", exponent);
+
+  EXPECT_EQ(std::string_view("RangeError: The ArrayBuffer/ArrayBufferView size "
+                             "exceeds the supported range."),
+            Normalize(context, kWebCryptoOperationGenerateKey,
+                      "{name: 'RSA-PSS', modulusLength: 1024, "
+                      "publicExponent: exponent}")
+                .error);
 }
 
 TEST(NormalizeAlgorithmTest, FindsEachAlgorithmInEitherCase) {
