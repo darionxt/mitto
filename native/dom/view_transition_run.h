@@ -182,11 +182,15 @@ class ViewTransitionRun final
   // An animation that a pseudo-element's style names, as Blink's CssAnimations
   // keep one: from the first frame that has it to the last.
   struct PseudoAnimation {
-    // Later than it was by as long as the animation has been paused.
+    // Later than it was by as long as the animation has been held.
     base::TimeTicks begin;
-    std::optional<base::TimeTicks> paused_since;
-    // Null for one that is paused or never ends.
-    std::optional<base::TimeTicks> end;
+    // Of one that is paused or pending, which stands still.
+    std::optional<base::TimeTicks> held_since;
+    // Begins, or goes on, with the next frame, about when Chrome's compositor
+    // says that it has started.
+    bool is_pending;
+    // Null for one that never ends.
+    std::optional<base::TimeDelta> duration;
     // Whether the styles of this frame have it.
     bool is_there;
   };
@@ -248,7 +252,10 @@ class ViewTransitionRun final
   // Keeps the animations that the styles of the pseudo-elements name, and gives
   // when the last one of them ends, or nullopt for never.
   std::optional<base::TimeTicks> UpdateAnimations();
-  // Those that are there begin now.
+  // When `animation` ends if nothing holds it from now on, or nullopt for one
+  // that is paused or never ends.
+  std::optional<base::TimeTicks> EndOf(const PseudoAnimation& animation) const;
+  // Those that waited for a frame begin, or go on, with this one.
   void BeginPendingAnimations();
   // Keeps the animations that `style`, that of a pseudo-element of `scope`,
   // names, and gives when the last one of them ends, or nullopt for never.

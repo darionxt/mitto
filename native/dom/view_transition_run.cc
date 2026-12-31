@@ -493,10 +493,10 @@ void ViewTransitionRun::ProcessCurrentState() {
         break;
 
       case State::kAnimating:
+        BeginPendingAnimations();
         if (is_first_animating_frame_) {
           is_first_animating_frame_ = false;
-          // This frame ends nothing, but the animations begin with it.
-          BeginPendingAnimations();
+          // This frame ends nothing.
           HasActiveAnimations();
           RequestFrame();
           break;
@@ -784,7 +784,11 @@ bool ViewTransitionRun::HasActiveAnimations() {
     return false;
   }
   AwaitChange();
-  if (end) {
+  if (std::ranges::any_of(animations_, [](const auto& entry) {
+        return entry.second.is_pending;
+      })) {
+    RequestFrame();
+  } else if (end) {
     AwaitEndOfAnimations(*end);
   }
   return true;
@@ -817,7 +821,7 @@ std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimations() {
       for (auto& [key, animation] : animations_) {
         if (std::get<0>(key) == pseudo_id && std::get<1>(key) == name) {
           animation.is_there = true;
-          add_end(animation.end);
+          add_end(EndOf(animation));
         }
       }
       return Contents::kSkipped;
@@ -851,17 +855,26 @@ std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimations() {
   return end;
 }
 
-// PendingAnimations::Update()
+std::optional<base::TimeTicks> ViewTransitionRun::EndOf(
+    const PseudoAnimation& animation) const {
+  if (!animation.duration || (animation.held_since && !animation.is_pending)) {
+    return std::nullopt;
+  }
+  const base::TimeTicks end = animation.begin + *animation.duration;
+  return animation.held_since
+             ? end + (document_->GetDocumentAnimations().CurrentTime() -
+                      *animation.held_since)
+             : end;
+}
+
+// PendingAnimations::NotifyCompositorAnimationStarted()
 void ViewTransitionRun::BeginPendingAnimations() {
   const base::TimeTicks now = document_->GetDocumentAnimations().CurrentTime();
   for (auto& [key, animation] : animations_) {
-    if (animation.end) {
-      *animation.end += now - animation.begin;
+    if (std::exchange(animation.is_pending, false)) {
+      animation.begin +=
+          now - *std::exchange(animation.held_since, std::nullopt);
     }
-    if (animation.paused_since) {
-      animation.paused_since = now;
-    }
-    animation.begin = now;
   }
 }
 
@@ -896,34 +909,30 @@ std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimationsOf(
             .try_emplace(AnimationKey(pseudo_id, std::u16string(pseudo_name),
                                       *name, name_index),
                          PseudoAnimation{.begin = now,
-                                         .paused_since = std::nullopt,
-                                         .end = std::nullopt,
+                                         .held_since = now,
+                                         .is_pending = true,
+                                         .duration = std::nullopt,
                                          .is_there = true})
             .first->second;
     animation.is_there = true;
-    animation.end.reset();
     if (data.IsPaused(i)) {
-      if (!animation.paused_since) {
-        animation.paused_since = now;
+      animation.is_pending = false;
+      if (!animation.held_since) {
+        animation.held_since = now;
       }
-      end.reset();
-      continue;
-    }
-    if (const std::optional<base::TimeTicks> paused_since =
-            std::exchange(animation.paused_since, std::nullopt)) {
-      animation.begin += now - *paused_since;
+    } else if (animation.held_since) {
+      animation.is_pending = true;
     }
     const AnimationTimeDelta duration =
         data.ConvertToTiming(i).Normalize().end_time;
-    if (duration.is_inf() ||
-        data.Timeline(i) != CssAnimationData::TimelineKind::kDocument) {
-      end.reset();
-      continue;
+    animation.duration.reset();
+    if (!duration.is_inf() &&
+        data.Timeline(i) == CssAnimationData::TimelineKind::kDocument) {
+      animation.duration = base::Seconds(duration.InSecondsF());
     }
-    animation.end = animation.begin + base::Seconds(duration.InSecondsF());
-    if (end) {
-      end = std::max(*end, *animation.end);
-    }
+    const std::optional<base::TimeTicks> its_end = EndOf(animation);
+    end = end && its_end ? std::optional(std::max(*end, *its_end))
+                         : std::nullopt;
   }
   return end;
 }

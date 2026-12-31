@@ -1298,6 +1298,10 @@ void Document::DidChangePageVisibility() {
   // does.
   window_->Performance()->PageVisibilityChanged(!Hidden());
   DispatchVisibilityChange();
+  // An unload sends the event alone.
+  if (view_transitions_) {
+    view_transitions_->DidChangeVisibilityState();
+  }
 }
 
 void Document::DispatchPersistedPageshowEvent(
@@ -1318,9 +1322,6 @@ void Document::DispatchVisibilityChange() {
     Event* const event = Event::Create(type, init);
     event->SetTrusted(true);
     DispatchEvent(event);
-  }
-  if (view_transitions_) {
-    view_transitions_->DidChangeVisibilityState();
   }
 }
 
