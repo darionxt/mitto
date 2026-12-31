@@ -361,6 +361,17 @@ def test_any_number_matches_one_that_differs_from_run_to_run_in_chrome(now: str)
     assert found("expected less than 4 (ms) but got undefined")
 
 
+@pytest.mark.parametrize("status", ["PASS", "TIMEOUT"])
+def test_a_number_matches_nothing_where_chrome_does_not_fail(status: str) -> None:
+    failed = Subtest("a", "FAIL", "expected less than 4 (ms) but got <number>")
+
+    [difference] = differences_of(
+        [chrome(Subtest("a", status, failed.message))], RunResult(TEST, "OK", None, (failed,))
+    )
+
+    assert difference.mitto == failed.outcome
+
+
 def test_the_message_of_a_timeout_or_notrun_does_not_count() -> None:
     page = RunResult(TEST, "OK", None, (Subtest("a", "TIMEOUT", "late"), Subtest("b", "NOTRUN", "x")))
 

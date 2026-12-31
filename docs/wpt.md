@@ -98,7 +98,7 @@ Blink compares a run with a baseline in `wpt_results_processor.py`, and so does 
 
 A flaky test, whose two recordings of Chrome differ, matches either: a subtest differs only where it differs from both.
 
-Before they compare, messages have what differs from run to run replaced by a placeholder: each UUID by `<uuid>`, such as a token that a handler keys a stash with, and each number with eight decimals or more, or thirteen digits or more, by `<number>`, such as one from `Math.random()`, `performance.now()` or `Date.now()`. Chrome's results and the list hold them so. Where Chrome's message has a `<number>`, any number in a Page's matches it, since a time that has many decimals in one run can be a round 4 in the next.
+Before they compare, messages have what differs from run to run replaced by a placeholder: each UUID by `<uuid>`, such as a token that a handler keys a stash with, and each number with eight decimals or more, or thirteen digits or more, by `<number>`, such as one from `Math.random()`, `performance.now()` or `Date.now()`. Chrome's results and the list hold them so. Where a subtest fails in Chrome too and its message has a `<number>`, any number at that place in a Page's matches it, since a time that has many decimals in one run can be a round 4 in the next. The rest of the message has to be the same, and a subtest that Chrome passes gets nothing from this.
 
 ## The list of differences
 
