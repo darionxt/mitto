@@ -19479,6 +19479,8 @@ Files:
   native/dom/document_type.cc
   native/dom/document_type.h
   native/dom/document_user_action.cc
+  native/dom/document_view_transitions.cc
+  native/dom/document_view_transitions.h
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
   native/dom/dom_matrix_read_only.cc
@@ -23545,6 +23547,8 @@ Files of mitto:
   native/dom/document_type.cc
   native/dom/document_type.h
   native/dom/document_user_action.cc
+  native/dom/document_view_transitions.cc
+  native/dom/document_view_transitions.h
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
   native/dom/dom_matrix_read_only.cc

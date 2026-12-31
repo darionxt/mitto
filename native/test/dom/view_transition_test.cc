@@ -2,19 +2,36 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Which elements take part in a view transition, and what a document without
-// one pays, which is nothing. tests/test_page_view_transitions.py has the
-// transitions themselves.
+// Which elements take part in a view transition, what a document without one
+// pays, which is nothing, and transitions whose steps come in an order that a
+// page rarely gets. tests/test_page_view_transitions.py has the others.
 
 #include <string>
 #include <string_view>
+#include <utility>
 
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
+#include "base/time/time.h"
+#include "mitto/dom/animation/animation_clock.h"
+#include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/view_transition.h"
 #include "mitto/dom/view_transition_names.h"
+#include "mitto/dom/view_transition_run.h"
 #include "mitto/test/dom/shown_document.h"
+#include "mitto/test/dom/test_event_loop.h"
+#include "mitto/test/dom/test_frame.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-external.h"
+#include "v8/include/v8-function-callback.h"
+#include "v8/include/v8-function.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -34,6 +51,99 @@ std::u16string NamesIn(const ShownDocument& document,
   }
   return names;
 }
+
+// A callback of startViewTransition(), which counts its calls and runs `action`
+// in each.
+class UpdateCallback {
+ public:
+  explicit UpdateCallback(
+      const ShownDocument& document,
+      base::RepeatingClosure action = base::RepeatingClosure())
+      : action_(std::move(action)),
+        function_(v8::Function::New(
+                      document.Context(),
+                      &UpdateCallback::Call,
+                      v8::External::New(v8::Isolate::GetCurrent(),
+                                        this,
+                                        v8::kExternalPointerTypeTagDefault))
+                      .ToLocalChecked()) {}
+  UpdateCallback(const UpdateCallback&) = delete;
+  UpdateCallback& operator=(const UpdateCallback&) = delete;
+  ~UpdateCallback() = default;
+
+  v8::Local<v8::Function> Function() const { return function_; }
+  int Calls() const { return calls_; }
+
+ private:
+  static void Call(const v8::FunctionCallbackInfo<v8::Value>& info) {
+    auto* const self =
+        static_cast<UpdateCallback*>(info.Data().As<v8::External>()->Value(
+            v8::kExternalPointerTypeTagDefault));
+    ++self->calls_;
+    if (self->action_) {
+      self->action_.Run();
+    }
+  }
+
+  const base::RepeatingClosure action_;
+  const v8::Local<v8::Function> function_;
+  int calls_ = 0;
+};
+
+// A document in a frame, whose transitions take each step when the test says.
+class TransitioningDocument {
+ public:
+  explicit TransitioningDocument(std::u16string_view markup)
+      : document_(markup),
+        frame_(*document_),
+        context_scope_(document_.Context()) {
+    (*document_).UpdateStyleAndLayout();
+  }
+  TransitioningDocument(const TransitioningDocument&) = delete;
+  TransitioningDocument& operator=(const TransitioningDocument&) = delete;
+  ~TransitioningDocument() = default;
+
+  const ShownDocument& operator*() const { return document_; }
+  DocumentViewTransitions& Transitions() const {
+    return *(*document_).GetViewTransitions();
+  }
+  // startViewTransition() of the element with this id.
+  ViewTransition& Start(std::u16string_view id,
+                        const UpdateCallback& update) const {
+    return *DocumentViewTransitions::Start(&document_.ById(id),
+                                           update.Function(), {});
+  }
+  ViewTransitionRun* RunOf(std::u16string_view id) const {
+    return DocumentViewTransitions::RunOf(document_.ById(id));
+  }
+  bool IsCapturing(std::u16string_view id) const {
+    const ViewTransitionRun* const run = RunOf(id);
+    return run && run->IsCapturing();
+  }
+
+  // The time of the frames from now on, which is not 0.
+  void SetTime(base::TimeDelta time) const {
+    AnimationClock& clock = (*document_).GetDocumentAnimations().Clock();
+    clock.SetAllowedToDynamicallyUpdateTime(false);
+    clock.UpdateTime(base::TimeTicks() + time);
+  }
+  void RunStepsInFrame() const {
+    (*document_).UpdateStyleAndLayout();
+    Transitions().RunStepsInFrame();
+  }
+  void RunTasks() { loop_.RunTasks(); }
+
+ private:
+  const ShownDocument document_;
+  const TestFrame frame_;
+  const v8::Context::Scope context_scope_;
+  TestEventLoop loop_;
+};
+
+// The document element and two others can have transitions.
+constexpr std::u16string_view kScopes =
+    u"<html id=root><body><div id=a style='contain: layout'></div>"
+    u"<div id=b style='contain: layout'></div>";
 
 }  // namespace
 
@@ -88,6 +198,112 @@ TEST(ViewTransitionTest, NamesGivenTwice) {
   (*document).UpdateStyleAndLayout();
   EXPECT_FALSE(CanTakePart(*document,
                            FindViewTransitionParticipants(*document, nullptr)));
+}
+
+// All captures of a document end together, so that the end of the last one,
+// which is skipped here, runs the callbacks of the others.
+TEST(ViewTransitionTest, SkippedAgainAsItIsSkipped) {
+  for (const std::u16string_view id :
+       {std::u16string_view(u"b"), std::u16string_view(u"root")}) {
+    TransitioningDocument document(kScopes);
+    cppgc::Persistent<ViewTransition> skipped;
+    const UpdateCallback update_waiting(
+        *document, base::BindRepeating(
+                       [](const cppgc::Persistent<ViewTransition>* skipped) {
+                         (*skipped)->SkipTransition();
+                       },
+                       base::Unretained(&skipped)));
+    const UpdateCallback update_skipped(*document);
+    document.Start(u"a", update_waiting);
+    skipped = &document.Start(id, update_skipped);
+    document.RunStepsInFrame();
+    ASSERT_TRUE(document.IsCapturing(u"a"));
+    ASSERT_TRUE(document.IsCapturing(id));
+    document.Transitions().OnCaptureCommitted(*document.RunOf(u"a"));
+    EXPECT_EQ(update_waiting.Calls(), 0);
+
+    skipped->SkipTransition();
+    EXPECT_EQ(update_waiting.Calls(), 1);
+    EXPECT_FALSE(document.RunOf(id));
+    EXPECT_EQ(update_skipped.Calls(), 0);
+    document.RunTasks();
+    EXPECT_EQ(update_waiting.Calls(), 1);
+    EXPECT_EQ(update_skipped.Calls(), 1);
+  }
+}
+
+// Such a callback may also start one of the element that another start is for.
+TEST(ViewTransitionTest, StartedAgainAsItIsReplaced) {
+  for (const std::u16string_view id :
+       {std::u16string_view(u"b"), std::u16string_view(u"root")}) {
+    TransitioningDocument document(kScopes);
+    const UpdateCallback update_first(*document);
+    const UpdateCallback update_between(*document);
+    const UpdateCallback update_last(*document);
+    const UpdateCallback update_waiting(
+        *document,
+        base::BindRepeating(
+            [](const TransitioningDocument* document, std::u16string_view id,
+               const UpdateCallback* update) { document->Start(id, *update); },
+            base::Unretained(&document), id,
+            base::Unretained(&update_between)));
+    document.Start(u"a", update_waiting);
+    document.Start(id, update_first);
+    document.RunStepsInFrame();
+    ASSERT_TRUE(document.IsCapturing(u"a"));
+    ASSERT_TRUE(document.IsCapturing(id));
+    document.Transitions().OnCaptureCommitted(*document.RunOf(u"a"));
+
+    const ViewTransition& last = document.Start(id, update_last);
+    EXPECT_EQ(update_waiting.Calls(), 1);
+    ASSERT_TRUE(document.RunOf(id));
+    EXPECT_TRUE(&document.RunOf(id)->GetScriptObject() == &last);
+    document.RunTasks();
+    EXPECT_EQ(update_first.Calls(), 1);
+    EXPECT_EQ(update_between.Calls(), 1);
+    EXPECT_EQ(update_last.Calls(), 0);
+    document.RunStepsInFrame();
+    EXPECT_TRUE(document.IsCapturing(id));
+  }
+}
+
+// A frame that lays out again runs the steps again. An animation that the first
+// of them find begins with the next frame, however late that is.
+TEST(ViewTransitionTest, AnimationFoundInFrameWithTwoLayouts) {
+  TransitioningDocument document(
+      u"<html id=root><style>@keyframes k { to { opacity: 0.5 } } "
+      u".c::view-transition { animation: k 0.4s }</style><body>");
+  const UpdateCallback update(*document);
+  document.SetTime(base::Milliseconds(1000));
+  document.Start(u"root", update);
+  document.RunStepsInFrame();
+  ASSERT_TRUE(document.IsCapturing(u"root"));
+  document.Transitions().OnCaptureCommitted(*document.RunOf(u"root"));
+  EXPECT_EQ(update.Calls(), 1);
+  // The callback's promise.
+  v8::Isolate::GetCurrent()->PerformMicrotaskCheckpoint();
+  ASSERT_TRUE(document.RunOf(u"root"));
+  document.RunOf(u"root")->OnCaptureRectsReceived();
+
+  // Those of the user agent's style sheet begin, and last 250 ms.
+  document.RunStepsInFrame();
+  document.Transitions().WillCommitFrame();
+  (*document).ById(u"root").SetAttributeWithoutValidation(u"class", u"c");
+  document.SetTime(base::Milliseconds(1016));
+  document.RunStepsInFrame();
+  document.RunStepsInFrame();
+  document.Transitions().WillCommitFrame();
+
+  const auto is_done_at = [&document](int milliseconds) {
+    document.SetTime(base::Milliseconds(milliseconds));
+    document.RunStepsInFrame();
+    document.Transitions().WillCommitFrame();
+    document.RunTasks();
+    return !document.RunOf(u"root");
+  };
+  EXPECT_FALSE(is_done_at(1500));
+  EXPECT_FALSE(is_done_at(1899));
+  EXPECT_TRUE(is_done_at(1900));
 }
 
 }  // namespace mitto

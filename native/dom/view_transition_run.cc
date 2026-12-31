@@ -159,6 +159,11 @@ void ViewTransitionRun::SkipTransition(ViewTransitionRejection rejection,
   FinishStyles();
   if (transitions_) {
     transitions_->OnTransitionFinished(*this);
+    // The callbacks of those that waited for this capture have run in there,
+    // and may have skipped it already.
+    if (IsTerminal(state_)) {
+      return;
+    }
   }
   script_object_->DidSkipTransition(rejection, reason);
   AdvanceTo(State::kAborted);
@@ -263,6 +268,7 @@ void ViewTransitionRun::RunStepsInFrame() {
 }
 
 void ViewTransitionRun::WillCommitFrame() {
+  may_begin_animations_ = true;
   Window* const window = document_->DefaultView();
   if (state_ != State::kCapturing || is_rendering_paused_ || !window) {
     return;
@@ -493,7 +499,9 @@ void ViewTransitionRun::ProcessCurrentState() {
         break;
 
       case State::kAnimating:
-        BeginPendingAnimations();
+        if (std::exchange(may_begin_animations_, false)) {
+          BeginPendingAnimations();
+        }
         if (is_first_animating_frame_) {
           is_first_animating_frame_ = false;
           // This frame ends nothing.

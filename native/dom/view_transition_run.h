@@ -299,6 +299,9 @@ class ViewTransitionRun final
   bool is_rendering_paused_ = false;
   bool has_capture_rects_ = false;
   bool is_first_animating_frame_ = true;
+  // Whether no steps have run since the last frame. A frame that lays out again
+  // runs them again, but what it has found begins with the next one.
+  bool may_begin_animations_ = true;
   bool awaits_change_ = false;
   int wait_until_promise_count_ = 0;
 

@@ -529,8 +529,6 @@ bool IsOverflowClipOrVisible(EOverflow overflow) {
   return overflow == EOverflow::kClip || overflow == EOverflow::kVisible;
 }
 
-// An axis that scrolls leaves the other one clipped, but not visible:
-// https://drafts.csswg.org/css-overflow-3/#overflow-propagation
 // StyleAdjuster::RunUncacheableStyleAdjustment(), of a document that has had a
 // view transition.
 void AdjustForViewTransition(const Element& element,
@@ -551,6 +549,8 @@ void AdjustForViewTransition(const Element& element,
   }
 }
 
+// An axis that scrolls leaves the other one clipped, but not visible:
+// https://drafts.csswg.org/css-overflow-3/#overflow-propagation
 void AdjustOverflow(ComputedStyleBuilder& builder) {
   if (builder.IsDisplayTable() &&
       !(IsOverflowClipOrVisible(builder.OverflowX()) &&
