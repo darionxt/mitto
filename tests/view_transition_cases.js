@@ -500,8 +500,10 @@
     const all = follow(t);
     await t.ready;
     wait(t);
-    setTimeout(() => tell("timer"), time - 100);
+    const timer = setTimeout(() => tell("timer"), time - 100);
     await all;
+    // One that a short transition didn't wait for would tell the next case.
+    clearTimeout(timer);
   };
   await cases("wait_until", {
     a_timer: () => awaited((t) => t.waitUntil(pause(300))),
