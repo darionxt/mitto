@@ -38,6 +38,8 @@
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
+#include "mitto/dom/display_lock_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
@@ -69,6 +71,7 @@
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_box_types.h"
 
 namespace mitto {
 
@@ -78,6 +81,25 @@ namespace {
 LayoutUnit PixelsOf(const StyleIntrinsicLength& intrinsic_length) {
   const std::optional<Length>& length = intrinsic_length.GetLength();
   return length ? LayoutUnit(length->Pixels()) : kIndefiniteSize;
+}
+
+// The size of a contained dimension of `box`: with `auto`, the last one that
+// its element remembers, while it skips its contents, and else what `length`
+// says.
+LayoutUnit ContainedSizeOf(const LayoutBox& box,
+                           const StyleIntrinsicLength& length,
+                           const std::optional<LayoutUnit>& (
+                               DisplayLockContext::*last_remembered)() const) {
+  const Element* const element = length.HasAuto() ? box.GetElement() : nullptr;
+  const DisplayLockContext* const context =
+      element ? element->GetDisplayLockContext() : nullptr;
+  if (context && HidesContent(*element, box.Style())) {
+    if (const std::optional<LayoutUnit>& size = (context->*last_remembered)()) {
+      // It is in CSS pixels, which the zoom takes back to those of layout.
+      return LayoutUnit::FromFloatRound(*size * box.Style().EffectiveZoom());
+    }
+  }
+  return PixelsOf(length);
 }
 
 // Both parts have the same size.
@@ -441,7 +463,8 @@ bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
   // DisplayLockContext::ShouldForceUnlock(): a cell of a table counts, though
   // its size cannot be contained.
   const ComputedStyle& style = Style();
-  return style.ContentVisibility() == EContentVisibility::kHidden &&
+  return (style.ContentVisibility() == EContentVisibility::kHidden ||
+          style.SkipsContents()) &&
          (!style.IsDisplayTableType() ||
           style.Display() == EDisplay::kTableCell) &&
          style.Display() != EDisplay::kRubyText &&
@@ -451,13 +474,15 @@ bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
 LayoutUnit LayoutBox::OverrideIntrinsicContentInlineSize() const {
   // We only override a size contained dimension.
   return ShouldApplyInlineSizeContainment()
-             ? PixelsOf(Style().ContainIntrinsicInlineSize())
+             ? ContainedSizeOf(*this, Style().ContainIntrinsicInlineSize(),
+                               &DisplayLockContext::LastRememberedInlineSize)
              : kIndefiniteSize;
 }
 
 LayoutUnit LayoutBox::OverrideIntrinsicContentBlockSize() const {
   return ShouldApplyBlockSizeContainment()
-             ? PixelsOf(Style().ContainIntrinsicBlockSize())
+             ? ContainedSizeOf(*this, Style().ContainIntrinsicBlockSize(),
+                               &DisplayLockContext::LastRememberedBlockSize)
              : kIndefiniteSize;
 }
 

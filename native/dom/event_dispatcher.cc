@@ -66,6 +66,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
@@ -226,6 +227,14 @@ void EventDispatcher::DispatchSimulatedClickInternal(
     Node& node,
     const Event* underlying_event,
     bool is_from_user_agent) {
+  // Node::DispatchSimulatedClick().
+  Element* const element = node.IsElementNode() ? static_cast<Element*>(&node)
+                                                : node.ParentElement();
+  DisplayLockDocumentState* const locks =
+      node.GetDocument().GetDisplayLockDocumentState();
+  if (element && locks) {
+    locks->ActivateDisplayLocksAround(*element);
+  }
   if (node.IsDisabledFormControl()) {
     return;
   }

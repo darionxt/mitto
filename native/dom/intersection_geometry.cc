@@ -126,7 +126,16 @@ gfx::RectF InitializeTargetRect(const LayoutObject& target,
     return DecoratedBoundingBoxWithMarkers(target);
   }
   if (const auto* const layout_box = DynamicTo<LayoutBox>(target)) {
-    return gfx::RectF(PhysicalBorderBoxRect(*layout_box));
+    PhysicalRect bounds = PhysicalBorderBoxRect(*layout_box);
+    // Only use overflow clip rect if we need to use overflow clip edge and
+    // overflow clip margin may have an effect, meaning we clip to the overflow
+    // clip edge and not something else.
+    if (flags.Has(IntersectionGeometry::Flag::kUseOverflowClipEdge) &&
+        layout_box->ShouldApplyOverflowClipMargin()) {
+      // OverflowClipRect() may be larger than PhysicalBorderBoxRect().
+      bounds.Unite(OverflowClipRect(*layout_box));
+    }
+    return gfx::RectF(bounds);
   }
   if (const auto* const layout_inline = DynamicTo<LayoutInline>(target)) {
     // LayoutInline::LocalBoundingBoxRectF().
@@ -182,8 +191,10 @@ IntersectionGeometry::RootGeometry MakeRootGeometry(
     return geometry;
   }
   geometry.local_root_rect = InitializeRootRect(*box);
-  ApplyMargin(geometry.local_root_rect, margin, root.Style().EffectiveZoom(),
-              geometry.local_root_rect.size());
+  geometry.pre_margin_size = geometry.local_root_rect.size();
+  geometry.zoom = root.Style().EffectiveZoom();
+  ApplyMargin(geometry.local_root_rect, margin, geometry.zoom,
+              geometry.pre_margin_size);
   geometry.root_to_view_transform = paint_properties.LocalToViewTransform(root);
   return geometry;
 }
@@ -204,6 +215,7 @@ IntersectionGeometry::IntersectionGeometry(
     const Element& target_element,
     const std::vector<Length>& root_margin,
     const std::vector<float>& thresholds,
+    const std::vector<Length>& target_margin,
     const std::vector<Length>& scroll_margin,
     Flags flags,
     std::optional<RootGeometry>& root_geometry,
@@ -220,8 +232,8 @@ IntersectionGeometry::IntersectionGeometry(
                                      places.GetPaintProperties());
   }
 
-  ComputeGeometry(*root_geometry, root_and_target, thresholds, scroll_margin,
-                  places);
+  ComputeGeometry(*root_geometry, root_and_target, thresholds, target_margin,
+                  scroll_margin, places);
 }
 
 IntersectionGeometry::RootAndTarget::RootAndTarget(
@@ -286,6 +298,7 @@ void IntersectionGeometry::ComputeGeometry(
     const RootGeometry& root_geometry,
     const RootAndTarget& root_and_target,
     const std::vector<float>& thresholds,
+    const std::vector<Length>& target_margin,
     const std::vector<Length>& scroll_margin,
     FramePlaces& places) {
   CHECK_GE(thresholds.size(), 1u);
@@ -299,7 +312,10 @@ void IntersectionGeometry::ComputeGeometry(
   //   target_rect_ is in target's coordinate system
   //   root_rect_ is in root's coordinate system
   target_rect_ = InitializeTargetRect(target, flags_);
+  // One without an area stays so whatever margin there is around it.
   const bool target_is_empty = target_rect_.IsEmpty();
+  ApplyMargin(target_rect_, target_margin, root_geometry.zoom,
+              root_geometry.pre_margin_size);
   root_rect_ = root_geometry.local_root_rect;
 
   // We have to map/clip target_rect_ up to the root, so we begin with the

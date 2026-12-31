@@ -476,9 +476,8 @@ Element::FocusableState Element::SupportsFocus() const {
 
 bool Element::IsFocusableStyle() const {
   Document& document = GetDocument();
-  document.UpdateStyleAndLayoutTree();
-  // DisplayLockUtilities::ShouldIgnoreNodeDueToDisplayLock()
-  if (IsInOpenHiddenContent(*this)) {
+  document.UpdateStyleAndLayoutTreeForNode(*this, /*only_auto=*/true);
+  if (IsInOpenContentOfHidden(*this)) {
     return false;
   }
   if (const LayoutObject* const layout_object = GetLayoutObject()) {

@@ -78,6 +78,8 @@
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_reactions.h"
 #include "mitto/dom/custom_element_registry.h"
+#include "mitto/dom/display_lock_context.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/dom_string_map.h"
@@ -309,6 +311,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(out_of_flow_data_);
   visitor->Trace(anchor_position_scroll_data_);
   visitor->Trace(scroll_state_query_snapshot_);
+  visitor->Trace(display_lock_context_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -873,6 +876,9 @@ Node::InsertionNotificationRequest Element::InsertedInto(
             window->EnsureIntersectionObserverController());
       }
     }
+    if (display_lock_context_) {
+      display_lock_context_->ElementConnected();
+    }
   }
   // A custom element queues connectedCallback, or connectedMoveCallback in a
   // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
@@ -975,6 +981,9 @@ void Element::RemovedFrom(Node& insertion_point) {
     if (GetDocument().IsLeavingTopLayer(*this)) {
       GetDocument().RemoveFromTopLayer(*this);
     }
+  }
+  if (display_lock_context_ && insertion_point.IsConnected()) {
+    display_lock_context_->ElementDisconnected();
   }
   if (has_undo_stack_) [[unlikely]] {
     GetDocument().EnsureEditor().ElementRemoved(*this);
@@ -2787,6 +2796,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
   if (&document != &GetDocument() && GetDocument().MayScrollSnap()) {
     document.DidNameScrollSnapping();
   }
+  if (&document != &GetDocument() && GetDocument().MayLockDisplay()) {
+    document.DidNameDisplayLock();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -3074,6 +3086,7 @@ OutOfFlowData& Element::EnsureOutOfFlowData() {
 }
 
 void Element::ClearOutOfFlowData() {
+  DisplayLockDocumentState::ForgetLocksOfAnchors(*this);
   out_of_flow_data_ = nullptr;
 }
 
@@ -3195,6 +3208,14 @@ ElementIntersectionObserverData& Element::EnsureIntersectionObserverData() {
         bindings::MakeGarbageCollected<ElementIntersectionObserverData>();
   }
   return *intersection_observer_data_;
+}
+
+DisplayLockContext& Element::EnsureDisplayLockContext() {
+  if (!display_lock_context_) {
+    display_lock_context_ =
+        bindings::MakeGarbageCollected<DisplayLockContext>(*this);
+  }
+  return *display_lock_context_;
 }
 
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {
@@ -3459,6 +3480,12 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   }
   if (old_document.MayScrollSnap()) {
     document.DidNameScrollSnapping();
+  }
+  if (old_document.MayLockDisplay()) {
+    document.DidNameDisplayLock();
+  }
+  if (display_lock_context_) {
+    display_lock_context_->DidMoveToNewDocument(old_document);
   }
   if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
     for (const CssPropertyValue& property : inline_style_->Properties()) {

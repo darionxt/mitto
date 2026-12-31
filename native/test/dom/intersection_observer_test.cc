@@ -14,7 +14,6 @@
 
 #include <stddef.h>
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -25,13 +24,8 @@
 #include <vector>
 
 #include "base/functional/bind.h"
-#include "base/functional/callback.h"
-#include "base/location.h"
-#include "base/memory/scoped_refptr.h"
-#include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/time/time_override.h"
 #include "mitto/bindings/dictionaries.h"
@@ -42,13 +36,13 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/event_loop.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/intersection_observer_entry.h"
 #include "mitto/dom/node.h"
 #include "mitto/test/dom/shown_document.h"
 #include "mitto/test/dom/styled_document.h"
+#include "mitto/test/dom/test_event_loop.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/common.h"
 #include "v8/include/cppgc/persistent.h"
@@ -74,72 +68,6 @@ using bindings::IntersectionObserverInit;
 
 // How far a test has moved the clock on.
 base::TimeDelta g_later;
-
-// Keeps the tasks for the test to run.
-class TestTaskRunner final : public base::SingleThreadTaskRunner {
- public:
-  TestTaskRunner() = default;
-
-  bool PostDelayedTask(const base::Location& from_here,
-                       base::OnceClosure task,
-                       base::TimeDelta delay) override {
-    tasks_.emplace_back(base::TimeTicks::Now() + delay, std::move(task));
-    return true;
-  }
-  bool PostNonNestableDelayedTask(const base::Location& from_here,
-                                  base::OnceClosure task,
-                                  base::TimeDelta delay) override {
-    return PostDelayedTask(from_here, std::move(task), delay);
-  }
-  bool RunsTasksInCurrentSequence() const override { return true; }
-
-  // Runs those that are due, and those that they post.
-  void RunTasks() {
-    for (;;) {
-      const auto due = std::ranges::find_if(tasks_, [](const auto& task) {
-        return task.first <= base::TimeTicks::Now();
-      });
-      if (due == tasks_.end()) {
-        return;
-      }
-      base::OnceClosure task = std::move(due->second);
-      tasks_.erase(due);
-      std::move(task).Run();
-    }
-  }
-
- private:
-  ~TestTaskRunner() override = default;
-
-  std::vector<std::pair<base::TimeTicks, base::OnceClosure>> tasks_;
-};
-
-// The thread's event loop while a test runs. Its tasks go before the document
-// that they refer to.
-class TestEventLoop final : public EventLoop {
- public:
-  TestEventLoop() { Set(this); }
-  TestEventLoop(const TestEventLoop&) = delete;
-  TestEventLoop& operator=(const TestEventLoop&) = delete;
-  ~TestEventLoop() override { Set(nullptr); }
-
-  void RunTasks() { runner_->RunTasks(); }
-
-  scoped_refptr<base::SingleThreadTaskRunner> TaskRunner(TaskType) override {
-    return runner_;
-  }
-  scoped_refptr<base::SingleThreadTaskRunner> TaskRunner(Queue) override {
-    return runner_;
-  }
-  void PostIdleTask(const base::Location&, IdleTask) override { NOTREACHED(); }
-  void RequestBeginFrame(BeginFrameCallback) override {}
-  void DidHandleDiscreteInput() override {}
-  void SetRefreshRate(int) override {}
-
- private:
-  const scoped_refptr<TestTaskRunner> runner_ =
-      base::MakeRefCounted<TestTaskRunner>();
-};
 
 // A document with an event loop, and a clock that goes on by itself and as the
 // test moves it.

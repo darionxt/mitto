@@ -4,8 +4,7 @@
 //
 // CSS Resize Observer's ResizeObserver: tells a page's callback of the elements
 // it observes whose box has another size than when it last heard of them, once
-// a frame has laid out and before it would paint. Everything in it is Blink's,
-// but for the observers that Blink has for itself.
+// a frame has laid out and before it would paint. Everything in it is Blink's.
 //
 // Upstream: third_party/blink/renderer/core/resize_observer/resize_observer.h
 // Upstream: third_party/blink/renderer/core/resize_observer/resize_observer.cc
@@ -20,6 +19,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resize_observer_utilities.h"
+#include "mitto/layout/geometry/logical_size.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-function.h"
@@ -41,13 +41,21 @@ class ResizeObserver final : public bindings::ScriptWrappable {
   // An observer of the current context's window, whose callback a page gave.
   static ResizeObserver* Create(v8::Local<v8::Function> callback);
   // One of `window` that no page made, as Blink's with a Delegate of
-  // DeliveryTime::kBeforeOthers: `on_resize` hears of each target before a page
-  // hears of any, and runs no script.
-  using OnResize = base::RepeatingCallback<void(Element& target)>;
-  static ResizeObserver* CreateBeforeOthers(Window& window, OnResize on_resize);
+  // DeliveryTime::kBeforeOthers: `on_resize` hears of each target, and of the
+  // size of its content box in CSS pixels, before a page hears of any, and runs
+  // no script.
+  using OnResize =
+      base::RepeatingCallback<void(Element& target, const LogicalSize& size)>;
+  // Delegate::SkipNonAtomicInlineObservations(): whether it hears of an inline
+  // box that lines break.
+  enum class InlineBoxes : bool { kObserve, kSkip };
+  static ResizeObserver* CreateBeforeOthers(
+      Window& window,
+      OnResize on_resize,
+      InlineBoxes inline_boxes = InlineBoxes::kObserve);
 
   explicit ResizeObserver(v8::Local<v8::Function> callback);
-  explicit ResizeObserver(OnResize on_resize);
+  ResizeObserver(OnResize on_resize, InlineBoxes inline_boxes);
   ~ResizeObserver() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -58,6 +66,8 @@ class ResizeObserver final : public bindings::ScriptWrappable {
   void Observe(Element* target);
   void Unobserve(Element* target);
   void Disconnect();
+
+  bool SkipsInlineBoxes() const { return inline_boxes_ == InlineBoxes::kSkip; }
 
   // What its window's ResizeObserverController calls.
   //
@@ -81,6 +91,7 @@ class ResizeObserver final : public bindings::ScriptWrappable {
 
   // Null for one that a page made.
   const OnResize on_resize_;
+  const InlineBoxes inline_boxes_ = InlineBoxes::kObserve;
   v8::TracedReference<v8::Function> callback_;
   // It runs only while the callback's realm and the one that gave it have
   // their contexts.

@@ -17808,6 +17808,7 @@ Files:
   native/dom/data_transfer_item_list.h
   native/dom/delete_selection_command.cc
   native/dom/delete_selection_command.h
+  native/dom/display_lock_document_state.cc
   native/dom/document_exec_command.cc
   native/dom/dom_rect_list.cc
   native/dom/dom_rect_list.h
@@ -18081,6 +18082,7 @@ Copyright (C) 2007, 2008, 2010, 2011 Apple Inc. All rights reserved.
 (C) 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2006, 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2008, 2009 Google Inc.
+Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
@@ -18093,7 +18095,6 @@ Copyright (C) 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
-Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
 Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
@@ -19463,6 +19464,10 @@ Files:
   native/dom/css_style_sheet.h
   native/dom/cssom/computed_style_property_map.cc
   native/dom/data_transfer.h
+  native/dom/display_lock_context.cc
+  native/dom/display_lock_context.h
+  native/dom/display_lock_document_state.cc
+  native/dom/display_lock_document_state.h
   native/dom/document.cc
   native/dom/document.h
   native/dom/document_exec_command.cc
@@ -23525,6 +23530,10 @@ Files of mitto:
   native/dom/cssom/computed_style_property_map.cc
   native/dom/data_transfer.h
   native/dom/date_components.cc
+  native/dom/display_lock_context.cc
+  native/dom/display_lock_context.h
+  native/dom/display_lock_document_state.cc
+  native/dom/display_lock_document_state.h
   native/dom/document.cc
   native/dom/document.h
   native/dom/document_exec_command.cc

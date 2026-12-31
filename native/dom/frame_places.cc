@@ -101,7 +101,7 @@ IntersectionGeometry GeometryOfFrame(const LayoutView& view,
   return IntersectionGeometry(
       /*root=*/nullptr, *view.GetDocument().GetFrame()->Owner(),
       /*root_margin=*/{}, {std::numeric_limits<float>::min()},
-      /*scroll_margin=*/{}, flags, root_geometry, places);
+      /*target_margin=*/{}, /*scroll_margin=*/{}, flags, root_geometry, places);
 }
 
 }  // namespace

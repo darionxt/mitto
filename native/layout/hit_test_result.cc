@@ -56,6 +56,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/first_letter_pseudo_element.h"
 #include "mitto/dom/html_area_element.h"
@@ -217,8 +218,16 @@ PositionWithAffinity HitTestResult::GetPosition() const {
     return PositionWithAffinity();
   }
 
-  // The Runtime has no display locks, which Blink gives the start of the node
-  // of a locked layout object here.
+  // If the layout object is blocked by display lock, we return the beginning of
+  // the node as the position. This is because we don't paint contents of the
+  // element. Furthermore, any caret adjustments below can access layout-dirty
+  // state in the subtree of this object.
+  if (node->IsElementNode() && HidesContent(static_cast<const Element&>(*node),
+                                            layout_object->Style())) {
+    PseudoElement* const pseudo = AsPseudoElement(node);
+    return PositionWithAffinity(
+        Position(pseudo ? *InnerNodeForHitTesting(*pseudo) : *node, 0));
+  }
 
   if (PseudoElement* const pseudo = AsPseudoElement(node)) {
     // Pseudo-elements can't serve as caret anchors.

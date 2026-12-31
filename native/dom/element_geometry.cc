@@ -114,6 +114,7 @@
 
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
@@ -148,15 +149,6 @@
 namespace mitto {
 
 namespace {
-
-// Document::UpdateStyleAndLayoutTreeForElement(): the same for the styles and
-// the boxes alone. Blink's brings the boxes up to date too, where the
-// Document's of that name updates the element's style alone.
-void UpdateStyleAndLayoutTreeForNode(const Node& node) {
-  if (node.IsConnected()) {
-    node.GetDocument().UpdateStyleAndLayoutTree();
-  }
-}
 
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
@@ -446,12 +438,21 @@ DOMRect* Element::GetBoundingClientRectForBinding() {
 }
 
 bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
-  // content-visibility: auto locks nothing here, as it is as visible, so the
-  // option asks for nothing more. What an ancestor's hidden hides has no box,
-  // or shows nothing of it.
-  UpdateStyleAndLayoutTreeForNode(*this);
+  // If we're checking content-visibility: auto, then we can just check if we're
+  // display locked at all. This is because, content-visibility: hidden is
+  // always checked, so regardless of _why_ we're locked, the answer will be
+  // false if we're locked.
+  if (options.content_visibility_auto &&
+      DisplayLockDocumentState::IsInSkippedContents(*this)) {
+    return false;
+  }
 
-  if (!GetLayoutObject() || IsInOpenHiddenContent(*this)) {
+  // If this element is offscreen and locked due to content-visibility:auto,
+  // this method should not count that as invisible. That's checked above. What
+  // an ancestor's hidden hides has no box, or shows nothing of it.
+  GetDocument().UpdateStyleAndLayoutTreeForNode(*this, /*only_auto=*/true);
+
+  if (!GetLayoutObject() || IsInOpenContentOfHidden(*this)) {
     return false;
   }
 
@@ -607,7 +608,7 @@ int32_t Element::ClientHeight() {
 }
 
 double Element::CurrentCSSZoom() {
-  UpdateStyleAndLayoutTreeForNode(*this);
+  GetDocument().UpdateStyleAndLayoutTreeForNode(*this);
   if (const LayoutObject* layout_object = GetLayoutObject()) {
     return layout_object->Style().EffectiveZoom() /
            GetDocument().GetStyleEngine()->InitialZoom();

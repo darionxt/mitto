@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/out_of_flow_data.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
@@ -21,6 +22,7 @@
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -29,6 +31,7 @@ class AnchorMap;
 class AnchorReference;
 enum class CssValueId : uint16_t;
 struct CssAnchorQuery;
+class Element;
 class GridLayoutData;
 class LayoutBox;
 class LayoutObject;
@@ -103,6 +106,14 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
     return did_resolve_anchor_with_running_transform_animation_;
   }
 
+  // GetDisplayLocksAffectedByAnchors(): the elements with a DisplayLockContext
+  // that an anchor which it found so far is in, or is, below the containing
+  // block, each once.
+  const HeapValueVector<cppgc::Member<Element>>& ElementsWithLockOfAnchors()
+      const {
+    return elements_with_lock_of_anchors_;
+  }
+
   // The containing block of the box, which in a grid is the area that its lines
   // give, in the part that position-area picks.
   // See: https://drafts.csswg.org/css-position/#original-cb
@@ -172,6 +183,8 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   const OutOfFlowData::RememberedScrollOffsets* remembered_scroll_offsets_ =
       nullptr;
   OutOfFlowData::RememberedScrollOffsets* used_scroll_offsets_ = nullptr;
+  mutable HeapValueVector<cppgc::Member<Element>>
+      elements_with_lock_of_anchors_;
 };
 
 }  // namespace mitto

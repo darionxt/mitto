@@ -107,6 +107,7 @@
 
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
@@ -117,6 +118,7 @@
 
 namespace mitto {
 
+class DisplayLockDocumentState;
 class DocumentAnimations;
 class Event;
 class EventTarget;
@@ -350,6 +352,15 @@ class AnimationFrameController {
   // date after it.
   bool RunResizeObserverSteps();
   void ClearResizeObserverLimit();
+  // Those of the documents that have elements which skip their contents.
+  static void ForEachDisplayLockState(
+      base::span<const base::WeakPtr<AnimationFrameController>> controllers,
+      base::FunctionRef<void(DisplayLockDocumentState&)> function);
+  // LocalFrameView::RunPostLayoutIntersectionObserverSteps(), if something of
+  // the documents was laid out again: whether an element shows its contents
+  // now, for which this frame has to lay out once more.
+  static bool RunPostLayoutIntersectionObserverSteps(
+      base::span<const base::WeakPtr<AnimationFrameController>> controllers);
   // The microtask of a worker's frame.
   static void RunWorkerFrameCallbacks(void* data);
 

@@ -110,6 +110,7 @@ OutOfFlowData::~OutOfFlowData() = default;
 void OutOfFlowData::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(remembered_scroll_offsets_);
   visitor->Trace(pending_remembered_scroll_offsets_);
+  elements_with_lock_of_anchors_.Trace(visitor);
 }
 
 bool OutOfFlowData::SetPendingFallback(
@@ -175,6 +176,27 @@ bool OutOfFlowData::SetPendingRememberedScrollOffsets(
 void OutOfFlowData::ClearRememberedScrollOffsets() {
   remembered_scroll_offsets_ = nullptr;
   pending_remembered_scroll_offsets_ = nullptr;
+}
+
+bool OutOfFlowData::HasSameLocksOfAnchors(
+    const HeapValueVector<cppgc::Member<Element>>& elements) const {
+  if (elements.size() != elements_with_lock_of_anchors_.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < elements.size(); ++i) {
+    if (elements[i].Get() != elements_with_lock_of_anchors_[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void OutOfFlowData::SetElementsWithLockOfAnchors(
+    const HeapValueVector<cppgc::Member<Element>>& elements) {
+  elements_with_lock_of_anchors_.clear();
+  for (const cppgc::Member<Element>& element : elements) {
+    elements_with_lock_of_anchors_.push_back(element.Get());
+  }
 }
 
 void OutOfFlowData::SetAnchoredFallback(

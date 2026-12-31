@@ -87,6 +87,7 @@ class CssPropertyValueSet;
 class DOMRect;
 class DOMRectList;
 class DOMStringMap;
+class DisplayLockContext;
 class ElementAnimations;
 class Element;
 class CustomElementRegistry;
@@ -893,6 +894,12 @@ class Element : public Node {
     return intersection_observer_data_.Get();
   }
   ElementIntersectionObserverData& EnsureIntersectionObserverData();
+  // What has it skip its contents while nobody sees them, and remember its
+  // size, or null if its style never asked for either.
+  DisplayLockContext* GetDisplayLockContext() const {
+    return display_lock_context_.Get();
+  }
+  DisplayLockContext& EnsureDisplayLockContext();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -1489,6 +1496,7 @@ class Element : public Node {
   cppgc::Member<ElementAnimations> element_animations_;
   cppgc::Member<ResizeObserverData> resize_observer_data_;
   cppgc::Member<ElementIntersectionObserverData> intersection_observer_data_;
+  cppgc::Member<DisplayLockContext> display_lock_context_;
   std::unique_ptr<ContainerSize> container_size_;
   cppgc::Member<OutOfFlowData> out_of_flow_data_;
   cppgc::Member<AnchorPositionScrollData> anchor_position_scroll_data_;

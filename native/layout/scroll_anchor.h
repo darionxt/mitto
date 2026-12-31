@@ -204,6 +204,9 @@ class ScrollAnchor final : public cppgc::GarbageCollected<ScrollAnchor> {
   std::u16string saved_selector_;
   // Where the anchor was as it was found.
   LogicalOffset saved_relative_offset_;
+  // Whether the anchor is a box with `content-visibility: auto` that shows its
+  // contents, but had yet to lay them out as it was found.
+  bool anchor_is_cv_auto_without_layout_ = false;
   // We suppress scroll anchoring after a style change on the anchor node or
   // one of its ancestors, if that change might have caused the node to move.
   // This bit tracks whether we have had a scroll-anchor-disabling style

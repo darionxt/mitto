@@ -7,7 +7,8 @@
 //
 // It lives in an object on the heap, which traces it. A WeakHeapVector holds
 // its items weakly, as Blink's HeapVector of WeakMembers: an item that only it
-// holds reads as null once the collector has taken it.
+// holds reads as null once the collector has taken it. A WeakHeapSet is a weak
+// list that finds an item without a search.
 
 #ifndef MITTO_DOM_HEAP_VECTOR_H_
 #define MITTO_DOM_HEAP_VECTOR_H_
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <new>
+#include <unordered_map>
 #include <vector>
 
 #include "base/check_op.h"
@@ -202,6 +204,69 @@ class HeapVector {
 
 template <typename T>
 using WeakHeapVector = HeapVector<T, cppgc::WeakMember<T>>;
+
+// Items held weakly, each there once, in the order in which they came. To add
+// or take out one costs little however many there are, as in the hash sets that
+// Blink has in its place, whose order is not fixed. The place of an item that
+// was taken out or that the collector took reads as null.
+template <typename T>
+class WeakHeapSet {
+ public:
+  WeakHeapSet() = default;
+  WeakHeapSet(const WeakHeapSet&) = delete;
+  WeakHeapSet& operator=(const WeakHeapSet&) = delete;
+  ~WeakHeapSet() = default;
+
+  void Trace(cppgc::Visitor* visitor) const { items_.Trace(visitor); }
+
+  // The number of places. With none there is no item, but not the other way.
+  size_t size() const { return items_.size(); }
+  bool empty() const { return items_.empty(); }
+  T* operator[](size_t index) const { return items_[index]; }
+
+  void insert(T* item) {
+    const auto found = indexes_.find(item);
+    // Something else may have been at the address before.
+    if (found != indexes_.end() && items_[found->second] == item) {
+      return;
+    }
+    const size_t old_size = items_.size();
+    items_.PushBackInPlaceOfGone(item);
+    if (items_.size() == old_size + 1) {
+      indexes_.insert_or_assign(item, old_size);
+      return;
+    }
+    // It has dropped places, so the others have moved.
+    indexes_.clear();
+    for (size_t i = 0; i < items_.size(); ++i) {
+      if (const T* const each = items_[i]) {
+        indexes_.emplace(each, i);
+      }
+    }
+  }
+
+  void erase(const T* item) {
+    const auto found = indexes_.find(item);
+    if (found == indexes_.end()) {
+      return;
+    }
+    if (items_[found->second] == item) {
+      items_.set(found->second, nullptr);
+    }
+    indexes_.erase(found);
+  }
+
+  // As HeapVector's.
+  HeapValueVector<cppgc::Member<T>> ToVector() const {
+    return items_.ToVector();
+  }
+
+ private:
+  WeakHeapVector<T> items_;
+  // Where each is in `items_`. An address says nothing about what is there now,
+  // so the item has to be compared.
+  std::unordered_map<const void*, size_t> indexes_;
+};
 
 }  // namespace mitto
 
