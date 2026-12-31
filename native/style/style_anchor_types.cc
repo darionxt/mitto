@@ -305,6 +305,11 @@ StyleKeywordOrName& StyleKeywordOrName::operator=(StyleKeywordOrName&&) =
     default;
 StyleKeywordOrName::~StyleKeywordOrName() = default;
 
+StyleViewTransitionName::StyleViewTransitionName() = default;
+StyleViewTransitionName::StyleViewTransitionName(ScopedCssName name)
+    : name_(std::move(name)) {}
+StyleViewTransitionName::~StyleViewTransitionName() = default;
+
 // static
 PositionArea::Span PositionArea::Span::FromKeyword(CssValueId keyword) {
   switch (keyword) {

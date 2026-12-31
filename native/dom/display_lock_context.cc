@@ -63,11 +63,11 @@ namespace {
 
 // Element::ShouldUpdateLastRememberedInlineSize() and ...BlockSize().
 bool RemembersInlineSize(const ComputedStyle& style) {
-  return style.ContainIntrinsicInlineSize().HasAuto();
+  return style.EffectiveContainIntrinsicInlineSize().HasAuto();
 }
 
 bool RemembersBlockSize(const ComputedStyle& style) {
-  return style.ContainIntrinsicBlockSize().HasAuto();
+  return style.EffectiveContainIntrinsicBlockSize().HasAuto();
 }
 
 bool GivesNoBox(const ComputedStyle& style) {
@@ -144,6 +144,9 @@ DisplayLockContext::DisplayLockContext(Element& element) : element_(&element) {
   DetermineIfSubtreeHasFocus();
   DetermineIfSubtreeHasSelection();
   DetermineIfSubtreeHasTopLayerElement();
+  // Not whether something in the element takes part in a view transition that
+  // goes on: Blink's asks the document for that before the element has it, and
+  // so Chrome skips the contents until the next ones take part.
 }
 
 DisplayLockContext::~DisplayLockContext() = default;
@@ -528,6 +531,12 @@ void DisplayLockContext::UpdateDescendantIsAnchorTarget() {
     SetRenderAffectingState(RenderAffectingState::kDescendantIsAnchorTarget,
                             is_target);
   }
+}
+
+void DisplayLockContext::SetDescendantIsViewTransitionElement(
+    bool is_participant) {
+  SetRenderAffectingState(
+      RenderAffectingState::kDescendantIsViewTransitionElement, is_participant);
 }
 
 void DisplayLockContext::SetRenderAffectingState(RenderAffectingState state,

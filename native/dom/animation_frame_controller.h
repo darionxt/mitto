@@ -216,6 +216,14 @@ class AnimationFrameController {
   // LocalFrameView::RunPrePaintLifecyclePhase(), after each layout of a frame:
   // finds what is not where it was.
   void TrackLayoutShifts();
+  // What the display should have answered to the document's view transitions by
+  // the time that a frame begins.
+  void ReceiveOverdueCaptureRects();
+  // LocalFrameView::RunViewTransitionSteps(): whether the lifecycle has to run
+  // again after it.
+  bool RunViewTransitionSteps();
+  // WillCommitCompositorFrame(), for a view transition that waits for it.
+  void WillCommitFrame();
 
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.
@@ -238,6 +246,9 @@ class AnimationFrameController {
   // loads holds back until Document::BeginLifecycleUpdatesIfRenderingReady():
   // no frame comes before then, so what waits for one waits on.
   void DeferLifecycleUpdates() { lifecycle_updates_deferred_ = true; }
+  // LocalFrameView::SetThrottledForViewTransition(): no frame comes while the
+  // display shows the state before a view transition of the document.
+  void SetThrottledForViewTransition(bool is_throttled);
   void BeginLifecycleUpdates();
 
   // ScriptedAnimationController::ContextDestroyed(): nothing runs in a frame
@@ -255,7 +266,8 @@ class AnimationFrameController {
   bool IsFrozen() const { return frozen_; }
   bool LifecycleUpdatesDeferred() const { return lifecycle_updates_deferred_; }
   bool CanBeginFrames() const {
-    return !frozen_ && !lifecycle_updates_deferred_;
+    return !frozen_ && !lifecycle_updates_deferred_ &&
+           !throttled_for_view_transition_;
   }
   // HasScheduledFrameTasks(): whether a callback, an event, a task, an
   // animation, a layout, post-lifecycle steps or the document's autofocus
@@ -392,6 +404,7 @@ class AnimationFrameController {
   bool frame_requested_ = false;
   bool lifecycle_updates_deferred_ = false;
   bool frozen_ = false;
+  bool throttled_for_view_transition_ = false;
   // When the window's document could first have a frame.
   AnimationClock::Moment rendering_begin_;
   // When its last frame began and when the lifecycle of one was last done, or

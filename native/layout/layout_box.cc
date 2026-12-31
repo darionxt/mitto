@@ -93,7 +93,8 @@ LayoutUnit ContainedSizeOf(const LayoutBox& box,
   const Element* const element = length.HasAuto() ? box.GetElement() : nullptr;
   const DisplayLockContext* const context =
       element ? element->GetDisplayLockContext() : nullptr;
-  if (context && HidesContent(*element, box.Style())) {
+  if (context && (box.Style().HasSizeContainmentForViewTransitionScope() ||
+                  HidesContent(*element, box.Style()))) {
     if (const std::optional<LayoutUnit>& size = (context->*last_remembered)()) {
       // It is in CSS pixels, which the zoom takes back to those of layout.
       return LayoutUnit::FromFloatRound(*size * box.Style().EffectiveZoom());
@@ -474,14 +475,16 @@ bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
 LayoutUnit LayoutBox::OverrideIntrinsicContentInlineSize() const {
   // We only override a size contained dimension.
   return ShouldApplyInlineSizeContainment()
-             ? ContainedSizeOf(*this, Style().ContainIntrinsicInlineSize(),
+             ? ContainedSizeOf(*this,
+                               Style().EffectiveContainIntrinsicInlineSize(),
                                &DisplayLockContext::LastRememberedInlineSize)
              : kIndefiniteSize;
 }
 
 LayoutUnit LayoutBox::OverrideIntrinsicContentBlockSize() const {
   return ShouldApplyBlockSizeContainment()
-             ? ContainedSizeOf(*this, Style().ContainIntrinsicBlockSize(),
+             ? ContainedSizeOf(*this,
+                               Style().EffectiveContainIntrinsicBlockSize(),
                                &DisplayLockContext::LastRememberedBlockSize)
              : kIndefiniteSize;
 }

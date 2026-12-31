@@ -135,6 +135,9 @@ class DisplayLockDocumentState final
                         const SelectionInDomTree& new_selection);
   void ElementAddedToTopLayer(Element& element);
   void ElementRemovedFromTopLayer();
+  // NotifyViewTransitionPseudoTreeChanged(): others take part in the view
+  // transition of the document.
+  void DidChangeViewTransitionElements();
 
   // ToEphemeralRangeInFlatTree() of the range of `selection`.
   static EphemeralRangeInFlatTree RangeInFlatTree(

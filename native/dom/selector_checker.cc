@@ -44,6 +44,7 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/custom_state_set.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/focus_controller.h"
@@ -62,6 +63,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/dom/view_transition_run.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_pseudo_id.h"
 
@@ -391,7 +393,8 @@ bool NamesPseudoElement(const CssSimpleSelector& selector,
 }
 
 // The pseudo-elements that an element does not learn of from its own rules:
-// the parts of a scrollbar, and those of a view transition, which no Page has.
+// the parts of a scrollbar, and those of a view transition, which have styles
+// but no boxes.
 bool MatchesOnlyIfAskedFor(PseudoId pseudo_id) {
   switch (pseudo_id) {
     case kPseudoIdScrollbarButton:
@@ -1212,8 +1215,11 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return AreLaterSiblingsKnown(element) && !element.NextElementSibling();
     case Pseudo::kOnlyChild:
       if (IsTransitionPseudoElement(context.pseudo_id)) {
-        // Whether the transition has the other image too: a Page has none.
-        return false;
+        const ViewTransitionRun* const transition =
+            DocumentViewTransitions::RunOf(element);
+        return transition && context.target &&
+               transition->MatchesOnlyChild(context.pseudo_id,
+                                            context.target->pseudo_argument);
       }
       return AreLaterSiblingsKnown(element) &&
              !element.PreviousElementSibling() && !element.NextElementSibling();
@@ -1299,6 +1305,13 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return state::IsInRange(element);
     case Pseudo::kOutOfRange:
       return state::IsOutOfRange(element);
+    case Pseudo::kActiveViewTransition:
+      return DocumentViewTransitions::RunOf(element) != nullptr;
+    case Pseudo::kActiveViewTransitionType: {
+      const ViewTransitionRun* const transition =
+          DocumentViewTransitions::RunOf(element);
+      return transition && transition->MatchesTypes(selector.arguments);
+    }
     case Pseudo::kDefined:
       return state::IsDefined(element);
     case Pseudo::kHasSlotted:

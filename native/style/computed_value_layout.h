@@ -98,6 +98,8 @@ scoped_refptr<const CssValue> ValueOf(const StyleNameList* names,
                                       const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(const StyleNameScope& scope,
                                       const ComputedStyle& style);
+scoped_refptr<const CssValue> ValueOf(const StyleViewTransitionName* name,
+                                      const ComputedStyle& style);
 scoped_refptr<const CssValue> SpaceSeparatedNames(
     const std::vector<std::u16string>& names,
     const ComputedStyle& style);

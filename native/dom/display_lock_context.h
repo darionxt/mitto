@@ -130,6 +130,10 @@ class DisplayLockContext final
   // Once a frame has laid out, whether it still does so for any.
   void UpdateDescendantIsAnchorTarget();
 
+  // Whether something in the element takes part in a view transition of the
+  // document.
+  void SetDescendantIsViewTransitionElement(bool is_participant);
+
   // DidLayoutChildren(), after any layout of the document.
   void DidLayout() { had_layout_since_last_unlock_ |= !is_locked_; }
   // DisplayLockUtilities::IsAutoWithoutLayout(): whether the element shows its
@@ -155,6 +159,13 @@ class DisplayLockContext final
     return last_remembered_inline_size_ || last_remembered_block_size_;
   }
   void ForgetSizes();
+  void ForgetInlineSize() { last_remembered_inline_size_.reset(); }
+  void ForgetBlockSize() { last_remembered_block_size_.reset(); }
+  // SetLastRememberedInlineSize() and SetLastRememberedBlockSize().
+  void SetLastRememberedSizes(LayoutUnit inline_size, LayoutUnit block_size) {
+    last_remembered_inline_size_ = inline_size;
+    last_remembered_block_size_ = block_size;
+  }
   // Element::LastRememberedSizeChanged(): a side counts if its
   // `contain-intrinsic-size` has `auto`.
   void LastRememberedSizeChanged(LayoutUnit inline_size, LayoutUnit block_size);
@@ -169,6 +180,7 @@ class DisplayLockContext final
     kSubtreeHasSelection,
     kAutoStateUnlockedUntilLifecycle,
     kSubtreeHasTopLayerElement,
+    kDescendantIsViewTransitionElement,
     kDescendantIsAnchorTarget,
     kMaxValue = kDescendantIsAnchorTarget,
   };

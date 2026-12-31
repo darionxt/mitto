@@ -834,6 +834,23 @@ void PaintLayer::Update3DTransformedDescendantStatus() {
   }
 }
 
+HeapValueVector<cppgc::Member<PaintLayer>> PaintLayer::ChildrenInPaintOrder()
+    const {
+  HeapValueVector<cppgc::Member<PaintLayer>> children;
+  for (size_t i = 0; i < neg_z_order_list_.size(); ++i) {
+    children.push_back(neg_z_order_list_[i]);
+  }
+  for (PaintLayer* child = first_; child; child = child->next_) {
+    if (!child->is_stacked_) {
+      children.push_back(child);
+    }
+  }
+  for (size_t i = 0; i < pos_z_order_list_.size(); ++i) {
+    children.push_back(pos_z_order_list_[i]);
+  }
+  return children;
+}
+
 std::vector<PaintLayer*> PaintLayer::ChildrenInReversePaintOrder(
     PaintLayerIteration children_to_visit) const {
   // PaintLayerPaintOrderReverseIterator: the positive z-order list, the layers

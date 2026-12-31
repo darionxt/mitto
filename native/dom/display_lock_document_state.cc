@@ -90,6 +90,7 @@
 #include "mitto/dom/compare_positions.h"
 #include "mitto/dom/display_lock_context.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/flat_tree.h"
@@ -107,6 +108,7 @@
 #include "mitto/layout/ink_overflow.h"
 #include "mitto/layout/paint_properties.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/persistent.h"
@@ -515,6 +517,8 @@ void DisplayLockDocumentState::SelectionChanged(
       gained.Add(node);
     }
   });
+  // As in Blink, one that lost some of its nodes and gained none has lost the
+  // selection, though it may hold others still.
   for (size_t i = 0; i < lost.Contexts().size(); ++i) {
     if (!gained.Contains(*lost.Contexts()[i])) {
       lost.Contexts()[i]->NotifySubtreeLostSelection();
@@ -536,16 +540,46 @@ void DisplayLockDocumentState::ElementAddedToTopLayer(Element& element) {
   MarkAncestorContextsHaveTopLayerElement(element);
 }
 
+void DisplayLockDocumentState::DidChangeViewTransitionElements() {
+  if (contexts_.empty()) {
+    return;
+  }
+  ContextsAround around;
+  if (const DocumentViewTransitions* const transitions =
+          document_->GetViewTransitions()) {
+    for (const cppgc::Member<Element>& element :
+         transitions->DocumentParticipants()) {
+      // One that takes part itself keeps its contents skipped.
+      if (const Node* const parent = element->FlatTreeParent()) {
+        around.Add(*parent);
+      }
+    }
+  }
+  for (DisplayLockContext* const context : contexts_.ToVector()) {
+    if (context) {
+      context->SetDescendantIsViewTransitionElement(around.Contains(*context));
+    }
+  }
+}
+
 void DisplayLockDocumentState::ElementRemovedFromTopLayer() {
   for (DisplayLockContext* const context : contexts_.ToVector()) {
     if (context) {
       context->ClearHasTopLayerElement();
     }
   }
-  // All elements that are still in the top layer.
+  // All elements that are still in the top layer. In Blink the ::backdrop of
+  // each is there too, and what is around that begins with the element itself.
+  // One without a style yet gets its backdrop with it.
   const HeapVector<Element>& top_layer = document_->TopLayerElements();
   for (size_t i = 0; i < top_layer.size(); ++i) {
-    MarkAncestorContextsHaveTopLayerElement(*top_layer[i]);
+    Element& element = *top_layer[i];
+    DisplayLockContext* const context = element.GetDisplayLockContext();
+    if (context &&
+        (!element.BoxStyle() || element.GetPseudoElement(kPseudoIdBackdrop))) {
+      context->NotifyHasTopLayerElement();
+    }
+    MarkAncestorContextsHaveTopLayerElement(element);
   }
 }
 

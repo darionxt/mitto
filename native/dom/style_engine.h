@@ -213,6 +213,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void DidChangeContentOf(Element& element);
   // None, but another element or text may be there, which boxes go by.
   void DidChangeTree();
+  // Whether something has changed since the last update.
+  bool AwaitsUpdate() const { return has_changed_ || is_everything_outdated_; }
   // Document::NeedsLayoutTreeUpdate() in Blink once the viewport has another
   // size: whether something else has changed too, or a rule goes by that size.
   bool AwaitsUpdateAfterResize() const {
@@ -257,6 +259,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   bool MayLoadFontsOf(const ComputedStyle& style) const;
   // The user agent's rules in `sheet`.
   const scoped_refptr<const RuleSet>& DefaultRules(DefaultStyleSheet sheet);
+  // Those of `text`, a style sheet that the browser makes for the document.
+  scoped_refptr<const RuleSet> UserAgentRulesOf(std::u16string_view text) const;
   // The rules that the sheets of the tree of `tree_root`, the document or one
   // of its shadow roots, have. It holds until the next call for the same tree.
   MatchRequest RulesOf(Node& tree_root);

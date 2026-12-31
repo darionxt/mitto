@@ -561,6 +561,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return IsHorizontalWritingMode() ? ContainIntrinsicHeight()
                                      : ContainIntrinsicWidth();
   }
+  // The same as layout has it: with `auto` in any case for the scope of a view
+  // transition, whose size stays while the callback runs.
+  StyleIntrinsicLength EffectiveContainIntrinsicInlineSize() const;
+  StyleIntrinsicLength EffectiveContainIntrinsicBlockSize() const;
 
   // The containment of contain and of what implies some of it, such as
   // container-type and content-visibility, in bits of Containment.
