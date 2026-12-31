@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from bindings_generator import cpp_writer, extended_attributes
 from bindings_generator.cpp_names import file_name, function_name, member_name
-from bindings_generator.cpp_types import Site, TypeMapper
+from bindings_generator.cpp_types import Site, TypeMapper, declared_type
 from bindings_generator.cpp_writer import (
     ImplementedInterface,
     Keywords,
@@ -3757,6 +3757,78 @@ def test_a_sequence_of_an_interface_without_a_class_takes_no_item() -> None:
     converted = "\n".join(types.from_v8(roots, "value", "roots", site, "a"))
     assert 'exception_state.ThrowTypeError(ExceptionMessages::FailedToConvertJSValue("ShadowRoot"));' in converted
     assert "push_back" not in converted
+    assert 'CPPGC_PLUGIN_IGNORE("Always empty, as no object is of an interface without a class.")' in converted
+
+
+def test_a_list_of_objects_from_a_page_says_what_holds_them() -> None:
+    # The collector does not look into a std::vector's buffer, which blink-gc-plugin reports.
+    exception = (
+        'CPPGC_PLUGIN_IGNORE("Each item came in a v8::Local, which holds it until the binding\'s call returns.")'
+    )
+    things = IdlType(TypeKind.SEQUENCE, "sequence<Thing>", members=(IdlType(TypeKind.INTERFACE, "Thing"),))
+    given = Argument("given", things, False, False, None)
+    left_out = Argument("leftOut", things, True, False, "[]")
+    rest = Argument("rest", things.members[0], False, True, None)
+    operation = Operation("take", (given, left_out, rest), UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+    group = OperationGroup("take", (operation,), False, 1, ExtendedAttributes(), ALWAYS)
+
+    source = _bindings_of(_interface(operation_groups=(group,)), ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    for declaration in (
+        "std::vector<mitto::Thing*> arg1_given;",
+        "std::vector<mitto::Thing*> arg2_left_out = {};",
+        "std::vector<mitto::Thing*> arg2_left_out_value;",
+        "std::vector<mitto::Thing*> arg3_rest;",
+    ):
+        assert f"{exception} {declaration}" in source
+    # A pair with an object is one too, and a list of anything else is not.
+    assert declared_type("std::vector<std::pair<std::u16string, mitto::Thing*>>").startswith(exception)
+    assert declared_type("std::vector<std::u16string>") == "std::vector<std::u16string>"
+    assert declared_type("mitto::Thing*") == "mitto::Thing*"
+
+
+def test_a_returned_list_of_objects_is_of_the_type_that_the_class_gives() -> None:
+    # A HeapValueVector holds the objects while their wrappers are made.
+    things = IdlType(TypeKind.SEQUENCE, "sequence<Thing>", members=(IdlType(TypeKind.INTERFACE, "Thing"),))
+    operation = Operation("getAll", (), things, False, ExtendedAttributes(), ALWAYS)
+    group = OperationGroup("getAll", (operation,), False, 0, ExtendedAttributes(), ALWAYS)
+
+    source = _bindings_of(_interface(operation_groups=(group,)), ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert "const auto result = impl->GetAll();" in source
+    assert "info.GetReturnValue().Set(ToV8Array(isolate, result));" in source
+
+
+def test_a_dictionary_that_points_to_an_object_is_for_the_stack_alone() -> None:
+    def dictionary(name: str, member_type: IdlType, parent: str | None = None) -> Dictionary:
+        member = DictionaryMember("member", member_type, False, None, ExtendedAttributes(), ALWAYS)
+        return Dictionary(name, parent, (member,), ExtendedAttributes())
+
+    holds_nothing = IdlType(TypeKind.DICTIONARY, "Plain")
+    itself = IdlType(TypeKind.DICTIONARY, "Direct")
+    listed = IdlType(TypeKind.SEQUENCE, "sequence<Direct>", members=(itself,))
+    dictionaries = {
+        "Plain": dictionary("Plain", BOOLEAN),
+        "HoldsPlain": dictionary("HoldsPlain", holds_nothing),
+        # An interface without a class has no value, so its member has no field.
+        "WithoutClass": dictionary("WithoutClass", IdlType(TypeKind.INTERFACE, "Unwritten")),
+        "Direct": dictionary("Direct", IdlType(TypeKind.INTERFACE, "Window")),
+        "Inherits": dictionary("Inherits", BOOLEAN, parent="Direct"),
+        "InUnion": dictionary("InUnion", IdlType(TypeKind.UNION, "(boolean or Direct)", members=(BOOLEAN, itself))),
+        "InList": dictionary("InList", listed),
+    }
+    definitions = Definitions({"Window": _window()}, dictionaries, {}, {}, frozenset())
+
+    header = write_bindings(
+        definitions, [ImplementedInterface("Window", "mitto/dom/window.h")], dictionaries=list(dictionaries)
+    )["dictionaries.h"]
+
+    marked = {
+        name
+        for name in dictionaries
+        if "  CPPGC_STACK_ALLOCATED();\n};" in header[header.index(f"struct {name}") :].split("\n\n//")[0]
+    }
+    assert marked == {"Direct", "Inherits", "InUnion", "InList"}
 
 
 def test_a_stringifier_operation_calls_the_classs_to_string() -> None:

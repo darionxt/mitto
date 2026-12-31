@@ -60,7 +60,17 @@ from bindings_generator.errors import UnhandledError
 from bindings_generator.model import IdlType, TypeKind
 from bindings_generator.type_tables import idl_type_kind
 
-__all__ = ["TRUSTED_STRING_TYPES", "Site", "TypeMapper", "flat_members", "header_of", "union_converter", "union_name"]
+__all__ = [
+    "TRUSTED_STRING_TYPES",
+    "Site",
+    "TypeMapper",
+    "declared_type",
+    "flat_members",
+    "header_of",
+    "is_object_list",
+    "union_converter",
+    "union_name",
+]
 
 _INTEGERS = {
     "byte": "int8_t",
@@ -134,6 +144,28 @@ def _is_enforce_range(idl_type: IdlType) -> bool:
 TRUSTED_STRING_TYPES = frozenset({"TrustedHTML", "TrustedScript", "TrustedScriptURL"})
 # The member of bindings::TrustedString::Type for each.
 _TRUSTED_STRING_TYPE = {"TrustedHTML": "kHTML", "TrustedScript": "kScript", "TrustedScriptURL": "kScriptURL"}
+
+
+def is_object_list(cpp_type: str) -> bool:
+    """Whether the C++ type is a std::vector of pointers to objects of the C++ heap, or of pairs with one."""
+    return cpp_type.startswith("std::vector<") and "*>" in cpp_type
+
+
+def declared_type(cpp_type: str) -> str:
+    """The C++ type of a converted value as the declaration of a variable or a field has it.
+
+    A list of objects gets an exception from blink-gc-plugin's check of lists, which is there because the collector does
+    not look into a std::vector's buffer. Only a conversion fills such a list, whose items each come in a handle of the
+    call's HandleScope, as v8_conversions.h opens none of its own. C++ that has the objects gives them to the class
+    another way than in a dictionary.
+    """
+    if not is_object_list(cpp_type):
+        return cpp_type
+    if "bindings::ScriptWrappable*" in cpp_type:
+        reason = "Always empty, as no object is of an interface without a class."
+    else:
+        reason = "Each item came in a v8::Local, which holds it until the binding's call returns."
+    return f'CPPGC_PLUGIN_IGNORE("{reason}") {cpp_type}'
 
 
 def flat_members(idl_type: IdlType) -> list[IdlType]:
@@ -938,7 +970,7 @@ class TypeMapper:
             return [
                 f"{cpp_type} {target};",
                 f"if (!{value}->IsNullOrUndefined()) {{",
-                f"  {cpp_type.removeprefix('std::optional<').removesuffix('>')} {items};",
+                f"  {declared_type(cpp_type.removeprefix('std::optional<').removesuffix('>'))} {items};",
                 f"  if (!IterateSequence(isolate, {value}, exception_state, {self.sequence_capacity(element_type, where)},",
                 f"                       [&](v8::Local<v8::Value> {item}) {{",
                 *["        " + line for line in inner],
@@ -958,7 +990,7 @@ class TypeMapper:
                 # Any item fails to convert, with NativeValue()'s message, as an item does.
                 not_of_type = Site(fail="", element=True).not_of_type(self.reduce(element_type).name)
                 return [
-                    f"{cpp_type} {target};",
+                    f"{declared_type(cpp_type)} {target};",
                     f"if (!IterateSequence(isolate, {value}, exception_state, {self.sequence_capacity(element_type, where)},",
                     "                     [&](v8::Local<v8::Value>) {",
                     f"      exception_state.ThrowTypeError({not_of_type});",
@@ -971,7 +1003,7 @@ class TypeMapper:
             item = self._name("item")
             inner = self.from_v8(element_type, item, element, Site(fail="return false;", element=True), where)
             return [
-                f"{cpp_type} {target};",
+                f"{declared_type(cpp_type)} {target};",
                 f"if (!IterateSequence(isolate, {value}, exception_state, {self.sequence_capacity(element_type, where)},",
                 f"                     [&](v8::Local<v8::Value> {item}) {{",
                 *["      " + line for line in inner],
@@ -993,7 +1025,7 @@ class TypeMapper:
             converted_key = self.from_v8(idl_type.members[0], key_value, key, item_site, where)
             converted_item = self.from_v8(idl_type.members[1], item_value, item, item_site, where)
             return [
-                f"{cpp_type} {target};",
+                f"{declared_type(cpp_type)} {target};",
                 f"if (!IterateRecord(isolate, {value}, exception_state, {_quote(idl_type.syntax)},",
                 f"                   [&](v8::Local<v8::Value> {key_value}, RecordValueGetter {get_item}) {{",
                 *["      " + line for line in converted_key],
