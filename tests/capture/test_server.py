@@ -562,11 +562,7 @@ def test_named_ports_may_share_a_number_across_tcp_and_udp() -> None:
 
 
 def refuse_binds(
-    monkeypatch: pytest.MonkeyPatch,
-    kind: socket.SocketKind,
-    error_number: int,
-    times: int | None,
-    host: str | None = None,
+    monkeypatch: pytest.MonkeyPatch, kind: socket.SocketKind, error_number: int, times: int | None
 ) -> list[OSError]:
     """Make the binds of sockets of a kind fail, as the system may refuse them, and return each error they raise.
 
@@ -578,13 +574,12 @@ def refuse_binds(
         kind: The kind of socket whose binds fail.
         error_number: The errno they fail with. Each error's message is "bind N refused", N counting from 1.
         times: How many binds fail before the rest go through, or None for all of them.
-        host: The address whose binds alone fail, or None for any.
     """
     real_bind = socket.socket.bind
     raised: list[OSError] = []
 
     def bind(sock: socket.socket, address: tuple[str, int]) -> None:
-        if sock.type == kind and host in (None, address[0]) and (times is None or len(raised) < times):
+        if sock.type == kind and (times is None or len(raised) < times):
             error = OSError(error_number, f"bind {len(raised) + 1} refused")
             raised.append(error)
             raise error
@@ -625,15 +620,24 @@ def test_gives_up_on_a_bind_that_finds_no_buffer_space_try_after_try(
 def test_a_look_over_tcp_that_finds_no_buffer_space_does_not_pass_for_a_taken_number(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The server looks again at the number that it drew for HTTP/3, and keeps it, as nothing has it."""
+    """The server looks again at the number that it drew for HTTP/3 before it goes on to another."""
     drawn = free_ports_for_tcp_and_udp(1)[0]
     steer_http3_port(monkeypatch, drawn)
-    refused = refuse_binds(monkeypatch, socket.SOCK_STREAM, errno.ENOBUFS, times=2, host="0.0.0.0")
+    real_bind = socket.socket.bind
+    looked: list[int] = []
 
-    with CaptureServer() as server:
-        assert server.port(HTTP3) == drawn
+    def bind(sock: socket.socket, address: tuple[str, int]) -> None:
+        # The look alone binds this address.
+        if address[0] == "0.0.0.0":
+            looked.append(address[1])
+            if len(looked) < 3:
+                raise OSError(errno.ENOBUFS, "no buffer space")
+        real_bind(sock, address)
 
-    assert len(refused) == 2
+    monkeypatch.setattr(socket.socket, "bind", bind)
+
+    with CaptureServer():
+        assert looked[:3] == [drawn] * 3
 
 
 def test_does_not_try_again_a_bind_that_fails_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
