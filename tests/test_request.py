@@ -520,6 +520,7 @@ def test_a_prefetch_in_cors_mode_gets_an_origin_and_the_accept_that_chrome_gives
         ("fetch", "GET", {"mode": "navigate"}, "mode has to be one of"),
         ("navigation", "GET", {"mode": "cors"}, "navigates"),
         ("iframe", "GET", {"credentials": "omit"}, "navigates"),
+        ("frame", "GET", {"mode": "cors"}, "navigates"),
         ("worker", "GET", {"mode": "cors"}, "same-origin"),
         ("xslt", "GET", {"mode": "no-cors"}, "same-origin"),
         ("fetch", "PUT", {"mode": "no-cors"}, "no-cors with PUT"),

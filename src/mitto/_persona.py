@@ -70,6 +70,7 @@ class RequestKind(StrEnum):
         WORKER: The script of a dedicated worker, which the browser asks for.
         BEACON: A page's navigator.sendBeacon().
         IFRAME: The navigation of a frame that an iframe element holds, whose parent is the Initiator.
+        FRAME: The navigation of a frame that a frame element of a frameset holds, whose parent is the Initiator.
         FAVICON: The icon of a page, which the browser asks for.
         XSLT: An XSLT style sheet, which an xml-stylesheet processing instruction, an xsl:import or an xsl:include asks
             for, in mode same-origin.
@@ -99,6 +100,7 @@ class RequestKind(StrEnum):
     WORKER = "worker"
     BEACON = "beacon"
     IFRAME = "iframe"
+    FRAME = "frame"
     FAVICON = "favicon"
     MODULE_JSON = "module_json"
     MODULE_CSS = "module_css"

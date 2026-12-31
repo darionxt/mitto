@@ -29,6 +29,7 @@ from tools.capture import (
     DOCUMENTS_FRAMES_PATH,
     DOCUMENTS_START_PATH,
     FORMS_PATH,
+    FRAMESET_PATH,
     HINTS_ASKED,
     HTTP1,
     HTTP2,
@@ -414,6 +415,17 @@ def _document_replays() -> dict[str, Replay]:
         "frame_object_cross_site": Replay(RequestKind.OBJECT, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
         "frame_embed": Replay(RequestKind.EMBED, page=DOCUMENTS_FRAMES_PATH),
         "frame_embed_cross_site": Replay(RequestKind.EMBED, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
+        "frame_frameset": Replay(RequestKind.FRAME, page=FRAMESET_PATH),
+        "frame_frameset_cross_site": Replay(RequestKind.FRAME, host=CROSS_SITE_HOST, page=FRAMESET_PATH),
+        # The page's script submits this form into a frame, as it does the iframes' forms, and then goes on.
+        "frame_frameset_form": Replay(
+            RequestKind.FRAME,
+            _POST,
+            page=FRAMESET_PATH,
+            through_page=True,
+            until=DOCUMENTS_FORMS_PATH,
+            settles=True,
+        ),
         "object_image": Replay(RequestKind.OBJECT_IMAGE, page=DOCUMENTS_FRAMES_PATH),
         "embed_image": Replay(RequestKind.EMBED_IMAGE, page=DOCUMENTS_FRAMES_PATH),
         # What the frame of the other site asks for, and its own frame's fetch, come from a Page of the page of the

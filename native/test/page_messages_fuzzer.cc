@@ -193,13 +193,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 (frame->request.kind == mitto::PageRequestKind::kFetch &&
                  !frame->request.body));
           // A navigation's request has a method, lines or a body only as a
-          // form's POST of a body of the top-level frame or of an iframe.
+          // form's POST of a body of the top-level frame, of an iframe or of a
+          // frame element's frame.
           CHECK((frame->request.kind != mitto::PageRequestKind::kNavigation &&
                  !mitto::IsFrameNavigationKind(frame->request.kind)) ||
                 (frame->request.method == "GET" &&
                  frame->request.headers.empty() && !frame->request.body) ||
                 ((frame->request.kind == mitto::PageRequestKind::kNavigation ||
-                  frame->request.kind == mitto::PageRequestKind::kIframe) &&
+                  frame->request.kind == mitto::PageRequestKind::kIframe ||
+                  frame->request.kind == mitto::PageRequestKind::kFrame) &&
                  frame->request.method == "POST" && frame->request.body));
           // An object's or an embed's image goes as an image element's, and a
           // text track as a media element's resource: in mode no-cors with

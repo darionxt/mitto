@@ -1834,7 +1834,6 @@
 {"test": "fetch/metadata/generated/audioworklet.https.sub.html", "subtest": "sec-fetch-user", "chrome": "PASS", "mitto": "FAIL: promise_test: Unhandled rejection with value: object \"Error: Failed to query for recorded headers.\"", "owner": "out"},
 {"test": "fetch/metadata/generated/element-audio.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "fetch/metadata/generated/element-audio.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
-{"test": "fetch/metadata/generated/element-frame.https.sub.html", "subtest": "sec-fetch-dest", "chrome": "PASS", "mitto": "FAIL: assert_array_equals: expected property 0 to be \"frame\" but got \"iframe\" (expected array [\"frame\"] got [\"iframe\"])", "owner": "#746"},
 {"test": "fetch/metadata/generated/element-video.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "fetch/metadata/generated/element-video.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "fetch/metadata/generated/fetch-via-serviceworker.https.sub.html", "subtest": "sec-fetch-dest - no init - fallback", "chrome": "PASS", "mitto": "FAIL: promise_test: Unhandled rejection with value: object \"Error: wait_for_state needs a ServiceWorker object to be passed.\"", "owner": "out"},

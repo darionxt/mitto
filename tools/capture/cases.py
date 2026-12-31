@@ -49,6 +49,8 @@ _DOCUMENT_DONE_PATH = "/case/documents-done"
 DOCUMENTS_FRAMES_PATH = "/case/documents-frames"
 # The page whose script submits the forms that POST into frames, before the forms that a person clicks.
 IFRAME_FORMS_PATH = "/case/iframe-forms"
+# The page of a frameset, whose script submits a form into one of its frames, and which then goes on by itself.
+FRAMESET_PATH = "/case/frameset"
 DOCUMENT_PATH = "/case/document"
 # What the document's own script asks for last, three seconds after its load event, once it has asked for all else.
 DOCUMENT_LAST_PATH = "/case/favicon-not-asked"
@@ -255,6 +257,11 @@ _FRAME_OBJECT = _case("frame_object")
 _FRAME_OBJECT_CROSS_SITE = _case("frame_object_cross_site")
 _FRAME_EMBED = _case("frame_embed")
 _FRAME_EMBED_CROSS_SITE = _case("frame_embed_cross_site")
+# The frames of a frameset, of the page's origin and of another site, whose navigations go to the destination frame, and a
+# form that POSTs into one, which a script submits with no user activation.
+_FRAME_FRAMESET = _case("frame_frameset")
+_FRAME_FRAMESET_CROSS_SITE = _case("frame_frameset_cross_site")
+_FRAME_FRAMESET_FORM = _case("frame_frameset_form")
 # The images of an object and an embed element whose type is an image's, which Chrome's image loader asks for with no
 # frame, from the destinations object and embed.
 _OBJECT_IMAGE = _case("object_image")
@@ -527,6 +534,9 @@ DOCUMENT_CASES = (
     _IFRAME_FORM_MULTIPART,
     _IFRAME_FORM_TEXT,
     _IFRAME_FORM_CROSS_SITE,
+    _FRAME_FRAMESET,
+    _FRAME_FRAMESET_CROSS_SITE,
+    _FRAME_FRAMESET_FORM,
     _FORM_GET,
     _FORM_TEXT,
     _FORM_CROSS_SITE,
@@ -904,6 +914,28 @@ def _stale_response(response: Response) -> Response:
     """Return `response` with an ETag, stale at once, though stale-while-revalidate lets it be used for a minute."""
     return dataclasses.replace(
         response, cache_control=_STALE_WHILE_REVALIDATE, headers=(*response.headers, ("ETag", _ETAG))
+    )
+
+
+def _frameset_page(cross_site: str) -> Response:
+    """Return the page of a frameset of three frames, whose form POSTs into the last once all have loaded, and which
+    goes on once that has. It has no body for a progress line or a link, and a form in its markup would give it one."""
+    form = f'<form method="post" action="{_FRAME_FRAMESET_FORM.path}" target="form">{_URLENCODED_FIELDS}</form>'
+    return _case_response(
+        _HTML,
+        _document(f"""<script>
+  addEventListener("load", () => {{
+    document.head.insertAdjacentHTML("beforeend", {json.dumps(form)});
+    document.getElementsByName("form")[0].addEventListener(
+      "load", () => {{ location.href = "{DOCUMENTS_FORMS_PATH}"; }}, {{once: true}});
+    document.querySelector("form").requestSubmit();
+  }});
+</script>
+<frameset cols="*,*,*">
+<frame src="{_FRAME_FRAMESET.path}">
+<frame src="{cross_site}{_FRAME_FRAMESET_CROSS_SITE.path}">
+<frame name="form">
+</frameset>"""),
     )
 
 
@@ -1485,8 +1517,8 @@ def _document_responses(
 
     The first page's markup and script ask for each subresource and make each request of a script that the cases
     have, and the page then starts a navigation, whose page starts the next, and so on. The page after those has frames,
-    and the next is a document whose markup asks for what most pages' does. Forms follow, and last comes a traversal
-    back through history.
+    and the next is a document whose markup asks for what most pages' does. Forms follow, into frames, with a frameset
+    in between, and at the top level, and last comes a traversal back through history.
     """
     style = _case_response(_CSS, b"/* Nothing to do. */\n")
     track = _case_response("text/vtt", b"WEBVTT\n")
@@ -1636,13 +1668,17 @@ def _document_responses(
             f"{_URLENCODED_FIELDS}</form>",
             f'<form method="post" action="{cross_site + _IFRAME_FORM_CROSS_SITE.path}" target="cross_site">'
             f"{_URLENCODED_FIELDS}</form>",
-            _link(DOCUMENTS_FORMS_PATH),
+            _link(FRAMESET_PATH),
             script=_FILL_FILE_INPUT + _IFRAME_FORMS_SCRIPT,
         ),
         _IFRAME_FORM_URLENCODED.path: frame,
         _IFRAME_FORM_MULTIPART.path: frame,
         _IFRAME_FORM_TEXT.path: frame,
         _IFRAME_FORM_CROSS_SITE.path: frame,
+        FRAMESET_PATH: _frameset_page(cross_site),
+        _FRAME_FRAMESET.path: frame,
+        _FRAME_FRAMESET_CROSS_SITE.path: frame,
+        _FRAME_FRAMESET_FORM.path: frame,
         _HISTORY_BACK.path: _page(_link(_HISTORY_NEXT_PATH), script=_HISTORY_BACK_SCRIPT),
         _HISTORY_NEXT_PATH: _page(script=_HISTORY_NEXT_SCRIPT),
         HISTORY_COOKIE_SET_PATH: _case_response(

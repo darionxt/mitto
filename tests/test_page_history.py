@@ -16,7 +16,7 @@ import pytest
 
 import mitto
 from mitto import _native
-from mitto._page import Page, PageNavigation
+from mitto._page import Page, PageNavigation, PagePopup
 from tests.page_server import HTML, TIMEOUT_SECONDS, RecordingServer, Route, png, without_favicon
 
 pytestmark = pytest.mark.usefixtures("both_apis")
@@ -68,7 +68,7 @@ def _open_page(session: mitto.Session, url: str) -> Page:
     return session._open_page(url, timeout=TIMEOUT_SECONDS)  # pyright: ignore[reportPrivateUsage]
 
 
-def _next(page: Page) -> PageNavigation:
+def _next(page: Page | PagePopup) -> PageNavigation:
     return page.wait_for_navigation(timeout=TIMEOUT_SECONDS)
 
 
@@ -1253,6 +1253,79 @@ def test_a_traversal_repeats_the_initiator_and_referer_of_the_entrys_navigation(
     assert ("Sec-Fetch-Site", "same-origin") in pushed
     assert "Sec-Fetch-User" not in dict(pushed)
     assert traversed == navigated
+
+
+@pytest.mark.parametrize("reloads", [False, True], ids=["as it came", "reloaded"])
+@pytest.mark.parametrize(
+    "opened_by",
+    [
+        "the caller",
+        "its own URL",
+        "a click",
+        "a script",
+        "a script's replace()",
+        "a click's open()",
+        "a click on _blank",
+    ],
+)
+@pytest.mark.parametrize("goes_back", ["the page", "a frame"])
+def test_a_traversal_is_the_users_as_the_entry_of_its_page_is(
+    session: mitto.Session, server: RecordingServer, goes_back: str, opened_by: str, reloads: bool
+) -> None:
+    target = server.page("/target", '<title>Target</title><iframe src="/frame"></iframe>', _NO_STORE)
+    link = {
+        "a click's open()": """ onclick="window.open(this.href); return false" """,
+        "a click on _blank": " target=_blank",
+    }
+    start = server.page("/start", f'<title>Start</title><a href="/target"{link.get(opened_by, "")}>go</a>')
+    after = server.page("/after", "<title>After</title>")
+    server.page("/frame", "<title>Frame</title>", _NO_STORE)
+    server.page("/moved", "<title>Moved</title>", _NO_STORE)
+    move_the_frame_and_go_back = """(async () => {
+      if (document.readyState !== "complete") await new Promise((resolve) => addEventListener("load", resolve));
+      const frame = document.querySelector("iframe");
+      const load = (start) => new Promise((resolve) => {
+        frame.addEventListener("load", resolve, {once: true});
+        start();
+      });
+      await load(() => { frames[0].location = "/moved"; });
+      await load(() => history.back());
+      return frames[0].location.pathname;
+    })()"""
+
+    script = {
+        "its own URL": "location = location.href; 0",
+        "a script": "location.href = '/target'; 0",
+        "a script's replace()": "location.replace('/target')",
+    }
+    with _open_page(session, target if opened_by in ("the caller", "its own URL") else start) as page:
+        shown: Page | PagePopup = page
+        if opened_by != "the caller":
+            if opened_by in script:
+                page.evaluate(script[opened_by])
+            else:
+                page.click("a")
+            if opened_by in link:
+                shown = page.wait_for_popup(timeout=TIMEOUT_SECONDS)
+            assert _next(shown).url == target
+        if reloads:
+            shown.evaluate("location.reload()")
+            assert _next(shown).url == target
+        if goes_back == "a frame":
+            assert shown.evaluate(move_the_frame_and_go_back, timeout=TIMEOUT_SECONDS) == "/frame"
+        else:
+            shown.evaluate(_kept_out("location.href = '/after'; 0"))
+            assert _next(shown).url == after
+            shown.evaluate("history.back()")
+            assert _next(shown).url == target
+    # Chrome's entry of a page has the user's activation or not, for each frame of it. A navigation that a document
+    # starts gives its entry none, though a click's own request has Sec-Fetch-User, but for the first one of a window with
+    # no opener, which Chrome's browser starts. One that replaces the entry makes a new one, and a reload keeps it.
+    opening = dict(server.headers_of("/target")[0])
+    traversal = dict(server.headers_of("/target" if goes_back == "the page" else "/frame")[-1])
+    assert opening.get("Sec-Fetch-User") == (None if opened_by.startswith("a script") else "?1")
+    of_the_user = opened_by in ("the caller", "a click on _blank")
+    assert traversal.get("Sec-Fetch-User") == ("?1" if of_the_user else None)
 
 
 def test_a_redirected_traversal_starts_its_entry_anew(session: mitto.Session, server: RecordingServer) -> None:
