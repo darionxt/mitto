@@ -1063,10 +1063,13 @@ void ImageLoader::ElementDidMoveToNewDocument() {
   ClearFailedUrl();
   // The load that these wait for ends here. In Chrome the update that follows
   // takes the same image from the memory cache at once, which rejects them from
-  // a task, as no script may run while a node moves.
+  // a task, as no script may run while a node moves. One whose microtask has
+  // not run goes with them, unless it can only mean the next image.
+  const bool is_loading = image_content_ && !image_complete_;
   for (size_t i = 0; i < decode_requests_.size(); ++i) {
     DecodeRequest* const request = decode_requests_[i];
-    if (request->state() == DecodeRequest::kPendingLoad) {
+    if (request->state() == DecodeRequest::kPendingLoad ||
+        (is_loading && request->state() == DecodeRequest::kPendingMicrotask)) {
       request->RejectFromTask();
     }
   }

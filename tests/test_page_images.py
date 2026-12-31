@@ -811,7 +811,7 @@ def test_a_decode_goes_by_the_realm_of_its_image_and_by_the_source_as_the_frame_
 def test_a_move_rejects_each_decode_that_waits_for_a_load(session: mitto.Session, server: _Server) -> None:
     # Also one of a load that another image began, for a URL with another fragment, one of a lazy image off screen
     # whose resource another image has loaded, one of the turn of the move, and one where the wider document picks
-    # another candidate of srcset. The first two get no source after the move, so nothing else would settle them.
+    # another candidate of srcset. The first three get no image after the move, so nothing else would settle them.
     hold = threading.Event()
     server.image("/lazy.png", _png(1, 1))
     for path in ("/held.png", "/wide.png"):
@@ -827,7 +827,7 @@ def test_a_move_rejects_each_decode_that_waits_for_a_load(session: mitto.Session
                   const held = location.origin + '/held.png';
                   const waited = {};
                   const heard = {};
-                  const move = async (name, {source, sameTurn, drop}) => {
+                  const move = async (name, {source, sameTurn, next}) => {
                     const frame = document.body.appendChild(document.createElement('iframe'));
                     const image = new frame.contentWindow.Image();
                     await source(image, frame);
@@ -837,16 +837,17 @@ def test_a_move_rejects_each_decode_that_waits_for_a_load(session: mitto.Session
                       () => { heard[name] = 'decoded'; }, error => { heard[name] = error.name; });
                     if (!sameTurn) await null;
                     document.adoptNode(image);
-                    if (drop) image.removeAttribute('src');
+                    if (next) next(image);
                     return new WeakRef(image);
                   };
+                  const dropSource = image => { image.removeAttribute('src'); };
                   const references = [
-                    await move('fragment', {drop: true, source: (image, frame) => {
+                    await move('fragment', {next: dropSource, source: (image, frame) => {
                       const first = new frame.contentWindow.Image();
                       first.src = held + '#first';
                       image.src = held + '#second';
                     }}),
-                    await move('lazy', {drop: true, source: (image, frame) => {
+                    await move('lazy', {next: dropSource, source: (image, frame) => {
                       image.style.display = 'none';
                       image.loading = 'lazy';
                       frame.contentDocument.body.append(image);
@@ -857,6 +858,8 @@ def test_a_move_rejects_each_decode_that_waits_for_a_load(session: mitto.Session
                         other.src = image.src;
                       }));
                     }}),
+                    await move('no URL', {
+                      sameTurn: true, source: image => { image.src = held; }, next: image => { image.src = '//['; }}),
                     await move('same turn', {sameTurn: true, source: image => { image.src = held; }}),
                     await move('srcset', {source: image => {
                       image.sizes = '100vw';
@@ -867,17 +870,17 @@ def test_a_move_rejects_each_decode_that_waits_for_a_load(session: mitto.Session
                     await tick();
                     gc();
                   }
-                  return [waited, heard, references.slice(0, 2).map(reference => reference.deref() !== undefined)];
+                  return [waited, heard, references.slice(0, 3).map(reference => reference.deref() !== undefined)];
                 })()""",
                 timeout=_TIMEOUT_SECONDS,
             )
     finally:
         hold.set()
 
-    names = ("fragment", "lazy", "same turn", "srcset")
+    names = ("fragment", "lazy", "no URL", "same turn", "srcset")
     assert waited == dict.fromkeys(names, True)
     assert heard == dict.fromkeys(names, "EncodingError")
-    assert are_there == [False, False]
+    assert are_there == [False, False, False]
 
 
 @pytest.mark.parametrize("frame_goes", [False, True])
