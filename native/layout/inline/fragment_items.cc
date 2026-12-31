@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/memory/raw_ptr.h"
 #include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
@@ -40,10 +41,8 @@ void FragmentItems::FinalizeAfterLayout(const LayoutBox& container) {
   // The last item of each object so far. Nothing allocates on the heap while
   // the map lives, and the items do not move.
   struct LastItem {
-    CPPGC_STACK_ALLOCATED();
-
-   public:
-    const FragmentItem* item;
+    CPPGC_PLUGIN_IGNORE("The fragments of |container| hold the items.")
+    raw_ptr<const FragmentItem> item;
     uint32_t fragment_id;
     uint32_t total_item_index;
   };

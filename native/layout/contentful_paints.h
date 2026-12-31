@@ -136,11 +136,9 @@ class ContentfulPaints {
  private:
   // ScopedPaintTimingDetectorBlockPaintHook: the text of one box.
   struct Text {
-    CPPGC_STACK_ALLOCATED();
-
-   public:
     // Null for one that wants no text.
-    const LayoutBoxModelObject* object = nullptr;
+    CPPGC_PLUGIN_IGNORE("The document holds the boxes.")
+    raw_ptr<const LayoutBoxModelObject> object = nullptr;
     // Empty until one of its texts is found.
     gfx::Rect rect;
     uint32_t frame = 0;

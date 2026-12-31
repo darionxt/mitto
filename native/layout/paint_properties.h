@@ -158,15 +158,13 @@ class PaintProperties {
 
   // ClipPaintPropertyNode, whose rect is LayoutClipRect().
   struct ClipNode {
-    CPPGC_STACK_ALLOCATED();
-
-   public:
     raw_ptr<const ClipNode> parent = nullptr;
     raw_ptr<const TransformNode> local_transform_space = nullptr;
     gfx::RectF rect;
     // PixelMovingFilter(): the box whose filter moves what the clips below this
     // one leave. Such a clip cuts nothing itself.
-    const LayoutObject* filter = nullptr;
+    CPPGC_PLUGIN_IGNORE("The document holds the boxes.")
+    raw_ptr<const LayoutObject> filter = nullptr;
     PhysicalOffset filter_paint_offset;
   };
 
