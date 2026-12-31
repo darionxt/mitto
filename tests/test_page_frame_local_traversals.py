@@ -742,7 +742,10 @@ def test_a_frame_s_data_url_reloaded_at_its_own_entry_goes_on_to_the_query_that_
 
 # What a frame's about:blank and data: URL's document say of an image of the page's origin, from the parent.
 _IMAGE_OF_ABOUT_BLANK = "image(frame.contentDocument)"
-_IMAGE_OF_DATA_URL = "(messages = [], frame.contentWindow.postMessage('image', '*'), until(() => messages.length).then(() => messages[0]))"
+_IMAGE_OF_DATA_URL = (
+    "(messages = [], frame.contentWindow.postMessage('image', '*'),"
+    " until(() => messages.length).then(() => messages[0]))"
+)
 _DATA_URL_THAT_TELLS_OF_AN_IMAGE = (
     "'data:text/html,<script>onmessage = () => { const i = new Image();'"
     ' + \'i.onload = () => parent.postMessage("img loaded", "*");\''
@@ -947,6 +950,8 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
         const seen = [];
         for (const delta of states.length === 3 ? [-2, 1, -1, 2, -1, 1] : [-1, 1, -1, 1]) {{
           const before = loads;
+          // What a data: URL's document told the last time that it was here does not count for the next.
+          if (i.contentDocument !== null) reported = null;
           const leaving = {json.dumps(leaves)} && Math.max(at, at + delta) === states.length - 1;
           history.go(delta);
           at += delta;
