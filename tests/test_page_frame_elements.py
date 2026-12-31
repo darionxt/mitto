@@ -35,6 +35,7 @@ class Asked:
         referer: Its Referer.
         posted: Its Origin, its Content-Type and its body, if it is a POST.
         cache: Its Cache-Control, if it has any.
+        user: Its Sec-Fetch-User, if it has any.
     """
 
     where: str
@@ -43,6 +44,7 @@ class Asked:
     referer: str
     posted: tuple[str, ...] = ()
     cache: str = ""
+    user: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +64,23 @@ class Case:
 
 _FORM = "application/x-www-form-urlencoded"
 _IN_A = 'a.document.body.innerHTML = `{}`; a.document.querySelector("a, form")'
+_LOADED = """const frame = document.querySelector("frame, iframe");
+        const loaded = () => new Promise((resolve) => frame.addEventListener("load", resolve, {once: true}));"""
+_GOES_BACK = (
+    _LOADED
+    + ' setTimeout(async () => { frames[0].location = "/next"; await loaded(); setTimeout(() => history.back()); });'
+)
+# The fetch() of a response of no-store keeps the page out of the back/forward cache.
+_LEAVES_ONCE = (
+    _LOADED.replace("{", "{{").replace("}", "}}")
+    + """ setTimeout(async () => {{
+          if (sessionStorage.left) return;
+          sessionStorage.left = 1;
+          await (await fetch("/kept-out")).text();
+          {first}
+          setTimeout(() => {{ location = "/goes-back"; }});
+        }});"""
+)
 
 CASES = {
     "load": Case("", ()),
@@ -105,14 +124,53 @@ CASES = {
             Asked("GET A/next", "frame", "cross-site", "A/"),
         ),
     ),
+    # A traversal counts as the user's if no document asked for the page itself, as here.
     "back": Case(
-        """const frame = document.querySelector("frame");
-        const loaded = () => new Promise((resolve) => frame.addEventListener("load", resolve, {once: true}));
-        setTimeout(async () => { a.location = "/next"; await loaded(); setTimeout(() => history.back()); });""",
+        _GOES_BACK,
         (
             Asked("GET A/next", "frame", "same-origin", "A/back"),
-            Asked("GET A/a", "frame", "same-origin", "A/back"),
+            Asked("GET A/a", "frame", "same-origin", "A/back", user="?1"),
         ),
+    ),
+    "back-in-an-iframe": Case(
+        _GOES_BACK,
+        (
+            Asked("GET A/a", "iframe", "same-origin", "A/back-in-an-iframe"),
+            Asked("GET A/next", "iframe", "same-origin", "A/back-in-an-iframe"),
+            Asked("GET A/a", "iframe", "same-origin", "A/back-in-an-iframe", user="?1"),
+        ),
+        body='<body><iframe src="/a"></iframe></body>',
+    ),
+    # A page that a script opened is no doing of the user's, so its frame's traversal is none either.
+    "back-in-a-page-of-a-script": Case(
+        'setTimeout(() => { location = "/goes-back-in-a-frame"; });',
+        (
+            Asked("GET A/goes-back-in-a-frame", "document", "same-origin", "A/back-in-a-page-of-a-script"),
+            Asked("GET A/a", "iframe", "same-origin", "A/goes-back-in-a-frame"),
+            Asked("GET A/next", "iframe", "same-origin", "A/goes-back-in-a-frame"),
+            Asked("GET A/a", "iframe", "same-origin", "A/goes-back-in-a-frame"),
+        ),
+        body="<body>A page.</body>",
+    ),
+    # The page itself goes back, and its frame loads anew, where the entry has it.
+    "page-goes-back": Case(
+        _LEAVES_ONCE.format(first=""),
+        (
+            Asked("GET A/a", "iframe", "same-origin", "A/page-goes-back"),
+            Asked("GET A/goes-back", "document", "same-origin", "A/page-goes-back"),
+            Asked("GET A/a", "iframe", "same-origin", "A/page-goes-back", user="?1"),
+        ),
+        body='<body><iframe src="/a"></iframe></body>',
+    ),
+    "page-goes-back-to-a-frame-that-moved": Case(
+        _LEAVES_ONCE.format(first='frames[0].location = "/next"; await loaded();'),
+        (
+            Asked("GET A/a", "iframe", "same-origin", "A/page-goes-back-to-a-frame-that-moved"),
+            Asked("GET A/next", "iframe", "same-origin", "A/page-goes-back-to-a-frame-that-moved"),
+            Asked("GET A/goes-back", "document", "same-origin", "A/page-goes-back-to-a-frame-that-moved"),
+            Asked("GET A/next", "iframe", "same-origin", "A/page-goes-back-to-a-frame-that-moved", user="?1"),
+        ),
+        body='<body><iframe src="/a"></iframe></body>',
     ),
     # A frame inside the frame has an element of its own.
     "iframe-within": Case(
@@ -143,6 +201,10 @@ _OF_THE_FRAMES = [("GET A/a", "same-origin"), ("GET B/b", "cross-site")]
 _DOCUMENTS = {
     "/refreshes": '<meta http-equiv="refresh" content="0; url=/next">',
     "/holds-an-iframe": '<iframe src="/next"></iframe>',
+    "/goes-back-in-a-frame": '<iframe src="/a"></iframe><script>addEventListener("load", () => {'
+    f"{_GOES_BACK}"
+    "});</script>",
+    "/goes-back": '<script>addEventListener("load", () => { setTimeout(() => history.back()); });</script>',
     "/holds-a-frameset": '<frameset><frame src="/next"></frameset>',
 }
 _REDIRECTS = {"/redirects": "B/redirects-back", "/redirects-back": "A/next"}
@@ -193,6 +255,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             start = f'<script>addEventListener("load", () => {{ {script} }});</script>'
             self._answer(start + self._with_origins(case.body or _FRAMES))
             return
+        if name == "kept-out":
+            self._answer("")
+            return
         self._keep()
         self._answer(_DOCUMENTS.get(path, "<body>A document.</body>"), _REDIRECTS.get(path))
 
@@ -217,9 +282,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             server.named(str(self.headers["Referer"])),
             posted,
             str(self.headers["Cache-Control"] or ""),
+            str(self.headers["Sec-Fetch-User"] or ""),
         )
-        # No act here is a user's, and only a POST says its Origin.
-        as_navigation = self.headers["Sec-Fetch-Mode"] == "navigate" and "Sec-Fetch-User" not in self.headers
+        # Only a POST says its Origin.
+        as_navigation = self.headers["Sec-Fetch-Mode"] == "navigate"
         with server.heard:
             server.asked.append(asked)
             if not as_navigation or (not posted and "Origin" in self.headers):
@@ -255,7 +321,15 @@ def server(native_library: Any) -> Iterator[FrameServer]:
         server.shutdown()
 
 
-@pytest.mark.parametrize("name", CASES)
+# A frame made anew under a traversal's document takes nothing of the entry, a Known Gap: it goes to its src, and not as
+# the user's.
+_FRAMES_MADE_ANEW = ("page-goes-back", "page-goes-back-to-a-frame-that-moved")
+_FROM_ENTRIES = pytest.mark.xfail(reason="Known Gap: a frame made anew takes no entry", strict=True)
+
+
+@pytest.mark.parametrize(
+    "name", [pytest.param(name, marks=_FROM_ENTRIES if name in _FRAMES_MADE_ANEW else ()) for name in CASES]
+)
 def test_a_frame_element_s_frame_asks_as_in_chrome(server: FrameServer, name: str) -> None:
     expected = requests_of(name)
     with (
