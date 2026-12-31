@@ -27,7 +27,7 @@ from typing import Any, Final, cast
 
 from tools.wpt.chrome_keys import action_event, modifier_of, stroke_events, uses_clipboard
 from tools.wpt.debugging import ChromeError, Connection, DetachedError, NoAnswerError, RefusedError
-from tools.wpt.driving import CODE, ActionError, Source, UnsupportedError, Window, script, strokes
+from tools.wpt.driving import CODE, OUT_OF_BOUNDS, ActionError, Source, UnsupportedError, Window, script, strokes
 from tools.wpt.files import WPT_ROOT
 
 __all__ = ["ChromeWindow"]
@@ -298,7 +298,7 @@ class ChromeWindow:
             x = action.get("x", 0) + (pointer.x if from_pointer else 0)
             y = action.get("y", 0) + (pointer.y if from_pointer else 0)
             if not (0 <= x <= pointer.viewport["width"] and 0 <= y <= pointer.viewport["height"]):
-                raise ActionError("move target out of bounds")
+                raise ActionError(OUT_OF_BOUNDS)
             pointer.x, pointer.y = int(x), int(y)
         place = pointer.x, pointer.y
         more = {name: action[name] for name in ("tangentialPressure", "tiltX", "tiltY", "twist") if name in action}

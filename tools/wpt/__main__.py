@@ -179,7 +179,9 @@ def _copy(checkout: Path) -> int:
     tests = copy_tests(checkout, WPT_ROOT)
     write_tests(TESTS_FILE, tests)
     not_run = sum(not test.runs for test in tests)
-    print(f"Copied {len(tests)} tests to {WPT_ROOT}, {not_run} of which need testdriver.js and do not run.")
+    print(
+        f"Copied {len(tests)} tests to {WPT_ROOT}, {not_run} of which ask the browser for what the runner does not do."
+    )
     print(f"Wrote {TESTS_FILE}. Name the build in ORIGIN.md beside it, and record Chrome's results again.")
     return 0
 
@@ -341,13 +343,14 @@ def _record(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    of_kept = loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) if kept else None
     recorded: list[ChromeResult] = []
     unsupported = set[str]()
     first: Recording | None = None
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
         # chrome.json and display.json describe one build and one display, so each recording must have the first one's.
-        recording = record(args.chrome, directory, plan, args.windows, like=first)
+        recording = record(args.chrome, directory, plan, args.windows, like=first, display=of_kept)
         (args.user_data_dirs / f"results-{number}.json").write_text(dumps_results(recording.results), encoding="utf-8")
         if recording.hidden:
             hidden = args.user_data_dirs / f"hidden-{number}.txt"
