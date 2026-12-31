@@ -41,20 +41,19 @@
 
 namespace mitto {
 
-DispatchEventResult DispatchIDBEvent(Event& event,
-                                     const std::vector<EventTarget*>& targets) {
+DispatchEventResult DispatchIDBEvent(
+    Event& event,
+    const HeapValueVector<cppgc::Member<EventTarget>>& targets) {
   CHECK(!targets.empty());
   // Held while listeners run, which the collector runs beside.
-  std::vector<cppgc::Persistent<EventTarget>> path(targets.begin(),
-                                                   targets.end());
   const cppgc::Persistent<Event> held(&event);
 
   // IDBEventDispatcher::Dispatch().
   event.SetPhase(Event::Phase::kCapturing);
   bool done = false;
-  for (size_t i = path.size() - 1; i > 0; --i) {
-    event.SetCurrentTarget(path[i].Get());
-    path[i]->FireEventListeners(&event);
+  for (size_t i = targets.size() - 1; i > 0; --i) {
+    event.SetCurrentTarget(targets[i].Get());
+    targets[i]->FireEventListeners(&event);
     if (event.PropagationStopped()) {
       done = true;
       break;
@@ -63,17 +62,17 @@ DispatchEventResult DispatchIDBEvent(Event& event,
 
   if (!done) {
     event.SetPhase(Event::Phase::kAtTarget);
-    event.SetCurrentTarget(path[0].Get());
-    path[0]->FireEventListeners(&event);
+    event.SetCurrentTarget(targets[0].Get());
+    targets[0]->FireEventListeners(&event);
     done =
         event.PropagationStopped() || !event.Bubbles() || event.CancelBubble();
   }
 
   if (!done) {
     event.SetPhase(Event::Phase::kBubbling);
-    for (size_t i = 1; i < path.size(); ++i) {
-      event.SetCurrentTarget(path[i].Get());
-      path[i]->FireEventListeners(&event);
+    for (size_t i = 1; i < targets.size(); ++i) {
+      event.SetCurrentTarget(targets[i].Get());
+      targets[i]->FireEventListeners(&event);
       if (event.PropagationStopped() || event.CancelBubble()) {
         break;
       }

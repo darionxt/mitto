@@ -16,7 +16,9 @@
 #include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -33,10 +35,10 @@ class PerformanceObserverEntryList final : public bindings::ScriptWrappable {
 
   // The members of the interface. A type that names no kind of entry gives
   // none.
-  std::vector<PerformanceEntry*> GetEntries() const;
-  std::vector<PerformanceEntry*> GetEntriesByType(
+  HeapValueVector<cppgc::Member<PerformanceEntry>> GetEntries() const;
+  HeapValueVector<cppgc::Member<PerformanceEntry>> GetEntriesByType(
       const std::u16string& entry_type) const;
-  std::vector<PerformanceEntry*> GetEntriesByName(
+  HeapValueVector<cppgc::Member<PerformanceEntry>> GetEntriesByName(
       const std::u16string& name,
       const std::optional<std::u16string>& entry_type) const;
 

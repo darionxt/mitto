@@ -39,14 +39,14 @@
 
 #include <stddef.h>
 
-#include <vector>
-
 #include "mitto/dom/animation/keyframe_effect.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/interpolation/active_interpolations.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -120,7 +120,7 @@ class ElementAnimations final
   // Those of `effects_` on `pseudo_id` that the pending update of
   // `css_animations`, which may be null, leaves as they are, from the lowest
   // one up.
-  std::vector<KeyframeEffect*> SortedEffects(
+  HeapValueVector<cppgc::Member<KeyframeEffect>> SortedEffects(
       PseudoId pseudo_id,
       const CssAnimations* css_animations) const;
 

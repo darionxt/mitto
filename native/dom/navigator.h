@@ -114,6 +114,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -208,7 +209,7 @@ class Navigator final : public bindings::ScriptWrappable {
   size_t GeolocationTimerCount() const;
   // A new array each time, of kItemsLengthCap nulls: no gamepad is there. It
   // throws where the document's permissions policy withholds them.
-  std::vector<bindings::ScriptWrappable*> GetGamepads(
+  HeapValueVector<cppgc::Member<bindings::ScriptWrappable>> GetGamepads(
       bindings::ExceptionState& exception_state) const;
   // The same promise each time, which resolves from a task of its own with
   // the BatteryManager once the device service gives its first reading.

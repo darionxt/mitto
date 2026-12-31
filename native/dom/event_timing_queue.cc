@@ -53,6 +53,7 @@
 #include "mitto/dom/performance_event_timing.h"
 #include "mitto/dom/pointer_event.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -198,7 +199,7 @@ void EventTimingQueue::TryFlush() {
   }
   while (!entries_.empty()) {
     const uint64_t frame_index = entries_[0]->Info().frame_index;
-    // `entries_` holds them.
+    CPPGC_PLUGIN_IGNORE("|entries_| holds them.")
     std::vector<PerformanceEventTiming*> group;
     for (size_t i = 0;
          i < entries_.size() && entries_[i]->Info().frame_index == frame_index;

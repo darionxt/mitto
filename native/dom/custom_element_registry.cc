@@ -29,6 +29,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-function.h"
@@ -67,12 +68,12 @@ bool ThrowIfValidName(const std::u16string& name,
 // turn; an element of another namespace is not looked into. It walks with a
 // stack of its own, which holds the registry of each node's tree, which an
 // element has unless it keeps its own, so that a deep tree takes no native
-// stack and no walk up from each element. What it
-// holds stays in `root`'s tree, which the collector keeps whatever the
-// registries that it finds make.
+// stack and no walk up from each element.
 void CollectUpgradeCandidates(CustomElementRegistry& registry,
                               Node& root,
                               std::vector<cppgc::Persistent<Element>>& out) {
+  CPPGC_PLUGIN_IGNORE(
+      "The caller holds |root|, and that its tree and their registries.")
   std::vector<std::pair<Node*, CustomElementRegistry*>> pending = {
       {&root, custom_element::RegistryOfTree(root)}};
   while (!pending.empty()) {
@@ -112,7 +113,10 @@ using CandidateTree = std::map<Node*, std::set<Node*>>;
 std::vector<cppgc::Persistent<Element>> SortUpgrades(
     Document& document,
     const std::vector<cppgc::Persistent<Element>>& elements) {
+  CPPGC_PLUGIN_IGNORE("|elements| holds them.")
   std::set<Node*> candidates;
+  CPPGC_PLUGIN_IGNORE(
+      "|elements| holds them, and they the trees that they are in.")
   CandidateTree tree;
   for (const cppgc::Persistent<Element>& element : elements) {
     candidates.insert(element.Get());
@@ -130,6 +134,7 @@ std::vector<cppgc::Persistent<Element>> SortUpgrades(
   // then its element children in tree order, but for a node with one such
   // child, which goes to it with no walk of the rest.
   std::vector<cppgc::Persistent<Element>> sorted;
+  CPPGC_PLUGIN_IGNORE("|document| holds its trees.")
   std::vector<Node*> pending = {&document};
   while (!pending.empty()) {
     Node* const node = pending.back();
@@ -500,6 +505,7 @@ void CustomElementRegistry::AddCandidate(Element& element) {
   // another registry and came back is in twice: each goes once the set has
   // doubled since they last went, as Blink's set holds an element once.
   if (set->elements.size() >= set->compact_at) {
+    CPPGC_PLUGIN_IGNORE("Nothing is allocated on the C++ heap meanwhile.")
     std::set<const Element*> seen;
     set->elements.EraseIf([this, &seen](const Element* other) {
       return !other || other->UpgradeCandidateOf() != this ||
@@ -565,6 +571,8 @@ CustomElementRegistry::CollectCandidates(const std::u16string& name,
     }
   }
   // Each document's candidates, sorted once each.
+  CPPGC_PLUGIN_IGNORE(
+      "|matching| holds the elements, and they their documents.")
   std::map<const Document*, std::vector<cppgc::Persistent<Element>>>
       by_document;
   for (const cppgc::Persistent<Element>& element : matching) {

@@ -94,6 +94,7 @@
 #include "mitto/url_user_info.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "url/url_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -1259,6 +1260,7 @@ void ResourceFetcher::StopFetching() {
   if (stopped.empty()) {
     return;
   }
+  CPPGC_PLUGIN_IGNORE("|stopped| holds them.")
   std::set<const Resource*> going;
   for (const cppgc::Persistent<Resource>& resource : stopped) {
     going.insert(resource.Get());

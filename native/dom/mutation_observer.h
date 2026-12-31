@@ -81,6 +81,7 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -167,7 +168,7 @@ class MutationObserver final : public bindings::ScriptWrappable {
                const bindings::MutationObserverInit& options,
                bindings::ExceptionState& exception_state);
   void Disconnect();
-  std::vector<MutationRecord*> TakeRecords();
+  HeapValueVector<cppgc::Member<MutationRecord>> TakeRecords();
 
   // What its registrations and the DOM call.
   void ObservationStarted(MutationObserverRegistration* registration);
@@ -194,8 +195,6 @@ class MutationObserver final : public bindings::ScriptWrappable {
   // it, so that an option adopted from a frame keeps no window of it.
   cppgc::WeakMember<ExecutionContext> context_;
   HeapVector<MutationRecord> records_;
-  // What the last takeRecords() took, until the next.
-  HeapVector<MutationRecord> taken_records_;
   // Weak, as Blink's: a node holds its registrations, which go with it.
   WeakHeapVector<MutationObserverRegistration> registrations_;
   // The order of the observers' deliveries: the order they were made in.

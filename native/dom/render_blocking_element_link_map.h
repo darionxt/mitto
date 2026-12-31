@@ -19,11 +19,12 @@
 
 #include <map>
 #include <string>
-#include <vector>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace cppgc {
@@ -58,9 +59,8 @@ class RenderBlockingElementLinkMap final {
   // goes once no link waits for it. Whether that leaves none waiting.
   bool RemoveLinkWithTargetElement(const std::u16string& id,
                                    const HTMLLinkElement& link);
-  // ForEach()'s links, which the vector does not hold: nothing may be allocated
-  // on the C++ heap while it is used.
-  std::vector<HTMLLinkElement*> Links() const;
+  // ForEach()'s links.
+  HeapValueVector<cppgc::Member<HTMLLinkElement>> Links() const;
   // Clear(): no link waits any more.
   void Clear();
   // HasElement(): whether a link waits.

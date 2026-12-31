@@ -33,6 +33,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
@@ -150,7 +151,7 @@ class Navigation final : public EventTarget {
   NavigationActivation* Activation();
   bool CanGoBack();
   bool CanGoForward();
-  std::vector<NavigationHistoryEntry*> Entries();
+  HeapValueVector<cppgc::Member<NavigationHistoryEntry>> Entries();
   v8::Local<v8::Object> Navigate(
       const std::u16string& url,
       const bindings::NavigationNavigateOptions& options);

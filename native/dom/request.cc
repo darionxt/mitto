@@ -39,6 +39,7 @@
 #include "mitto/header_rules.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-array-buffer.h"
 #include "v8/include/v8-isolate.h"
 
@@ -382,6 +383,7 @@ Request* Request::Create(const bindings::RequestOrUSVString& input,
   }
   // A new dependent signal that follows it, as Blink makes before the
   // Request.
+  CPPGC_PLUGIN_IGNORE("The arguments hold it.")
   std::vector<AbortSignal*> signals;
   if (signal) {
     signals.push_back(signal);

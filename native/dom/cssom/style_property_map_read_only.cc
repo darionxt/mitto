@@ -44,7 +44,7 @@ class StylePropertyMapReadOnly::IterationSource final
     if (kind != bindings::PairIterationKind::kKey) {
       CSSStyleValueVector values;
       AppendStyleValuesFromCssValue(name, *css_value, values);
-      *value = bindings::ToV8Array(isolate, ValuesForScript(values));
+      *value = bindings::ToV8Array(isolate, values.ToVector());
     }
     return true;
   }
@@ -73,12 +73,12 @@ v8::Local<v8::Value> StylePropertyMapReadOnly::Get(
                         : bindings::ToV8(isolate, values[0]);
 }
 
-std::vector<CSSStyleValue*> StylePropertyMapReadOnly::GetAll(
+HeapValueVector<cppgc::Member<CSSStyleValue>> StylePropertyMapReadOnly::GetAll(
     const std::u16string& property,
     bindings::ExceptionState& exception_state) const {
   CSSStyleValueVector values;
   AppendValues(property, values, exception_state);
-  return ValuesForScript(values);
+  return values.ToVector();
 }
 
 bool StylePropertyMapReadOnly::Has(

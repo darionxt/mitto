@@ -57,6 +57,7 @@
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/focusgroup.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
@@ -360,7 +361,7 @@ class Element : public Node {
       const std::optional<
           bindings::UnrestrictedDoubleOrKeyframeAnimationOptions>& options,
       bindings::ExceptionState& exception_state);
-  std::vector<Animation*> GetAnimations(
+  HeapValueVector<cppgc::Member<Animation>> GetAnimations(
       const bindings::GetAnimationsOptions& options);
   // Blink's attachShadow(): a shadow root of the mode and options that `init`
   // gives, with Blink's checks and messages, or the declarative shadow root
@@ -1179,8 +1180,8 @@ class Element : public Node {
   void SetElementAttribute(std::u16string_view name, Element* element);
   // The same for one that names several, as Blink's
   // GetAttrAssociatedElements(): none without the attribute.
-  std::optional<std::vector<Element*>> GetAttrAssociatedElements(
-      std::u16string_view name) const;
+  std::optional<HeapValueVector<cppgc::Member<Element>>>
+  GetAttrAssociatedElements(std::u16string_view name) const;
   // GetElementArrayAttribute(): them as a frozen array, the same array while
   // they stay the same, or null without the attribute.
   v8::Local<v8::Value> GetElementArrayAttribute(std::u16string_view name);

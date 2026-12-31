@@ -259,7 +259,6 @@ void IntersectionObserver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(tracker_);
   observations_.Trace(visitor);
   active_observations_.Trace(visitor);
-  taken_entries_.Trace(visitor);
 }
 
 std::u16string IntersectionObserver::RootMargin() const {
@@ -360,10 +359,11 @@ void IntersectionObserver::Disconnect() {
   ended_observations_ = 0;
 }
 
-std::vector<IntersectionObserverEntry*> IntersectionObserver::TakeRecords(
-    bindings::ExceptionState& exception_state) {
-  TakeEntries();
-  return taken_entries_.ToStdVector();
+HeapValueVector<cppgc::Member<IntersectionObserverEntry>>
+IntersectionObserver::TakeRecords(bindings::ExceptionState& exception_state) {
+  HeapVector<IntersectionObserverEntry> entries;
+  TakeEntries(entries);
+  return entries.ToVector();
 }
 
 Window* IntersectionObserver::GetWindow() const {
@@ -400,30 +400,25 @@ void IntersectionObserver::ReportUpdates(IntersectionObservation& observation) {
 
 void IntersectionObserver::Deliver() {
   is_scheduled_ = false;
-  TakeEntries();
-  if (taken_entries_.empty()) {
+  HeapVector<IntersectionObserverEntry> entries;
+  TakeEntries(entries);
+  if (entries.empty()) {
     return;
   }
   if (!IsForScript()) {
-    event_callback_.Run(taken_entries_);
-    taken_entries_.clear();
+    event_callback_.Run(entries);
     return;
   }
-  // The observer holds the entries while their wrappers are made, which hold
-  // them from then on, as the callback may take records too.
-  std::vector<bindings::ScriptWrappable*> entries;
-  entries.reserve(taken_entries_.size());
-  for (IntersectionObserverEntry* const entry : taken_entries_.ToStdVector()) {
-    entries.push_back(entry);
+  HeapValueVector<cppgc::Member<bindings::ScriptWrappable>> wrappables;
+  wrappables.reserve(entries.size());
+  for (size_t i = 0; i < entries.size(); ++i) {
+    wrappables.push_back(entries[i]);
   }
-  InvokeObserverCallback(callback_, realms_, entries, *this);
-  taken_entries_.clear();
+  InvokeObserverCallback(callback_, realms_, wrappables, *this);
 }
 
-void IntersectionObserver::TakeEntries() {
-  // The bindings make the wrappers of what takeRecords() gives once it returns,
-  // which can run the collector.
-  taken_entries_.clear();
+void IntersectionObserver::TakeEntries(
+    HeapVector<IntersectionObserverEntry>& entries) {
   // ProcessCustomWeakness(): what an observer has yet to tell goes with its
   // root.
   if (!RootIsValid()) {
@@ -431,7 +426,7 @@ void IntersectionObserver::TakeEntries() {
   }
   for (size_t i = 0; i < observations_.size(); ++i) {
     if (IntersectionObservation* const observation = observations_[i]) {
-      observation->TakeRecords(taken_entries_);
+      observation->TakeRecords(entries);
     }
   }
   active_observations_.clear();

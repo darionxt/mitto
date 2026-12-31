@@ -941,8 +941,8 @@ ShadowRootInclusion ShadowRootInclusionFor(
     const bindings::GetHTMLOptions& options) {
   ShadowRootInclusion inclusion;
   inclusion.any_serializable = options.serializable_shadow_roots;
-  inclusion.shadow_roots = base::flat_set<const ShadowRoot*>(
-      options.shadow_roots.begin(), options.shadow_roots.end());
+  inclusion.shadow_roots.insert(options.shadow_roots.begin(),
+                                options.shadow_roots.end());
   return inclusion;
 }
 

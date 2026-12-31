@@ -9,7 +9,6 @@
 #include <array>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
@@ -531,7 +530,7 @@ v8::Local<v8::Promise> ReadableStream::PipeTo(
   return PipeTo(isolate, this, destination, pipe_options, exception_state);
 }
 
-std::vector<ReadableStream*> ReadableStream::Tee(
+HeapValueVector<cppgc::Member<ReadableStream>> ReadableStream::Tee(
     bindings::ExceptionState& exception_state) {
   return CallTeeAndReturnBranchArray(exception_state.GetIsolate(), this,
                                      /*clone_for_branch2=*/false,
@@ -1066,7 +1065,8 @@ bool ReadableStream::HasDefaultReader(const ReadableStream* stream) {
 }
 
 // static
-std::vector<ReadableStream*> ReadableStream::CallTeeAndReturnBranchArray(
+HeapValueVector<cppgc::Member<ReadableStream>>
+ReadableStream::CallTeeAndReturnBranchArray(
     v8::Isolate* isolate,
     ReadableStream* readable,
     bool clone_for_branch2,
@@ -1085,7 +1085,10 @@ std::vector<ReadableStream*> ReadableStream::CallTeeAndReturnBranchArray(
     return {};
   }
   // Step 2. Return ! CreateArrayFromList(branches).
-  return {branch1, branch2};
+  HeapValueVector<cppgc::Member<ReadableStream>> branches;
+  branches.push_back(branch1);
+  branches.push_back(branch2);
+  return branches;
 }
 
 }  // namespace mitto

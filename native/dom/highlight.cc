@@ -115,8 +115,8 @@ bindings::PairIterationSource* Highlight::CreateIterationSource() {
       *this, entries_.CreateIterator());
 }
 
-std::vector<AbstractRange*> Highlight::GetRanges() const {
-  std::vector<AbstractRange*> ranges;
+HeapValueVector<cppgc::Member<AbstractRange>> Highlight::GetRanges() const {
+  HeapValueVector<cppgc::Member<AbstractRange>> ranges;
   ranges.reserve(entries_.size());
   for (const Entry* entry = entries_.head(); entry; entry = entry->next.Get()) {
     ranges.push_back(entry->range.Get());

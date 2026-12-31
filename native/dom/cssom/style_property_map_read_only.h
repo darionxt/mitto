@@ -25,6 +25,8 @@
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
 #include "mitto/dom/cssom/style_value_factory.h"
+#include "mitto/dom/heap_value_vector.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/v8-local-handle.h"
 
 namespace v8 {
@@ -49,7 +51,7 @@ class StylePropertyMapReadOnly : public bindings::ScriptWrappable {
   // The members of the interface.
   v8::Local<v8::Value> Get(const std::u16string& property,
                            bindings::ExceptionState& exception_state) const;
-  std::vector<CSSStyleValue*> GetAll(
+  HeapValueVector<cppgc::Member<CSSStyleValue>> GetAll(
       const std::u16string& property,
       bindings::ExceptionState& exception_state) const;
   bool Has(const std::u16string& property,

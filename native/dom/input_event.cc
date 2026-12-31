@@ -179,7 +179,6 @@ void InputEvent::Trace(cppgc::Visitor* visitor) const {
   UIEvent::Trace(visitor);
   visitor->Trace(data_transfer_);
   ranges_.Trace(visitor);
-  given_ranges_.Trace(visitor);
 }
 
 std::u16string InputEvent::InputType() const {
@@ -195,12 +194,12 @@ mitto::DataTransfer* InputEvent::DataTransfer() const {
   return data_transfer_.Get();
 }
 
-std::vector<StaticRange*> InputEvent::GetTargetRanges() {
+HeapValueVector<cppgc::Member<StaticRange>> InputEvent::GetTargetRanges() {
   const bool retarget =
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
           ->features()
           .IsEnabled(bindings::RuntimeFeature::kGetTargetRangesRetargeting);
-  given_ranges_.clear();
+  HeapValueVector<cppgc::Member<StaticRange>> given;
   for (size_t i = 0; i < ranges_.size(); ++i) {
     const Range& range = *ranges_[i];
     Node* const start_container = range.StartContainer();
@@ -210,11 +209,11 @@ std::vector<StaticRange*> InputEvent::GetTargetRanges() {
                      Retarget(end_container) != end_container)) {
       continue;
     }
-    given_ranges_.push_back(bindings::MakeGarbageCollected<StaticRange>(
+    given.push_back(bindings::MakeGarbageCollected<StaticRange>(
         start_container, range.StartOffset(), end_container,
         range.EndOffset()));
   }
-  return given_ranges_.ToStdVector();
+  return given;
 }
 
 bool InputEvent::IsInputEvent() const {
@@ -233,8 +232,6 @@ DispatchEventResult InputEvent::DispatchEvent(EventDispatcher& dispatcher) {
   //   3. We don't want authors to hold live `Range` indefinitely by holding
   //      `InputEvent`, so we clear them after dispatch.
   ranges_.clear();
-  // Nor do the snapshots of the last call keep their nodes.
-  given_ranges_.clear();
   return result;
 }
 

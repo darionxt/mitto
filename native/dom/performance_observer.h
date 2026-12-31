@@ -16,11 +16,11 @@
 #include <stdint.h>
 
 #include <optional>
-#include <vector>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -63,7 +63,7 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   void Observe(const bindings::PerformanceObserverInit& options,
                bindings::ExceptionState& exception_state);
   void Disconnect();
-  std::vector<PerformanceEntry*> TakeRecords();
+  HeapValueVector<cppgc::Member<PerformanceEntry>> TakeRecords();
   static v8::Local<v8::Value> SupportedEntryTypes();
 
   // What its Performance calls.
@@ -101,8 +101,6 @@ class PerformanceObserver final : public bindings::ScriptWrappable {
   // neither the timeline nor the window alive.
   const cppgc::WeakMember<Performance> performance_;
   HeapVector<PerformanceEntry> entries_;
-  // What the last takeRecords() took, until the observer is next used.
-  HeapVector<PerformanceEntry> taken_entries_;
   uint32_t filter_options_ = 0;
   Type type_ = Type::kUnknown;
   // Of the entries of events, those that take at least this long.

@@ -36,11 +36,11 @@
 
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -89,7 +89,7 @@ class Event : public bindings::ScriptWrappable {
   std::u16string Type() const { return type_; }
   EventTarget* Target() const;
   EventTarget* CurrentTarget() const;
-  std::vector<EventTarget*> ComposedPath() const;
+  HeapValueVector<cppgc::Member<EventTarget>> ComposedPath() const;
   uint16_t EventPhase() const { return static_cast<uint16_t>(phase_); }
   void StopPropagation() { stop_propagation_ = true; }
   void StopImmediatePropagation();

@@ -59,6 +59,7 @@
 #include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/style_animation_data.h"
 #include "mitto/style/timing_function.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -381,6 +382,7 @@ void CssAnimations::AddOrUpdate(const ComputedStyle& base_style,
   const CssAnimationData data(base_style.Animations());
   // Those of a pseudo-element that has gone do not go on in the one that has
   // come in its place.
+  CPPGC_PLUGIN_IGNORE("|running_| holds them.")
   const std::vector<RunningCssAnimation*> running =
       pseudo_element_.Get() == element_->GetPseudoElement(pseudo_id_)
           ? running_.ToStdVector()

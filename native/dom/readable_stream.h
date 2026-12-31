@@ -16,9 +16,9 @@
 #include <stdint.h>
 
 #include <optional>
-#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-local-handle.h"
@@ -129,7 +129,8 @@ class ReadableStream : public bindings::ScriptWrappable {
       WritableStream* destination,
       const std::optional<bindings::StreamPipeOptions>& options,
       bindings::ExceptionState& exception_state);
-  std::vector<ReadableStream*> Tee(bindings::ExceptionState& exception_state);
+  HeapValueVector<cppgc::Member<ReadableStream>> Tee(
+      bindings::ExceptionState& exception_state);
   // The source of values() and @@asyncIterator.
   bindings::AsyncIterationSourceBase* CreateAsyncIterationSource(
       const bindings::ReadableStreamIteratorOptions& options,
@@ -287,11 +288,11 @@ class ReadableStream : public bindings::ScriptWrappable {
   static bool HasDefaultReader(const ReadableStream* stream);
 
   // Tee() of `readable`, with its two branches in a list.
-  static std::vector<ReadableStream*> CallTeeAndReturnBranchArray(
-      v8::Isolate* isolate,
-      ReadableStream* readable,
-      bool clone_for_branch2,
-      bindings::ExceptionState& exception_state);
+  static HeapValueVector<cppgc::Member<ReadableStream>>
+  CallTeeAndReturnBranchArray(v8::Isolate* isolate,
+                              ReadableStream* readable,
+                              bool clone_for_branch2,
+                              bindings::ExceptionState& exception_state);
 
   bool is_disturbed_ = false;
   State state_ = kReadable;

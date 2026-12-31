@@ -77,13 +77,13 @@
 
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -134,15 +134,15 @@ class Performance final : public EventTarget {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
+  using EntryList = HeapValueVector<cppgc::Member<PerformanceEntry>>;
+
   // The members of the interface.
   double Now() const;
   double TimeOrigin() const;
-  std::vector<PerformanceEntry*> GetEntries();
-  std::vector<PerformanceEntry*> GetEntriesByType(
-      const std::u16string& entry_type);
-  std::vector<PerformanceEntry*> GetEntriesByName(
-      const std::u16string& name,
-      const std::optional<std::u16string>& entry_type);
+  EntryList GetEntries();
+  EntryList GetEntriesByType(const std::u16string& entry_type);
+  EntryList GetEntriesByName(const std::u16string& name,
+                             const std::optional<std::u16string>& entry_type);
   void ClearResourceTimings();
   void SetResourceTimingBufferSize(uint32_t max_size);
   PerformanceTiming* Timing();
@@ -231,7 +231,7 @@ class Performance final : public EventTarget {
   void ActivateObserver(PerformanceObserver& observer);
   // getBufferedEntriesByType(): the timeline's entries of `kind`, without
   // the warning of getEntriesByType().
-  std::vector<PerformanceEntry*> GetBufferedEntriesByType(uint32_t kind);
+  EntryList GetBufferedEntriesByType(uint32_t kind);
 
   // What the window's document calls once its load event has been dispatched,
   // as Blink's LocalDOMWindow does: the navigation's entry goes to the
@@ -239,7 +239,6 @@ class Performance final : public EventTarget {
   void NotifyNavigationTimingToObservers();
 
  private:
-  using EntryList = std::vector<PerformanceEntry*>;
   // A time or the name of a mark, as User Timing takes the ends of a measure.
   struct MarkOrTime {
     std::optional<std::u16string> mark;

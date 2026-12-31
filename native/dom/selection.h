@@ -44,10 +44,10 @@
 #include <stdint.h>
 
 #include <string>
-#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/editing_forward.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -116,7 +116,7 @@ class Selection final : public bindings::ScriptWrappable {
   // The selection's range with each end moved out of every shadow tree that
   // holds none of the options' shadow roots, as Blink's getComposedRanges()
   // gives it: one StaticRange, or none for no range.
-  std::vector<StaticRange*> GetComposedRanges(
+  HeapValueVector<cppgc::Member<StaticRange>> GetComposedRanges(
       const bindings::GetComposedRangesOptions& options) const;
   Node* BaseNode() const { return AnchorNode(); }
   uint32_t BaseOffset() const { return AnchorOffset(); }

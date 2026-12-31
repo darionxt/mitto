@@ -110,6 +110,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/inline_style_sheet_cache.h"
@@ -1105,7 +1106,7 @@ class Document : public Node {
   }
   DocumentTimeline* Timeline();
   // DocumentOrShadowRoot's getAnimations().
-  std::vector<Animation*> GetAnimations();
+  HeapValueVector<cppgc::Member<Animation>> GetAnimations();
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();

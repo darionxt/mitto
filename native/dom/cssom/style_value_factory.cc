@@ -13,7 +13,6 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/bindings/v8_conversions.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_identifier_value.h"
@@ -326,16 +325,6 @@ bool AppendStyleValuesFromString(const CssPropertyName& name,
   }
   result.push_back(CSSUnparsedValue::FromCssVariableData(*data));
   return true;
-}
-
-std::vector<CSSStyleValue*> ValuesForScript(const CSSStyleValueVector& values) {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  std::vector<CSSStyleValue*> result;
-  for (size_t i = 0; i < values.size(); ++i) {
-    bindings::ToV8(isolate, values[i]);
-    result.push_back(values[i]);
-  }
-  return result;
 }
 
 }  // namespace mitto

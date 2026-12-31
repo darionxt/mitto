@@ -23,6 +23,7 @@
 #include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/intersection_observation.h"
 #include "mitto/style/length.h"
@@ -105,7 +106,7 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   void Observe(Element* target, bindings::ExceptionState& exception_state);
   void Unobserve(Element* target, bindings::ExceptionState& exception_state);
   void Disconnect(bindings::ExceptionState& exception_state);
-  std::vector<IntersectionObserverEntry*> TakeRecords(
+  HeapValueVector<cppgc::Member<IntersectionObserverEntry>> TakeRecords(
       bindings::ExceptionState& exception_state);
 
   // observe(), unobserve() and disconnect() for the DOM.
@@ -145,9 +146,9 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   }
 
  private:
-  // Moves the entries of all observations to `taken_entries_`, those of each in
-  // the order of observe().
-  void TakeEntries();
+  // Moves the entries of all observations to `entries`, those of each in the
+  // order of observe().
+  void TakeEntries(HeapVector<IntersectionObserverEntry>& entries);
 
   // A page's callback, or that of the DOM.
   v8::TracedReference<v8::Function> callback_;
@@ -172,8 +173,6 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   HeapVector<IntersectionObservation> active_observations_;
   // How many of `observations_` ended since the list last dropped such.
   size_t ended_observations_ = 0;
-  // What TakeEntries() took last, which stays here while its wrappers are made.
-  HeapVector<IntersectionObserverEntry> taken_entries_;
   // Whether it waits among those that its window's controller tells.
   bool is_scheduled_ = false;
   const bool root_is_implicit_;

@@ -16,12 +16,13 @@
 #include <stdint.h>
 
 #include <string>
-#include <vector>
 
 #include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/mouse_event.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -54,8 +55,8 @@ class PointerEvent final : public MouseEvent {
   const std::u16string& PointerType() const { return pointer_type_; }
   bool IsPrimary() const { return is_primary_; }
   int32_t PersistentDeviceId() const { return persistent_device_id_; }
-  std::vector<PointerEvent*> GetCoalescedEvents() const;
-  std::vector<PointerEvent*> GetPredictedEvents() const;
+  HeapValueVector<cppgc::Member<PointerEvent>> GetCoalescedEvents() const;
+  HeapValueVector<cppgc::Member<PointerEvent>> GetPredictedEvents() const;
   // Adds one of the events that the person's input made and this event stands
   // for, in their order, before the event is dispatched.
   void AddCoalescedEvent(PointerEvent& event);

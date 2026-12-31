@@ -694,10 +694,10 @@ void Element::SetElementAttribute(std::u16string_view name, Element* element) {
       bindings::MakeGarbageCollected<ExplicitlySetAttrElement>(name, element));
 }
 
-std::optional<std::vector<Element*>> Element::GetAttrAssociatedElements(
-    std::u16string_view name) const {
+std::optional<HeapValueVector<cppgc::Member<Element>>>
+Element::GetAttrAssociatedElements(std::u16string_view name) const {
   bool explicitly_set = false;
-  std::vector<Element*> elements;
+  HeapValueVector<cppgc::Member<Element>> elements;
   for (size_t i = 0; i < explicitly_set_attr_elements_.size(); ++i) {
     const ExplicitlySetAttrElement* entry = explicitly_set_attr_elements_[i];
     if (entry->name == name) {
@@ -744,7 +744,7 @@ std::optional<std::vector<Element*>> Element::GetAttrAssociatedElements(
 v8::Local<v8::Value> Element::GetElementArrayAttribute(
     std::u16string_view name) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const std::optional<std::vector<Element*>> elements =
+  const std::optional<HeapValueVector<cppgc::Member<Element>>> elements =
       GetAttrAssociatedElements(name);
   if (!elements) {
     cached_attr_associated_elements_.EraseIf(
@@ -1822,7 +1822,7 @@ Animation* Element::Animate(
 }
 
 // https://drafts.csswg.org/web-animations-1/#dom-animatable-getanimations
-std::vector<Animation*> Element::GetAnimations(
+HeapValueVector<cppgc::Member<Animation>> Element::GetAnimations(
     const bindings::GetAnimationsOptions& options) {
   GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
   return GetDocument().GetDocumentAnimations().GetAnimations(

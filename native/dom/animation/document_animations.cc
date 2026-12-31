@@ -54,6 +54,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/svg/layout_svg_transformable_container.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
@@ -223,8 +224,9 @@ void DocumentAnimations::UpdateAnimations() {
 }
 
 void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
-  // `pending_` keeps them alive until all of them have started.
+  CPPGC_PLUGIN_IGNORE("|pending_| holds them until all of them have started.")
   const std::vector<Animation*> pending = pending_.ToStdVector();
+  CPPGC_PLUGIN_IGNORE("|pending_| holds them until all of them have started.")
   std::vector<Animation*> waiting_for_start_time;
   for (Animation* const animation : pending) {
     animation->DidLeavePendingAnimations();
@@ -365,12 +367,14 @@ bool DocumentAnimations::HasIncompatibleAnimations(
   return false;
 }
 
-std::vector<Animation*> DocumentAnimations::GetAnimations(
+HeapValueVector<cppgc::Member<Animation>> DocumentAnimations::GetAnimations(
     const Node& tree_scope,
     base::FunctionRef<bool(const Animation&)> is_wanted) {
   document_->UpdateStyleAndLayoutTree();
-  std::vector<Animation*> animations;
+  HeapValueVector<cppgc::Member<Animation>> animations;
   if (Frame* const frame = document_->GetFrame()) {
+    CPPGC_PLUGIN_IGNORE(
+        "The windows of the page's frames hold their documents.")
     std::vector<Document*> documents;
     AppendDocuments(frame->Top(), documents);
     for (Document* const document : documents) {
@@ -382,24 +386,15 @@ std::vector<Animation*> DocumentAnimations::GetAnimations(
   } else {
     AppendAnimationsTargeting(tree_scope, animations);
   }
-  std::erase_if(animations, [&](const Animation* animation) {
-    return !is_wanted(*animation);
-  });
+  animations.EraseIf(
+      [&](const Animation* animation) { return !is_wanted(*animation); });
   std::ranges::sort(animations, &Animation::HasLowerCompositeOrdering);
-
-  // Nothing else may hold one that has finished, and the wrapper that the
-  // caller is to give a script for it takes an allocation.
-  const std::vector<cppgc::Persistent<Animation>> held(animations.begin(),
-                                                       animations.end());
-  for (Animation* const animation : animations) {
-    animation->ToV8(v8::Isolate::GetCurrent());
-  }
   return animations;
 }
 
 void DocumentAnimations::AppendAnimationsTargeting(
     const Node& tree_scope,
-    std::vector<Animation*>& animations) const {
+    HeapValueVector<cppgc::Member<Animation>>& animations) const {
   for (AnimationTimeline* const timeline : Timelines()) {
     for (Animation* const animation : timeline->GetAnimations()) {
       KeyframeEffect* const effect = animation->GetKeyframeEffect();
@@ -422,7 +417,9 @@ void DocumentAnimations::AppendAnimationsTargeting(
 void DocumentAnimations::RemoveReplacedAnimations() {
   // The replaceable animations of each target, which come in the order in
   // which their first ones do.
-  std::vector<std::vector<Animation*>> replaceable;
+  HeapValueVector<HeapValueVector<cppgc::Member<Animation>>> replaceable;
+  CPPGC_PLUGIN_IGNORE(
+      "|replaceable| holds the animations, whose effects hold them.")
   std::map<const Element*, size_t> index_of_target;
   for (AnimationTimeline* const timeline : Timelines()) {
     for (Animation* const animation : timeline->GetAnimations()) {
@@ -443,8 +440,9 @@ void DocumentAnimations::RemoveReplacedAnimations() {
     }
   }
 
+  CPPGC_PLUGIN_IGNORE("|replaceable| holds them.")
   std::vector<Animation*> to_remove;
-  for (std::vector<Animation*>& animations : replaceable) {
+  for (HeapValueVector<cppgc::Member<Animation>>& animations : replaceable) {
     if (animations.size() == 1) {
       continue;
     }

@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
@@ -148,7 +149,6 @@ void PerformanceObserver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(context_);
   visitor->Trace(performance_);
   entries_.Trace(visitor);
-  taken_entries_.Trace(visitor);
   bindings::ScriptWrappable::Trace(visitor);
 }
 
@@ -172,7 +172,6 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
       context->AddConsoleMessage(ConsoleLevel::kWarning, message);
     }
   };
-  taken_entries_.clear();
   const uint32_t supported_types = SupportedEntryTypeMask();
   bool is_buffered = false;
   if (init.entry_types) {
@@ -230,13 +229,13 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
     }
     if (init.buffered) {
       // The buffered entries of the type join those that wait, all sorted
-      // with std::sort, as Blink sorts them, in place, so that the list
-      // holds each throughout.
+      // with std::sort, as Blink sorts them.
       for (PerformanceEntry* const entry :
            performance->GetBufferedEntriesByType(kind)) {
         entries_.push_back(entry);
       }
-      std::vector<PerformanceEntry*> entries = entries_.ToStdVector();
+      HeapValueVector<cppgc::Member<PerformanceEntry>> entries =
+          entries_.ToVector();
       std::sort(entries.begin(), entries.end(),
                 PerformanceEntry::StartTimeCompareLessThan);
       for (size_t index = 0; index < entries.size(); ++index) {
@@ -262,7 +261,6 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
 }
 
 void PerformanceObserver::Disconnect() {
-  taken_entries_.clear();
   entries_.clear();
   if (Performance* const performance = performance_.Get()) {
     performance->UnregisterPerformanceObserver(*this);
@@ -271,16 +269,12 @@ void PerformanceObserver::Disconnect() {
   filter_options_ = PerformanceEntry::kInvalid;
 }
 
-std::vector<PerformanceEntry*> PerformanceObserver::TakeRecords() {
-  // The bindings make the entries' wrappers once this returns, which can run
-  // the collector, so the entries stay traced until the observer is next
-  // used, by which time their wrappers hold them.
-  taken_entries_.clear();
-  for (PerformanceEntry* const entry : entries_.ToVector()) {
-    taken_entries_.push_back(entry);
-  }
+HeapValueVector<cppgc::Member<PerformanceEntry>>
+PerformanceObserver::TakeRecords() {
+  HeapValueVector<cppgc::Member<PerformanceEntry>> entries =
+      entries_.ToVector();
   entries_.clear();
-  return taken_entries_.ToStdVector();
+  return entries;
 }
 
 bool PerformanceObserver::CanObserve(const PerformanceEntry& entry) const {
@@ -291,7 +285,6 @@ bool PerformanceObserver::CanObserve(const PerformanceEntry& entry) const {
 }
 
 void PerformanceObserver::EnqueuePerformanceEntry(PerformanceEntry& entry) {
-  taken_entries_.clear();
   entries_.push_back(&entry);
   if (Performance* const performance = performance_.Get()) {
     performance->ActivateObserver(*this);
@@ -300,7 +293,6 @@ void PerformanceObserver::EnqueuePerformanceEntry(PerformanceEntry& entry) {
 
 void PerformanceObserver::Deliver(
     std::optional<uint64_t> dropped_entries_count) {
-  taken_entries_.clear();
   if (!GetExecutionContext() || entries_.empty()) {
     return;
   }

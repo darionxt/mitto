@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "base/check.h"
 #include "base/notreached.h"
@@ -170,7 +169,7 @@ void ResizeObserver::DeliverObservations() {
     return;
   }
   // A buffer on the heap holds the entries until their wrappers do.
-  HeapValueVector<cppgc::Member<ResizeObserverEntry>> entries;
+  HeapValueVector<cppgc::Member<bindings::ScriptWrappable>> entries;
   for (ResizeObservation* const observation : active_observations_.ToVector()) {
     // The target may be gone, or its document's window, when that is another
     // than the observer's.
@@ -188,10 +187,7 @@ void ResizeObserver::DeliverObservations() {
         bindings::MakeGarbageCollected<ResizeObserverEntry>(*target));
   }
   if (!entries.empty()) {
-    InvokeObserverCallback(
-        callback_, realms_,
-        std::vector<bindings::ScriptWrappable*>(entries.begin(), entries.end()),
-        *this);
+    InvokeObserverCallback(callback_, realms_, entries, *this);
   }
   ClearObservations();
 }

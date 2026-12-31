@@ -54,7 +54,6 @@
 #include <limits>
 #include <vector>
 
-#include "base/memory/raw_ref.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -81,6 +80,7 @@
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -220,25 +220,27 @@ void DeleteCharacterData(CharacterData* data,
 // Blink's RangeUpdateScope, around a change of the boundary points: once the
 // outermost one ends, the selection that keeps the range follows it.
 class Range::UpdateScope {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   explicit UpdateScope(Range& range) : range_(range) {
-    if (range_->update_scope_depth_++ == 0) {
-      old_document_ = range_->owner_document_.Get();
+    if (range_.update_scope_depth_++ == 0) {
+      old_document_ = range_.owner_document_.Get();
     }
   }
   UpdateScope(const UpdateScope&) = delete;
   UpdateScope& operator=(const UpdateScope&) = delete;
   ~UpdateScope() {
-    if (--range_->update_scope_depth_ > 0) {
+    if (--range_.update_scope_depth_ > 0) {
       return;
     }
-    range_->RemoveFromSelectionIfInDifferentRoot(*old_document_);
-    range_->UpdateSelectionIfAddedToSelection();
-    range_->update_selection_behavior_ = UpdateSelectionBehavior::kAll;
+    range_.RemoveFromSelectionIfInDifferentRoot(*old_document_);
+    range_.UpdateSelectionIfAddedToSelection();
+    range_.update_selection_behavior_ = UpdateSelectionBehavior::kAll;
   }
 
  private:
-  const raw_ref<Range> range_;
+  Range& range_;
   cppgc::Persistent<Document> old_document_;
 };
 

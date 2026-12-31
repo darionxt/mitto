@@ -86,6 +86,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_object.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -1011,6 +1012,7 @@ NodeVector Node::ConvertNodeUnionsIntoNodes(
     // Each leaves its parent once, and a node given twice keeps its last place,
     // as in Blink, which erases the first of a pair.
     absl::flat_hash_set<const Node*> seen;
+    CPPGC_PLUGIN_IGNORE("|result| holds them.")
     std::vector<Node*> duplicates;
     for (const cppgc::Persistent<Node>& node : result) {
       if (seen.insert(node.Get()).second) {
@@ -1259,6 +1261,7 @@ NodeList* Node::QuerySelectorAll(const std::u16string& selectors,
     return nullptr;
   }
   const NodeVector found = query->QueryAll(*this);
+  CPPGC_PLUGIN_IGNORE("|found| holds them.")
   std::vector<Node*> nodes;
   nodes.reserve(found.size());
   for (const cppgc::Persistent<Node>& node : found) {

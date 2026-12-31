@@ -22,8 +22,10 @@
 #include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/live_collection_iterator.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -61,7 +63,7 @@ class Highlight final : public bindings::ScriptWrappable {
 
   // The ranges, in the order they were added, as Blink's GetRanges() gives
   // them.
-  std::vector<AbstractRange*> GetRanges() const;
+  HeapValueVector<cppgc::Member<AbstractRange>> GetRanges() const;
 
  private:
   // A range in the list.

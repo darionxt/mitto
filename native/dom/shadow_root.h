@@ -92,7 +92,9 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/document_fragment.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "v8/include/cppgc/member.h"
 
 namespace cppgc {
 class LivenessBroker;
@@ -242,7 +244,7 @@ class ShadowRoot final : public DocumentFragment {
   // frame shows it, and null otherwise, as Blink's TreeScope::GetSelection().
   Selection* GetSelection();
   // DocumentOrShadowRoot's getAnimations().
-  std::vector<Animation*> GetAnimations();
+  HeapValueVector<cppgc::Member<Animation>> GetAnimations();
   // DocumentOrShadowRoot's styleSheets.
   StyleSheetList* StyleSheets();
   // The rules of the sheets of its tree, as TreeScope has them, until the tree

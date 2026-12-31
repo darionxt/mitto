@@ -496,7 +496,7 @@ Element* ShadowRoot::ActiveElement() const {
   return GetDocument().AdjustedFocusedElementIn(*this);
 }
 
-std::vector<Animation*> ShadowRoot::GetAnimations() {
+HeapValueVector<cppgc::Member<Animation>> ShadowRoot::GetAnimations() {
   return GetDocument().GetDocumentAnimations().GetAnimations(*this);
 }
 

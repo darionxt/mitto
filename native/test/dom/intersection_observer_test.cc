@@ -36,6 +36,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/intersection_observer_entry.h"
@@ -45,6 +46,7 @@
 #include "mitto/test/dom/test_event_loop.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/common.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/testing.h"
 #include "v8/include/v8-container.h"
@@ -168,7 +170,7 @@ class TestObserver {
   // The one entry that no call got yet, or null for none or more.
   const IntersectionObserverEntry* TakeEntry() const {
     bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-    const std::vector<IntersectionObserverEntry*> entries =
+    const HeapValueVector<cppgc::Member<IntersectionObserverEntry>> entries =
         observer_->TakeRecords(exception_state);
     return entries.size() == 1 ? entries.front() : nullptr;
   }

@@ -117,9 +117,9 @@ bool IsActivationFeatureOn(bindings::RuntimeFeature feature) {
 }
 
 // The nodes in the middle of a simulated click, which get no other. Each is
-// taken out again before its click returns, while the caller holds it.
-std::vector<const Node*>& NodesDispatchingSimulatedClicks() {
-  static base::NoDestructor<std::vector<const Node*>> nodes;
+// taken out again before its click returns.
+std::vector<cppgc::Persistent<const Node>>& NodesDispatchingSimulatedClicks() {
+  static base::NoDestructor<std::vector<cppgc::Persistent<const Node>>> nodes;
   return *nodes;
 }
 
@@ -238,11 +238,15 @@ void EventDispatcher::DispatchSimulatedClickInternal(
   if (node.IsDisabledFormControl()) {
     return;
   }
-  std::vector<const Node*>& nodes = NodesDispatchingSimulatedClicks();
-  if (std::find(nodes.begin(), nodes.end(), &node) != nodes.end()) {
+  std::vector<cppgc::Persistent<const Node>>& nodes =
+      NodesDispatchingSimulatedClicks();
+  const auto is_node = [&node](const cppgc::Persistent<const Node>& other) {
+    return other.Get() == &node;
+  };
+  if (std::ranges::any_of(nodes, is_node)) {
     return;
   }
-  nodes.push_back(&node);
+  nodes.emplace_back(&node);
   // What a key held down is let go, before the click.
   if (node.IsElementNode()) {
     static_cast<Element&>(node).SetActive(false);
@@ -253,7 +257,7 @@ void EventDispatcher::DispatchSimulatedClickInternal(
     click->SetTrusted(true);
   }
   EventDispatcher(node, *click).Dispatch();
-  nodes.erase(std::find(nodes.begin(), nodes.end(), &node));
+  std::erase_if(nodes, is_node);
 }
 
 DispatchEventResult EventDispatcher::Dispatch() {

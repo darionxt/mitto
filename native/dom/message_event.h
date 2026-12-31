@@ -74,7 +74,7 @@ class MessageEvent final : public Event {
   static MessageEvent* CreateForMessage(SerializedScriptValue data,
                                         std::optional<std::u16string> origin,
                                         EventTarget* source,
-                                        std::vector<MessagePort*> ports,
+                                        const std::vector<MessagePort*>& ports,
                                         mitto::UserActivation* user_activation);
   // The messageerror event of a message that cannot be read where it came.
   static MessageEvent* CreateError(std::optional<std::u16string> origin,
@@ -86,7 +86,7 @@ class MessageEvent final : public Event {
                std::optional<SerializedScriptValue> data,
                std::optional<std::u16string> origin,
                EventTarget* source,
-               std::vector<MessagePort*> ports,
+               const std::vector<MessagePort*>& ports,
                mitto::UserActivation* user_activation);
   ~MessageEvent() override;
 

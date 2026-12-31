@@ -67,6 +67,7 @@
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-container.h"
 #include "v8/include/v8-context.h"
@@ -332,7 +333,6 @@ void MutationObserver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(delegate_);
   visitor->Trace(context_);
   records_.Trace(visitor);
-  taken_records_.Trace(visitor);
   registrations_.Trace(visitor);
 }
 
@@ -435,15 +435,10 @@ void MutationObserver::Disconnect() {
   }
 }
 
-std::vector<MutationRecord*> MutationObserver::TakeRecords() {
-  // The bindings make the records' wrappers once this returns, which can run
-  // the collector, so the records stay traced until the next take.
-  taken_records_.clear();
-  for (MutationRecord* record : records_.ToVector()) {
-    taken_records_.push_back(record);
-  }
+HeapValueVector<cppgc::Member<MutationRecord>> MutationObserver::TakeRecords() {
+  HeapValueVector<cppgc::Member<MutationRecord>> records = records_.ToVector();
   records_.clear();
-  return taken_records_.ToStdVector();
+  return records;
 }
 
 void MutationObserver::ObservationStarted(
@@ -482,6 +477,7 @@ void MutationObserver::Deliver() {
   }
   // Clearing a transient registration can change the registrations, so the
   // ones that have any are taken first.
+  CPPGC_PLUGIN_IGNORE("Nothing is allocated on the C++ heap meanwhile.")
   std::vector<MutationObserverRegistration*> transient;
   for (size_t i = 0; i < registrations_.size(); ++i) {
     MutationObserverRegistration* const registration = registrations_[i];
@@ -653,6 +649,8 @@ MutationObserverInterestGroup* MutationObserverInterestGroup::CreateIfNeeded(
   }
   // Blink's Node::GetRegisteredMutationObserversOfType(): the node's own
   // registrations, then each ancestor's.
+  CPPGC_PLUGIN_IGNORE(
+      "The nodes hold their registrations, and those the observers.")
   std::vector<std::pair<MutationObserver*, MutationRecordDeliveryOptions>>
       observers;
   for (Node* node = &target; node; node = node->ParentNode()) {
