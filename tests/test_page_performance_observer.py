@@ -95,7 +95,8 @@ afterLoad(() => {
 });
 """
 
-# The navigation's entry, which observers of its type get once the window's load event has been dispatched.
+# The navigation's entry, which observers of its type get once the window's load event has been dispatched. The buffered
+# one begins in the task that dispatches that event too, as what observe() posts could else run before it.
 _NAVIGATION = """
 const navigation = new PerformanceObserver((list, observer, options) => log('navigation ' + list.getEntries().map(
   (e) => [e.entryType, e.name === location.href, e.loadEventEnd > 0, e.duration > 0].join(' ')).join(',')
@@ -103,8 +104,10 @@ const navigation = new PerformanceObserver((list, observer, options) => log('nav
 navigation.observe({type: 'navigation'});
 const buffered = new PerformanceObserver((list) =>
   log('buffered ' + list.getEntries().map((e) => e.entryType + ' ' + (e.loadEventEnd > 0)).join(',')));
-buffered.observe({type: 'navigation', buffered: true});
-document.addEventListener('DOMContentLoaded', () => log('DOMContentLoaded'));
+document.addEventListener('DOMContentLoaded', () => {
+  log('DOMContentLoaded');
+  buffered.observe({type: 'navigation', buffered: true});
+});
 addEventListener('load', () => {
   log('load');
   setTimeout(() => log('timeout after load'), 0);
