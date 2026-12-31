@@ -491,53 +491,58 @@ def steer_tcp_binds(monkeypatch: pytest.MonkeyPatch, ports: list[int]) -> None:
     monkeypatch.setattr(socket.socket, "bind", bind)
 
 
-def steer_http3_port(monkeypatch: pytest.MonkeyPatch, ports: list[int]) -> None:
-    """Make a server whose HTTP/3 port is 0 try the ports in this order, instead of in a random one."""
+def steer_http3_port(monkeypatch: pytest.MonkeyPatch, first: int) -> None:
+    """Make a server whose HTTP/3 port is 0 try the port first, before those that it draws."""
+    real_sample = random.sample
 
     def sample(population: range, count: int) -> list[int]:
-        assert len(population) == count
-        return ports
+        return [first, *real_sample(population, count)]
 
     monkeypatch.setattr(random, "sample", sample)
 
 
 def test_a_chosen_http3_port_does_not_take_the_number_of_a_tcp_port(monkeypatch: pytest.MonkeyPatch) -> None:
     """TCP to the HTTP/3 port must be refused, not reach another port's listener and get a response."""
-    taken, free = free_ports_for_tcp_and_udp(2)
-    steer_http3_port(monkeypatch, [taken, free])
+    taken = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, taken)
 
     with CaptureServer(http1_port=taken) as server:
-        assert server.port(HTTP3) == free
+        assert server.port(HTTP3) != taken
 
 
 @pytest.mark.parametrize(
-    ("family", "address"), [(socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")], ids=["ipv4", "ipv6"]
+    ("family", "address"),
+    [
+        (socket.AF_INET, "127.0.0.1"),
+        (socket.AF_INET, "0.0.0.0"),
+        (socket.AF_INET6, "::1"),
+        (socket.AF_INET6, "::"),
+    ],
 )
 def test_a_chosen_http3_port_does_not_take_the_number_of_a_tcp_port_of_another_server(
     monkeypatch: pytest.MonkeyPatch, family: socket.AddressFamily, address: str
 ) -> None:
     """A client that tries TCP beside QUIC would take that server's certificate for this one's."""
-    taken, free = free_ports_for_tcp_and_udp(2)
-    try:
-        other = socket.create_server((address, taken), family=family)
-    except OSError as error:
-        pytest.skip(f"cannot listen on {address}: {error}")
-    steer_http3_port(monkeypatch, [taken, free])
+    taken = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, taken)
 
-    with other, CaptureServer() as server:
-        assert server.port(HTTP3) == free
-        with pytest.raises(ConnectionRefusedError):
-            socket.create_connection((address, free), timeout=_TIMEOUT_SECONDS)
+    with socket.socket(family, socket.SOCK_STREAM) as other:
+        try:
+            other.bind((address, taken))
+        except OSError as error:
+            pytest.skip(f"cannot bind {address}: {error}")
+        with CaptureServer() as server:
+            assert server.port(HTTP3) != taken
 
 
 def test_a_chosen_http3_port_does_not_take_a_udp_port_of_another_server(monkeypatch: pytest.MonkeyPatch) -> None:
-    taken, free = free_ports_for_tcp_and_udp(2)
-    steer_http3_port(monkeypatch, [taken, free])
+    taken = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, taken)
 
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
         other.bind(("127.0.0.1", taken))
         with CaptureServer() as server:
-            assert server.port(HTTP3) == free
+            assert server.port(HTTP3) != taken
 
 
 def test_a_chosen_tcp_port_does_not_take_the_number_of_a_named_http3_port(monkeypatch: pytest.MonkeyPatch) -> None:

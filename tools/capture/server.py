@@ -66,6 +66,7 @@ _POLL_SECONDS = 0.05
 _MIN_WAIT_SECONDS = 0.001
 _CLOSE_TIMEOUT_SECONDS = 5.0
 _LOOPBACKS = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
+_ANY_ADDRESSES = ((socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::"))
 _NO_IPV6_ERRORS = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
 _BIND_ATTEMPTS = 20
 _PORT_TAKEN_ERRORS = (errno.EADDRINUSE, errno.EACCES)
@@ -848,30 +849,26 @@ def _open_udp(family: socket.AddressFamily, address: str, port: int) -> socket.s
     return sock
 
 
-def _open_tcp_probe(family: socket.AddressFamily, address: str, port: int) -> socket.socket:
-    """Bind a TCP socket that does not listen."""
-    sock = socket.socket(family, socket.SOCK_STREAM)
-    try:
-        if sys.platform == "win32":
-            # Without it, Windows lets this bind share the port with a socket bound to any address.
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        sock.bind((address, port))
-    except BaseException:
-        sock.close()
-        raise
-    return sock
-
-
 def _is_tcp_port_free(port: int) -> bool:
-    """Return whether TCP can bind port on each loopback address the machine has, so that connections to it are refused."""
-    try:
-        probes = _bind_loopback(port, _open_tcp_probe)
-    except OSError as error:
-        if error.errno in _PORT_TAKEN_ERRORS:
-            return False
-        raise
-    for probe in probes:
-        probe.close()
+    """Return whether no TCP socket on the machine has port, so that connections to it are refused.
+
+    It asks for every address at once: Windows lets a bind to a loopback address share the port with a socket that has it on
+    every address.
+    """
+    for family, address in _ANY_ADDRESSES:
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as probe:
+                if family == socket.AF_INET6:
+                    probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                if sys.platform == "win32":
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                probe.bind((address, port))
+        except OSError as error:
+            if family == socket.AF_INET6 and error.errno in _NO_IPV6_ERRORS:
+                continue
+            if error.errno in (*_PORT_TAKEN_ERRORS, errno.ENOBUFS):
+                return False
+            raise
     return True
 
 
