@@ -64,6 +64,7 @@
 #include "v8/include/v8-object.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-promise.h"
+#include "v8/include/v8-typed-array.h"
 #include "v8/include/v8-value.h"
 
 namespace mitto::bindings {
@@ -248,6 +249,12 @@ bool FromV8ArrayBufferMember(v8::Local<v8::Value> value,
 bool FromV8ArrayBufferViewMember(v8::Local<v8::Value> value,
                                  ExceptionState& exception_state,
                                  v8::Local<v8::ArrayBufferView>* result);
+
+// Checks `array` as NativeValueTraits<MaybeShared<DOMUint8Array>> does: its
+// buffer may be shared, but not resizable, and it is no larger than Blink
+// takes. Throws and returns false for any other.
+bool CheckMaybeSharedUint8Array(v8::Local<v8::Uint8Array> array,
+                                ExceptionState& exception_state);
 
 // The bytes of a [PassAsSpan] argument, as Blink's ByteSpanWithInlineStorage
 // holds them with its detach check: those of a buffer, which a page's script

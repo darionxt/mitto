@@ -164,6 +164,12 @@ TEST(NormalizeAlgorithmTest, RefusesWithBlinksMessages) {
        "publicExponent: new Uint8Array(new ArrayBuffer(3, {maxByteLength: "
        "4}))}",
        "TypeError: The provided Uint8Array value must not be resizable."},
+      // One byte more than Blink takes. Nothing touches its memory.
+      {kWebCryptoOperationGenerateKey,
+       "{name: 'RSA-PSS', modulusLength: 1024, "
+       "publicExponent: new Uint8Array(2 ** 31 - 2 ** 21 + 1)}",
+       "RangeError: The ArrayBuffer/ArrayBufferView size exceeds the "
+       "supported range."},
       {kWebCryptoOperationGenerateKey,
        "{name: 'RSA-OAEP', modulusLength: 1024, "
        "publicExponent: new Uint8Array([1, 0, 1])}",

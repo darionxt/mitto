@@ -259,6 +259,9 @@
 "components/services/storage/public/cpp":{
 "compression.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]]
 },
+"components/test/data/webcrypto":{
+"sha.json":[]
+},
 "components/variations":{
 "study_filtering.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "variations_layers.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]

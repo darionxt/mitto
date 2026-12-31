@@ -285,12 +285,8 @@ bool GetUint8Array(const Dictionary& raw,
     return false;
   }
 
-  // Blink takes it as a MaybeShared<DOMUint8Array>, so its buffer may be
-  // shared, but not resizable.
   const auto array = v8_value.As<v8::Uint8Array>();
-  if (array->HasBuffer() && array->Buffer()->IsResizableByUserJavaScript()) {
-    exception_state.ThrowTypeError(
-        "The provided Uint8Array value must not be resizable.");
+  if (!bindings::CheckMaybeSharedUint8Array(array, exception_state)) {
     return false;
   }
   bytes.resize(array->ByteLength());

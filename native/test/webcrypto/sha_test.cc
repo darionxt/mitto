@@ -5,6 +5,7 @@
 // The cases of components/webcrypto's sha_unittest.cc, with its vectors, and
 // what an algorithm that computes no digest gives.
 //
+// Upstream: components/test/data/webcrypto/sha.json
 // Upstream: components/webcrypto/algorithms/sha_unittest.cc
 
 #include <stddef.h>
@@ -32,7 +33,7 @@ struct DigestSample {
   std::string_view output;
 };
 
-// components/test/data/webcrypto/sha.json.
+// The vectors of sha.json.
 constexpr DigestSample kDigestSamples[] = {
     {kWebCryptoAlgorithmIdSha1, "", 1,
      "da39a3ee5e6b4b0d3255bfef95601890afd80709"},
