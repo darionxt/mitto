@@ -1,0 +1,1 @@
+- [`RequestKind`](docs/api.md#requestkind) has a new member, `FRAME`, for the navigation of a `<frame>`'s frame, in a frameset, which Chrome sends as an iframe's but with `Sec-Fetch-Dest: frame`, as Windows Chrome's Baselines say. A Page, whose API stays private, sends it so, where it said `iframe`.

@@ -90,7 +90,7 @@ From the page and the URL of each hop, the native core sets these, in code porte
 | `Origin` on a script or image | Nothing for `GET` and `HEAD`, nor on a `style`, `favicon` or `worker` |
 | `Origin` on a font or a module | The page's origin, wherever it goes, because Blink sets it for an element in cors mode, in its place among Blink's lines. `//net` and the CORS rules of a `fetch` change it on a redirect, as for a `fetch` |
 | `Origin` on an `xhr` or a `beacon` | As on a `fetch`: the page's origin for another origin or for a method but `GET` and `HEAD`, so a beacon's `POST` sends it to its own origin too |
-| `Sec-Fetch-Storage-Access` | `active` with `credentials_mode` of `include`, for a URL that is not of the same site as the page. So a cross-site `script`, `image`, `style`, `beacon`, `favicon` or `iframe` sends it, and a `fetch()`, an `xhr`, a font or a module does not. A navigation becomes the first party, so it does not either |
+| `Sec-Fetch-Storage-Access` | `active` with `credentials_mode` of `include`, for a URL that is not of the same site as the page. So a cross-site `script`, `image`, `style`, `beacon`, `favicon`, `iframe` or `frame` sends it, and a `fetch()`, an `xhr`, a font or a module does not. A navigation becomes the first party, so it does not either |
 | `Ping-From` and `Referer` on a `ping` | `Ping-From` is the page's URL, from an `http:` page or to a URL of the page's origin, as Blink's `PingLoader` sends it, and nothing otherwise, and a ping sends no `Referer`, as its policy is never. A ping's own lines, `Content-Type`, `Cache-Control`, a caller's `Ping-To` and `Ping-From`, go in the order of Blink's `HTTPHeaderMap` with the hints and `User-Agent` always, as Blink sets them on the request |
 | `accept-signature` | Only for a page's request whose integrity metadata names Ed25519 public keys of 32 bytes, such as a `fetch()`'s, a script's or a sheet's: a member for each key, after `Sec-Fetch-Dest`, as Chrome's network service writes it ([Signatures](runtime.md#signatures)). A caller's request sends none |
 | Mode `same-origin`, which a `worker` has | The request fails with `ERR_FAILED` before it goes to another origin than the page's, at its start or at a redirect, as Chrome's `CorsURLLoader` fails it |
@@ -99,7 +99,7 @@ From the page and the URL of each hop, the native core sets these, in code porte
 
 `//net` decides from the same page which cookies go ([cookies](parity.md#which-site-a-request-belongs-to)) and which connections a request can use ([partitioning](parity.md#partitioning)).
 
-An `iframe` is the navigation of a frame whose parent is the page of `initiator=`, a top-level page, or without one the page at the root of the origin of its URL. The native core gives it what Chrome's `NavigationRequest` gives a frame: the page's site for cookies on every hop, and an `IsolationInfo` of a frame, with the page's origin as the top frame's and its URL's origin as the frame's, which `//net` moves on each redirect. So a frame of another site gets only `SameSite=None` cookies and sets no others, and says its storage access, as the Baselines of a frame show.
+An `iframe` or a `frame` is the navigation of a frame whose parent is the page of `initiator=`, a top-level page, or without one the page at the root of the origin of its URL. The native core gives it what Chrome's `NavigationRequest` gives a frame: the page's site for cookies on every hop, and an `IsolationInfo` of a frame, with the page's origin as the top frame's and its URL's origin as the frame's, which `//net` moves on each redirect. So a frame of another site gets only `SameSite=None` cookies and sets no others, and says its storage access, as the Baselines of a frame show.
 
 ### A CORS preflight
 
@@ -136,7 +136,7 @@ Chrome sends `sec-ch-ua`, `sec-ch-ua-mobile` and `sec-ch-ua-platform` to everyon
 | A script, image or fetch to its page's origin | What that origin has asked for, at its start |
 | A script, image or fetch to another origin | None, because a page's permissions policy keeps them for its own origin and a Session has no other policy to go by |
 | One of those on a redirect | Keeps what it has within its page's origin. Elsewhere it loses them, and does not get them back if it returns |
-| An `iframe` | What its page's origin has asked for, to that origin alone, as a subresource, and on each hop in a navigation's way and order. Its own origin's `Accept-CH`, `Critical-CH` and frame in ALPS count for nothing, because only the outermost main frame parses them |
+| An `iframe` or a `frame` | What its page's origin has asked for, to that origin alone, as a subresource, and on each hop in a navigation's way and order. Its own origin's `Accept-CH`, `Critical-CH` and frame in ALPS count for nothing, because only the outermost main frame parses them |
 | A `worker` | None: Chrome's browser asks for a worker's script with no hint |
 | A `paint_worklet` | None: Blink adds the hints to what a document fetches, and a worklet has a fetcher of its own |
 
@@ -212,6 +212,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `worker` | `worker` | None | None |
 | `beacon` | `beacon_text`, and `beacon_blob`, a body with no `Content-Type`, for the priority | `beacon_text`. A page writes JSON as text | `client_hints_fetch_post` |
 | `iframe` | `iframe_form_urlencoded`, a form that POSTs into a frame, and `frame_same_origin` for `Sec-Fetch-Site` and the priority | `iframe_form_urlencoded`, whose lines a top-level form's body adds in the same places, in each Chrome Release | `client_hints_navigation`, in a navigation's order, but `Sec-Fetch-User`, which a frame's navigation has not, with a body's lines, which that case lacks, each right after the line it follows in the kind's own |
+| `frame` | `frame_frameset_form`, a form that POSTs into a frame of a frameset, and `frame_frameset` for `Sec-Fetch-Site` and the priority | `frame_frameset_form` | `client_hints_navigation`, as `iframe` |
 | `object` | `frame_object` | None | `client_hints_navigation`, as `iframe` |
 | `embed` | `frame_embed` | None | `client_hints_navigation`, as `iframe` |
 | `favicon` | `favicon` | None | `client_hints_image` |

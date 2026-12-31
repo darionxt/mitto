@@ -182,7 +182,7 @@ class FrameServer(QuietServer):
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server: FrameServer
+    server: FrameServer  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def do_GET(self) -> None:
         path = urllib.parse.urlsplit(self.path).path
