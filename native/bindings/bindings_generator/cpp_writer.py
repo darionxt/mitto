@@ -3007,9 +3007,9 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
 
     Web IDL tries the union's members in a fixed order: a dictionary for undefined and null, then an object of each
     interface, then an ArrayBuffer and a view, then a callback function for a callable object, then a dictionary for
-    any other object, then a boolean for a boolean, a number for a Number, and then, for what is left, a string, or
-    else a number, or else a boolean. The number is the union's one numeric member, an integer or a floating point
-    one, which converts as its own type does.
+    any other object, or the object itself for `object`, then a boolean for a boolean, a number for a Number, and then,
+    for what is left, a string, or else a number, or else a boolean. The number is the union's one numeric member, an
+    integer or a floating point one, which converts as its own type does.
     """
     alternatives = ", ".join(types.union_alternative(member) for member in union.members)
     signature = (
@@ -3129,6 +3129,14 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
         source.append("  }")
     if dictionary is not None:
         source += ["  if (value->IsObject()) {", *_indent(convert_dictionary), "  }"]
+    if any(member.kind is TypeKind.OBJECT for member in union.members):
+        # WebCrypto's AlgorithmIdentifier, (object or DOMString), whose class reads the object's members itself.
+        source += [
+            "  if (value->IsObject()) {",
+            "    *result = value.As<v8::Object>();",
+            "    return true;",
+            "  }",
+        ]
     if has_boolean:
         source += [
             "  if (value->IsBoolean()) {",

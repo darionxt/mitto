@@ -106,6 +106,18 @@ _VIEW_TYPES = frozenset(
     }
 )
 
+# The kinds of type whose values are objects, which a union cannot hold beside `object`.
+_KINDS_OF_OBJECTS = frozenset(
+    {
+        TypeKind.BUFFER_SOURCE,
+        TypeKind.CALLBACK_FUNCTION,
+        TypeKind.DICTIONARY,
+        TypeKind.INTERFACE,
+        TypeKind.RECORD,
+        TypeKind.SEQUENCE,
+    }
+)
+
 # The buffer sources that a [PassAsSpan] union may hold, as BufferSource does.
 _SPAN_MEMBERS = frozenset({"ArrayBuffer", "ArrayBufferView"})
 
@@ -674,6 +686,7 @@ class TypeMapper:
             TypeKind.RECORD,
             TypeKind.BUFFER_SOURCE,
             TypeKind.ENUMERATION,
+            TypeKind.OBJECT,
         )
         for member in idl_type.members:
             if member.kind not in handled or member.nullable or member.extended_attributes.entries:
@@ -705,6 +718,9 @@ class TypeMapper:
         ]
         if len(set(kinds)) != len(kinds):
             raise self._refuse(idl_type, where, "a union")
+        if TypeKind.OBJECT in kinds and any(member.kind in _KINDS_OF_OBJECTS for member in idl_type.members):
+            # Web IDL tells object apart from no other type whose values are objects.
+            raise self._refuse(idl_type, where, "a union")
         for member in idl_type.members:
             if member.kind is TypeKind.DICTIONARY:
                 self.use_dictionary(member.name)
@@ -733,6 +749,9 @@ class TypeMapper:
         if member.kind is TypeKind.CALLBACK_FUNCTION:
             # The function that a page gave, as Blink's union holds its callback function's object.
             return "v8::Local<v8::Function>"
+        if member.kind is TypeKind.OBJECT:
+            # The object as a page gave it, as Blink's union holds a ScriptObject.
+            return "v8::Local<v8::Object>"
         if member.kind in (TypeKind.SEQUENCE, TypeKind.RECORD):
             return self.value_type(member, "a union")
         return member.name

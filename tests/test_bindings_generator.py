@@ -55,6 +55,7 @@ BINDINGS = Path(__file__).resolve().parents[1] / "native" / "bindings"
 
 BOOLEAN = IdlType(TypeKind.BOOLEAN, "boolean")
 UNDEFINED = IdlType(TypeKind.UNDEFINED, "undefined")
+STRING = IdlType(TypeKind.STRING, "DOMString")
 
 
 def _extended(*keys: str) -> ExtendedAttributes:
@@ -670,6 +671,47 @@ def test_a_union_takes_a_callable_object_as_its_callback_function() -> None:
     scalars = (IdlType(TypeKind.STRING, "DOMString"), IdlType(TypeKind.BOOLEAN, "boolean"))
     with pytest.raises(UnhandledError, match="default value"):
         types.default_value(dataclasses.replace(union, members=scalars), "{}", "c")
+
+
+def test_a_union_takes_any_object_as_it_is() -> None:
+    # WebCrypto's AlgorithmIdentifier, (object or DOMString): a String object is an object there, not a string.
+    types = TypeMapper(frozenset({"CryptoKey"}), frozenset({"Algorithm"}))
+    any_object = IdlType(TypeKind.OBJECT, "object")
+    union = IdlType(TypeKind.UNION, "(object or DOMString)", members=(any_object, STRING))
+
+    assert types.argument_type(union, "a") == "const ObjectOrDOMString&"
+    assert types.value_type(union, "a") == "ObjectOrDOMString"
+    assert types.union_alternative(any_object) == "v8::Local<v8::Object>"
+    header, source = cpp_writer._write_union("ObjectOrDOMString", union, types)  # pyright: ignore[reportPrivateUsage]
+    text = "\n".join(source)
+
+    assert "using ObjectOrDOMString = std::variant<v8::Local<v8::Object>, std::u16string>;" in header
+    assert text.index("*result = value.As<v8::Object>();") < text.index("FromV8String(isolate, value, &string)")
+    with pytest.raises(UnhandledError, match="a union"):
+        types.value_type(dataclasses.replace(union, members=(any_object, any_object)), "b")
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        IdlType(TypeKind.BUFFER_SOURCE, "ArrayBuffer"),
+        IdlType(TypeKind.CALLBACK_FUNCTION, "Callback"),
+        IdlType(TypeKind.DICTIONARY, "Algorithm"),
+        IdlType(TypeKind.INTERFACE, "CryptoKey"),
+        IdlType(TypeKind.RECORD, "record<DOMString, DOMString>", members=(STRING, STRING)),
+        IdlType(TypeKind.SEQUENCE, "sequence<DOMString>", members=(STRING,)),
+    ],
+    ids=lambda other: other.name,
+)
+def test_a_union_refuses_any_object_beside_another_type_of_objects(other: IdlType) -> None:
+    # Web IDL cannot tell `object` apart from a type whose values are objects, each of which a string may stand beside.
+    types = TypeMapper(frozenset({"CryptoKey"}), frozenset({"Algorithm"}))
+    beside_a_string = IdlType(TypeKind.UNION, "(x or DOMString)", members=(other, STRING))
+    beside_any_object = dataclasses.replace(beside_a_string, members=(IdlType(TypeKind.OBJECT, "object"), other))
+
+    types.value_type(beside_a_string, "a")
+    with pytest.raises(UnhandledError, match="a union"):
+        types.value_type(beside_any_object, "b")
 
 
 def test_a_sequence_names_the_kind_of_its_items_for_blinks_capacity() -> None:
@@ -1390,7 +1432,7 @@ def test_a_known_gap_keeps_todays_error_where_its_default_would_be_unsafe() -> N
     assert gaps.default_is_safe(IdlType(TypeKind.SEQUENCE, "sequence", members=(interface("Node"),)))
     assert not gaps.default_is_safe(IdlType(TypeKind.PROMISE, "Promise", members=(interface("Attr"),)))
     assert gaps.default_is_safe(IdlType(TypeKind.UNION, "x", members=(interface("Node"), interface("Plain"))))
-    assert gaps.refuses(_interface(name="SubtleCrypto"), _attribute("digest"))
+    assert gaps.refuses(_interface(name="SubtleCrypto"), _attribute("generateKey"))
     assert not gaps.refuses(_interface(name="Crypto"), _attribute("subtle"))
     assert gaps.refuses(_interface(name="Attr"), None)
     assert not gaps.refuses(_interface(name="AbortSignal"), None)
