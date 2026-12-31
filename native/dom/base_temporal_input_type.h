@@ -32,9 +32,9 @@
 // it, milliseconds since the epoch in UTC or, for a month, months since
 // 1970-01, which valueAsNumber, valueAsDate and stepping read and write
 // through Blink's DateComponents (date_components.h). It shows its value in the
-// format of the locale (date_time_edit_element.h). The pickers and the fields
-// that keys edit are input, which a Page does not have, and so is the stepping
-// that keys and the mouse do from the time now (roadmap, M9).
+// format of the locale (date_time_edit_element.h). A Page has neither the
+// pickers nor the fields that keys edit, and so none of the stepping that keys
+// and the mouse do from the time now.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.cc

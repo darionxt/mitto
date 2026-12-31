@@ -9,19 +9,18 @@
 // elements until then. Removing one that was taken lets the document begin
 // rendering, once its body is there and nothing else blocks it.
 //
-// It holds the font preloads before the body too, as Blink's does, so that a
-// preloaded font has a chance to be used by the first frame, though for a
-// short time only: at most until 1500 ms after the navigation started, and
-// once the body is there and nothing but fonts block rendering, at most 100
-// ms more.
+// It holds the font preloads before the body and the fonts that FontFace loads
+// too, as Blink's does, so that they have a chance to be used by the first
+// frame, though for a short time only: at most until 1500 ms after the
+// navigation started, and once the body is there and nothing but fonts block
+// rendering, at most 100 ms more.
 //
 // And the links of rel=expect with blocking=render, which wait for an element
 // whose ID their URL's fragment names to be parsed, past the body too, until
 // the parser is about to stop.
 //
 // A Page's document has one when it is an HTML document of a window, as Blink
-// makes one then. The fonts that FontFace loads, which come with M9, the other
-// thing that Blink's holds, are not kept.
+// makes one then.
 //
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_resource_manager.cc

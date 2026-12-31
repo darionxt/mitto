@@ -28,8 +28,8 @@
 //
 // An item of a drag data store, as Blink's DataObjectItem: a string of a type
 // or a file. The Runtime has the items that a page's script puts in a
-// DataTransfer it made, Blink's internal source, and those of a drag; those of
-// the clipboard come with input (roadmap, M9).
+// DataTransfer it made, Blink's internal source, and those of a drag and of
+// the clipboard's events.
 //
 // Upstream: third_party/blink/renderer/core/clipboard/data_object_item.h
 // Upstream: third_party/blink/renderer/core/clipboard/data_object_item.cc

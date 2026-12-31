@@ -22,8 +22,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The File API's File, as Blink's: a Blob with a name and a time of last
-// modification. A page makes one with its constructor; a file of the user's,
-// which an input or a drop gives, waits for the input that gives it (M9).
+// modification. A page makes one with its constructor. A Page has no file of
+// the user's, which an input or a drop gives in Chrome.
 //
 // Upstream: third_party/blink/renderer/core/fileapi/file.h
 // Upstream: third_party/blink/renderer/core/fileapi/file.cc

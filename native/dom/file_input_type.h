@@ -50,8 +50,7 @@
 // filename mode: the name of the first of its files after C:\fakepath\, or
 // empty, and a script may set it to the empty string alone, which empties its
 // FileList. Its files are the FileList that a script gave it, as a page's
-// user chooses none: the file chooser and dropped files come with input
-// (roadmap, M9).
+// user chooses none: a Page has no file chooser and no dropped files.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/file_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/file_input_type.cc

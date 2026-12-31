@@ -341,7 +341,7 @@ void TextFieldInputType::CreateShadowSubtree(ShadowRoot& root) {
   // Because of a special handling for a spin button in
   // LayoutTextControlSingleLine, we need to put it to the last position.
   if (should_have_spin_button) {
-    // SpinButtonElement. What presses of it do comes with input (roadmap, M9).
+    // SpinButtonElement. A press of it does nothing, a Known Gap.
     HTMLDivElement* const spin_button = HTMLDivElement::Create(document);
     spin_button->SetShadowPseudoId(u"-webkit-inner-spin-button");
     spin_button->SetAttributeWithoutValidation(u"id", kIdSpinButton);

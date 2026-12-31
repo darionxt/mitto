@@ -25,9 +25,8 @@
 //
 // The textarea element, as Blink's HTMLTextAreaElement: its value, which
 // follows the text of its children, its default value, until a script sets
-// it, with its line endings as line feeds, and the copy of it that a clone
-// keeps. What a user types, its rendering and the hard wrapping of its value
-// come later (roadmap, M9).
+// it, with its line endings as line feeds, the copy of it that a clone keeps,
+// what a user types into it, and the hard wrapping of what a form sends of it.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc

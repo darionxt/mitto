@@ -338,7 +338,7 @@ void InputType::WarnIfValueIsInvalidAndElementIsVisible(
     std::u16string_view value) const {
   // Blink: "Don't warn if the value is set in Modernizr." It warns only once
   // the element has a computed style that is not visibility: hidden, which
-  // only a style recalc gives.
+  // each of Chrome's frames gives it, and a Page only what asks for a style.
 }
 
 void InputType::AddWarningToConsole(std::string_view format,

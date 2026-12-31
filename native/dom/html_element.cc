@@ -1701,8 +1701,8 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
   }
   const cppgc::Persistent<HTMLElement> self(this);
   Document& document = GetDocument();
-  // Blink's light dismiss, which comes first in Chrome, is not a Page's yet
-  // (roadmap, M9).
+  // A click's light dismiss came first, and leaves a popover open whose button
+  // was clicked.
   const bool can_show =
       IsPopoverReady(PopoverTriggerAction::kShow, /*exception_state=*/nullptr,
                      /*include_event_handler_text=*/true, &document) &&

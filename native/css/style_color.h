@@ -29,8 +29,7 @@
 // Known Gap: Highlight, HighlightText, SelectedItem and SelectedItemText are
 // Blink's built-in defaults on every platform, where Chrome takes the
 // selection colors from the platform, the Mac's from the system's selected
-// text color, which is the user's. Whether a Machine should carry that color
-// is M9's question, where computed style first shows it.
+// text color, which is the user's. A Machine carries no such color.
 //
 // Upstream: third_party/blink/renderer/core/css/style_color.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_theme.cc

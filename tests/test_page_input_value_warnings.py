@@ -16,10 +16,10 @@ FastGetAttribute() asks the filter first, so the copy's type sees a later value 
 the name "VALUE"'s, as those of "NAME" and "TYPE" do.
 
 Chrome warns of a value that a script sets, or of a value content attribute that it changes, only for an input that has
-a computed style that is not visibility: hidden, which a Page has none of until style comes (roadmap, M9): the cases
-named "styled_" give a warning in Chrome and none in a Page. Chrome's fast fragment parser gives up on some markup, such
-as a table, and the full parser then parses the fragment again, so an input before it warns twice in Chrome, and once in
-a Page, whose parser parses a fragment once. docs/runtime.md, "Forms", says what a Page does.
+a computed style that is not visibility: hidden, and a Page of none: the cases named "styled_" give a warning in Chrome
+and none in a Page. Chrome's fast fragment parser gives up on some markup, such as a table, and the full parser then
+parses the fragment again, so an input before it warns twice in Chrome, and once in a Page, whose parser parses a
+fragment once. docs/runtime.md, "Forms", says what a Page does.
 """
 
 import http.server

@@ -144,8 +144,7 @@ bool SearchInputType::NeedsContainer() const {
 
 void SearchInputType::CreateShadowSubtree(ShadowRoot& root) {
   BaseTextInputType::CreateShadowSubtree(root);
-  // SearchFieldCancelButtonElement. What a press of it does comes with input
-  // (roadmap, M9).
+  // SearchFieldCancelButtonElement. A press of it does nothing, a Known Gap.
   HTMLDivElement* const cancel_button =
       HTMLDivElement::Create(GetElement().GetDocument());
   cancel_button->SetShadowPseudoId(u"-webkit-search-cancel-button");

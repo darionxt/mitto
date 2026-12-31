@@ -309,7 +309,7 @@ mitto_bindings_interfaces = [
     missing = [ "subtle" ]
   },
   {
-    # A namespace. What needs style, the CSSOM or worklets waits for M9.
+    # A namespace.
     name = "CSS"
     file = "css"
     implemented = [
@@ -3925,7 +3925,6 @@ mitto_bindings_interfaces = [
     file = "selection"
   },
   {
-    # What needs style or the CSSOM waits for M9.
     name = "ShadowRoot"
     file = "shadow_root"
     implemented = [
