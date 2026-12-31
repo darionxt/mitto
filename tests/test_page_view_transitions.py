@@ -15,13 +15,17 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._persona import WINDOWS_PERSONAS
-from tests.page_server import RecordingServer
+from tests.script_pages import Case, Route, ScriptServer
 
 # Longer than any local load and the cases' frames take, even on a busy runner.
 _TIMEOUT_SECONDS = 180.0
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "view_transition_cases.js").read_text(encoding="utf-8")
 _PAGE = "<!doctype html><meta charset=utf-8><title>t</title><body style='margin: 0'>"
+_HTML = "text/html; charset=utf-8"
+_SITE = Case(
+    {"/": Route(_PAGE, _HTML)} | {f"/{name}": Route(_PAGE, _HTML, hold=name) for name in ("first", "second", "third")}
+)
 _CHROME: dict[str, dict[str, Any]] = json.loads(
     (_TESTS / "data" / "view_transition_cases.json").read_text(encoding="utf-8")
 )["scales"]
@@ -47,9 +51,9 @@ def of_a_page() -> dict[str, dict[str, Any]]:
 
 def _run(scale: str) -> dict[str, Any]:
     machine = mitto.Machine.draw(seed=0, scale=float(scale))
-    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"], machine=machine) as session:
-        url = server.page("/", _PAGE)
-        with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+    with ScriptServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"], machine=machine) as session:
+        server.case = _SITE
+        with session._open_page(server.url(), timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = json.loads(page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS))
             return result | {"known_gaps": page.known_gaps}
 

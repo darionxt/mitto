@@ -1,6 +1,7 @@
 // What `startViewTransition()` does and when its promises settle, in a Page that a Session opened at an empty page, which
 // tests/test_page_view_transitions.py runs and compares with what Chrome 157 gave for the same script on the same page,
-// in tests/data/view_transition_cases.json. Its value is a promise of the results as JSON, by the cases' names. Most of
+// in tests/data/view_transition_cases.json. The server has the same page at /first, /second and /third too, each of which
+// it holds back until it is asked for /mark/first and so on. Its value is a promise of the results as JSON, by the cases' names. Most of
 // them say in which order things came: `frame` is the callbacks of one or more frames, one after another.
 
 (async () => {
@@ -173,6 +174,29 @@
     log = [];
     return byId("f").contentDocument;
   };
+  // A transition in the first page of a frame, whose window the next page takes over. The server holds that one back until
+  // the case asks for it.
+  const replaced = async (path, start, until) => {
+    document.body.insertAdjacentHTML("beforeend", `<iframe id=f src="${path}"></iframe>`);
+    const inside = byId("f").contentDocument;
+    inside.defaultView.kept = true;
+    inside.body.innerHTML = "<style>::view-transition-group(*) { animation-play-state: paused }</style><div id=e style='contain: layout'>t</div>";
+    await frames(3);
+    log = [];
+    logs = false;
+    const loaded = new Promise((resolve) => (byId("f").onload = resolve));
+    const t = start(inside, loaded);
+    const all = follow(t);
+    await until(t);
+    tell("goes");
+    fetch(`/mark${path}`);
+    await loaded;
+    tell("loaded");
+    await Promise.race([all, pause(300)]);
+    const next = byId("f").contentWindow;
+    await Promise.race([new Promise((resolve) => next.requestAnimationFrame(resolve)).then(() => tell("next page's frame")), pause(1000)]);
+    tell(next.kept);
+  };
   await cases("frames", {
     in_a_frame: async () => follow((await framed()).startViewTransition(async () => { tell("callback"); await pause(60); tell("later"); })),
     the_page_of_a_frame: async () => {
@@ -211,6 +235,13 @@
       const t = inside.document.startViewTransition(() => { throw new RangeError("x"); });
       await pause(100);
       return [heard, [...unhandled], t.ready instanceof inside.Promise, t.ready instanceof Promise];
+    },
+    replaced_with_one_of_an_element: () => replaced("/first", (inside) => inside.getElementById("e").startViewTransition(update()), (t) => t.ready),
+    replaced_with_one_of_the_document: () => replaced("/second", (inside) => inside.startViewTransition(update()), (t) => t.ready),
+    replaced_in_the_callback: () => {
+      let called;
+      const until = new Promise((resolve) => (called = resolve));
+      return replaced("/third", (inside, loaded) => inside.startViewTransition(async () => { tell("callback"); called(); await loaded; tell("later"); }), () => until);
     },
     hidden: async () => { const inside = await framed(); byId("f").style.display = "none"; follow(inside.startViewTransition(update())); return pause(300); },
   });
@@ -322,6 +353,22 @@
       await t.finished;
       tell(document.activeViewTransition === null);
       await next;
+    },
+    // It goes by the time of the frames, which callbacks that take long do not move on.
+    in_slow_frames: async () => {
+      byId("a").insertAdjacentHTML("beforebegin", "<style>::view-transition-group(root) { animation-duration: 0.25s }</style>");
+      const t = document.startViewTransition();
+      await t.ready;
+      let first, last, goes_on = true;
+      requestAnimationFrame(function slow(now) {
+        first ??= now;
+        last = now;
+        for (const end = performance.now() + 100; performance.now() < end;);
+        if (goes_on) requestAnimationFrame(slow);
+      });
+      await t.finished;
+      goes_on = false;
+      return [last - first >= 249];
     },
     animated_by_a_script: () => timed("", 500, true, () => root.animate({ opacity: [0, 1] }, { duration: 600, pseudoElement: "::view-transition-new(root)" })),
   }, "");
@@ -475,6 +522,50 @@
       await t.ready;
       t.skipTransition();
       await all;
+    },
+  });
+
+  // Whether an element with a name is in a box, far below the window, that skips its contents.
+  const far = async (style) => {
+    byId("a").style.height = "3000px";
+    byId("b").innerHTML = "<p id=p tabindex=0 style='view-transition-name: p'>t</p>";
+    byId("b").style.cssText = style;
+    await frames(3);
+  };
+  const isSkipped = () => !byId("p").checkVisibility({ contentVisibilityAuto: true });
+  await cases("in_a_box_that_skips", {
+    the_focus_goes_in_the_callback: async () => {
+      await far("content-visibility: auto");
+      const at = [isSkipped()];
+      byId("p").focus({ preventScroll: true });
+      await frames(3);
+      at.push(isSkipped());
+      const t = document.startViewTransition(async () => {
+        at.push(isSkipped());
+        byId("p").blur();
+        at.push(isSkipped());
+        await pause(50);
+        at.push(isSkipped());
+      });
+      await t.ready;
+      at.push(isSkipped());
+      await t.finished;
+      await frames(3);
+      return [...at, isSkipped()];
+    },
+    from_when_it_is_ready: async () => {
+      await far("");
+      byId("a").insertAdjacentHTML("beforebegin", "<style>::view-transition-group(p) { animation-play-state: paused }</style>");
+      const t = document.startViewTransition();
+      await t.ready;
+      const at = [isSkipped()];
+      byId("b").style.contentVisibility = "auto";
+      await frames(4);
+      at.push(isSkipped());
+      t.skipTransition();
+      await t.finished;
+      await frames(4);
+      return [...at, isSkipped()];
     },
   });
 
