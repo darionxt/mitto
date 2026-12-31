@@ -752,7 +752,7 @@ mitto_bindings_interfaces = [
     file = "data_transfer_item"
 
     # webkitGetAsEntry() and getAsFileSystemHandle() read a dropped file's
-    # file system, which comes with input (roadmap, M9).
+    # file system, and no caller drops a file on a page.
     implemented = [
       "kind",
       "type",

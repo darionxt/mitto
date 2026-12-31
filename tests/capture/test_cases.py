@@ -871,6 +871,16 @@ def test_only_the_document_names_no_icon_so_chrome_asks_for_one_there_alone() ->
     assert [path for path, page in documents.items() if 'rel="icon"' not in page] == [_DOCUMENT_PATH]
 
 
+def test_the_page_of_the_frameset_has_no_body_and_goes_on_without_a_click() -> None:
+    page = respond_on("https", 8443, _Head("/case/frameset")).body.decode()
+
+    # A form in the markup, or text, would start a body, after which the parser passes over a frameset.
+    markup = re.sub(r"<script>.*?</script>", "", page, flags=re.DOTALL)
+    assert re.findall(r"<(\w+)", markup) == ["html", "meta", "title", "link", "frameset", *["frame"] * 3]
+    assert 'id="next"' not in page
+    assert 'location.href = "/case/documents-forms"' in page
+
+
 def test_the_document_asks_for_what_most_pages_do() -> None:
     page = respond_on("https", 8443, _Head(_DOCUMENT_PATH)).body.decode()
 

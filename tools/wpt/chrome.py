@@ -565,8 +565,9 @@ def record(
 
     Raises:
         ChromeError: Chrome got no seed or did not start, or a test failed twice, such as when its page saw another
-            display than the first window, or the first page saw another than `display`. Or the machine's clipboard changed while tests ran, which none of them may
-            do. Or the directory is of another recording, or of one that another build, seed or display gave.
+            display than the first window, or the first page saw another than `display`. Or the machine's clipboard
+            changed while tests ran, which none of them may do. Or the directory is of another recording, or of one that
+            another build, seed or display gave.
         DisplayError: The pages see a display that no Machine has, so no Page could run the tests on it.
         ResultsError: The directory's `results.jsonl` is not a recording.
         ServerError: The server did not start.

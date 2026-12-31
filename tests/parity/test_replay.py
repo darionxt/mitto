@@ -199,6 +199,7 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "frame_fetch",
         "frame_nested_fetch",
         *iframe_forms,
+        "frame_frameset_form",
         *markup,
     }
 

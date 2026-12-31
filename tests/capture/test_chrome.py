@@ -108,6 +108,7 @@ _MODULE_SCRIPT = ("cors", "script")
 _WORKER = ("same-origin", "worker")
 _BEACON = ("no-cors", "empty")
 _FRAME = ("navigate", "iframe")
+_FRAMESET = ("navigate", "frame")
 _XSLT = ("same-origin", "xslt")
 _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "style": ("same-origin", *_NO_CORS_STYLE),
@@ -162,6 +163,9 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "frame_same_origin": ("same-origin", *_FRAME),
     "frame_same_site": ("same-site", *_FRAME),
     "frame_cross_site": ("cross-site", *_FRAME),
+    "frame_frameset": ("same-origin", *_FRAMESET),
+    "frame_frameset_cross_site": ("cross-site", *_FRAMESET),
+    "frame_frameset_form": ("same-origin", *_FRAMESET),
     # From the frame of the other site, to that site.
     "frame_script": ("same-origin", *_NO_CORS_SCRIPT),
     "frame_image": ("same-origin", *_NO_CORS_IMAGE),
@@ -443,6 +447,9 @@ def test_real_chrome_sends_what_the_document_cases_carry(chrome: str, name: str)
     assert headers_of(form, "navigation_form_text")["content-type"] == "text/plain"
     assert request_of(form, "navigation_form_cross_site")["body"] == "name=mitto&a+b%26c=d+e%26f%2Bg"
     assert headers_of(form, "navigation_form_cross_site")["origin"] == "<origin>"
+    assert method_and_target(form, "frame_frameset_form")[0] == "POST"
+    assert request_of(form, "frame_frameset_form")["body"] == "name=mitto&a+b%26c=d+e%26f%2Bg"
+    assert headers_of(form, "frame_frameset_form")["content-type"] == "application/x-www-form-urlencoded"
     assert headers_of(form, "navigation_history_back")["cookie"] == "mitto=1"
     # The link's pings, which say where it goes, and where it was followed from only to the page's origin.
     clicked_from = method_and_target(form, "navigation_location")[1]

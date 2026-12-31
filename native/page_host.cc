@@ -418,6 +418,7 @@ constexpr auto kRequestKindNames =
         {"worker", PageRequestKind::kWorker},
         {"beacon", PageRequestKind::kBeacon},
         {"iframe", PageRequestKind::kIframe},
+        {"frame", PageRequestKind::kFrame},
         {"favicon", PageRequestKind::kFavicon},
         {"module_json", PageRequestKind::kModuleJson},
         {"prefetch", PageRequestKind::kPrefetch},
@@ -2685,7 +2686,11 @@ void PageHost::StartRequest(uint64_t number,
         KeepaliveBytes(url, headers)));
   }
   if (checks.is_navigation && options.fetch) {
-    request->set_navigation_fetch(*options.fetch);
+    FetchParams fetch = *options.fetch;
+    if (checks.entry_has_user_activation) {
+      fetch.has_user_activation = *checks.entry_has_user_activation;
+    }
+    request->set_navigation_fetch(fetch);
   }
   // A form's POST, whose response the cache keeps by a new identifier, or a
   // traversal's to its entry, which takes it again.
@@ -3277,6 +3282,21 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   if (frame_parent != kNoDocument) {
     parent_committed_url = contexts_.at(frame_parent).LastCommittedUrl();
   }
+  // NavigationControllerImpl gives the entry of a navigation that a document
+  // starts the transition of a link or a form and no gesture, whether the user
+  // clicked or not. But WebContentsImpl::CreateNewWindow() itself loads the
+  // URL of a window with no opener, whose entry takes the gesture. A reload
+  // keeps the entry, with what it has of either.
+  std::optional<bool> entry_has_user_activation;
+  if (top_level) {
+    const Context& navigated = contexts_.at(
+        asked.target == kNoDocument ? TopDocumentOf(context_id) : asked.target);
+    entry_has_user_activation =
+        asked.reload
+            ? navigated.entry_has_user_activation
+            : asked.user_activation && navigated.initial_empty_document &&
+                  windows_.at(navigation_window).no_opener;
+  }
   FetchChecks checks{
       .cors = options_mode == RequestMode::kCors,
       .same_origin = options_mode == RequestMode::kSameOrigin,
@@ -3287,6 +3307,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       .browser_follows_redirects = asked.keepalive && !context.is_worker,
       .is_navigation = is_navigation,
       .top_level = top_level,
+      .entry_has_user_activation = entry_has_user_activation,
       // Blink's URLLoader asks for kURLLoadOptionSniffMimeType for every
       // request but a fetch()'s, a link's preload as fetch and a module of a
       // worker's graph's too, and the browser's WorkerScriptFetcher for no
@@ -6513,6 +6534,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     return;
   }
+  context.entry_has_user_activation =
+      record && record->fetch.has_user_activation;
   ReplaceTopLevelDocument(committed.document, std::move(context));
   KeepRecord(committed.document, std::move(record));
   windows_.at(window_id).top_level_status = navigated_status.value_or(0);
@@ -7078,6 +7101,7 @@ void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   if ((opened.flags & kWindowNoOpener) || opener_context.frame_tree.nonce ||
       CoopSuppressOpener(contexts_.at(TopDocumentOf(opened.opener)).coop,
                          IsSameOriginWithTop(opened.opener))) {
+    opening.no_opener = true;
     return;
   }
   // RenderFrameHostImpl::CreateNewWindow(): the initial about:blank of a
@@ -7119,6 +7143,7 @@ bool PageHost::OpenWindow(const PageDocumentCommitted& committed,
   window.sandboxed_origin = committed.sandboxed_origin;
   window.downloads_sandboxed = committed.downloads_sandboxed;
   window.sandboxed = sandboxed;
+  window.no_opener = opening.no_opener;
   window.session_storage = std::move(opening.session_storage);
   PageEvent event;
   event.type = MITTO_PAGE_EVENT_WINDOW_OPENED;
@@ -7391,6 +7416,14 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   }
   RequestOptions options = navigation->options;
   *options.fetch = record.fetch;
+  // NavigationEntryImpl::ConstructCommonNavigationParams() gives a frame's the
+  // transition and the user's gesture of the page's entry, from which
+  // NavigationURLLoaderImpl takes the user's activation, whatever started the
+  // frame's own navigation.
+  if (!top_level) {
+    options.fetch->has_user_activation =
+        contexts_.at(TopDocumentOf(document)).entry_has_user_activation;
+  }
   // Its own upgrade, if any, comes below, from its parent's policies now.
   options.fetch->url_before_upgrade.reset();
   net::HttpRequestHeaders headers = navigation->headers;

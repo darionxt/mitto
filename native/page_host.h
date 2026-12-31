@@ -536,6 +536,13 @@ class PageHost final : public PageChannel::Delegate {
     // FrameTreeNode::is_on_initial_empty_document() says, until another
     // window's document.open() opens it (message 73).
     bool initial_empty_document = false;
+    // For a top-level document: whether its entry has the user's activation,
+    // as Chrome's NavigationEntryImpl holds the transition and the gesture for
+    // all of its frames. One that the caller opened does. It stays when the
+    // bound lets go of the document's record. False for a document that no
+    // request made, as only a script takes a window to about:blank or a blob:
+    // URL, whose entry is a link's without a gesture.
+    bool entry_has_user_activation = false;
     // Whether a document is credentialless, as each under it is, and a
     // worker's creator: its policy container's is_credentialless, fixed as
     // its navigation started.
@@ -951,6 +958,9 @@ class PageHost final : public PageChannel::Delegate {
     // A navigation of the top-level frame, which the caller hears of, and
     // whose COOP and COEP make the Page's agent cluster.
     bool top_level = false;
+    // Whether the entry of a top-level navigation has the user's activation,
+    // which a traversal to it repeats, where that is not the navigation's own.
+    std::optional<bool> entry_has_user_activation;
     // Whether its response is sniffed, as a navigation's is.
     bool sniffs = false;
     // An image, the only request whose priority the Page may raise.
@@ -1352,8 +1362,8 @@ class PageHost final : public PageChannel::Delegate {
     FetchParams fetch;
     std::string referrer;
     std::optional<NavigationPost> post;
-    // Its Request Kind, an iframe's, an object's or an embed's, which a
-    // traversal that repeats it goes as.
+    // Its Request Kind, one of a frame's navigation, which a traversal that
+    // repeats it goes as.
     PageRequestKind kind = PageRequestKind::kIframe;
     // The policy that CSP Embedded Enforcement requires its document to
     // enforce, as it started, which the response is held to and the document
@@ -1499,6 +1509,9 @@ class PageHost final : public PageChannel::Delegate {
     // top-level frame: CrossOriginOpenerPolicyStatus::SanitizeResponse() fails
     // each of its navigations at a response whose COOP is not unsafe-none.
     bool sandboxed = false;
+    // Whether it opened with no opener, so that Chrome's browser itself loads
+    // its URL.
+    bool no_opener = false;
     // The status of its top-level document's response, which a stored
     // document keeps.
     int32_t top_level_status = 0;
@@ -1530,6 +1543,7 @@ class PageHost final : public PageChannel::Delegate {
     Context initial;
     bool opener_sandboxes_origin = false;
     bool opener_withholds_downloads = false;
+    bool no_opener = false;
     std::unique_ptr<SessionStorageNamespace> session_storage;
   };
   std::optional<OpeningWindow> opening_window_;

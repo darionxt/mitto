@@ -61,6 +61,7 @@ NO_CORS = [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 NAVIGATIONS = [
     mitto.RequestKind.NAVIGATION,
     mitto.RequestKind.IFRAME,
+    mitto.RequestKind.FRAME,
     mitto.RequestKind.OBJECT,
     mitto.RequestKind.EMBED,
 ]
