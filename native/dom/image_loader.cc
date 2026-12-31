@@ -105,6 +105,12 @@ FetchPriorityHint FetchPriorityOf(const Element& element) {
                : FetchPriorityHint::kAuto;
 }
 
+// The URL that Blink's memory cache keeps an image under, as its
+// RemoveFragmentIdentifierIfNeeded() leaves it.
+GURL CacheUrlOf(const GURL& url) {
+  return url.SchemeIsHTTPOrHTTPS() ? url.GetWithoutRef() : url;
+}
+
 // A microtask's closure, and the context it runs in.
 struct Microtask {
   base::OnceClosure task;
@@ -527,6 +533,7 @@ void ImageLoader::ContextDestroyed(const Window* window) {
 
 void ImageLoader::UpdateFromElement(UpdateFromElementBehavior behavior) {
   const ScopedKeepAliveUpdate keep_alive_update(*this);
+  const GURL moved_loading_url = std::exchange(moved_loading_url_, GURL());
   if (!IsDocumentActive()) {
     return;
   }
@@ -552,6 +559,16 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior behavior) {
     delay_until_do_update_from_element_.reset();
   }
   const GURL url = ImageSourceToUrl(source);
+  // In Chrome the update after a move takes an image that still loads from the
+  // memory cache at once, if it is the new source too, and so rejects every
+  // decode that came before. It does so from a task, as no script may run while
+  // a node moves. Any other update rejects them once its microtask runs.
+  if (!moved_loading_url.is_empty() && moved_loading_url == CacheUrlOf(url)) {
+    for (size_t i = 0; i < decode_requests_.size(); ++i) {
+      decode_requests_[i]->RejectFromTask();
+    }
+    decode_requests_.clear();
+  }
   if (ShouldLoadImmediately(url) && behavior != kUpdateFromMicrotask) {
     DoUpdateFromElement(behavior, UpdateType::kSync);
     return;
@@ -1061,21 +1078,10 @@ void ImageLoader::ElementDidMoveToNewDocument() {
     delay_until_image_notify_finished_->DocumentChanged(document);
   }
   ClearFailedUrl();
-  // In Chrome the update that follows takes an image of the same URL that still
-  // loads from the memory cache at once, and so rejects what waits for the load
-  // that ends here. It does so from a task, as no script may run while a node
-  // moves. Any other update rejects them by itself.
-  if (image_content_ && IsDocumentActive() &&
-      image_content_->Url() == ImageSourceToUrl(ImageSourceURL())) {
-    for (size_t i = 0; i < decode_requests_.size(); ++i) {
-      DecodeRequest* const request = decode_requests_[i];
-      if (request->state() == DecodeRequest::kPendingLoad) {
-        request->RejectFromTask();
-      }
-    }
-    decode_requests_.EraseIf(
-        [](DecodeRequest* request) { return request->settled(); });
-  }
+  // The update that follows the move compares it with the new source.
+  moved_loading_url_ = image_content_ && !image_content_->IsLoaded()
+                           ? CacheUrlOf(image_content_->Url())
+                           : GURL();
   ClearImage();
 }
 

@@ -807,12 +807,75 @@ def test_a_decode_goes_by_the_realm_of_its_image_and_by_the_source_as_the_frame_
     ]
 
 
+@pytest.mark.usefixtures("exposed_gc")
+def test_a_decode_that_waits_for_a_load_goes_by_the_source_that_the_move_picks(
+    session: mitto.Session, server: _Server
+) -> None:
+    # A load of a URL with a fragment is that of the URL without it, which another image began. A decode() of the turn
+    # of the move rejects too. Where the wider document picks another candidate of srcset, the update of the new source
+    # rejects it, in a microtask, so it hears of it though the frame goes right after that.
+    hold = threading.Event()
+    for path in ("/held.png", "/wide.png"):
+        server.image(path, _png(1, 1))
+        server.routes[path].hold = hold
+    url = server.page("/", "")
+
+    try:
+        with _open_page(session, url) as page:
+            heard, are_there = page.evaluate(
+                """(async () => {
+                  const tick = () => new Promise(resolve => setTimeout(resolve));
+                  const held = location.origin + '/held.png';
+                  const heard = {};
+                  const move = async (name, {source, sameTurn, drop, frameGoes}) => {
+                    const frame = document.body.appendChild(document.createElement('iframe'));
+                    const image = new frame.contentWindow.Image();
+                    source(image, frame);
+                    await tick();
+                    HTMLImageElement.prototype.decode.call(image).then(
+                      () => { heard[name] = 'decoded'; }, error => { heard[name] = error.name; });
+                    if (!sameTurn) await null;
+                    document.adoptNode(image);
+                    if (drop) image.removeAttribute('src');
+                    if (frameGoes) {
+                      for (let i = 0; i < 5; ++i) await null;
+                      frame.remove();
+                    }
+                    return new WeakRef(image);
+                  };
+                  const references = [
+                    await move('fragment', {drop: true, source: (image, frame) => {
+                      const first = new frame.contentWindow.Image();
+                      first.src = held + '#first';
+                      image.src = held + '#second';
+                    }}),
+                    await move('same turn', {sameTurn: true, source: image => { image.src = held; }}),
+                    await move('srcset', {frameGoes: true, source: image => {
+                      image.sizes = '100vw';
+                      image.srcset = `${held} 700w, ${location.origin}/wide.png 4000w`;
+                    }}),
+                  ];
+                  for (let i = 0; i < 5; ++i) {
+                    await tick();
+                    gc();
+                  }
+                  return [heard, references[0].deref() !== undefined];
+                })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+    finally:
+        hold.set()
+
+    assert heard == dict.fromkeys(("fragment", "same turn", "srcset"), "EncodingError")
+    assert not are_there
+
+
 @pytest.mark.parametrize("frame_goes", [False, True])
 def test_an_image_of_a_frame_loads_for_the_document_that_it_is_in(
     session: mitto.Session, server: _Server, frame_goes: bool
 ) -> None:
-    # The setter is the frame's, but the request, with its entry in the Performance Timeline, is the page's. So the
-    # image loads though the frame has gone, as in Chrome 157.
+    # The setter is the frame's, but the request, with its entry in the Performance Timeline, is the page's, as in Chrome
+    # 157. So the image loads though the frame has gone.
     server.image("/image.png", _png(1, 1))
     url = server.page("/", "")
 

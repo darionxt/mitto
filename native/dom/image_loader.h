@@ -267,6 +267,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // The URL whose load failed an access check, which is not loaded again
   // until src changes.
   std::u16string failed_load_url_;
+  // What was still loading as the element moved to its document, until the
+  // update that follows.
+  GURL moved_loading_url_;
   // Whether a redirect was blocked, whose target, which the Page does not
   // hear of, is the URL that failed, so that the source loads again.
   bool redirect_blocked_ = false;
