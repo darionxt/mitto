@@ -38,6 +38,7 @@
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/data_images.h"
 #include "mitto/dom/document.h"
@@ -55,6 +56,7 @@
 #include "mitto/dom/lazy_load_media_observer.h"
 #include "mitto/dom/paint_timing.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/script_values.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_image_element.h"
@@ -202,15 +204,46 @@ class ImageLoader::DecodeRequest final
     resolver_.Reset(isolate, resolver);
   }
 
-  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(resolver_); }
+  void Trace(cppgc::Visitor* visitor) const {
+    visitor->Trace(window_);
+    visitor->Trace(resolver_);
+  }
 
   uint64_t id() const { return id_; }
   State state() const { return state_; }
   void set_state(State state) { state_ = state; }
   bool settled() const { return resolver_.IsEmpty(); }
+  // The window whose task brings the answer, once it is dispatched.
+  const Window* window() const { return window_.Get(); }
+  void set_window(Window* window) { window_ = window; }
 
-  // Resolves or rejects it, in the resolver's context.
+  // Resolves or rejects it, in the resolver's context. Once that one's window
+  // has gone it settles nothing, as Blink's ScriptPromiseResolver.
   void Settle(bool resolve) {
+    SettleWith([resolve](v8::Isolate* isolate, v8::Local<v8::Context> context,
+                         v8::Local<v8::Promise::Resolver> resolver) {
+      if (resolve) {
+        std::ignore = resolver->Resolve(context, v8::Undefined(isolate));
+      } else {
+        std::ignore = resolver->Reject(
+            context, DOMException::Create(kCannotDecode, u"EncodingError")
+                         ->ToV8(isolate));
+      }
+    });
+  }
+  // Rejects it from a task, as Blink's resolver does where script is forbidden,
+  // unless the window goes before that.
+  void RejectFromTask() {
+    SettleWith([](v8::Isolate* isolate, v8::Local<v8::Context>,
+                  v8::Local<v8::Promise::Resolver> resolver) {
+      RejectWithDOMExceptionFromTask(isolate, resolver, "EncodingError",
+                                     base::UTF16ToUTF8(kCannotDecode));
+    });
+  }
+
+ private:
+  template <typename Callback>
+  void SettleWith(Callback settle) {
     if (resolver_.IsEmpty()) {
       return;
     }
@@ -219,22 +252,17 @@ class ImageLoader::DecodeRequest final
     const v8::Local<v8::Promise::Resolver> resolver = resolver_.Get(isolate);
     resolver_.Reset();
     v8::Local<v8::Context> context;
-    if (!resolver->GetCreationContext(isolate).ToLocal(&context)) {
+    if (!resolver->GetCreationContext(isolate).ToLocal(&context) ||
+        bindings::IsContextGone(isolate, context)) {
       return;
     }
     const v8::Context::Scope context_scope(context);
-    if (resolve) {
-      std::ignore = resolver->Resolve(context, v8::Undefined(isolate));
-    } else {
-      std::ignore = resolver->Reject(
-          context,
-          DOMException::Create(kCannotDecode, u"EncodingError")->ToV8(isolate));
-    }
+    settle(isolate, context, resolver);
   }
 
- private:
   const uint64_t id_;
   State state_ = kPendingMicrotask;
+  cppgc::WeakMember<Window> window_;
   v8::TracedReference<v8::Promise::Resolver> resolver_;
 };
 
@@ -259,6 +287,7 @@ ImageLoader::~ImageLoader() = default;
 
 void ImageLoader::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(keep_alive_window_);
+  visitor->Trace(error_event_window_);
   visitor->Trace(element_);
   visitor->Trace(image_content_);
   visitor->Trace(image_content_for_image_document_);
@@ -461,17 +490,39 @@ void ImageLoader::UpdateKeepAlive() {
   keep_alive_ = element_.Get();
   if (keep_alive_window_.Get() != window) {
     keep_alive_window_ = window;
-    // A fetch that the navigation cancelled tells the loader nothing more. An
-    // element that has moved to another window's document since stays while it
-    // loads there.
     window->AddContextDestroyedCallback(base::BindOnce(
-        [](const cppgc::WeakPersistent<ImageLoader>& loader) {
+        [](const cppgc::WeakPersistent<ImageLoader>& loader,
+           const cppgc::WeakPersistent<Window>& window) {
           if (loader) {
-            loader->UpdateKeepAlive();
+            loader->ContextDestroyed(window.Get());
           }
         },
-        cppgc::WeakPersistent<ImageLoader>(this)));
+        cppgc::WeakPersistent<ImageLoader>(this),
+        cppgc::WeakPersistent<Window>(window)));
   }
+}
+
+void ImageLoader::ContextDestroyed(const Window* window) {
+  // The window's tasks go with it, but Chrome still fires the error event of an
+  // element that has moved, and its compositor still ends a decode. Both wait
+  // again, in the window that the element is in now.
+  Window* const current = ActiveWindowOf(element_->GetDocument());
+  if (current && current->GetTasks()) {
+    if (pending_error_event_ && error_event_window_.Get() == window) {
+      PostPendingErrorEvent(*current);
+    }
+    for (size_t i = 0; i < decode_requests_.size(); ++i) {
+      DecodeRequest* const request = decode_requests_[i];
+      if (request->state() == DecodeRequest::kDispatched &&
+          request->window() == window) {
+        PostDecodeRequestFinished(*current, *request);
+      }
+    }
+  }
+  // A fetch that the navigation cancelled tells the loader nothing more. An
+  // element that has moved to another window's document since stays while it
+  // loads there.
+  UpdateKeepAlive();
 }
 
 void ImageLoader::UpdateFromElement(UpdateFromElementBehavior behavior) {
@@ -908,11 +959,15 @@ void ImageLoader::QueuePendingErrorEvent() {
   }
   // One that waits already gives way to this one.
   CancelPendingErrorEvent();
-  const uint64_t event = ++last_event_;
-  pending_error_event_ = event;
+  pending_error_event_ = ++last_event_;
   delay_until_error_event_ =
       std::make_unique<LoadEventDelay>(element_->GetDocument());
-  tasks->PostTask(
+  PostPendingErrorEvent(*window);
+}
+
+void ImageLoader::PostPendingErrorEvent(Window& window) {
+  error_event_window_ = &window;
+  window.GetTasks()->PostTask(
       TaskType::kDOMManipulation,
       base::BindOnce(
           [](const cppgc::WeakPersistent<ImageLoader>& loader, uint64_t event) {
@@ -920,7 +975,7 @@ void ImageLoader::QueuePendingErrorEvent() {
               loader->DispatchPendingEvent(event, /*is_load=*/false);
             }
           },
-          cppgc::WeakPersistent<ImageLoader>(this), event));
+          cppgc::WeakPersistent<ImageLoader>(this), pending_error_event_));
 }
 
 void ImageLoader::QueuePendingLoadEvent() {
@@ -997,6 +1052,21 @@ void ImageLoader::ElementDidMoveToNewDocument() {
     delay_until_image_notify_finished_->DocumentChanged(document);
   }
   ClearFailedUrl();
+  // In Chrome the update that follows takes an image of the same URL that still
+  // loads from the memory cache at once, and so rejects what waits for the load
+  // that ends here. It does so from a task, as no script may run while a node
+  // moves. Any other update rejects them by itself.
+  if (image_content_ && IsDocumentActive() &&
+      image_content_->Url() == ImageSourceToUrl(ImageSourceURL())) {
+    for (size_t i = 0; i < decode_requests_.size(); ++i) {
+      DecodeRequest* const request = decode_requests_[i];
+      if (request->state() == DecodeRequest::kPendingLoad) {
+        request->RejectFromTask();
+      }
+    }
+    decode_requests_.EraseIf(
+        [](DecodeRequest* request) { return request->settled(); });
+  }
   ClearImage();
 }
 
@@ -1024,14 +1094,17 @@ v8::Local<v8::Promise> ImageLoader::Decode(
     bindings::ExceptionState& exception_state) {
   const ScopedKeepAliveUpdate keep_alive_update(*this);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  // The image's own realm, whose ScriptState Blink's bindings pass.
+  const v8::Local<v8::Context> context =
+      bindings::ReceiverRealmScope::CreationContext(isolate);
   v8::Local<v8::Promise::Resolver> resolver;
   if (!v8::Promise::Resolver::New(context).ToLocal(&resolver)) {
     return v8::Local<v8::Promise>();
   }
   // A document that has gone, as an img of a frame that went, rejects at
-  // once.
-  if (!element_->GetDocument().DefaultView()) {
+  // once, and so does an image of such a frame that has moved out of it.
+  if (!element_->GetDocument().DefaultView() ||
+      bindings::IsContextGone(isolate, context)) {
     exception_state.ThrowDOMException("EncodingError",
                                       "The source image cannot be decoded.");
     return v8::Local<v8::Promise>();
@@ -1093,18 +1166,24 @@ void ImageLoader::DispatchDecodeRequestsIfComplete() {
       DecodeRequestFinished(request->id());
       continue;
     }
-    // It stays among the requests until the answer comes, so that a source
-    // change before then rejects it.
-    tasks->PostTask(
-        TaskType::kInternalDefault,
-        base::BindOnce(
-            [](const cppgc::WeakPersistent<ImageLoader>& loader, uint64_t id) {
-              if (loader) {
-                loader->DecodeRequestFinished(id);
-              }
-            },
-            cppgc::WeakPersistent<ImageLoader>(this), request->id()));
+    PostDecodeRequestFinished(*window, *request);
   }
+}
+
+void ImageLoader::PostDecodeRequestFinished(Window& window,
+                                            DecodeRequest& request) {
+  // It stays among the requests until the answer comes, so that a source
+  // change before then rejects it.
+  request.set_window(&window);
+  window.GetTasks()->PostTask(
+      TaskType::kInternalDefault,
+      base::BindOnce(
+          [](const cppgc::WeakPersistent<ImageLoader>& loader, uint64_t id) {
+            if (loader) {
+              loader->DecodeRequestFinished(id);
+            }
+          },
+          cppgc::WeakPersistent<ImageLoader>(this), request.id()));
 }
 
 void ImageLoader::DecodeRequestFinished(uint64_t id) {
