@@ -127,9 +127,11 @@ class TransitioningDocument {
     clock.SetAllowedToDynamicallyUpdateTime(false);
     clock.UpdateTime(base::TimeTicks() + time);
   }
+  // As a frame does, which runs them again after each new layout.
   void RunStepsInFrame() const {
     (*document_).UpdateStyleAndLayout();
-    Transitions().RunStepsInFrame();
+    while (Transitions().RunStepsInFrame()) {
+    }
   }
   void RunTasks() { loop_.RunTasks(); }
 
