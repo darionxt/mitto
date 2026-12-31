@@ -7,6 +7,7 @@ import hashlib
 import html
 import json
 import logging
+import random
 import re
 import select
 import signal
@@ -15,7 +16,6 @@ import ssl
 import subprocess
 import sys
 import time
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -472,31 +472,6 @@ def test_starts_only_once() -> None:
         server.start()
 
 
-def steer_first_bind(
-    monkeypatch: pytest.MonkeyPatch, kind: socket.SocketKind, number: Callable[[list[int]], int]
-) -> None:
-    """Send the first bind to port 0 of a socket of kind to a number, as the kernel may by chance.
-
-    Args:
-        monkeypatch: Undoes this when the test ends.
-        kind: The kind of socket to steer.
-        number: Returns the number, given the TCP ports bound so far.
-    """
-    real_bind = socket.socket.bind
-    tcp_ports: list[int] = []
-    pending = [number]
-
-    def bind(sock: socket.socket, address: tuple[str, int]) -> None:
-        host, port = address
-        if sock.type == kind and port == 0 and pending:
-            port = pending.pop()(tcp_ports)
-        real_bind(sock, (host, port))
-        if sock.type == socket.SOCK_STREAM:
-            tcp_ports.append(sock.getsockname()[1])
-
-    monkeypatch.setattr(socket.socket, "bind", bind)
-
-
 def steer_tcp_binds(monkeypatch: pytest.MonkeyPatch, ports: list[int]) -> None:
     """Send each TCP bind to port 0 to the next of ports, while any are left.
 
@@ -516,20 +491,63 @@ def steer_tcp_binds(monkeypatch: pytest.MonkeyPatch, ports: list[int]) -> None:
     monkeypatch.setattr(socket.socket, "bind", bind)
 
 
+def steer_http3_port(monkeypatch: pytest.MonkeyPatch, first: int) -> None:
+    """Make a server whose HTTP/3 port is 0 try the port first, before those that it draws."""
+    real_sample = random.sample
+
+    def sample(population: range, count: int) -> list[int]:
+        return [first, *real_sample(population, count)]
+
+    monkeypatch.setattr(random, "sample", sample)
+
+
 def test_a_chosen_http3_port_does_not_take_the_number_of_a_tcp_port(monkeypatch: pytest.MonkeyPatch) -> None:
     """TCP to the HTTP/3 port must be refused, not reach another port's listener and get a response."""
-    # Numbers that UDP can bind too, so that the steered bind below meets the server's check rather than a refusal.
-    steer_tcp_binds(monkeypatch, free_ports_for_tcp_and_udp(8))
-    # The first TCP port bound is the HTTP/1.1 one.
-    steer_first_bind(monkeypatch, socket.SOCK_DGRAM, lambda tcp_ports: tcp_ports[0])
+    taken = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, taken)
 
-    with CaptureServer() as server:
-        assert server.port(HTTP3) != server.port(HTTP1)
+    with CaptureServer(http1_port=taken) as server:
+        assert server.port(HTTP3) != taken
+
+
+@pytest.mark.parametrize(
+    ("family", "address"),
+    [
+        (socket.AF_INET, "127.0.0.1"),
+        (socket.AF_INET, "0.0.0.0"),
+        (socket.AF_INET6, "::1"),
+        (socket.AF_INET6, "::"),
+    ],
+)
+def test_a_chosen_http3_port_does_not_take_the_number_of_a_tcp_port_of_another_server(
+    monkeypatch: pytest.MonkeyPatch, family: socket.AddressFamily, address: str
+) -> None:
+    """A client that tries TCP beside QUIC would take that server's certificate for this one's."""
+    taken = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, taken)
+
+    with contextlib.ExitStack() as sockets:
+        try:
+            sockets.enter_context(socket.socket(family, socket.SOCK_STREAM)).bind((address, taken))
+        except OSError as error:
+            pytest.skip(f"cannot bind {address}: {error}")
+        with CaptureServer() as server:
+            assert server.port(HTTP3) != taken
+
+
+def test_a_chosen_http3_port_does_not_take_a_udp_port_of_another_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    taken = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, taken)
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
+        other.bind(("127.0.0.1", taken))
+        with CaptureServer() as server:
+            assert server.port(HTTP3) != taken
 
 
 def test_a_chosen_tcp_port_does_not_take_the_number_of_a_named_http3_port(monkeypatch: pytest.MonkeyPatch) -> None:
     named = free_ports_for_tcp_and_udp(1)[0]
-    steer_first_bind(monkeypatch, socket.SOCK_STREAM, lambda _: named)
+    steer_tcp_binds(monkeypatch, [named])
 
     with CaptureServer(http3_port=named) as server:
         assert server.port(HTTP3) == named
@@ -597,6 +615,29 @@ def test_gives_up_on_a_bind_that_finds_no_buffer_space_try_after_try(
     assert caught.value.errno == errno.ENOBUFS
     # The error of the last try, whose message socket.create_server() gives the address too.
     assert str(caught.value).startswith(str(refused[-1]))
+
+
+def test_a_look_over_tcp_that_finds_no_buffer_space_does_not_pass_for_a_taken_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The server looks again at the number that it drew for HTTP/3 before it goes on to another."""
+    drawn = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, drawn)
+    real_bind = socket.socket.bind
+    looked: list[int] = []
+
+    def bind(sock: socket.socket, address: tuple[str, int]) -> None:
+        # The look alone binds this address.
+        if address[0] == "0.0.0.0":
+            looked.append(address[1])
+            if len(looked) < 3:
+                raise OSError(errno.ENOBUFS, "no buffer space")
+        real_bind(sock, address)
+
+    monkeypatch.setattr(socket.socket, "bind", bind)
+
+    with CaptureServer():
+        assert looked[:3] == [drawn] * 3
 
 
 def test_does_not_try_again_a_bind_that_fails_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:

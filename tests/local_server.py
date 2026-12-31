@@ -9,7 +9,8 @@ import sys
 from typing import Any
 
 # The operating system gives a bind of port 0 one from 32768 up on Linux, and from 49152 up on macOS and Windows, so only a
-# bind to its own number takes a port below them. The ports that Chrome refuses as unsafe all lie below 10081.
+# bind to its own number takes a port below them. The capture server draws its HTTP/3 port from 10081 to 19999, so these
+# start above that. The ports that Chrome refuses as unsafe all lie below 10081.
 _PORTS_NOT_GIVEN_OUT = range(20000, 32768)
 
 
@@ -50,13 +51,14 @@ def refused_port() -> int:
 
 
 def _binds(port: int, kind: socket.SocketKind) -> bool:
-    """Return whether a socket of a kind can bind a local port now."""
+    """Return whether a socket of a kind can bind a port now on every IPv4 address."""
     with socket.socket(socket.AF_INET, kind) as probe:
         if sys.platform == "win32":
-            # Without it, Windows lets this bind share the port with a socket bound to any address.
+            # Without it, Windows lets this bind share the port with a socket that has it on one address. A bind to one
+            # address would share it, with this or not, with a socket that has it on every address.
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         try:
-            probe.bind(("127.0.0.1", port))
+            probe.bind(("0.0.0.0", port))
         except OSError:
             return False
     return True

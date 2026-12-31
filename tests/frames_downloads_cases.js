@@ -1,7 +1,8 @@
 // Frames whose sandbox withholds downloads, or does not, on the DownloadsServer of tests/test_page_frames.py: what each
 // frame did, which test_frames_downloads_are_chrome_s() puts beside what the server saw. Each page has one download that
 // its frame's sandbox lets through, as Chrome's download limiter lets a page have one alone without the user; a page at
-// ?removed-later has a frame's whose sandbox goes before its navigation starts.
+// ?removed-later has a frame's whose sandbox goes before its navigation starts, and one at ?while-loading has the
+// top-level frame's, which starts while a frame loads.
 (async () => {
   const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const loaded = (element) => new Promise((resolve) => element.addEventListener('load', resolve, {once: true}));
@@ -27,6 +28,28 @@
     const outcome = loadsOrStays(element, 2000);
     element.src = '/attachment?removedLater';
     return {attachment: await outcome};
+  }
+  if (location.search === '?while-loading') {
+    const topFrame = await add('allow-scripts allow-same-origin allow-top-navigation', (element) => {
+      element.src = '/navigate-top?whileLoading';
+    });
+    const outer = document.createElement('iframe');
+    outer.srcdoc =
+        '<iframe src=/child-after-attachment?whileLoading></iframe><script>parent.postMessage("", "*")</script>';
+    const parsed = new Promise((resolve) => addEventListener('message', resolve, {once: true}));
+    document.body.append(outer);
+    await parsed;
+    const nested = outer.contentDocument.querySelector('iframe');
+    const outerLoads = loaded(outer).then(() => 'loads');
+    const nestedLoads = loadsOrStays(nested, 20000);
+    topFrame.contentWindow.postMessage('', '*');
+    // The navigation fires beforeunload in each frame, after which Blink fires no load event at the documents that they
+    // have then: none at the outer frame's, which waits for the nested frame, though it becomes complete.
+    const record = {nested: await nestedLoads};
+    record.outer = await Promise.race([outerLoads, settle(500).then(() => 'stays')]);
+    record.readyStates = [nested, outer].map((element) => element.contentDocument.readyState);
+    record.top = location.href;
+    return record;
   }
   const record = {};
 
@@ -75,10 +98,10 @@
   });
   ownFrame.removeAttribute('sandbox');
   const startedOutcomes = {ownFrame: loadsOrStays(ownFrame, 2000)};
+  // It navigates when told to, once every frame has loaded: one that still loads by then would fire no load event.
   const topFrame = await add('allow-scripts allow-same-origin allow-top-navigation', (element) => {
     element.src = '/navigate-top?topFrame';
   });
-  startedOutcomes.topFrame = loadsOrStays(topFrame, 2000);
 
   // Responses that are downloads, to frames whose sandbox, or an ancestor's, withholds downloads or does not, as each
   // frame's navigation starts. The server tells which it read and which it saw closed before their end, and whether a
@@ -111,6 +134,8 @@
     outcomes[name] = loadsOrStays(element, 2000);
     element.src = {sniffed: '/sniffed', small: '/small-attachment?small'}[name] ?? '/attachment?' + name;
   }
+  startedOutcomes.topFrame = loadsOrStays(topFrame, 2000);
+  topFrame.contentWindow.postMessage('', '*');
   record.attachments = {};
   for (const [name, outcome] of Object.entries(outcomes)) {
     record.attachments[name] = await outcome;

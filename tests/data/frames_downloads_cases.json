@@ -1,6 +1,6 @@
 {
  "chrome": "157.0.8103.79",
- "how": "headless Chrome for Testing on macOS, on pages at ORIGIN/ and ORIGIN/?removed-later of a DownloadsServer of tests/test_page_frames.py each, the same twice",
+ "how": "headless Chrome for Testing on macOS, on pages at ORIGIN/, ORIGIN/?removed-later and ORIGIN/?while-loading of a DownloadsServer of tests/test_page_frames.py each, the same twice",
  "record": {
   "downloadOfSandboxThatKeepsOrigin": [
    "stays",
@@ -72,6 +72,26 @@
    ],
    "downloads": {
     "removedLater": "read"
+   }
+  }
+ },
+ "whileLoading": {
+  "nested": "loads",
+  "outer": "stays",
+  "readyStates": [
+   "complete",
+   "complete"
+  ],
+  "top": "ORIGIN/?while-loading",
+  "server": {
+   "paths": [
+    "/?while-loading",
+    "/attachment?whileLoading",
+    "/child-after-attachment?whileLoading",
+    "/navigate-top?whileLoading"
+   ],
+   "downloads": {
+    "whileLoading": "closed"
    }
   }
  }

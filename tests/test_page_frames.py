@@ -268,13 +268,14 @@ _BLOB_DOWNLOAD_LINK_PAGE = (
     b" document.body.append(a); setTimeout(() => a.click());"
     b" setTimeout(() => fetch('/report?after', {mode: 'no-cors'}), 500); };</script>"
 )
-# Documents that navigate themselves, or the top-level frame through a link, to /attachment?NAME 300 ms after they load.
+# Documents that navigate to /attachment?NAME: themselves 300 ms after they load, or the top-level frame through a link, at
+# a message.
 _NAVIGATE_SELF_PAGE = (
     "<!doctype html><script>onload = () => setTimeout(() => {{ location.href = '/attachment?{name}'; }}, 300);</script>"
 )
 _NAVIGATE_TOP_PAGE = (
     "<!doctype html><a id=a target=_top href=/attachment?{name}>a</a>"
-    "<script>onload = () => setTimeout(() => document.getElementById('a').click(), 300);</script>"
+    "<script>onmessage = () => document.getElementById('a').click();</script>"
 )
 
 
@@ -296,7 +297,8 @@ class DownloadsServer:
     """The server of tests/frames_downloads_cases.js and tests/frames_failed_downloads_cases.js, which answers as
     answer() does but for /download-link, a document whose link with download it follows once it has loaded,
     /blob-download-link, one whose link with download goes to a blob: URL that it made, /navigate-self?NAME and
-    /navigate-top?NAME, documents that navigate themselves or the top-level frame to /attachment?NAME, and downloads:
+    /navigate-top?NAME, documents that navigate themselves or the top-level frame to /attachment?NAME,
+    /child-after-attachment?NAME, a document that waits until a client asks for /attachment?NAME, and downloads:
     /attachment?NAME and /sniffed, which it sends in two halves, an attachment and a text whose binary byte makes a
     download of it, waiting a second between them for the client to close its connection, /failed-KIND?NAME, the same
     as a 404 of each kind of _FAILED_DOWNLOADS, /small-attachment?NAME, 16 bytes, after which it waits a second for
@@ -321,6 +323,7 @@ class DownloadsServer:
                         downloads_server.paths.append(path)
                 if path.startswith("/attachment?"):
                     name = path.partition("?")[2]
+                    downloads_server.released(name).set()
                     headers = {
                         "Content-Type": "application/octet-stream",
                         "Content-Disposition": f"attachment; filename={name}.bin",
@@ -377,6 +380,8 @@ class DownloadsServer:
                     name = html.escape(path.partition("?")[2])
                     status, headers, body = 200, {"Content-Type": "text/html"}, page.format(name=name).encode()
                 else:
+                    if path.startswith("/child-after-attachment?"):
+                        downloads_server.released(path.partition("?")[2]).wait(_TIMEOUT_SECONDS)
                     status, headers, body = answer(path, {name.lower(): value for name, value in self.headers.items()})
                 self.send_response(status)
                 for name, value in headers.items():
@@ -438,7 +443,8 @@ class DownloadsServer:
         self.port = self._server.server_port
 
     def released(self, name: str) -> threading.Event:
-        """The event that /release?NAME sets, which the body of /held-failed?NAME waits for."""
+        """The event that /release?NAME and /attachment?NAME set, which the body of /held-failed?NAME and
+        /child-after-attachment?NAME wait for."""
         with self._observed:
             return self._released.setdefault(name, threading.Event())
 
@@ -577,6 +583,13 @@ def test_frames_downloads_are_chrome_s() -> None:
 
     removed_later = _DOWNLOADS_AS_CHROME["removedLater"]
     assert _downloads_cases("/?removed-later", removed_later["server"]["downloads"]) == removed_later
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_download_of_the_top_level_frame_takes_the_load_event_of_a_frame_that_loads() -> None:
+    # The same script and record, on a page at /?while-loading.
+    as_chrome = _DOWNLOADS_AS_CHROME["whileLoading"]
+    assert _downloads_cases("/?while-loading", as_chrome["server"]["downloads"]) == as_chrome
 
 
 @pytest.mark.usefixtures("page_program")
