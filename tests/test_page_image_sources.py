@@ -39,6 +39,10 @@ _PAGE = b"<!DOCTYPE html><title>Images</title><style>body { margin: 0 }</style><
 _IMAGE = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
+# The case whose image takes the request for the larger file back in the frame after the one that asked for it, a few
+# milliseconds later. On a busy machine that is before the request has reached the server, in 22 of 6,000 runs beside
+# busy loops. What the page sees is the same.
+_TAKEN_BACK = "a width, grows and shrinks before a frame"
 # What each connection has of its own.
 _OTHER_HEADERS = ("host", "user-agent", "connection")
 
@@ -130,7 +134,10 @@ def cases() -> dict[str, str]:
 
 @pytest.mark.parametrize("name", _CHROME_CASES)
 def test_an_image_picks_the_source_that_chrome_picks(cases: dict[str, str], name: str) -> None:
-    assert cases.get(name) == _CHROME_CASES[name]
+    expected = {_CHROME_CASES[name]}
+    if name == _TAKEN_BACK:
+        expected.add(_CHROME_CASES[name].removesuffix(", w-300"))
+    assert cases.get(name) in expected
 
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
