@@ -96,6 +96,7 @@
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/dom_timer.h"
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
@@ -6502,10 +6503,15 @@ void PageFrame::EndOldDocumentInWindow() {
   animation_frames_->DropEvents();
   window_->ResetBackForwardCacheBlockers();
   // Document::Shutdown(): its slots fire no slotchange that waits, and the
-  // mouse is over none of its elements and holds none down.
+  // mouse is over none of its elements and holds none down. Its view
+  // transitions end.
   if (window_->HasDocument()) {
     MutationObserver::CleanSlotChangeList(window_->GetDocument());
     window_->GetDocument().ClearHoverAndActive();
+    if (DocumentViewTransitions* const transitions =
+            window_->GetDocument().GetViewTransitions()) {
+      transitions->DidShutDownDocument();
+    }
   }
 }
 

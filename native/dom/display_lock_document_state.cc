@@ -541,14 +541,23 @@ void DisplayLockDocumentState::ElementAddedToTopLayer(Element& element) {
 }
 
 void DisplayLockDocumentState::DidChangeViewTransitionElements() {
-  const DocumentViewTransitions* const transitions =
-      document_->GetViewTransitions();
+  if (contexts_.empty()) {
+    return;
+  }
+  ContextsAround around;
+  if (const DocumentViewTransitions* const transitions =
+          document_->GetViewTransitions()) {
+    for (const cppgc::Member<Element>& element :
+         transitions->DocumentParticipants()) {
+      // One that takes part itself keeps its contents skipped.
+      if (const Node* const parent = element->FlatTreeParent()) {
+        around.Add(*parent);
+      }
+    }
+  }
   for (DisplayLockContext* const context : contexts_.ToVector()) {
     if (context) {
-      // One that takes part itself keeps its contents skipped.
-      context->SetDescendantIsViewTransitionElement(
-          transitions &&
-          transitions->HasDocumentParticipantIn(context->GetElement()));
+      context->SetDescendantIsViewTransitionElement(around.Contains(*context));
     }
   }
 }

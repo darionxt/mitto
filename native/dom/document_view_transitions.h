@@ -60,10 +60,14 @@ class DocumentViewTransitions final
   // element, takes part in, or null.
   ViewTransitionRun* RunOfParticipant(const Element& element) const;
 
-  // Whether something in `element` takes part in the document's transition.
-  bool HasDocumentParticipantIn(const Element& element) const;
+  // Those that take part in the document's transition, but for the document
+  // element.
+  HeapValueVector<cppgc::Member<Element>> DocumentParticipants() const;
 
   void DidChangeVisibilityState();
+  // Document::Shutdown(): the next document may take over the window, and with
+  // it the context, whose end would else end each transition.
+  void DidShutDownDocument();
 
   // LocalFrameView::RunViewTransitionSteps() in a frame: lays the document out
   // again if they need it, after which the frame's steps have to run once more.

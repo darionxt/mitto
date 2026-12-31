@@ -99,9 +99,10 @@ ViewTransitionRun* DocumentViewTransitions::RunOfParticipant(
   return nullptr;
 }
 
-bool DocumentViewTransitions::HasDocumentParticipantIn(
-    const Element& element) const {
-  return document_run_ && document_run_->HasParticipantIn(element);
+HeapValueVector<cppgc::Member<Element>>
+DocumentViewTransitions::DocumentParticipants() const {
+  return document_run_ ? document_run_->TransitioningElements()
+                       : HeapValueVector<cppgc::Member<Element>>();
 }
 
 ViewTransition* DocumentViewTransitions::StartTransition(
@@ -149,6 +150,17 @@ void DocumentViewTransitions::DidChangeVisibilityState() {
   if (document_->Hidden() && document_run_) {
     document_run_->SkipTransition(ViewTransitionRejection::kInvalidState,
                                   ViewTransitionSkipReason::kDocumentHidden);
+  }
+}
+
+void DocumentViewTransitions::DidShutDownDocument() {
+  // The end of one capture calls the callbacks of those that wait for it, which
+  // is no time for script. Each is called from a task instead, as one that is
+  // skipped.
+  captured_.clear();
+  for (const cppgc::Member<ViewTransitionRun>& run : AllRuns()) {
+    run->SkipTransition(ViewTransitionRejection::kAbort,
+                        ViewTransitionSkipReason::kContextDestroyed);
   }
 }
 

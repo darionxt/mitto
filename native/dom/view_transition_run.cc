@@ -19,12 +19,13 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_serialization.h"
-#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation/animation_time_delta.h"
 #include "mitto/dom/animation/css_animation_data.h"
+#include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/timing.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/display_lock_context.h"
@@ -183,12 +184,7 @@ bool ViewTransitionRun::MatchesTypes(
 
 bool ViewTransitionRun::MatchesOnlyChild(PseudoId pseudo_id,
                                          std::u16string_view name) const {
-  const NamedElement* named = nullptr;
-  for (const NamedElement& other : named_elements_) {
-    if (other.name == name) {
-      named = &other;
-    }
-  }
+  const NamedElement* const named = FindNamed(name);
   switch (pseudo_id) {
     case kPseudoIdViewTransitionGroup:
       return named && named_elements_.size() == 1;
@@ -206,37 +202,49 @@ bool ViewTransitionRun::MatchesOnlyChild(PseudoId pseudo_id,
 
 std::vector<std::u16string> ViewTransitionRun::ClassesOf(
     std::u16string_view name) const {
-  for (const NamedElement& named : named_elements_) {
-    if (named.name == name) {
-      return named.classes;
-    }
-  }
-  return {};
+  const NamedElement* const named = FindNamed(name);
+  return named ? named->classes : std::vector<std::u16string>();
+}
+
+const ViewTransitionRun::NamedElement* ViewTransitionRun::FindNamed(
+    std::u16string_view name) const {
+  const auto index = name_indexes_.find(std::u16string(name));
+  return index == name_indexes_.end() ? nullptr
+                                      : &named_elements_[index->second];
+}
+
+void ViewTransitionRun::AddNamed(NamedElement named) {
+  name_indexes_.emplace(named.name, named_elements_.size());
+  named_elements_.push_back(std::move(named));
 }
 
 bool ViewTransitionRun::HasParticipant(const Element& element) const {
-  return std::ranges::any_of(named_elements_,
+  return has_targets_ &&
+         std::ranges::any_of(named_elements_,
                              [this, &element](const NamedElement& named) {
                                return named.target.Get() == &element &&
                                       document_->DocumentElement() != &element;
                              });
 }
 
-bool ViewTransitionRun::HasParticipantIn(const Element& element) const {
-  return std::ranges::any_of(
-      named_elements_, [&element](const NamedElement& named) {
-        const Element* ancestor = named.target;
-        while (ancestor && ancestor != &element) {
-          ancestor = ancestor->FlatTreeParentElement();
-        }
-        return ancestor && named.target.Get() != &element;
-      });
+HeapValueVector<cppgc::Member<Element>>
+ViewTransitionRun::TransitioningElements() const {
+  HeapValueVector<cppgc::Member<Element>> elements;
+  for (const NamedElement& named : named_elements_) {
+    if (named.target && document_->DocumentElement() != named.target.Get()) {
+      elements.push_back(named.target);
+    }
+  }
+  return elements;
 }
 
 void ViewTransitionRun::RunStepsInFrame() {
   if (blocked_on_) {
     return;
   }
+  // The display has answered by the next frame of the page around an element
+  // whose transition it is.
+  LetOldTargetsGo();
   const base::AutoReset<bool> in_frame(&in_frame_, true);
   if (RunsInFrame(state_)) {
     ProcessCurrentState();
@@ -289,6 +297,7 @@ void ViewTransitionRun::OnCaptureCommitted() {
 
 void ViewTransitionRun::OnCaptureRectsReceived() {
   has_capture_rects_ = true;
+  LetOldTargetsGo();
   if (state_ == State::kWaitingForCaptureRects) {
     ProcessCurrentState();
   }
@@ -588,8 +597,9 @@ bool ViewTransitionRun::Capture() {
     named.classes = participant.classes;
     named.target = participant.element;
     named.has_old_image = true;
-    named_elements_.push_back(std::move(named));
+    AddNamed(std::move(named));
   }
+  has_targets_ = true;
   snapshot_root_size_ = SnapshotRootSize();
   device_pixel_ratio_ = document_->DefaultView()->DevicePixelRatio();
   DidChangeParticipants(named_elements_);
@@ -605,23 +615,17 @@ bool ViewTransitionRun::StartAnimations() {
   }
   for (const ViewTransitionParticipant& participant : participants) {
     const std::u16string name = NameOf(participant);
-    const auto known = std::ranges::find_if(
-        named_elements_,
-        [&name](const NamedElement& other) { return other.name == name; });
-    NamedElement named;
-    if (known != named_elements_.end()) {
-      named = *known;
+    if (!name_indexes_.contains(name)) {
+      NamedElement added;
+      added.name = name;
+      AddNamed(std::move(added));
     }
-    named.name = name;
+    NamedElement& named = named_elements_[name_indexes_.at(name)];
     named.classes = participant.classes;
     named.target = participant.element;
     named.has_new_image = true;
-    if (known != named_elements_.end()) {
-      *known = std::move(named);
-    } else {
-      named_elements_.push_back(std::move(named));
-    }
   }
+  has_targets_ = true;
   for (const NamedElement& named : named_elements_) {
     if (named.has_old_image && named.has_new_image) {
       group_animations_.insert(base::StrCat({kGroupPrefix, named.name}));
@@ -640,6 +644,8 @@ void ViewTransitionRun::FinishStyles() {
   // also where nothing has been captured yet.
   const HeapValueVector<NamedElement> old_elements =
       std::exchange(named_elements_, {});
+  name_indexes_.clear();
+  has_targets_ = false;
   participants_ = {};
   user_agent_rules_ = nullptr;
   snapshot_root_size_.reset();
@@ -774,7 +780,7 @@ bool ViewTransitionRun::HasUserAgentKeyframes(
 
 bool ViewTransitionRun::HasActiveAnimations() {
   const std::optional<base::TimeTicks> end = UpdateAnimations();
-  if (end && *end <= AnimationClock::CurrentMoment().time) {
+  if (end && *end <= document_->GetDocumentAnimations().CurrentTime()) {
     return false;
   }
   AwaitChange();
@@ -847,7 +853,7 @@ std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimations() {
 
 // PendingAnimations::Update()
 void ViewTransitionRun::BeginPendingAnimations() {
-  const base::TimeTicks now = AnimationClock::CurrentMoment().time;
+  const base::TimeTicks now = document_->GetDocumentAnimations().CurrentTime();
   for (auto& [key, animation] : animations_) {
     if (animation.end) {
       *animation.end += now - animation.begin;
@@ -867,7 +873,7 @@ std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimationsOf(
   StyleEngine& engine = *document_->GetStyleEngine();
   const Node* const name_tree = engine.FindTreeRoot(
       StyleAnimationData::NameTree(style.Animations()), scope);
-  const base::TimeTicks now = AnimationClock::CurrentMoment().time;
+  const base::TimeTicks now = document_->GetDocumentAnimations().CurrentTime();
   const CssAnimationData data(style.Animations());
   std::vector<std::u16string> names;
   std::optional<base::TimeTicks> end = base::TimeTicks();
@@ -943,7 +949,8 @@ void ViewTransitionRun::AwaitEndOfAnimations(base::TimeTicks end) {
             }
           },
           cppgc::WeakPersistent<ViewTransitionRun>(this), end),
-      end - AnimationClock::CurrentMoment().time);
+      // The time of the frame, by which it ends, may be behind.
+      std::max(end - base::TimeTicks::Now(), base::TimeDelta()));
 }
 
 void ViewTransitionRun::AwaitChange() {
@@ -969,13 +976,6 @@ void ViewTransitionRun::PauseRendering() {
       frames && has_document_scope_) {
     frames->SetThrottledForViewTransition(true);
   }
-  // The targets are those of the old state (CaptureResolved()).
-  for (NamedElement& named : named_elements_) {
-    if (named.target) {
-      style_invalidation::DidChangeStyleOf(*named.target);
-      named.target = nullptr;
-    }
-  }
   PostDelayedTaskInContext(
       window, TaskType::kInternalFrameLifecycleControl,
       base::BindOnce(
@@ -986,6 +986,23 @@ void ViewTransitionRun::PauseRendering() {
           },
           cppgc::WeakPersistent<ViewTransitionRun>(this)),
       kRenderingPausedTimeout);
+}
+
+void ViewTransitionRun::LetOldTargetsGo() {
+  if (!is_rendering_paused_ || !has_targets_) {
+    return;
+  }
+  for (NamedElement& named : named_elements_) {
+    if (named.target) {
+      style_invalidation::DidChangeStyleOf(*named.target);
+      named.target = nullptr;
+    }
+  }
+  has_targets_ = false;
+  if (DisplayLockDocumentState* const locks =
+          document_->GetDisplayLockDocumentState()) {
+    locks->DidChangeViewTransitionElements();
+  }
 }
 
 void ViewTransitionRun::ResumeRendering() {

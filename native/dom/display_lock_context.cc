@@ -61,17 +61,13 @@ namespace mitto {
 
 namespace {
 
-// Element::ShouldUpdateLastRememberedInlineSize() and ...BlockSize(). The scope
-// of a view transition remembers both while the callback runs, as
-// ComputedStyle::EffectiveContainIntrinsicWidth() says.
+// Element::ShouldUpdateLastRememberedInlineSize() and ...BlockSize().
 bool RemembersInlineSize(const ComputedStyle& style) {
-  return style.ContainIntrinsicInlineSize().HasAuto() ||
-         style.HasSizeContainmentForViewTransitionScope();
+  return style.EffectiveContainIntrinsicInlineSize().HasAuto();
 }
 
 bool RemembersBlockSize(const ComputedStyle& style) {
-  return style.ContainIntrinsicBlockSize().HasAuto() ||
-         style.HasSizeContainmentForViewTransitionScope();
+  return style.EffectiveContainIntrinsicBlockSize().HasAuto();
 }
 
 bool GivesNoBox(const ComputedStyle& style) {
@@ -148,6 +144,9 @@ DisplayLockContext::DisplayLockContext(Element& element) : element_(&element) {
   DetermineIfSubtreeHasFocus();
   DetermineIfSubtreeHasSelection();
   DetermineIfSubtreeHasTopLayerElement();
+  // Not whether something in the element takes part in a view transition that
+  // goes on: Blink's asks the document for that before the element has it, and
+  // so Chrome skips the contents until the next ones take part.
 }
 
 DisplayLockContext::~DisplayLockContext() = default;

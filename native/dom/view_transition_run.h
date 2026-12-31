@@ -114,8 +114,9 @@ class ViewTransitionRun final
   }
   // IsTransitionElementExcludingRoot().
   bool HasParticipant(const Element& element) const;
-  // Whether something in `element` takes part, in the flat tree.
-  bool HasParticipantIn(const Element& element) const;
+  // GetTransitioningElements(): those that take part, but for the document
+  // element.
+  HeapValueVector<cppgc::Member<Element>> TransitioningElements() const;
 
   // RunViewTransitionStepsDuringMainFrame(): in each frame, once the document
   // is laid out.
@@ -219,6 +220,11 @@ class ViewTransitionRun final
   static void DidChangePseudoClassOf(Element& element, CssPseudoType type);
   void DidChangeActiveState();
 
+  // The one of `name`, or null.
+  const NamedElement* FindNamed(std::u16string_view name) const;
+  // Its name is a new one.
+  void AddNamed(NamedElement named);
+
   bool IsUnsupportedCapture();
   // HasIncompatibleStyle(): whether the scope's box can hold no transition.
   bool HasIncompatibleStyle() const;
@@ -259,6 +265,8 @@ class ViewTransitionRun final
   void AwaitChange();
 
   void PauseRendering();
+  // CaptureResolved(): nothing stands for the old state any more.
+  void LetOldTargetsGo();
   void ResumeRendering();
   void OnRenderingPausedTimeout();
   void SaveRememberedSizeIfNeeded(State old_state, State new_state);
@@ -290,6 +298,11 @@ class ViewTransitionRun final
   ViewTransitionParticipants participants_;
   // In the order in which Blink's view_transition_names_ has them.
   HeapValueVector<NamedElement> named_elements_;
+  // Where each name is in there.
+  absl::flat_hash_map<std::u16string, size_t> name_indexes_;
+  // Whether they stand for elements: not once the display has captured them,
+  // until the new state is there.
+  bool has_targets_ = false;
   // Those that have had a name for `match-element`, whose place is in it.
   WeakHeapVector<Element> matched_elements_;
   // Keeps those names from being one that the page gives. Zero before the
