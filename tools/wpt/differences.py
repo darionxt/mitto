@@ -41,6 +41,10 @@ OWNER = re.compile(r"#[1-9][0-9]*|M[1-9][0-9]*|out")
 """What owns a difference: a ticket such as "#283", a later milestone such as "M9" whose behaviour the roadmap or
 #259 puts there, or "out" for what the roadmap leaves out, such as media playback."""
 
+_MEASURED = re.compile(rf"(.*expected a number (?:less|greater) than .* but got ){re.escape(NUMBER)}", re.DOTALL)
+"""The outcome of testharness.js's assertions that a number is below or above a bound, for one that differs from run to
+run, such as a time. The group is all before that number."""
+
 
 class DifferencesError(Exception):
     """A list of differences cannot be read."""
@@ -137,15 +141,14 @@ def _differences_from(chrome: ChromeResult, result: RunResult) -> list[Differenc
 
 def _matches(chrome: Subtest, page: Subtest) -> bool:
     """Whether a Page's subtest matches Chrome's listed one: the same status, and the same message where Chrome's status
-    has one whose message counts. Where both fail and Chrome's message has a number that differs from run to run, any
-    number at its place in the Page's matches: a time that Chrome measured as 4.600000023841858 is a round 4 now and
-    then."""
+    has one whose message counts. Where both miss the same bound with a number that differs from run to run in Chrome,
+    any number of the Page's matches: a time that Chrome measured as 4.600000023841858 is a round 4 now and then."""
     if chrome.status != page.status:
         return False
     if chrome.outcome == chrome.status or chrome.outcome == page.outcome:
         return True
-    pattern = re.escape(chrome.outcome).replace(NUMBER, rf"(?:{NUMBER}|\d+(?:\.\d+)?)")
-    return NUMBER in chrome.outcome and re.fullmatch(pattern, page.outcome) is not None
+    measured = _MEASURED.fullmatch(chrome.outcome)
+    return measured is not None and re.fullmatch(re.escape(measured[1]) + r"\d+(?:\.\d+)?", page.outcome) is not None
 
 
 def differing_subtests(chrome: Iterable[ChromeResult], found: Iterable[Difference]) -> int:

@@ -350,20 +350,35 @@ def test_a_failure_compares_its_message_only_where_chrome_has_one() -> None:
 
 
 @pytest.mark.parametrize("now", ["<number>", "4", "4.5"])
-def test_any_number_matches_one_that_differs_from_run_to_run_in_chrome(now: str) -> None:
-    recorded = [chrome(Subtest("a", "FAIL", "expected less than 4 (ms) but got <number>"))]
+def test_any_number_that_misses_a_bound_matches_one_that_varies_in_chrome(now: str) -> None:
+    recorded = [chrome(Subtest("a", "FAIL", "assert_less_than: late expected a number less than 4 but got <number>"))]
 
     def found(message: str) -> list[Difference]:
         return differences_of(recorded, RunResult(TEST, "OK", None, (Subtest("a", "FAIL", message),)))
 
-    assert found(f"expected less than 4 (ms) but got {now}") == []
-    assert found(f"expected less than 5 (ms) but got {now}")
-    assert found("expected less than 4 (ms) but got undefined")
+    assert found(f"assert_less_than: late expected a number less than 4 but got {now}") == []
+    assert found(f"assert_less_than: late expected a number less than 5 but got {now}")
+    assert found("assert_less_than: late expected a number less than 4 but got undefined")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "assert_equals: expected <number> but got <number>",
+        "assert_equals: expected hsl(none none <number>%)",
+        'assert_equals: expected "" but got "type(<number>)"',
+        "assert_less_than: expected a number less than <number> but got <number>",
+    ],
+)
+def test_a_number_that_misses_no_bound_matches_no_other(message: str) -> None:
+    page = Subtest("a", "FAIL", message.replace("<number>", "1"))
+
+    assert differences_of([chrome(Subtest("a", "FAIL", message))], RunResult(TEST, "OK", None, (page,)))
 
 
 @pytest.mark.parametrize("status", ["PASS", "TIMEOUT"])
 def test_a_number_matches_nothing_where_chrome_does_not_fail(status: str) -> None:
-    failed = Subtest("a", "FAIL", "expected less than 4 (ms) but got <number>")
+    failed = Subtest("a", "FAIL", "assert_less_than: expected a number less than 4 but got <number>")
 
     [difference] = differences_of(
         [chrome(Subtest("a", status, failed.message))], RunResult(TEST, "OK", None, (failed,))
