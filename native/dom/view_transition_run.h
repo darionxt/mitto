@@ -239,6 +239,11 @@ class ViewTransitionRun final
   // HasActiveAnimations(): whether an animation of a pseudo-element runs or is
   // paused. If one ends later, a frame comes then.
   bool HasActiveAnimations();
+  // Keeps the animations that the styles of the pseudo-elements name, and gives
+  // when the last one of them ends, or nullopt for never.
+  std::optional<base::TimeTicks> UpdateAnimations();
+  // Those that are there begin now.
+  void BeginPendingAnimations();
   // Keeps the animations that `style`, that of a pseudo-element of `scope`,
   // names, and gives when the last one of them ends, or nullopt for never.
   std::optional<base::TimeTicks> UpdateAnimationsOf(

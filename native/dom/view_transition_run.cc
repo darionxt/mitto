@@ -475,6 +475,9 @@ void ViewTransitionRun::ProcessCurrentState() {
                          ViewTransitionSkipReason::kPostPrePaintFailed);
           break;
         }
+        // Those that the styles have now are there, whatever a script does
+        // before the next frame, and begin with that.
+        UpdateAnimations();
         ResumeRendering();
         process_next_state = AdvanceTo(State::kAnimating);
         script_object_->DidStartAnimating();
@@ -484,6 +487,7 @@ void ViewTransitionRun::ProcessCurrentState() {
         if (is_first_animating_frame_) {
           is_first_animating_frame_ = false;
           // This frame ends nothing, but the animations begin with it.
+          BeginPendingAnimations();
           HasActiveAnimations();
           RequestFrame();
           break;
@@ -769,10 +773,22 @@ bool ViewTransitionRun::HasUserAgentKeyframes(
 }
 
 bool ViewTransitionRun::HasActiveAnimations() {
+  const std::optional<base::TimeTicks> end = UpdateAnimations();
+  if (end && *end <= AnimationClock::CurrentMoment().time) {
+    return false;
+  }
+  AwaitChange();
+  if (end) {
+    AwaitEndOfAnimations(*end);
+  }
+  return true;
+}
+
+std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimations() {
   Element* const scope = Scope();
   StyleEngine* const engine = document_->GetStyleEngine();
   if (!scope || !engine) {
-    return false;
+    return base::TimeTicks();
   }
   for (auto& [key, animation] : animations_) {
     animation.is_there = false;
@@ -826,14 +842,21 @@ bool ViewTransitionRun::HasActiveAnimations() {
   }
   absl::erase_if(animations_,
                  [](const auto& entry) { return !entry.second.is_there; });
-  if (end && *end <= AnimationClock::CurrentMoment().time) {
-    return false;
+  return end;
+}
+
+// PendingAnimations::Update()
+void ViewTransitionRun::BeginPendingAnimations() {
+  const base::TimeTicks now = AnimationClock::CurrentMoment().time;
+  for (auto& [key, animation] : animations_) {
+    if (animation.end) {
+      *animation.end += now - animation.begin;
+    }
+    if (animation.paused_since) {
+      animation.paused_since = now;
+    }
+    animation.begin = now;
   }
-  AwaitChange();
-  if (end) {
-    AwaitEndOfAnimations(*end);
-  }
-  return true;
 }
 
 std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimationsOf(
