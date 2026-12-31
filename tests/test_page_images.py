@@ -760,6 +760,8 @@ def test_a_decode_goes_by_the_realm_of_its_image_and_by_the_source_as_the_frame_
     # Chrome's memory cache does not keep this one, which would reject the last.
     server.image("/image.png", _png(1, 1), headers=[("Cache-Control", "no-store")])
     server.image("/other.png", _png(1, 1))
+    # The page's document has this one, so an image of its URL that comes back would take it at once.
+    server.image("/first.png", _png(1, 1))
     url = server.page("/", "")
 
     with _open_page(session, url) as page:
@@ -775,7 +777,7 @@ def test_a_decode_goes_by_the_realm_of_its_image_and_by_the_source_as_the_frame_
               const frame = newFrame();
               const ofTheFrame = new frame.contentWindow.Image();
               document.adoptNode(ofTheFrame);
-              await load(ofTheFrame, '/image.png');
+              await load(ofTheFrame, '/first.png');
               frame.remove();
 
               const comeBack = async change => {
