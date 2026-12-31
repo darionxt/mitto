@@ -22,7 +22,6 @@
 
 #include "base/check.h"
 #include "base/containers/span.h"
-#include "base/memory/raw_ptr.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -168,10 +167,10 @@ class FragmentItemsBuilder {
 
   // Keeps the items of a line until the block adds the line. There is rarely
   // more than one at a time, so Blink's map is a list here.
-  raw_ptr<LogicalLineContainer> current_line_container_ = nullptr;
-  raw_ptr<const PhysicalFragment> current_line_fragment_ = nullptr;
+  LogicalLineContainer* current_line_container_ = nullptr;
+  const PhysicalFragment* current_line_fragment_ = nullptr;
   HeapValueVector<LineContainerEntry> line_container_map_;
-  const raw_ptr<LogicalLineContainer> line_container_pool_;
+  LogicalLineContainer* const line_container_pool_;
 
   // Null for the items of no block of its own.
   InlineNode node_;

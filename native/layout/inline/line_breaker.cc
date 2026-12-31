@@ -57,6 +57,7 @@
 #include "mitto/text/hyphenation.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -390,10 +391,10 @@ class LineBreaker::ItemShapingLineBreaker final
   fonts::ShapeResult Shape(uint32_t start,
                            uint32_t end,
                            fonts::HanKerning::Options options) final {
-    return line_breaker_->ShapeText(*item_, start, end, options);
+    return line_breaker_->ShapeText(item_, start, end, options);
   }
   float TextAutoSpaceInlineSize() const final {
-    return item_->Style()
+    return item_.Style()
         .GetFont()
         ->GetFont()
         .PrimaryFont()
@@ -402,7 +403,7 @@ class LineBreaker::ItemShapingLineBreaker final
 
  private:
   const raw_ref<LineBreaker> line_breaker_;
-  const raw_ref<const InlineItem> item_;
+  const InlineItem& item_;
 };
 
 bool LineBreaker::IsComputingContentSize() const {
@@ -679,6 +680,7 @@ void LineBreaker::RecalcClonedBoxDecorations() {
   has_cloned_box_decorations_ = false;
 
   // Compute which tags are not closed at |current_.item_index|.
+  CPPGC_PLUGIN_IGNORE("|items_data_| holds the items.")
   InlineItemsData::OpenTagItems open_items;
   items_data_->GetOpenTagItems(0u, current_.item_index, &open_items);
 

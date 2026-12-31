@@ -206,6 +206,7 @@
 #include "mitto/style/transform_operations.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -2117,6 +2118,7 @@ TreeScopeRoots::TreeScopeRoots() = default;
 TreeScopeRoots::~TreeScopeRoots() = default;
 
 const Node& TreeScopeRoots::Of(const Node& node) {
+  CPPGC_PLUGIN_IGNORE("|node| holds the nodes above it.")
   std::vector<const Node*> passed;
   const Node* tree_root = &node;
   for (const Node* current = &node; current; current = current->ParentNode()) {
@@ -2137,9 +2139,10 @@ const Node& TreeScopeRoots::Of(const Node& node) {
   return node.GetDocument();
 }
 
-std::vector<const Node*> AncestorTreeScopes(const Element& element,
-                                            TreeScopeRoots& roots) {
-  std::vector<const Node*> scopes;
+HeapValueVector<cppgc::Member<const Node>> AncestorTreeScopes(
+    const Element& element,
+    TreeScopeRoots& roots) {
+  HeapValueVector<cppgc::Member<const Node>> scopes;
   for (const Element* ancestor = &element; ancestor;
        ancestor = ancestor->OwnerShadowHost()) {
     scopes.push_back(&roots.Of(*ancestor));
@@ -2155,7 +2158,7 @@ Element* OffsetParent(const LayoutObject& object, const Element* base) {
 
   bool in_position_fixed = object.IsFixedPositioned();
   TreeScopeRoots roots;
-  std::vector<const Node*> ancestor_tree_scopes;
+  HeapValueVector<cppgc::Member<const Node>> ancestor_tree_scopes;
   if (base) {
     ancestor_tree_scopes = AncestorTreeScopes(*base, roots);
   }
@@ -2173,8 +2176,8 @@ Element* OffsetParent(const LayoutObject& object, const Element* base) {
     // closed shadow hidden from |base|. If we keep going up the flat tree, then
     // we will eventually get to a node which is not closed shadow hidden from
     // |base|. https://github.com/w3c/csswg-drafts/issues/159
-    if (base &&
-        !std::ranges::contains(ancestor_tree_scopes, &roots.Of(*node))) {
+    if (base && !std::ranges::contains(ancestor_tree_scopes, &roots.Of(*node),
+                                       &cppgc::Member<const Node>::Get)) {
       // If a fixed position containing block is found within the shadow tree,
       // we should treat it as exiting the fixed position mode.
       if (ancestor->CanContainFixedPositionObjects()) {

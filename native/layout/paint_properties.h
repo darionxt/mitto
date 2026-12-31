@@ -158,12 +158,15 @@ class PaintProperties {
 
   // ClipPaintPropertyNode, whose rect is LayoutClipRect().
   struct ClipNode {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
     raw_ptr<const ClipNode> parent = nullptr;
     raw_ptr<const TransformNode> local_transform_space = nullptr;
     gfx::RectF rect;
     // PixelMovingFilter(): the box whose filter moves what the clips below this
     // one leave. Such a clip cuts nothing itself.
-    raw_ptr<const LayoutObject> filter = nullptr;
+    const LayoutObject* filter = nullptr;
     PhysicalOffset filter_paint_offset;
   };
 
@@ -327,7 +330,7 @@ class PaintProperties {
   // Nodes stay where they are while others are added.
   std::deque<TransformNode> transforms_;
   std::deque<ClipNode> clips_;
-  // Nothing here keeps the boxes, which the document does.
+  CPPGC_PLUGIN_IGNORE("The document holds the boxes.")
   std::unordered_map<const LayoutObject*, Box> boxes_;
 };
 

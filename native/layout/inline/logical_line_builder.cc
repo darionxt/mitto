@@ -37,6 +37,7 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
 #include "mitto/text/bidi_paragraph.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -610,6 +611,7 @@ void LogicalLineBuilder::RebuildBoxStates(const LineInfo& line_info,
                                           uint32_t start_item_index,
                                           uint32_t end_item_index) {
   // Compute which tags are not closed at the beginning of this line.
+  CPPGC_PLUGIN_IGNORE("The ItemsData() of |line_info| holds the items.")
   InlineItemsData::OpenTagItems open_items;
   line_info.ItemsData().GetOpenTagItems(
       start_item_index, end_item_index - start_item_index, &open_items);

@@ -70,7 +70,7 @@ FragmentItemsBuilder::~FragmentItemsBuilder() {
   DCHECK(line_container_pool_);
   line_container_pool_->Clear();
   for (const LineContainerEntry& entry : line_container_map_) {
-    if (entry.container.Get() != line_container_pool_.get()) {
+    if (entry.container.Get() != line_container_pool_) {
       entry.container->Clear();
     }
   }
@@ -80,7 +80,7 @@ void FragmentItemsBuilder::ReleaseCurrentLogicalLineContainer() {
   if (!current_line_container_) {
     return;
   }
-  if (current_line_container_.get() == line_container_pool_.get()) {
+  if (current_line_container_ == line_container_pool_) {
     DCHECK(is_line_items_pool_acquired_);
     is_line_items_pool_acquired_ = false;
   } else {
@@ -96,7 +96,7 @@ void FragmentItemsBuilder::MoveCurrentLogicalLineItemsToMap() {
   }
   DCHECK(current_line_fragment_);
   line_container_map_.push_back(
-      {current_line_fragment_.get(), current_line_container_.get()});
+      {current_line_fragment_, current_line_container_});
   current_line_fragment_ = nullptr;
   current_line_container_ = nullptr;
 }
@@ -115,7 +115,7 @@ LogicalLineContainer* FragmentItemsBuilder::AcquireLogicalLineContainer() {
 
 const LogicalLineItems& FragmentItemsBuilder::GetLogicalLineItems(
     const PhysicalLineBoxFragment& line_fragment) const {
-  if (&line_fragment == current_line_fragment_.get()) {
+  if (&line_fragment == current_line_fragment_) {
     DCHECK(current_line_container_);
     return current_line_container_->BaseLine();
   }
@@ -130,8 +130,7 @@ const LogicalLineItems& FragmentItemsBuilder::GetLogicalLineItems(
 void FragmentItemsBuilder::AssociateLogicalLineContainer(
     LogicalLineContainer* line_container,
     const PhysicalFragment& line_fragment) {
-  DCHECK(!current_line_container_ ||
-         current_line_container_.get() == line_container);
+  DCHECK(!current_line_container_ || current_line_container_ == line_container);
   current_line_container_ = line_container;
   DCHECK(!current_line_fragment_);
   current_line_fragment_ = &line_fragment;
@@ -140,7 +139,7 @@ void FragmentItemsBuilder::AssociateLogicalLineContainer(
 void FragmentItemsBuilder::AddLine(const PhysicalLineBoxFragment& line_fragment,
                                    const LogicalOffset& offset) {
   DCHECK(!is_converted_to_physical_);
-  if (&line_fragment == current_line_fragment_.get()) {
+  if (&line_fragment == current_line_fragment_) {
     DCHECK(current_line_container_);
     current_line_fragment_ = nullptr;
   } else {

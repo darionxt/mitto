@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "mitto/dom/heap_vector.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -40,10 +41,11 @@ class SvgResourceTargets {
 
   // The number of the trees that the rest is of.
   uint64_t dom_tree_version_ = 0;
-  // The roots of the trees that are listed. None goes away before a tree
-  // changes.
+  // The roots of the trees that are listed.
+  CPPGC_PLUGIN_IGNORE("None goes away before a tree changes, which empties it.")
   std::set<const Node*> roots_;
   // Where in `elements_` what a root and an ID give is.
+  CPPGC_PLUGIN_IGNORE("None goes away before a tree changes, which empties it.")
   std::map<std::pair<const Node*, std::u16string>, size_t> index_;
   WeakHeapVector<Element> elements_;
 };

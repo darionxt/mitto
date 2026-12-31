@@ -404,8 +404,8 @@ class OutOfFlowLayoutPart {
   // That of fixed boxes at the viewport, which scrolling does not reach.
   std::optional<ContainingBlockInfo> viewport_containing_block_;
   // Those of the inline boxes among the lines of the container, and of all
-  // boxes in the columns of it that contain positioned ones. The tree keeps the
-  // boxes.
+  // boxes in the columns of it that contain positioned ones.
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   std::map<const LayoutObject*, ContainingBlockInfo> containing_blocks_map_;
   // Those whose containing block goes on after a spanner.
   HeapValueVector<LogicalOofNodeForFragmentation> delayed_descendants_;

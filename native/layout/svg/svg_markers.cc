@@ -70,6 +70,7 @@
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -499,6 +500,7 @@ gfx::RectF DecoratedBoundingBoxWith(const LayoutObject& object,
 }  // namespace
 
 gfx::RectF DecoratedBoundingBoxWithMarkers(const LayoutObject& object) {
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   MarkerContentBounds marker_bounds;
   return DecoratedBoundingBoxWith(object, marker_bounds);
 }

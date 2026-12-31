@@ -175,6 +175,7 @@
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -452,8 +453,9 @@ static_assert(!std::is_trivially_copy_assignable_v<SortedChild>);
 // ForAllChildrenSortedByOrder(): the children of `layer`, sorted by the order
 // CSS property if they are the child of a flexbox. See:
 // https://www.w3.org/TR/css-flexbox-1/#painting
-std::vector<PaintLayer*> ChildrenSortedByOrder(const PaintLayer& layer) {
-  std::vector<PaintLayer*> children;
+HeapValueVector<cppgc::Member<PaintLayer>> ChildrenSortedByOrder(
+    const PaintLayer& layer) {
+  HeapValueVector<cppgc::Member<PaintLayer>> children;
   for (PaintLayer* child = layer.FirstChild(); child;
        child = child->NextSibling()) {
     children.push_back(child);
@@ -758,8 +760,9 @@ void PaintLayer::UpdateHasVisibleContent() {
 }
 
 void PaintLayer::RebuildZOrderLists() {
-  // The layers are those inside this one, which holds them.
+  CPPGC_PLUGIN_IGNORE("This layer holds those inside it.")
   std::vector<PaintLayer*> pos_z_order_list;
+  CPPGC_PLUGIN_IGNORE("This layer holds those inside it.")
   std::vector<PaintLayer*> neg_z_order_list;
   for (PaintLayer* child : ChildrenSortedByOrder(*this)) {
     CollectLayers(*child, pos_z_order_list, neg_z_order_list);
@@ -851,12 +854,12 @@ HeapValueVector<cppgc::Member<PaintLayer>> PaintLayer::ChildrenInPaintOrder()
   return children;
 }
 
-std::vector<PaintLayer*> PaintLayer::ChildrenInReversePaintOrder(
+HeapValueVector<cppgc::Member<PaintLayer>>
+PaintLayer::ChildrenInReversePaintOrder(
     PaintLayerIteration children_to_visit) const {
   // PaintLayerPaintOrderReverseIterator: the positive z-order list, the layers
   // of the normal flow and the negative z-order list, each from the last.
-  // The tree of the layers, which holds them, stays for the whole hit test.
-  std::vector<PaintLayer*> children;
+  HeapValueVector<cppgc::Member<PaintLayer>> children;
   if (children_to_visit & kPositiveZOrderChildren) {
     for (size_t i = pos_z_order_list_.size(); i > 0; --i) {
       children.push_back(pos_z_order_list_[i - 1]);
@@ -1776,8 +1779,10 @@ PaintLayerTree::PaintLayerTree(const LayoutView& view)
           bindings::MakeGarbageCollected<FragmentsByColumn>()) {
   // Each box that has a layer gets it in the order of the boxes, as a child of
   // the layer of the nearest box above it that has one, which stands beside it
-  // here. Each holds those inside it, and the tree the view's.
+  // here.
+  CPPGC_PLUGIN_IGNORE("|root_layer_| holds the layers inside it.")
   std::vector<PaintLayer*> layers;
+  CPPGC_PLUGIN_IGNORE("|view| holds the boxes, |root_layer_| the layers.")
   std::vector<std::pair<const LayoutObject*, PaintLayer*>> stack;
   stack.emplace_back(&view, nullptr);
   while (!stack.empty()) {

@@ -427,7 +427,7 @@ LayoutUnit ComputeContentSize(InlineNode node,
    public:
     LayoutUnit position;
     LayoutUnit max_size;
-    const raw_ref<const InlineItemsData> items_data;
+    const InlineItemsData& items_data;
     uint32_t next_item_index = 0;
     // Blink binds a reference to it, which is null for kContent. Only
     // kMinContent reads it.
@@ -451,7 +451,7 @@ LayoutUnit ComputeContentSize(InlineNode node,
     // max size, use the original text widths from InlineItem instead.
     void AddTextUntil(uint32_t end_item_index) {
       for (; next_item_index < end_item_index; ++next_item_index) {
-        const InlineItem& item = *items_data->items[next_item_index];
+        const InlineItem& item = *items_data.items[next_item_index];
         if (item.Type() == InlineItem::kOpenTag &&
             item.GetLayoutObject()->IsInlineRubyText()) {
           ++annotation_nesting_level;
@@ -470,7 +470,7 @@ LayoutUnit ComputeContentSize(InlineNode node,
     void ForceLineBreak(const LineInfo& line_info) {
       // Add all text up to the end of the line. There may be spaces that were
       // removed during the line breaking.
-      CHECK_LE(line_info.EndItemIndex(), items_data->items.size());
+      CHECK_LE(line_info.EndItemIndex(), items_data.items.size());
       AddTextUntil(line_info.EndItemIndex());
       max_size = floats->ComputeMaxSizeForLine(position.ClampNegativeToZero(),
                                                max_size);
@@ -498,7 +498,7 @@ LayoutUnit ComputeContentSize(InlineNode node,
     }
 
     LayoutUnit Finish() {
-      AddTextUntil(base::checked_cast<uint32_t>(items_data->items.size()));
+      AddTextUntil(base::checked_cast<uint32_t>(items_data.items.size()));
       return floats->ComputeMaxSizeForLine(position.ClampNegativeToZero(),
                                            max_size);
     }
@@ -541,7 +541,7 @@ LayoutUnit ComputeContentSize(InlineNode node,
           continue;
         }
         if (item.Type() == InlineItem::kControl) {
-          const char16_t c = items_data->text_content[item.StartOffset()];
+          const char16_t c = items_data.text_content[item.StartOffset()];
           DCHECK(c != kLineFeed || line_info.HasForcedBreak());
           // Tabulation characters change the widths by their positions, so
           // their widths for the max size may be different from the widths for

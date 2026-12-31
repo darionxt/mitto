@@ -13,7 +13,6 @@
 
 #include "base/check_op.h"
 #include "base/memory/raw_ptr.h"
-#include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
 #include "mitto/fonts/character.h"
 #include "mitto/fonts/font.h"
@@ -117,7 +116,7 @@ class SpacingApplier {
       : ignore_ruby_annotation_(ignore_ruby_annotation),
         items_(items),
         callback_for_testing_(callback) {
-    item_ = (*items_)[0];
+    item_ = items_[0];
     DidChangeItem();
     if (ignore_ruby_annotation_) {
       // Skip zero-length items (e.g. ruby column markers) and stop on the text
@@ -125,7 +124,7 @@ class SpacingApplier {
       while ((offset > item_end_offset_ || !item_->Length() ||
               (offset == item_end_offset_ &&
                item_->Type() != InlineItem::kText)) &&
-             item_index_ + 1 != items_->size()) {
+             item_index_ + 1 != items_.size()) {
         AdvanceItem();
       }
     } else {
@@ -211,8 +210,8 @@ class SpacingApplier {
   void AdvanceItem() {
     is_last_disabled_ = is_disabled_;
     ++item_index_;
-    CHECK_LT(item_index_, items_->size());
-    item_ = (*items_)[item_index_];
+    CHECK_LT(item_index_, items_.size());
+    item_ = items_[item_index_];
     DidChangeItem();
   }
 
@@ -250,9 +249,9 @@ class SpacingApplier {
   bool is_disabled_by_style_ = false;
   bool is_last_disabled_ = false;
   const bool ignore_ruby_annotation_ = false;
-  const raw_ref<InlineItems> items_;
+  InlineItems& items_;
   size_t item_index_ = 0;
-  raw_ptr<InlineItem> item_ = nullptr;
+  InlineItem* item_ = nullptr;
   raw_ptr<const ComputedStyle> style_ = nullptr;
   std::vector<OffsetWithSpacing> offsets_with_spacing_;
   raw_ptr<TextAutoSpace::Callback> callback_for_testing_ = nullptr;

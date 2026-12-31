@@ -61,6 +61,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_anchor_types.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -550,6 +551,7 @@ OutOfFlowLayoutPart::GetContainingBlockInfo(
 
 void OutOfFlowLayoutPart::ComputeInlineContainingBlocks(
     const HeapValueVector<LogicalOofPositionedNode>& candidates) {
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   InlineContainingBlockMap inline_container_fragments;
   for (const LogicalOofPositionedNode& candidate : candidates) {
     const LayoutInline* const inline_container = candidate.InlineContainer();
@@ -585,9 +587,11 @@ void OutOfFlowLayoutPart::ComputeInlineContainingBlocksForFragmentainer(
     CPPGC_STACK_ALLOCATED();
 
    public:
+    CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
     InlineContainingBlockMap inline_container_fragments;
     InlineContainerBlock block;
   };
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   std::map<const LayoutBox*, BlockWithInlineContainers> blocks;
   for (const LogicalOofNodeForFragmentation& descendant : descendants) {
     const LayoutInline* const inline_container = descendant.InlineContainer();
@@ -811,6 +815,7 @@ void OutOfFlowLayoutPart::LayoutCandidates(
 }
 
 void OutOfFlowLayoutPart::HandleMulticolsWithPendingOOFs() {
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   std::set<const LayoutBox*> multicols_handled;
   HeapValueVector<MulticolWithPendingOofs<LogicalOffset>> multicols =
       container_builder_.TakeMulticolsWithPendingOOFs();

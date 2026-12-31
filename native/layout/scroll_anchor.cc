@@ -83,6 +83,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/geometry/layout_unit.h"
@@ -106,6 +107,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -174,8 +176,9 @@ const LayoutObject* NearestAncestorForElement(const LayoutObject& object) {
 }
 
 // The element children of `element`'s parent but itself, or none without one.
-std::vector<const Element*> OtherSiblings(const Element& element) {
-  std::vector<const Element*> siblings;
+HeapValueVector<cppgc::Member<const Element>> OtherSiblings(
+    const Element& element) {
+  HeapValueVector<cppgc::Member<const Element>> siblings;
   const Element* const parent = element.ParentElement();
   for (const Element* sibling = parent ? parent->FirstElementChild() : nullptr;
        sibling; sibling = sibling->NextElementSibling()) {
@@ -219,7 +222,8 @@ std::u16string UniqueSimpleSelectorAmongSiblings(const Element& element) {
     return selector;
   }
 
-  const std::vector<const Element*> siblings = OtherSiblings(element);
+  const HeapValueVector<cppgc::Member<const Element>> siblings =
+      OtherSiblings(element);
   if (std::ranges::none_of(siblings, [&element](const Element* sibling) {
         return sibling->LocalName() == element.LocalName() &&
                sibling->NamespaceURI() == element.NamespaceURI();

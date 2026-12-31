@@ -42,7 +42,7 @@ class OffsetMappingBuilder {
 
    private:
     OffsetMappingBuilder& builder_;
-    const base::AutoReset<const LayoutObject*> layout_object_;
+    const LayoutObject* const previous_layout_object_;
     const base::AutoReset<uint32_t> offset_;
   };
 

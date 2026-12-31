@@ -48,6 +48,7 @@
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -89,6 +90,7 @@ void LayoutView::WillLayOutButNotInBlink(LayoutBox& box) {
 }
 
 void LayoutView::RestoreAfterLayoutsNotInBlink() {
+  CPPGC_PLUGIN_IGNORE("|laid_out_but_not_in_blink_| holds the boxes.")
   std::set<const LayoutObject*> laid_out_in_blink;
   // From the last one on, as what a box had before the layout comes with the
   // first of those that tell of it.
