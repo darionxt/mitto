@@ -350,8 +350,8 @@ CASES: Mapping[str, Case] = {
         ["a/2 a/8"],
         ["mousedown a", "selectstart #text", "mouseup a"],
     ),
-    # Blink's tests label-selection-by-dragging, label-selection and label-selection-by-textSelection-and-click have what
-    # the first, the second and the image give. The others are by the source of its HTMLLabelElement.
+    # Chrome for Testing 157.0.8103.79 on Linux gave these twice, but for the space behind the word that a double click
+    # selects on Windows alone.
     "a drag over a label": Case(
         _LABEL, ["at l 2", "+left", "at l 8", "-left"], ["l/2 l/8"], [*_LABEL_DOWN, *_LABEL_UP]
     ),
@@ -402,7 +402,8 @@ CASES: Mapping[str, Case] = {
         ["p/0 p/1"],
         ["mousedown l", *_LABEL_UP, "focus c", *_CHECKED],
     ),
-    # Only a mouse event has a place, but not the one of click().
+    # The first has a place and is a single click, the second counts none, a plain event has no default action, and
+    # click() has no place.
     "a script's clicks on a label": Case(
         f"""{_LABEL}<script>
           {_SELECT_P}
@@ -414,7 +415,7 @@ CASES: Mapping[str, Case] = {
         </script>""",
         [],
         ["p/0 p/1"],
-        ["click l", "click l", *_CHECKED, *["click l", "focus c", *_CHECKED] * 2],
+        ["click l", "click l", *_CHECKED, "click l", "click l", "focus c", *_CHECKED],
     ),
 }
 

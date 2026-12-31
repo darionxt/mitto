@@ -40,8 +40,8 @@ _IMAGE = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
 # The case whose image takes the request for the larger file back in the frame after the one that asked for it, a few
-# milliseconds later. On a busy machine that is before the request has reached the server, in 22 of 6,000 runs beside
-# busy loops. What the page sees is the same.
+# milliseconds later. On a busy machine that is now and then before the request has reached the server: beside busy
+# loops in 22 of 6,000 runs of a Page, and in 1 of 7,494 of Chrome's. What the page sees is the same.
 _TAKEN_BACK = "a width, grows and shrinks before a frame"
 # What each connection has of its own.
 _OTHER_HEADERS = ("host", "user-agent", "connection")
