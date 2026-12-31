@@ -133,7 +133,12 @@ class TransitioningDocument {
     while (Transitions().RunStepsInFrame()) {
     }
   }
-  void RunTasks() { loop_.RunTasks(); }
+  // Those that are due, and then the microtasks, as an event loop does after a
+  // task.
+  void RunTasks() {
+    loop_.RunTasks();
+    v8::Isolate::GetCurrent()->PerformMicrotaskCheckpoint();
+  }
 
  private:
   const ShownDocument document_;
