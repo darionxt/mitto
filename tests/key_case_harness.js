@@ -39,7 +39,8 @@ globalThis.keyCases = (() => {
   const settled = async () => {
     await current?.still?.();
     for (let i = 0; i < 3; ++i) {
-      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      // The second timer comes after what the frame's layout has posted.
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(() => setTimeout(resolve, 0), 0)));
     }
   };
 

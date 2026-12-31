@@ -25,8 +25,9 @@ _TESTS = Path(__file__).resolve().parent
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 # How often a case is played at most whose keys or frames come too late for what it is to show.
 _TRIES = 10
-# Settles in a task after the next animation frame.
-_NEXT_FRAME = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))"
+# Settles in a task after the next animation frame and after what the frame's layout has posted, such as the blur of an
+# element that can no longer have the focus: the first timer comes before that, and the second after it.
+_NEXT_FRAME = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(() => setTimeout(resolve, 0), 0)))"
 
 
 class _EmptyPageHandler(http.server.BaseHTTPRequestHandler):
