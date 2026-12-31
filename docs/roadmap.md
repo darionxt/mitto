@@ -157,7 +157,7 @@ Goal: the rest of what pages commonly measure, and the first release with the Ru
 
 - Canvas 2D on Skia, with text from M9's fonts.
 - WebGL with the parameters, extensions and strings of a GPU that the Machine claims, drawn from a table like its other values.
-- Web Audio's offline rendering.
+- Web Audio's offline rendering, and its audio worklets.
 - WebCrypto on BoringSSL.
 - The Page process in Chromium's sandbox on every Host, with no access to files or the network of its own, as Chrome's renderers run ([ADR-0009](adr/0009-a-process-for-each-page.md)).
 - The Page API becomes public, with its reference in [api.md](api.md), and the release workflow puts the Page program in the wheel.
