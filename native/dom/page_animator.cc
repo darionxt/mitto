@@ -126,6 +126,25 @@ void PageAnimator::ScheduleHoverUpdate() {
 }
 
 void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
+  // The display's process answers a view transition's capture well before the
+  // next frame. Here a timer does, which may be later than that, so what still
+  // waits for it gets it now, before anything of the frame.
+  const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
+  std::vector<base::WeakPtr<AnimationFrameController>> answered;
+  for (Frame* const frame : FramesInTreeOrder(*top_)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && !controller->IsFrozen()) {
+      answered.push_back(controller->GetWeakPtr());
+    }
+  }
+  for (const base::WeakPtr<AnimationFrameController>& controller : answered) {
+    if (controller) {
+      controller->ReceiveCaptureRects();
+    }
+  }
+  if (!self) {
+    return;
+  }
   frame_requested_ = false;
   // A frame asked for before the top-level document's rendering came to wait
   // again, as a new document's does, or before the page froze.
@@ -147,7 +166,6 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   }
   // WidgetBase::BeginMainFrame(): the input that waited for the frame, whose
   // script may end the document.
-  const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
   top_->GetFrameWidget().DispatchRafAlignedInput();
   if (!self || !can_begin_frames()) {
     return;

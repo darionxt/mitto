@@ -42,6 +42,8 @@
 #include "mitto/dom/view_transition_run.h"
 #include "mitto/dom/view_transition_skip_reason.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 
 namespace mitto {
 
@@ -193,6 +195,15 @@ void DocumentViewTransitions::DidShutDownDocument() {
   for (const cppgc::Member<ViewTransitionRun>& run : AllRuns()) {
     run->SkipTransition(ViewTransitionRejection::kAbort,
                         ViewTransitionSkipReason::kContextDestroyed);
+  }
+}
+
+void DocumentViewTransitions::ReceiveCaptureRects() {
+  for (const cppgc::Member<ViewTransitionRun>& run : AllRuns()) {
+    if (run->AwaitsCaptureRects()) {
+      run->OnCaptureRectsReceived();
+      v8::MicrotasksScope::PerformCheckpoint(v8::Isolate::GetCurrent());
+    }
   }
 }
 

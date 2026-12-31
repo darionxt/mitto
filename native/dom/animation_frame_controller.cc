@@ -657,6 +657,17 @@ void AnimationFrameController::NotifyPaintFinished() {
   }
 }
 
+void AnimationFrameController::ReceiveCaptureRects() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const Window& window = Window::Current();
+  if (DocumentViewTransitions* const transitions =
+          window.HasDocument() ? window.GetDocument().GetViewTransitions()
+                               : nullptr) {
+    transitions->ReceiveCaptureRects();
+  }
+}
+
 bool AnimationFrameController::RunViewTransitionSteps() {
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));

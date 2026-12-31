@@ -269,6 +269,34 @@ TEST(ViewTransitionTest, StartedAgainAsItIsReplaced) {
   }
 }
 
+// The display has answered by the next frame, however late the task comes that
+// says so.
+TEST(ViewTransitionTest, AnsweredByNextFrame) {
+  for (const std::u16string_view id :
+       {std::u16string_view(u"a"), std::u16string_view(u"root")}) {
+    TransitioningDocument document(kScopes);
+    const UpdateCallback update(*document);
+    document.Start(id, update);
+    document.RunStepsInFrame();
+    ASSERT_TRUE(document.IsCapturing(id));
+    EXPECT_FALSE(document.RunOf(id)->AwaitsCaptureRects());
+    document.Transitions().WillCommitFrame();
+    EXPECT_TRUE(document.RunOf(id)->AwaitsCaptureRects());
+    document.Transitions().OnCaptureCommitted(*document.RunOf(id));
+    EXPECT_EQ(update.Calls(), 1);
+    // The callback's promise.
+    v8::Isolate::GetCurrent()->PerformMicrotaskCheckpoint();
+    ASSERT_TRUE(document.RunOf(id));
+    EXPECT_FALSE(document.RunOf(id)->UserAgentRules());
+
+    document.Transitions().ReceiveCaptureRects();
+    ASSERT_TRUE(document.RunOf(id));
+    EXPECT_FALSE(document.RunOf(id)->AwaitsCaptureRects());
+    // It has its pseudo-elements now.
+    EXPECT_TRUE(document.RunOf(id)->UserAgentRules());
+  }
+}
+
 // A frame that lays out again runs the steps again. An animation that the first
 // of them find begins with the next frame, however late that is.
 TEST(ViewTransitionTest, AnimationFoundInFrameWithTwoLayouts) {

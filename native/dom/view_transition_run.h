@@ -128,6 +128,10 @@ class ViewTransitionRun final
   // The display has answered for this one, which goes on once its callback has
   // finished.
   void OnCaptureRectsReceived();
+  // Whether the display has the capture and has yet to answer.
+  bool AwaitsCaptureRects() const {
+    return is_rendering_paused_ && !has_capture_rects_;
+  }
 
   // What the script's object says.
   void NotifyDomCallbackFinished(bool success);

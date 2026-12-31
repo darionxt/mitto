@@ -97,6 +97,9 @@ class DocumentViewTransitions final
   // it the context, whose end would else end each transition.
   void DidShutDownDocument();
 
+  // The display's answer for each capture that waits for it, each as a task of
+  // its own.
+  void ReceiveCaptureRects();
   // LocalFrameView::RunViewTransitionSteps() in a frame: lays the document out
   // again if they need it, after which the frame's steps have to run once more.
   // Returns whether that is so.
