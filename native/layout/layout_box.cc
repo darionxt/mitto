@@ -475,14 +475,16 @@ bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
 LayoutUnit LayoutBox::OverrideIntrinsicContentInlineSize() const {
   // We only override a size contained dimension.
   return ShouldApplyInlineSizeContainment()
-             ? ContainedSizeOf(*this, Style().EffectiveContainIntrinsicInlineSize(),
+             ? ContainedSizeOf(*this,
+                               Style().EffectiveContainIntrinsicInlineSize(),
                                &DisplayLockContext::LastRememberedInlineSize)
              : kIndefiniteSize;
 }
 
 LayoutUnit LayoutBox::OverrideIntrinsicContentBlockSize() const {
   return ShouldApplyBlockSizeContainment()
-             ? ContainedSizeOf(*this, Style().EffectiveContainIntrinsicBlockSize(),
+             ? ContainedSizeOf(*this,
+                               Style().EffectiveContainIntrinsicBlockSize(),
                                &DisplayLockContext::LastRememberedBlockSize)
              : kIndefiniteSize;
 }
