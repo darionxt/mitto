@@ -212,6 +212,8 @@ source_set("style") {
     "//mitto/text",
     "//third_party/abseil-cpp:absl",
     "//ui/gfx/geometry",
+    "//v8:cppgc_headers",
+    "//v8:v8_headers",
   ]
 }
 
