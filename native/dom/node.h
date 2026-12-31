@@ -113,6 +113,9 @@ struct NodeBoxState {
   // The element hides its content, which has styles and boxes even so, until
   // the next change: BoxTree::OpenHiddenContentAround().
   bool is_hidden_content_open : 1 = false;
+  // Those are there for a read that asks for no layout, and go before the next
+  // one. Only for content that is open.
+  bool is_hidden_content_open_without_layout : 1 = false;
   // The last update took its box, as it is in hidden content. Blink keeps that.
   bool is_box_hidden : 1 = false;
 };

@@ -6,6 +6,8 @@
 
 #include "mitto/layout/anchor_evaluator_impl.h"
 
+#include <algorithm>
+
 #include "base/auto_reset.h"
 #include "base/check_op.h"
 #include "base/notreached.h"
@@ -15,6 +17,7 @@
 #include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/anchor_map.h"
@@ -29,6 +32,7 @@
 #include "mitto/layout/grid/grid_layout_algorithm.h"
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/style/computed_style.h"
@@ -299,6 +303,22 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
       anchor_map_->Find(query_box_, actual_containing_block_, key);
   did_resolve_anchor_with_running_transform_animation_ |=
       reference && reference->HasRunningTransformAnimation();
+  if (reference &&
+      query_box_.GetDocument().GetDisplayLockDocumentState() != nullptr) {
+    // AnchorReference::GetDisplayLocks().
+    for (const LayoutObject* object = reference->GetLayoutObject();
+         object && object != &containing_block_; object = object->Container()) {
+      Element* const element = object->GetElement();
+      if (element && element->GetDisplayLockContext() &&
+          std::none_of(elements_with_lock_of_anchors_.begin(),
+                       elements_with_lock_of_anchors_.end(),
+                       [element](const cppgc::Member<Element>& each) {
+                         return each.Get() == element;
+                       })) {
+        elements_with_lock_of_anchors_.push_back(element);
+      }
+    }
+  }
   return reference;
 }
 

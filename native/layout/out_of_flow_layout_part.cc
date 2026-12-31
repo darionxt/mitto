@@ -21,6 +21,7 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/out_of_flow_data.h"
@@ -1360,6 +1361,13 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
   }
   if (anchor_evaluator.DidResolveAnchorWithRunningTransformAnimation()) {
     container_builder_.SetHasRunningAnchorTransformAnimation();
+  }
+  // LayoutBox::NotifyContainingDisplayLocksForAnchorPositioning().
+  DisplayLockDocumentState* const locks =
+      node_info.box->GetDocument().GetDisplayLockDocumentState();
+  if (Element* const element = node_info.box->GetElement(); locks && element) {
+    locks->SetLocksOfAnchors(*element,
+                             anchor_evaluator.ElementsWithLockOfAnchors());
   }
   return offset_info;
 }

@@ -267,6 +267,10 @@ mitto_bindings_interfaces = [
     file = "composition_event"
   },
   {
+    name = "ContentVisibilityAutoStateChangeEvent"
+    file = "content_visibility_auto_state_change_event"
+  },
+  {
     name = "CookieChangeEvent"
     file = "cookie_change_event"
   },

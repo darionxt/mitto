@@ -125,6 +125,12 @@ void CssParserContext::DidNameScrollState() const {
   }
 }
 
+void CssParserContext::DidNameDisplayLock() const {
+  if (options_.on_display_lock) {
+    options_.on_display_lock.Run();
+  }
+}
+
 void CssParserContext::DidNameImage() const {
   if (options_.image_names) {
     options_.image_names->DidNameImage();

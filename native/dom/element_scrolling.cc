@@ -137,6 +137,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
@@ -523,6 +524,10 @@ v8::Local<v8::Promise> Element::ScrollIntoView(
   }
   // scrollIntoViewWithOptions().
   if (InActiveDocument(*this)) {
+    if (DisplayLockDocumentState* const locks =
+            GetDocument().GetDisplayLockDocumentState()) {
+      locks->ActivateDisplayLocksAround(*this);
+    }
     GetDocument().UpdateStyleAndLayoutForNode(*this);
     // The style that the element computes, as the root's box has the writing
     // mode and the direction of the body.
@@ -559,8 +564,7 @@ bool Element::ScrollToNearestEdge() {
 
 bool Element::ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
                                            ScrollPromiseResolver* resolver) {
-  // DisplayLockUtilities::ShouldIgnoreNodeDueToDisplayLock()
-  if (!GetLayoutObject() || IsInOpenHiddenContent(*this)) {
+  if (!GetLayoutObject() || IsInOpenContentOfHidden(*this)) {
     return false;
   }
   const bool is_known_gap = ScrollRectToVisible(params, resolver);

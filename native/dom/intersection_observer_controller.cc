@@ -48,6 +48,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
@@ -197,6 +198,11 @@ bool IntersectionObserverController::IsTrackingInFramesOf(
   const Window* const window = document.DefaultView();
   if (!window) {
     return false;
+  }
+  if (const DisplayLockDocumentState* const locks =
+          document.GetDisplayLockDocumentState();
+      locks && locks->IsObservingViewport()) {
+    return true;
   }
   const IntersectionObserverController* const controller =
       window->GetIntersectionObserverController();

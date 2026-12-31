@@ -91,6 +91,7 @@
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/compare_positions.h"
+#include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
@@ -442,12 +443,17 @@ bool FrameSelection::ChangeSelection(const SelectionInDomTree& selection,
   granularity_ = granularity;
   // A selection is directional already, and the handles that Blink tells of
   // apart from it are never shown in a Page.
-  if (GetSelectionInDomTree() == selection) {
+  const SelectionInDomTree old_selection = GetSelectionInDomTree();
+  if (old_selection == selection) {
     return false;
   }
   ClearDocumentCachedRange();
   SetPositions(selection.anchor, selection.focus);
   affinity_ = selection.affinity;
+  if (DisplayLockDocumentState* const locks =
+          GetDocument().GetDisplayLockDocumentState()) {
+    locks->SelectionChanged(old_selection, selection);
+  }
   return true;
 }
 

@@ -773,5 +773,26 @@
       }));
   });
 
+  // In a frame whose other CSS names nothing by which a layout may scroll something.
+  await run("a scroll-initial-target that a script gives a keyframe", () =>
+    entriesOf(["read at once", "read some frames later"], (when) =>
+      holding("", async (_, root) => {
+        const frame = document.createElement("iframe");
+        frame.srcdoc = "<!doctype html><style>body { margin: 0 } @keyframes k { 0%, 100% { opacity: 1 } }</style>"
+          + "<div style='height: 300px'></div><div style='height: 20px; animation: k 100s'></div>"
+          + "<div style='height: 900px'></div>";
+        const loaded = new Promise((resolve) => frame.addEventListener("load", resolve));
+        root.append(frame);
+        await loaded;
+        await settled();
+        const view = frame.contentWindow;
+        const list = [view.scrollY];
+        view.addEventListener("scroll", () => list.push(`scroll at ${view.scrollY}`));
+        view.document.styleSheets[0].cssRules[1].cssRules[0].style.scrollInitialTarget = "nearest";
+        if (when === "read at once") list.push(view.scrollY);
+        await settled();
+        return [...list, view.scrollY];
+      })));
+
   return JSON.stringify(cases);
 })()

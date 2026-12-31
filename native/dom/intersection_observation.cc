@@ -89,7 +89,7 @@ void IntersectionObservation::ComputeIntersection(
   const IntersectionGeometry geometry(
       observer.Root(), *target_,
       reports_root_bounds ? observer.RootMarginLengths() : empty_margin,
-      observer.ThresholdValues(),
+      observer.ThresholdValues(), /*target_margin=*/empty_margin,
       reports_root_bounds ? observer.ScrollMarginLengths() : empty_margin,
       geometry_flags, context.GetRootGeometry(observer),
       context.GetFramePlaces());

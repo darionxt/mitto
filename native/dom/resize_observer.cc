@@ -54,9 +54,10 @@ ResizeObserver* ResizeObserver::Create(v8::Local<v8::Function> callback) {
 
 // static
 ResizeObserver* ResizeObserver::CreateBeforeOthers(Window& window,
-                                                   OnResize on_resize) {
-  auto* const observer =
-      bindings::MakeGarbageCollected<ResizeObserver>(std::move(on_resize));
+                                                   OnResize on_resize,
+                                                   InlineBoxes inline_boxes) {
+  auto* const observer = bindings::MakeGarbageCollected<ResizeObserver>(
+      std::move(on_resize), inline_boxes);
   window.EnsureResizeObserverController().AddObserverBeforeOthers(*observer);
   return observer;
 }
@@ -65,8 +66,8 @@ ResizeObserver::ResizeObserver(v8::Local<v8::Function> callback)
     : callback_(v8::Isolate::GetCurrent(), callback),
       realms_(v8::Isolate::GetCurrent(), callback) {}
 
-ResizeObserver::ResizeObserver(OnResize on_resize)
-    : on_resize_(std::move(on_resize)) {}
+ResizeObserver::ResizeObserver(OnResize on_resize, InlineBoxes inline_boxes)
+    : on_resize_(std::move(on_resize)), inline_boxes_(inline_boxes) {}
 
 ResizeObserver::~ResizeObserver() = default;
 
@@ -177,9 +178,10 @@ void ResizeObserver::DeliverObservations() {
     if (!target || !target->ContextOfTarget()) {
       continue;
     }
-    observation->SetObservationSize(observation->ComputeTargetSize());
+    const LogicalSize size = observation->ComputeTargetSize();
+    observation->SetObservationSize(size);
     if (on_resize_) {
-      on_resize_.Run(*target);
+      on_resize_.Run(*target, size);
       continue;
     }
     entries.push_back(

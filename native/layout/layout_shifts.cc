@@ -43,7 +43,9 @@
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "mitto/dom/display_lock_context.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
@@ -461,6 +463,13 @@ class LayoutShifts::Walker {
     // a pixel may be invisible.
     if (visual_overflow_rect.Width() < 0.5 ||
         visual_overflow_rect.Height() < 0.5) {
+      return false;
+    }
+    // The style may ask for it where it can't be, as that of a row of a table.
+    const Element* const element = box->GetElement();
+    const DisplayLockContext* const lock =
+        element ? element->GetDisplayLockContext() : nullptr;
+    if (lock && lock->IsAuto() && lock->IsLocked()) {
       return false;
     }
     // Anonymous boxes are no nodes to tell of, sticky ones move as something

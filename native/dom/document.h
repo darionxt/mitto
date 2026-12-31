@@ -153,6 +153,7 @@ class IndexedDbHost;
 class StorageBucketHost;
 class CookieJar;
 class DOMImplementation;
+class DisplayLockDocumentState;
 class DocumentAnimations;
 class DocumentFragment;
 class ResourceFetcher;
@@ -279,8 +280,11 @@ enum class LayoutReason {
   kPaintTiming,
   // A script has asked for what a frame shifts from where it was in the last.
   kLayoutShift,
+  // A document whose CSS has elements skip their contents while nobody sees
+  // them, or remember their size.
+  kDisplayLocks,
   kMinValue = kPluginElements,
-  kMaxValue = kLayoutShift,
+  kMaxValue = kDisplayLocks,
 };
 
 // Document::TopLayerReason: what an element is in the top layer as.
@@ -809,6 +813,12 @@ class Document : public Node {
   void UpdateStyleAndLayoutForNode(const Node& node,
                                    bool includes_self = false);
   void UpdateStyleAndLayoutForRange(const Range& range);
+  // Document::UpdateStyleAndLayoutTreeForElement(): as
+  // UpdateStyleAndLayoutTree(), and for the skipped contents with `node` in
+  // them. `only_auto` has those stay shut that `content-visibility: hidden`
+  // hides, and what `auto` skips in there.
+  void UpdateStyleAndLayoutTreeForNode(const Node& node,
+                                       bool only_auto = false);
   // Document::LayoutViewportWasResized(): the viewport of a frame's document
   // has another size than before, by a layout around it.
   enum class ViewportChange {
@@ -904,6 +914,9 @@ class Document : public Node {
   // LayoutReason::kIntersectionObservers since the last call, as Blink's
   // LocalFrameView notes in its intersection_observation_state_.
   bool TakeNeedsIntersectionUpdate();
+  // The same for the elements that skip their contents while they are far from
+  // the viewport.
+  bool TakeNeedsDisplayLockUpdate();
   // What hears of each image that CSS of the document names, or that an
   // attribute stands for.
   scoped_refptr<CssImageNames> StyleImageNames();
@@ -930,6 +943,19 @@ class Document : public Node {
   void DidNameScrollState();
   // The same for a parser.
   base::RepeatingClosure ScrollStateCallback();
+  // Some CSS has a value for which MayLockDisplay() in css_property_parser.h
+  // holds. That may be while text is parsed.
+  void DidNameDisplayLock();
+  // The same for a parser.
+  base::RepeatingClosure DisplayLockCallback();
+  // Whether there was some yet. Until then no element has a DisplayLockContext,
+  // and no style is looked at for it.
+  bool MayLockDisplay() const { return may_lock_display_; }
+  // Null while no element has one.
+  DisplayLockDocumentState* GetDisplayLockDocumentState() const {
+    return display_lock_document_state_.Get();
+  }
+  DisplayLockDocumentState& EnsureDisplayLockDocumentState();
   // Whether some box has, or had, a `scroll-initial-target`, so that a scroll
   // container has to look for one in it.
   bool MayHaveScrollInitialTarget() const {
@@ -976,8 +1002,9 @@ class Document : public Node {
   // A node with the listeners of `old_document` may be here now.
   void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
-  // event, for the images of the document's styles and its faces alone. The
-  // boxes of frames' elements and their zoom only count as updated.
+  // event, for the images of the document's styles, its faces and its display
+  // locks alone. The boxes of frames' elements and their zoom only count as
+  // updated.
   void UpdateStylesForLoads();
   // Whether both of these updates come at all, as they do with no style sheet
   // that blocks rendering left, in the top-level frame or one that had loaded
@@ -2378,6 +2405,7 @@ class Document : public Node {
   cppgc::Member<FrameScrolling> frame_scrolling_;
   cppgc::Member<PaintTiming> paint_timing_;
   cppgc::Member<LayoutShiftTracker> layout_shift_tracker_;
+  cppgc::Member<DisplayLockDocumentState> display_lock_document_state_;
   cppgc::Member<LazyLoadMediaObserver> lazy_load_media_observer_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   cppgc::Member<ResizeObserver> lazy_loaded_auto_sized_img_observer_;
@@ -2390,6 +2418,7 @@ class Document : public Node {
   bool has_new_font_sources_ = false;
   bool may_scroll_snap_ = false;
   bool names_scroll_state_ = false;
+  bool may_lock_display_ = false;
   bool may_have_scroll_initial_target_ = false;
   bool rendering_has_begun_ = false;
   bool had_input_before_rendering_ = false;
@@ -2430,6 +2459,8 @@ class Document : public Node {
   // Between a layout for LayoutReason::kIntersectionObservers and
   // TakeNeedsIntersectionUpdate().
   bool needs_intersection_update_ = false;
+  // Between a layout in a frame and TakeNeedsDisplayLockUpdate().
+  bool needs_display_lock_update_ = false;
   // Since MediaQueryAffectingValueChanged().
   bool evaluate_media_queries_on_style_recalc_ = false;
   cppgc::Member<RenderBlockingResourceManager>

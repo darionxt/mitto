@@ -855,6 +855,19 @@
    "a style sheet": "0,130 0,130",
    "insertRule()": "0,130 0,130",
    "another document": "0,130 0,130"
+  },
+  "a scroll-initial-target that a script gives a keyframe": {
+   "read at once": [
+    0,
+    300,
+    "scroll at 300",
+    300
+   ],
+   "read some frames later": [
+    0,
+    "scroll at 300",
+    300
+   ]
   }
  },
  "scales": {

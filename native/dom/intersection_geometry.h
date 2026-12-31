@@ -85,7 +85,10 @@ class IntersectionGeometry {
     // What the filters around the target draw of it counts, as for the DOM's
     // own observers, and not only where its box is.
     kRespectFilters,
-    kMaxValue = kRespectFilters,
+    // The target's box reaches as far as its `overflow-clip-margin` lets its
+    // contents show.
+    kUseOverflowClipEdge,
+    kMaxValue = kUseOverflowClipEdge,
   };
   using Flags = base::EnumSet<Flag>;
 
@@ -94,16 +97,20 @@ class IntersectionGeometry {
     // The root object's content rect in the root object's own coordinate
     // system, with the root margin.
     gfx::RectF local_root_rect;
+    // The size of the same without it.
+    gfx::SizeF pre_margin_size;
+    float zoom = 1;
     gfx::Transform root_to_view_transform;
   };
 
   // A margin has no value, or one for each side from the top on: a fixed one or
-  // a percentage of the size of what it is around. `root_geometry` is worked
-  // out if it is nullopt.
+  // a percentage of the size of what it is around, or for `target_margin` of
+  // that of the root. `root_geometry` is worked out if it is nullopt.
   IntersectionGeometry(const Node* root,
                        const Element& target,
                        const std::vector<Length>& root_margin,
                        const std::vector<float>& thresholds,
+                       const std::vector<Length>& target_margin,
                        const std::vector<Length>& scroll_margin,
                        Flags flags,
                        std::optional<RootGeometry>& root_geometry,
@@ -156,6 +163,7 @@ class IntersectionGeometry {
   void ComputeGeometry(const RootGeometry& root_geometry,
                        const RootAndTarget& root_and_target,
                        const std::vector<float>& thresholds,
+                       const std::vector<Length>& target_margin,
                        const std::vector<Length>& scroll_margin,
                        FramePlaces& places);
   // Map intersection_rect_ from the coordinate system of the target to the

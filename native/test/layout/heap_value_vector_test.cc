@@ -67,9 +67,27 @@ class WeakHolder final : public cppgc::GarbageCollected<WeakHolder> {
   WeakHeapVector<Object> items;
 };
 
+class SetHolder final : public cppgc::GarbageCollected<SetHolder> {
+ public:
+  void Trace(cppgc::Visitor* visitor) const { items.Trace(visitor); }
+
+  WeakHeapSet<Object> items;
+};
+
 Item NewItem(int number) {
   return {.object = bindings::MakeGarbageCollected<Object>(number),
           .place = number * 10};
+}
+
+// Of what is there, without the places of what is gone.
+std::vector<int> Numbers(const WeakHeapSet<Object>& items) {
+  std::vector<int> numbers;
+  for (size_t i = 0; i < items.size(); ++i) {
+    if (const Object* const object = items[i]) {
+      numbers.push_back(object->number());
+    }
+  }
+  return numbers;
 }
 
 std::vector<int> Numbers(const HeapValueVector<Item>& items) {
@@ -182,6 +200,60 @@ TEST(HeapVectorTest, AWeakListIsAsLongAsWhatLives) {
   // What one round adds, and as much again at most.
   EXPECT_TRUE(holder->items.size() < 300);
   EXPECT_TRUE(holder->items[0] == kept.Get());
+}
+
+TEST(WeakHeapSetTest, KeepsTheOrderAndNoneTwice) {
+  BoxTreeForTest tree;
+  const cppgc::Persistent<SetHolder> holder =
+      bindings::MakeGarbageCollected<SetHolder>();
+  WeakHeapSet<Object>& set = holder->items;
+  HeapVector<Object> objects;
+  for (int number = 0; number < 6; ++number) {
+    objects.push_back(bindings::MakeGarbageCollected<Object>(number));
+    set.insert(objects.back());
+  }
+  set.insert(objects[2]);
+  EXPECT_TRUE((Numbers(set) == std::vector<int>{0, 1, 2, 3, 4, 5}));
+
+  set.erase(objects[1]);
+  set.erase(objects[1]);
+  set.erase(objects[4]);
+  EXPECT_TRUE((Numbers(set) == std::vector<int>{0, 2, 3, 5}));
+  // One that comes back is the last.
+  set.insert(objects[1]);
+  EXPECT_TRUE((Numbers(set) == std::vector<int>{0, 2, 3, 5, 1}));
+}
+
+// Adding drops the places of what is gone, by which the others move.
+TEST(WeakHeapSetTest, FindsWhatHasMoved) {
+  BoxTreeForTest tree;
+  const cppgc::Persistent<SetHolder> holder =
+      bindings::MakeGarbageCollected<SetHolder>();
+  WeakHeapSet<Object>& set = holder->items;
+  // Without the negative ones, of which the collector may leave some.
+  const auto kept_numbers = [&set] {
+    std::vector<int> numbers = Numbers(set);
+    std::erase_if(numbers, [](int number) { return number < 0; });
+    return numbers;
+  };
+  HeapVector<Object> kept;
+  std::vector<int> expected;
+  for (int round = 0; round < 20; ++round) {
+    for (int number = 1; number <= 100; ++number) {
+      set.insert(bindings::MakeGarbageCollected<Object>(-number));
+    }
+    kept.push_back(bindings::MakeGarbageCollected<Object>(round));
+    set.insert(kept.back());
+    expected.push_back(round);
+    v8::Isolate::GetCurrent()->LowMemoryNotification();
+    EXPECT_TRUE(kept_numbers() == expected);
+  }
+  EXPECT_TRUE(set.size() < 300);
+  for (size_t i = 0; i < kept.size(); i += 2) {
+    set.erase(kept[i]);
+  }
+  EXPECT_TRUE(
+      (kept_numbers() == std::vector<int>{1, 3, 5, 7, 9, 11, 13, 15, 17, 19}));
 }
 
 }  // namespace

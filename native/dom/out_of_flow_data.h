@@ -26,6 +26,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_anchor_types.h"
@@ -148,6 +149,17 @@ class OutOfFlowData final : public cppgc::GarbageCollected<OutOfFlowData> {
   bool SetPendingRememberedScrollOffsets(const RememberedScrollOffsets* used);
   void ClearRememberedScrollOffsets();
 
+  // DisplayLocksAffectedByAnchors(): the elements with a DisplayLockContext
+  // that have an anchor in them, or are one, by which the last layout placed
+  // the element. One that is gone is null.
+  const WeakHeapVector<Element>& ElementsWithLockOfAnchors() const {
+    return elements_with_lock_of_anchors_;
+  }
+  bool HasSameLocksOfAnchors(
+      const HeapValueVector<cppgc::Member<Element>>& elements) const;
+  void SetElementsWithLockOfAnchors(
+      const HeapValueVector<cppgc::Member<Element>>& elements);
+
   // Null for the style without a fallback, and for an element that is no
   // container for anchored().
   const AnchoredFallback* GetAnchoredFallback() const {
@@ -182,6 +194,7 @@ class OutOfFlowData final : public cppgc::GarbageCollected<OutOfFlowData> {
   cppgc::Member<const RememberedScrollOffsets>
       pending_remembered_scroll_offsets_;
   std::optional<AnchoredFallback> anchored_fallback_;
+  WeakHeapVector<Element> elements_with_lock_of_anchors_;
 };
 
 }  // namespace mitto

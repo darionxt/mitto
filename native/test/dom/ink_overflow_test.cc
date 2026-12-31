@@ -482,7 +482,8 @@ TEST(InkOverflowTest, AnIntersectionAsksForItOnlyToFindOutTheVisibility) {
     std::optional<IntersectionGeometry::RootGeometry> root_geometry;
     const IntersectionGeometry geometry(
         /*root=*/nullptr, document.ById(u"target"), /*root_margin=*/{}, {0.5f},
-        /*scroll_margin=*/{}, flags, root_geometry, places);
+        /*target_margin=*/{}, /*scroll_margin=*/{}, flags, root_geometry,
+        places);
     EXPECT_TRUE(geometry.IsIntersecting());
     return ink_overflow.size();
   };

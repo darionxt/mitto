@@ -62,6 +62,7 @@
 // Upstream: third_party/blink/renderer/core/dom/events/event_dispatcher.h
 // Upstream: third_party/blink/renderer/core/dom/events/event_dispatcher.cc
 // Upstream: third_party/blink/renderer/core/dom/events/event_path.cc
+// Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/events/simulated_event_util.cc
 
 #ifndef MITTO_DOM_EVENT_DISPATCHER_H_

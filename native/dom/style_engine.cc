@@ -91,6 +91,7 @@
 #include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/css_font_selector.h"
+#include "mitto/dom/display_lock_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
@@ -501,7 +502,11 @@ void StyleEngine::UpdateStylesForOutOfFlow(
     return;
   }
   ClearStylesIn(element);
-  element.SetComputedStyle(RecalcStyle(element, &positioning), version_);
+  scoped_refptr<const ComputedStyle> style = RecalcStyle(element, &positioning);
+  if (document_->MayLockDisplay()) {
+    style = DisplayLockContext::DidStyle(element, std::move(style));
+  }
+  element.SetComputedStyle(std::move(style), version_);
   UpdateStylesFrom(element, &box_tree);
 }
 
@@ -1288,7 +1293,11 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
       element.ComputedStyleVersion() >= valid_from_
           ? element.LastComputedStyle()
           : nullptr;
-  element.SetComputedStyle(RecalcStyle(element), version_);
+  scoped_refptr<const ComputedStyle> new_style = RecalcStyle(element);
+  if (document_->MayLockDisplay()) {
+    new_style = DisplayLockContext::DidStyle(element, std::move(new_style));
+  }
+  element.SetComputedStyle(std::move(new_style), version_);
   marks.has_own_new_style |= has_own_change;
   ++made_style_count_;
   const ComputedStyle& style = *element.LastComputedStyle();
