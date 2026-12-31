@@ -46,7 +46,7 @@ It prints each difference that the list does not have, and each listed one that 
 4. A test has wptrunner's timeout, 10 seconds, or 60 for one whose manifest entry says `long`, from the start of its Page. A test that has posted nothing by then gives its results through `evaluate()`, for a page whose Content Security Policy refused the post, or ran out of time. The Page ending first is a crash.
 5. It compares each test's result with Chrome's by [Blink's rule](#blinks-rule), and the differences with the list.
 
-A busy machine can make a test late, so each test that disagrees with the list runs again, and its second result counts if that one agrees. The run names such tests. The second time a test has 5 seconds more. `link-multiple-load-events.html` needs them: it waits 8 of its 10 seconds itself, and on Windows single requests took up to 1.2 seconds, so that on 2026-12-26 it ran out of time twice in one job, with nothing wrong in the Page.
+A busy machine can make a test late, so each test that disagrees with the list runs again, and its second result counts if that one agrees. The run names such tests and says what their first tries gave. The second time a test has 5 seconds more. `link-multiple-load-events.html` needs them: it waits 8 of its 10 seconds itself, and on Windows single requests took up to 1.2 seconds, so that on 2026-12-26 it ran out of time twice in one job, with nothing wrong in the Page.
 
 A test that runs out of time in a Page as the list has it, because the list says so or because it runs out of time in Chrome and has no line, gets 3 seconds rather than its full timeout, so that a run stays short while many tests wait for what the Runtime lacks. One that finishes within them shows as a difference. One that would finish later stays as listed in a pull request's run and `main`'s. The nightly run finds it, with `--full-timeouts`, which gives such a test its full timeout too, and so does `differences`, when it writes the list from a run of its own. The run's report says of each test that finished how long it took and what to do with its line, such as "listed as a timeout, passes in 6 s: take the line away". A test that finishes in some runs only gets a `FLAKY` line.
 
@@ -98,7 +98,7 @@ Blink compares a run with a baseline in `wpt_results_processor.py`, and so does 
 
 A flaky test, whose two recordings of Chrome differ, matches either: a subtest differs only where it differs from both.
 
-Before they compare, messages have what differs from run to run replaced by a placeholder: each UUID by `<uuid>`, such as a token that a handler keys a stash with, and each number with eight decimals or more, or thirteen digits or more, by `<number>`, such as one from `Math.random()`, `performance.now()` or `Date.now()`. Chrome's results and the list hold them so.
+Before they compare, messages have what differs from run to run replaced by a placeholder: each UUID by `<uuid>`, such as a token that a handler keys a stash with, and each number with eight decimals or more, or thirteen digits or more, by `<number>`, such as one from `Math.random()`, `performance.now()` or `Date.now()`. Chrome's results and the list hold them so. Where Chrome's message has a `<number>`, any number in a Page's matches it, since a time that has many decimals in one run can be a round 4 in the next.
 
 ## The list of differences
 

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from itertools import islice
 from typing import Any, cast
 
-from tools.wpt.results import CRASH, PASS, TIMEOUT, ChromeResult, RunResult, Subtest
+from tools.wpt.results import CRASH, NUMBER, PASS, TIMEOUT, ChromeResult, RunResult, Subtest
 
 __all__ = [
     "FLAKY",
@@ -137,10 +137,14 @@ def _differences_from(chrome: ChromeResult, result: RunResult) -> list[Differenc
 
 def _matches(chrome: Subtest, page: Subtest) -> bool:
     """Whether a Page's subtest matches Chrome's listed one: the same status, and the same message where Chrome's status
-    has one whose message counts."""
+    has one whose message counts. Where Chrome's message has a number that differs from run to run, any number of the
+    Page's matches: a time that Chrome measured as 4.600000023841858 is a round 4 now and then."""
     if chrome.status != page.status:
         return False
-    return chrome.outcome == chrome.status or chrome.outcome == page.outcome
+    if chrome.outcome == chrome.status or chrome.outcome == page.outcome:
+        return True
+    pattern = re.escape(chrome.outcome).replace(NUMBER, rf"(?:{NUMBER}|\d+(?:\.\d+)?)")
+    return NUMBER in chrome.outcome and re.fullmatch(pattern, page.outcome) is not None
 
 
 def differing_subtests(chrome: Iterable[ChromeResult], found: Iterable[Difference]) -> int:

@@ -127,6 +127,7 @@ class Check:
         changes: How they differ from the list.
         unrecorded: The tests that Chrome has no result for.
         agreed_again: The tests that agreed with the list only when run again.
+        first_tries: How the first results of those differ from the list.
         finished: A sentence for each test that should have run out of time, as the list has it, and did not.
     """
 
@@ -135,6 +136,7 @@ class Check:
     changes: Mismatches
     unrecorded: list[str]
     agreed_again: list[str]
+    first_tries: Mismatches
     finished: list[str]
 
     def __bool__(self) -> bool:
@@ -161,8 +163,9 @@ def check(
     short = set[str]() if full_timeouts else timeouts
     results = {result.test: result for result in run_tests(tests, jobs, short=short, runner=runner)}
     _, changes = _hold_to_the_list(results, chrome, listed)
-    agreed: list[str] = []
+    first: dict[str, RunResult] = {}
     varying = set[str]()
+    in_list = _by_test(listed)
     if changes:
         again = {difference.test for difference in (*changes.unlisted, *changes.gone)}
         second = run_tests(
@@ -172,26 +175,26 @@ def check(
             more_seconds=_MORE_SECONDS_AGAIN,
             runner=runner,
         )
-        in_list = _by_test(listed)
         for result in second:
             test, lines = result.test, in_list.get(result.test, ())
             found, changes = _hold_to_the_list({test: result}, chrome, lines)
             if found != _hold_to_the_list({test: results[test]}, chrome, lines)[0]:
                 varying.add(test)
             if not changes:
+                first[test] = results[test]
                 results[test] = result
-                agreed.append(test)
+    _, first_tries = _hold_to_the_list(first, chrome, [line for test in first for line in in_list.get(test, ())])
     found, changes = _hold_to_the_list(results, chrome, listed)
     ordered = sorted(results.values(), key=lambda result: result.test)
     unrecorded = [test for test in sorted(results) if test not in chrome]
-    now, lines = _by_test(found), _by_test(listed)
+    now = _by_test(found)
     finished = [
-        _what_to_do(result, now.get(result.test, ()), lines.get(result.test, ()), varies=result.test in varying)
+        _what_to_do(result, now.get(result.test, ()), in_list.get(result.test, ()), varies=result.test in varying)
         for result in ordered
         # One without subtests may be the runner's own error, which says nothing of the list.
         if result.test in timeouts and result.reported and result.subtests
     ]
-    return Check(ordered, found, changes, unrecorded, agreed, finished)
+    return Check(ordered, found, changes, unrecorded, list(first), first_tries, finished)
 
 
 def _what_to_do(
