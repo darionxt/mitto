@@ -51,12 +51,11 @@ FontFaceSetLoadEvent* FontFaceSetLoadEvent::Create(
 FontFaceSetLoadEvent* FontFaceSetLoadEvent::CreateForFontFaces(
     const std::u16string& type,
     const HeapVector<FontFace>& font_faces) {
-  bindings::FontFaceSetLoadEventInit init;
-  // `font_faces` holds them until the event does.
+  FontFaceSetLoadEvent* const event =
+      Create(type, bindings::FontFaceSetLoadEventInit());
   for (size_t i = 0; i < font_faces.size(); ++i) {
-    init.fontfaces.push_back(font_faces[i]);
+    event->font_faces_.push_back(font_faces[i]);
   }
-  FontFaceSetLoadEvent* const event = Create(type, init);
   event->SetTrusted(true);
   return event;
 }

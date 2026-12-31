@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <limits>
 #include <optional>
 #include <string>
@@ -352,6 +353,10 @@ bool FromV8EnumerationForSetter(v8::Isolate* isolate,
 // `capacity` items, which SequenceCapacity() gives. Throws a TypeError if
 // `value` is not an object or has no @@iterator, and returns false if
 // anything threw.
+//
+// It opens no HandleScope, so an item's handle lives as long as the caller's
+// scope. The bindings' lists of C++ objects rely on it, since only the handles
+// hold the objects of the items (declared_type() in cpp_types.py).
 bool IterateSequence(v8::Isolate* isolate,
                      v8::Local<v8::Value> value,
                      ExceptionState& exception_state,
@@ -387,7 +392,8 @@ using RecordValueGetter = base::FunctionRef<bool(v8::Local<v8::Value>*)>;
 // each own enumerable property, in the order of [[OwnPropertyKeys]], and what
 // gets its value, once `each` has converted the key, until `each` returns
 // false. Throws a TypeError naming `type_name` if `value` is not an object, and
-// returns false if anything threw.
+// returns false if anything threw. As IterateSequence(), it opens no
+// HandleScope.
 bool IterateRecord(
     v8::Isolate* isolate,
     v8::Local<v8::Value> value,
@@ -439,13 +445,15 @@ v8::Local<v8::Value> ToV8(v8::Isolate* isolate, ScriptWrappable* object);
 v8::Local<v8::Value> ToV8Array(v8::Isolate* isolate,
                                const std::vector<v8::Local<v8::Value>>& values);
 
-// An array of the objects' wrappers.
-template <typename T>
-v8::Local<v8::Value> ToV8Array(v8::Isolate* isolate,
-                               const std::vector<T*>& objects) {
+// An array of the objects' wrappers. A list of Members, such as a
+// HeapValueVector, holds the objects while the wrappers are made. For one of
+// pointers, such as a std::vector, something else has to.
+template <typename List>
+  requires std::convertible_to<typename List::value_type, ScriptWrappable*>
+v8::Local<v8::Value> ToV8Array(v8::Isolate* isolate, const List& objects) {
   std::vector<v8::Local<v8::Value>> wrappers;
   wrappers.reserve(objects.size());
-  for (T* const object : objects) {
+  for (ScriptWrappable* const object : objects) {
     wrappers.push_back(ToV8(isolate, object));
   }
   return ToV8Array(isolate, wrappers);

@@ -38,8 +38,10 @@ from bindings_generator.cpp_types import (
     TRUSTED_STRING_TYPES,
     Site,
     TypeMapper,
+    declared_type,
     flat_members,
     header_of,
+    is_object_list,
     union_converter,
     union_name,
 )
@@ -492,6 +494,12 @@ def _quote(text: str) -> str:
     return '"' + text + '"'
 
 
+def _result_type(return_type: str) -> str:
+    """The type of the variable that holds what a class returned. A list of objects is of the type that the class gives,
+    such as a HeapValueVector, which holds the objects while their wrappers are made, as no std::vector does."""
+    return "const auto" if is_object_list(return_type) else return_type
+
+
 def _indent(lines: list[str], prefix: str = "  ") -> list[str]:
     return [prefix + line if line else "" for line in lines]
 
@@ -645,7 +653,7 @@ class _InterfaceWriter:
                 site = Site(fail="return;", argument_index_expression="i")
                 converted = self.types.from_v8(argument.idl_type, "info[i]", "item", site, argument_where)
                 lines += [
-                    f"std::vector<{cpp_type}> {target};",
+                    f"{declared_type(f'std::vector<{cpp_type}>')} {target};",
                     f"for (int i = {index}; i < info.Length(); ++i) {{",
                     *_indent(converted),
                     f"  {target}.push_back(std::move(item));",
@@ -669,7 +677,7 @@ class _InterfaceWriter:
             converted = self.types.from_v8(argument.idl_type, value, f"{target}_value", site, argument_where)
             if argument.default is not None:
                 default = self.types.default_value(argument.idl_type, argument.default, argument_where)
-                lines.append(f"{cpp_type} {target} = {default};")
+                lines.append(f"{declared_type(cpp_type)} {target} = {default};")
             else:
                 lines.append(f"std::optional<{cpp_type}> {target};")
             # An optional any argument without a default that a later argument follows is left out only where it and
@@ -1139,7 +1147,7 @@ class _InterfaceWriter:
                     [
                         *receiver,
                         *before_call,
-                        f"{return_type} result = {call};",
+                        f"{_result_type(return_type)} result = {call};",
                         *before_wrap,
                         f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, 'result')});",
                     ],
@@ -1153,7 +1161,7 @@ class _InterfaceWriter:
                 *receiver,
                 *before_call,
                 self._exception_state(),
-                f"{return_type} result = impl->{cpp_name}(exception_state);",
+                f"{_result_type(return_type)} result = impl->{cpp_name}(exception_state);",
                 "if (exception_state.HadException()) {",
                 "  return;",
                 "}",
@@ -1472,7 +1480,7 @@ class _InterfaceWriter:
         else:
             before_call, before_wrap = self._node_wrap_in_own_context(operation, operation.return_type, where)
             body += before_call
-            body.append(f"{return_type} result = {call};")
+            body.append(f"{_result_type(return_type)} result = {call};")
             if raises:
                 body += ["if (exception_state.HadException()) {", "  return;", "}"]
             body += before_wrap
@@ -2872,6 +2880,7 @@ class _InterfaceWriter:
         ]
         source += [f'#include "{path}"' for path in sorted(includes - {f"mitto/bindings/{base}.h"})]
         source += [
+            '#include "v8/include/cppgc/macros.h"',
             '#include "v8/include/v8-array-buffer.h"',
             '#include "v8/include/v8-container.h"',
             '#include "v8/include/v8-context.h"',
@@ -3095,7 +3104,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
             # bind_gen's union.py takes an array by its indices, as IterateSequence() does, before any @@iterator.
             source += [
                 "    if (value->IsArray()) {",
-                f"      std::vector<{element_type}> items;",
+                f"      {declared_type(f'std::vector<{element_type}>')} items;",
                 f"      if (!IterateSequence(isolate, value, exception_state, {capacity},",
                 "                           [&](v8::Local<v8::Value> item) {",
                 *convert_items,
@@ -3112,7 +3121,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
                 "      return false;",
                 "    }",
                 "    if (!method.IsEmpty()) {",
-                f"      std::vector<{element_type}> items;",
+                f"      {declared_type(f'std::vector<{element_type}>')} items;",
                 "      if (!IterateSequenceWithMethod(isolate, value.As<v8::Object>(), method,",
                 "                                     [&](v8::Local<v8::Value> item) {",
                 *convert_items,
@@ -3182,6 +3191,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
 
 def _write_dictionaries(definitions: Definitions, types: TypeMapper) -> tuple[str, str]:
     """dictionaries.h and .cc: a struct for each dictionary the bindings use, and a converter for it and each union."""
+    with_objects = _dictionaries_with_objects(definitions, types)
     # Converting a dictionary may use more dictionaries, and a struct needs its parent's first.
     ordered: list[str] = []
     pending = list(types.used_dictionaries)
@@ -3198,7 +3208,7 @@ def _write_dictionaries(definitions: Definitions, types: TypeMapper) -> tuple[st
             continue
         chain = _dictionary_chain(name, definitions.dictionaries)
         has_required = any(member.is_required for level in chain for member in level.own_members)
-        bodies[name] = _write_dictionary(definitions.dictionaries[name], types, has_required)
+        bodies[name] = _write_dictionary(definitions.dictionaries[name], types, has_required, name in with_objects)
         ordered.append(name)
         pending += [n for n in types.used_dictionaries if n not in bodies and n not in pending]
 
@@ -3229,6 +3239,7 @@ def _write_dictionaries(definitions: Definitions, types: TypeMapper) -> tuple[st
         "#include <variant>",
         "#include <vector>",
         "",
+        '#include "v8/include/cppgc/macros.h"',
         '#include "v8/include/v8-function.h"',
         '#include "v8/include/v8-local-handle.h"',
         '#include "v8/include/v8-forward.h"',
@@ -3278,6 +3289,36 @@ def _write_dictionaries(definitions: Definitions, types: TypeMapper) -> tuple[st
     return "\n".join(header), "\n".join(source)
 
 
+def _dictionaries_with_objects(definitions: Definitions, types: TypeMapper) -> frozenset[str]:
+    """The dictionaries that point to an object of the C++ heap, themselves or through what they inherit or hold."""
+    found: set[str] = set()
+
+    def points_to_objects(idl_type: IdlType) -> bool:
+        reduced = types.reduce(idl_type)
+        return (
+            reduced.kind is TypeKind.INTERFACE
+            or (reduced.kind is TypeKind.DICTIONARY and reduced.name in found)
+            or any(points_to_objects(member) for member in reduced.members)
+        )
+
+    while True:
+        more = {
+            name
+            for name, dictionary in definitions.dictionaries.items()
+            if name not in found
+            and (
+                dictionary.parent in found
+                or any(
+                    types.can_hold_a_value(member.idl_type) and points_to_objects(member.idl_type)
+                    for member in dictionary.own_members
+                )
+            )
+        }
+        if not more:
+            return frozenset(found)
+        found |= more
+
+
 def _held_types(idl_type: IdlType, types: TypeMapper) -> list[str]:
     """The dictionaries and unions whose complete types a value of the type needs."""
     reduced = types.reduce(idl_type)
@@ -3322,10 +3363,11 @@ def _declaration_order(dictionaries: list[str], definitions: Definitions, types:
 
 
 def _write_dictionary(
-    dictionary: Dictionary, types: TypeMapper, has_required: bool = False
+    dictionary: Dictionary, types: TypeMapper, has_required: bool = False, points_to_objects: bool = False
 ) -> tuple[list[str], list[str]]:
     """The struct of a dictionary and its conversion. One with a required member, its own or inherited, takes no
-    undefined or null, as bind_gen's conversion of it throws that the value is not of its type."""
+    undefined or null, as bind_gen's conversion of it throws that the value is not of its type. One that points to
+    objects of the C++ heap is for the stack alone."""
     where = f"dictionary {dictionary.name}"
     _check_written(where, dictionary.extended_attributes)
     parent = f" : {dictionary.parent}" if dictionary.parent else ""
@@ -3366,9 +3408,8 @@ def _write_dictionary(
                     f"  dictionary->{field} = {types.default_value(member.idl_type, member.default, member_where)};"
                 )
             else:
-                struct.append(
-                    f"  {cpp_type} {field} = {types.default_value(member.idl_type, member.default, member_where)};"
-                )
+                default = types.default_value(member.idl_type, member.default, member_where)
+                struct.append(f"  {declared_type(cpp_type)} {field} = {default};")
         member_fill = [
             "{",
             f'  scope.SetCurrentPropertyName("{member.name}");',
@@ -3395,6 +3436,9 @@ def _write_dictionary(
             member_fill = [f"if ({test}) {{", *_indent(member_fill), "}"]
             uses_features = True
         fill += _indent(member_fill)
+    if points_to_objects:
+        # The collector finds what a dictionary on the stack points to, but nothing traces one that an object keeps.
+        struct += ["", "  CPPGC_STACK_ALLOCATED();"]
     struct += ["};", ""]
     if uses_features:
         fill[2:2] = [
