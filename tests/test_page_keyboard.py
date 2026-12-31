@@ -117,8 +117,14 @@ def test_typing_is_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch, 
     ]
 
     def play(page: Any, steps: Sequence[Step]) -> None:
-        # The click that comes first in the Baseline needs a mouse, so a script gives the focus.
-        page.evaluate(f"document.getElementById('{element}').focus()", timeout=_TIMEOUT)
+        # The click that comes first in the Baseline needs a mouse, so a script gives the focus. Its selectionchange event
+        # comes in a later task, which the first key would overtake on a busy machine.
+        page.evaluate(
+            "new Promise((resolve) => {"
+            " document.addEventListener('selectionchange', () => resolve(), { once: true });"
+            f" document.getElementById('{element}').focus(); }})",
+            timeout=_TIMEOUT,
+        )
         keys = [step for step in steps if isinstance(step, Key)]
         replay(page, [dataclasses.replace(key, at=key.at - keys[0].at) for key in keys])
 

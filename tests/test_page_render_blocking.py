@@ -3,9 +3,11 @@ and AsyncSession._open_page(), which stay private until M10.
 
 Each case is a page that logs its first animation frame among timers that it sets just before what the frame waits
 for, and a local server that holds a response until the page sends a mark, fetch('/mark/NAME'). A frame that is due at
-once comes before a timer of 90 ms, which one that fonts held would come after. A frame that fonts hold logs whether
-they held it as long as they may, and comes before a timer of 1 s, which one that waited for a font that never comes
-would come after. A time is only checked from below or against a timer, since a busy runner makes a frame late as it
+once comes before the last of five timers of 10 ms, each set by the one before, which one that fonts held would come
+after. A stall of the main thread makes one of them late and not the rest, so the frame gets its turn between two of
+them, where it could come after a single timer that fell due in the stall. A frame that fonts hold logs whether they
+held it as long as they may, and comes before a timer of 1 s, which one that waited for a font that never comes would
+come after. A time is only checked from below or against a timer, since a busy runner makes a frame late as it
 makes a timer late. The timings in each case's comment are what Chrome for Testing 157.0.8103.79 gave in three runs,
 headless on macOS against the same pages and server. Each test goes through both APIs, and needs a native library with
 the Page program beside it.
@@ -43,10 +45,15 @@ _PRELUDE = (
     "window.fontState = 'loading';"
     "</script>"
 )
-# The timer of 1 s, from `start`, after which the case ends.
+# The timer of 1 s, after which the case ends.
 _LAST_TIMER = "setTimeout(() => { log('1 s'); window.ending = true; setTimeout(() => finish(logged), 50); }, 1000);"
-# The timers that a frame due at once is ordered against, and those of a frame that fonts hold.
-_TIMERS = f"window.start = performance.now(); setTimeout(() => log('90 ms'), 90); {_LAST_TIMER}"
+# The timers that a frame due at once is ordered against, the last timer after the others, and those of a frame that fonts
+# hold.
+_TIMERS = (
+    "window.start = performance.now();"
+    "(function next(left) { setTimeout(() => {"
+    f" if (left > 1) {{ next(left - 1); }} else {{ log('5 timers'); {_LAST_TIMER} }} }}, 10); }})(5);"
+)
 _HELD_TIMERS = f"window.start = performance.now(); {_LAST_TIMER}"
 # The timers, just before the parser inserts the body.
 _BEFORE_BODY = f"<script>{_TIMERS}</script>"
@@ -210,16 +217,16 @@ _CASES["font_in_body"] = Case(
 
 _CHROME: dict[str, list[str]] = {
     "font_after_script": ["script", "frame, font loading, held as fonts may hold it", "1 s"],
-    "font_capped": ["frame, font loading", "90 ms", "1 s"],
-    "font_failed_before_body": ["frame, font failed", "90 ms", "1 s"],
-    "font_in_body": ["frame, font loading", "90 ms", "1 s"],
+    "font_capped": ["frame, font loading", "5 timers", "1 s"],
+    "font_failed_before_body": ["frame, font failed", "5 timers", "1 s"],
+    "font_in_body": ["frame, font loading", "5 timers", "1 s"],
     "font_late": ["frame, font loading, held as fonts may hold it", "1 s"],
-    "font_loaded_after_body": ["script", "frame, font loaded", "90 ms", "1 s"],
-    "font_loaded_before_body": ["frame, font loaded", "90 ms", "1 s"],
+    "font_loaded_after_body": ["script", "frame, font loaded", "5 timers", "1 s"],
+    "font_loaded_before_body": ["frame, font loaded", "5 timers", "1 s"],
     "font_media_changed": ["frame, font loading, held as fonts may hold it", "1 s"],
-    "font_media_unmatched": ["frame, font loading", "90 ms", "1 s"],
+    "font_media_unmatched": ["frame, font loading", "5 timers", "1 s"],
     "font_frameset": ["frame, font loading, held as fonts may hold it", "1 s"],
-    "font_refused": ["frame, font failed", "90 ms", "1 s"],
+    "font_refused": ["frame, font failed", "5 timers", "1 s"],
 }
 
 

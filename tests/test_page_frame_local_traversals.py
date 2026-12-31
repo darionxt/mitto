@@ -29,10 +29,19 @@ _TIMEOUT_SECONDS = 60
 _PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
-# The helpers of each script: a wait, the messages that the frames post, whether the parent reaches a frame's
-# document, and what an image in a document does.
+# The helpers of each script: a wait, for what a test shows to go nowhere, one for what is to come, up to 5 s, one for
+# the event that something ends in, the messages that the frames post, whether the parent reaches a frame's document, and
+# what an image in a document does.
 _HELPERS = """
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = async (check) => {
+    for (let waited = 0; !check() && waited < 5000; waited += 10) await wait(10);
+  };
+  // A navigation that starts before the load event ends replaces the entry, so each goes on a task after it.
+  const once = (target, type, start) => new Promise((resolve) => {
+    target.addEventListener(type, () => setTimeout(resolve, 0), {once: true});
+    start();
+  });
   let messages = [];
   onmessage = (event) => messages.push(String(event.data));
   const access = (frame) => {
@@ -53,8 +62,7 @@ _HELPERS = """
     const frame = document.createElement('iframe');
     if (sandbox !== null) frame.sandbox = sandbox;
     frame.src = url;
-    document.body.appendChild(frame);
-    await wait(400);
+    await once(frame, 'load', () => document.body.appendChild(frame));
     return frame;
   };
   const type = (frame) => frame.contentWindow.performance.getEntriesByType('navigation')[0].type;
@@ -141,13 +149,10 @@ def test_a_frame_s_about_blank_comes_back_with_its_initiator_s_origin_and_polici
     # navigation is a traversal's.
     script = """
       const frame = await frameAt('/next', null);
-      frame.contentWindow.location = 'about:blank';
-      await wait(400);
+      await once(frame, 'load', () => { frame.contentWindow.location = 'about:blank'; });
       const first = [access(frame), await image(frame.contentDocument)];
-      frame.contentWindow.location = '/next';
-      await wait(400);
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => { frame.contentWindow.location = '/next'; });
+      await once(frame, 'load', () => history.back());
       return [...first, access(frame), await image(frame.contentDocument), type(frame), history.length];
     """
     assert _evaluate(origin, script, "csp") == [
@@ -168,12 +173,11 @@ def test_a_frame_s_about_blank_comes_back_with_the_origin_of_a_document_of_anoth
     # to it once the parent has sent the frame to a document of its own origin.
     script = """
       const frame = await frameAt('http://localhost:PORT/self-blank', null);
+      // Its second load, which the parent cannot tell from the first.
       await wait(400);
       const first = access(frame);
-      frame.src = '/next';
-      await wait(400);
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => { frame.src = '/next'; });
+      await once(frame, 'load', () => history.back());
       return [first, access(frame), messages];
     """.replace("PORT", origin.rsplit(":", 1)[1])
     assert _evaluate(origin, script) == [
@@ -202,15 +206,12 @@ def test_a_frame_s_about_blank_comes_back_in_the_sandbox_that_the_frame_has_now(
     # back to takes the sandbox as it is then, the stored one not at all.
     script = f"""
       const frame = await frameAt('/next', {before});
-      frame.src = 'about:blank';
-      await wait(400);
+      await once(frame, 'load', () => {{ frame.src = 'about:blank'; }});
       const first = access(frame);
-      frame.src = '/next';
-      await wait(400);
+      await once(frame, 'load', () => {{ frame.src = '/next'; }});
       const after = {after};
       if (after === null) frame.removeAttribute('sandbox'); else frame.sandbox = after;
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => history.back());
       return [first, access(frame)];
     """
     assert _evaluate(origin, script) == expected
@@ -395,15 +396,16 @@ def test_a_frame_s_data_url_loads_again_with_an_opaque_origin_and_its_initiator_
     # The data: URL's document, of an opaque origin, takes the parent's img-src 'none' each time that it loads.
     script = """
       const frame = await frameAt('/next', null);
-      frame.src = 'data:text/html,<body><script>' +
+      const url = 'data:text/html,<body><script>' +
           'const i = new Image(); i.onload = () => parent.postMessage("data " + origin + " img loaded", "*");' +
           'i.onerror = () => parent.postMessage("data " + origin + " img blocked", "*");' +
           `i.src = "${location.origin}/img.png";</scr` + 'ipt>';
-      await wait(400);
-      frame.src = '/next';
-      await wait(400);
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => { frame.src = url; });
+      await until(() => messages.length === 2);
+      await once(frame, 'load', () => { frame.src = '/next'; });
+      await until(() => messages.length === 3);
+      await once(frame, 'load', () => history.back());
+      await until(() => messages.length === 4);
       return [...messages, access(frame)];
     """
     assert _evaluate(origin, script, "csp") == [
@@ -432,14 +434,13 @@ def test_a_frame_s_blob_url_loads_again_from_the_blob_that_it_names_now(
       const url = URL.createObjectURL(new Blob(
           ['<script>parent.postMessage("blob loaded", "*")</scr' + 'ipt>'], {{type: 'text/html'}}));
       const frame = await frameAt('/next', null);
-      frame.src = url;
-      await wait(400);
-      frame.src = '/next';
-      await wait(400);
+      await once(frame, 'load', () => {{ frame.src = url; }});
+      await once(frame, 'load', () => {{ frame.src = '/next'; }});
+      await until(() => messages.length === 3);
       if ({"true" if revoke else "false"}) URL.revokeObjectURL(url);
       messages = [];
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => history.back());
+      await until(() => messages.length === {0 if revoke else 1});
       return [messages, access(frame).replace(/[0-9a-f-]{{36}}$/, ''), history.length];
     """
     assert _evaluate(origin, script) == expected
@@ -460,17 +461,17 @@ def test_a_frame_s_srcdoc_comes_back_with_its_parent_s_policies_now_and_the_base
       frame.srcdoc = '<body><script>parent.postMessage("srcdoc " + document.baseURI, "*");' +
           'const i = new Image(); i.onload = () => parent.postMessage("img loaded", "*");' +
           'i.onerror = () => parent.postMessage("img blocked", "*"); i.src = "/img.png";</scr' + 'ipt>';
-      document.body.appendChild(frame);
-      await wait(400);
-      frame.contentWindow.location = location.origin + '/next';
-      await wait(400);
+      await once(frame, 'load', () => document.body.appendChild(frame));
+      await until(() => messages.length === 2);
+      await once(frame, 'load', () => { frame.contentWindow.location = location.origin + '/next'; });
+      await until(() => messages.length === 3);
       base.remove();
       const meta = document.createElement('meta');
       meta.httpEquiv = 'Content-Security-Policy';
       meta.content = "img-src 'none'";
       document.head.appendChild(meta);
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => history.back());
+      await until(() => messages.length === 5);
       return [...messages, type(frame)];
     """.replace("PORT", origin.rsplit(":", 1)[1])
     assert _evaluate(origin, script) == [
@@ -493,14 +494,14 @@ def test_a_frame_s_srcdoc_comes_back_with_the_base_url_that_its_own_base_element
       frame.srcdoc = '<base href="sub/"><script>' +
           'parent.postMessage("srcdoc " + location.href + " " + document.baseURI, "*");' +
           'onhashchange = () => parent.postMessage("at " + location.href + " " + document.baseURI, "*");</scr' + 'ipt>';
-      document.body.appendChild(frame);
-      await wait(400);
+      await once(frame, 'load', () => document.body.appendChild(frame));
+      await until(() => messages.length === 1);
       frame.contentWindow.location.hash = 'x';
-      await wait(400);
-      frame.contentWindow.location = location.origin + '/next';
-      await wait(400);
-      history.back();
-      await wait(800);
+      await until(() => messages.length === 2);
+      await once(frame, 'load', () => { frame.contentWindow.location = location.origin + '/next'; });
+      await until(() => messages.length === 3);
+      await once(frame, 'load', () => history.back());
+      await until(() => messages.length === 4);
       const back = frame.contentDocument;
       return [...messages, 'back at ' + back.URL + ' ' + back.baseURI, type(frame)];
     """
@@ -530,13 +531,14 @@ def test_a_frame_s_blob_url_comes_back_out_of_its_sandbox_and_on_to_the_query_th
           'onpopstate = () => parent.postMessage("pop " + location.href + " " + origin, "*");' +
           'parent.postMessage("loaded " + location.href + " " + origin, "*");</scr' + 'ipt>'], {type: 'text/html'}));
       const frame = await frameAt(url, 'allow-scripts');
+      await until(() => messages.length === 1);
       frame.contentWindow.postMessage('push', '*');
-      await wait(300);
+      await until(() => messages.length === 2);
       frame.removeAttribute('sandbox');
-      frame.contentWindow.location = location.origin + '/next';
-      await wait(400);
-      history.go(-2);
-      await wait(600);
+      await once(frame, 'load', () => { frame.contentWindow.location = location.origin + '/next'; });
+      await until(() => messages.length === 3);
+      await once(frame, 'load', () => history.go(-2));
+      await until(() => messages.length === 4);
       history.forward();
       await wait(600);
       const at = frame.contentDocument ? frame.contentDocument.URL : 'another origin';
@@ -563,25 +565,18 @@ def test_a_frame_s_older_about_blank_entry_goes_on_within_its_document_to_the_ur
     # that document, as the entries of one document are, and the Page goes on.
     script = """
       const frame = await frameAt('/next', null);
-      frame.src = 'about:blank';
-      await wait(400);
-      frame.contentWindow.location.hash = 'f';
-      await wait(200);
-      frame.contentWindow.location = location.origin + '/next';
-      await wait(400);
-      history.go(-2);
-      await wait(800);
+      await once(frame, 'load', () => { frame.src = 'about:blank'; });
+      await once(frame.contentWindow, 'hashchange', () => { frame.contentWindow.location.hash = 'f'; });
+      await once(frame, 'load', () => { frame.contentWindow.location = location.origin + '/next'; });
+      await once(frame, 'load', () => history.go(-2));
       frame.contentDocument.open();
       frame.contentDocument.close();
       frame.contentWindow.history.replaceState(null, '', frame.contentWindow.location.href + '#r');
-      history.go(2);
-      await wait(800);
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => history.go(2));
+      await once(frame, 'load', () => history.back());
       const older = frame.contentDocument.URL;
       frame.contentWindow.kept = true;
-      history.back();
-      await wait(800);
+      await once(frame.contentWindow, 'popstate', () => history.back());
       return [older, frame.contentDocument.URL, frame.contentWindow.kept === true, history.length];
     """
     assert _evaluate(origin, script) == ["about:blank#f", "ORIGIN/page#r", True, 4]
@@ -599,16 +594,13 @@ def test_a_frame_s_about_blank_made_again_in_a_sandbox_leaves_its_entry_of_the_p
     # goes nowhere, as the about:blank made again could not be at that URL, a Known Gap.
     script = """
       const frame = await frameAt('/next', null);
-      frame.src = 'about:blank';
-      await wait(400);
+      await once(frame, 'load', () => { frame.src = 'about:blank'; });
       frame.contentDocument.open();
       frame.contentDocument.close();
       frame.contentWindow.history.pushState(null, '', '/pushed');
-      frame.contentWindow.location = location.origin + '/next';
-      await wait(400);
+      await once(frame, 'load', () => { frame.contentWindow.location = location.origin + '/next'; });
       frame.sandbox = 'allow-scripts';
-      history.go(-2);
-      await wait(800);
+      await once(frame, 'load', () => history.go(-2));
       const back = access(frame);
       messages = [];
       history.forward();
@@ -625,20 +617,12 @@ def test_a_frame_s_srcdoc_made_again_by_a_traversal_has_history_bases_of_its_own
     # makes again, a new document whose history bases are its own, not those of the document that it replaces, so an
     # eighth blob: URL's document opens it too, and the Page goes on, as in Chrome.
     script = """
-      const until = async (check) => {
-        for (let waited = 0; !check() && waited < 5000; waited += 50) await wait(50);
-      };
       const told = (text) => until(() => messages.includes(text));
-      // A navigation that starts before the load event ends replaces the entry, so each goes on a task after it.
-      const loaded = (start) => new Promise((resolve) => {
-        i.onload = () => setTimeout(resolve, 0);
-        start();
-      });
       const i = document.createElement('iframe');
       i.id = 'target';
       i.srcdoc = '<p>a';
-      await loaded(() => document.body.append(i));
-      await loaded(() => { i.contentWindow.location = location.origin + '/next'; });
+      await once(i, 'load', () => document.body.append(i));
+      await once(i, 'load', () => { i.contentWindow.location = location.origin + '/next'; });
       const opener = (n) => URL.createObjectURL(new Blob(['<script>'
           + 'const d = parent.document.getElementById("target").contentDocument; d.open(); d.close();'
           + 'parent.postMessage("opened ' + n + '", "*");</scr' + 'ipt>'], {type: 'text/html'}));
@@ -671,8 +655,7 @@ _OPEN_FROM_A_BLOB_URL = """
   o.src = URL.createObjectURL(new Blob(['<script>onmessage = () => {'
       + ' const d = parent.document.getElementById("target").contentDocument; d.open(); d.close(); };</scr' + 'ipt>'],
       {type: 'text/html'}));
-  document.body.append(o);
-  await wait(400);
+  await once(o, 'load', () => document.body.append(o));
   opener = o.contentWindow.location.href;
   o.contentWindow.postMessage('open', '*');
 """
@@ -708,28 +691,22 @@ def test_a_frame_s_document_reloaded_at_its_own_entry_goes_on_within_itself_to_t
       const i = document.createElement('iframe');
       i.id = 'target';
       i.src = 'data:text/html,start';
-      document.body.append(i);
-      await wait(300);
-      {load}
-      await wait(500);
+      await once(i, 'load', () => document.body.append(i));
+      await once(i, 'load', () => {{ {load} }});
       {opens}
-      await wait(300);
+      await until(() => i.contentDocument.URL === opener);
       const state = () => {{
         let url = i.contentDocument.URL;
         if (blob) url = url.replace(blob, 'BLOB');
         return url.replace(opener.split('#')[0], 'OPENER');
       }};
-      i.contentWindow.location.hash = 'x';
-      await wait(200);
-      history.back();
-      await wait(500);
+      await once(i.contentWindow, 'hashchange', () => {{ i.contentWindow.location.hash = 'x'; }});
+      await once(i.contentWindow, 'popstate', () => history.back());
       const back = state();
-      i.contentWindow.location.reload();
-      await wait(800);
+      await once(i, 'load', () => i.contentWindow.location.reload());
       const reloaded = state();
       i.contentWindow.kept = true;
-      history.forward();
-      await wait(600);
+      await once(i.contentWindow, 'popstate', () => history.forward());
       return [back, reloaded, state(), i.contentWindow.kept === true, history.length];
     """
     assert _evaluate(origin, script) == [own, own, "OPENER#x", True, 3]
@@ -748,16 +725,16 @@ def test_a_frame_s_data_url_reloaded_at_its_own_entry_goes_on_to_the_query_that_
       </scr` + 'ipt>');
       const i = document.createElement('iframe');
       i.src = url;
-      document.body.append(i);
-      await wait(500);
+      await once(i, 'load', () => document.body.append(i));
+      await until(() => messages.length === 1);
       i.contentWindow.postMessage('push', '*');
-      await wait(200);
+      await until(() => history.length === 2);
       history.back();
-      await wait(500);
-      i.contentWindow.postMessage('reload', '*');
-      await wait(800);
-      history.forward();
-      await wait(600);
+      await until(() => messages.length === 2);
+      await once(i, 'load', () => i.contentWindow.postMessage('reload', '*'));
+      await until(() => messages.length === 3);
+      await once(i, 'load', () => history.forward());
+      await until(() => messages.length === 4);
       return [...messages, history.length].map((value) => String(value).replace(url, 'DATA'));
     """
     assert _evaluate(origin, script) == ["load DATA", "pop DATA", "load DATA", "load DATA?q", "2"]
@@ -765,7 +742,10 @@ def test_a_frame_s_data_url_reloaded_at_its_own_entry_goes_on_to_the_query_that_
 
 # What a frame's about:blank and data: URL's document say of an image of the page's origin, from the parent.
 _IMAGE_OF_ABOUT_BLANK = "image(frame.contentDocument)"
-_IMAGE_OF_DATA_URL = "(messages = [], frame.contentWindow.postMessage('image', '*'), wait(300).then(() => messages[0]))"
+_IMAGE_OF_DATA_URL = (
+    "(messages = [], frame.contentWindow.postMessage('image', '*'),"
+    " until(() => messages.length).then(() => messages[0]))"
+)
 _DATA_URL_THAT_TELLS_OF_AN_IMAGE = (
     "'data:text/html,<script>onmessage = () => { const i = new Image();'"
     ' + \'i.onload = () => parent.postMessage("img loaded", "*");\''
@@ -790,17 +770,14 @@ def test_a_frame_s_local_document_comes_back_with_the_policies_that_it_took_then
     # img-src 'none'.
     script = f"""
       const frame = await frameAt('/next', null);
-      frame.src = {url};
-      await wait(400);
+      await once(frame, 'load', () => {{ frame.src = {url}; }});
       const first = await {tells};
       const meta = document.createElement('meta');
       meta.httpEquiv = 'Content-Security-Policy';
       meta.content = "img-src 'none'";
       document.head.appendChild(meta);
-      frame.src = '/next';
-      await wait(400);
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => {{ frame.src = '/next'; }});
+      await once(frame, 'load', () => history.back());
       return [first, await {tells}, await image(document)];
     """
     assert _evaluate(origin, script) == ["img loaded", "img loaded", "img blocked"]
@@ -823,15 +800,12 @@ def test_a_frame_s_about_blank_comes_back_with_the_policy_that_its_csp_attribute
       const frame = await frameAt('/next', null);
       const set = (value) => value === null ? frame.removeAttribute('csp') : frame.setAttribute('csp', value);
       set({json.dumps(before)});
-      frame.src = 'about:blank';
-      await wait(400);
+      await once(frame, 'load', () => {{ frame.src = 'about:blank'; }});
       const first = await image(frame.contentDocument);
       frame.removeAttribute('csp');
-      frame.src = '/next';
-      await wait(400);
+      await once(frame, 'load', () => {{ frame.src = '/next'; }});
       set({json.dumps(after)});
-      history.back();
-      await wait(800);
+      await once(frame, 'load', () => history.back());
       return [first, await image(frame.contentDocument), frame.contentDocument.URL];
     """
     assert _evaluate(origin, script) == [
@@ -924,6 +898,10 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
     run = f"""
       async function run() {{
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        // The limit counts the waits, not the time, so that a stall of the main thread takes one of them alone.
+        const until = async (check, limit = 5000) => {{
+          for (let waited = 0; !check() && waited < limit; waited += 10) await wait(10);
+        }};
         const i = document.createElement('iframe');
         document.body.append(i);
         // What the frame's document is: its URL, or the one that a data: URL's document told last.
@@ -937,33 +915,49 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
           const d = i.contentDocument;
           return d ? d.URL.replace(location.href.split('#')[0], 'PARENT') : reported;
         }};
+        // The frame's next load, and what its document is then, which a data: URL's document has told.
+        let loads = 0;
+        i.addEventListener('load', () => ++loads);
+        const load = async (start) => {{
+          const before = loads;
+          reported = null;
+          start();
+          await until(() => loads > before && state() !== null);
+        }};
         const data = (text) =>
             'data:text/html,' + encodeURIComponent(
                 '<script>parent.postMessage(location.href, "*")</scr' + 'ipt>' + text);
-        i.src = data('start');
-        await wait(300);
-        {_LOCAL_DOCUMENTS[document]}
-        await wait(300);
+        await load(() => {{ i.src = data('start'); }});
+        await load(() => {{ {_LOCAL_DOCUMENTS[document]} }});
         const states = [state()];
         const length = history.length;
         {changes[change]}
-        await wait(300);
+        if ({json.dumps(change in ("fragment", "push-state", "opened"))}) {{
+          await until(() => history.length > length && state() !== states[0]);
+        }} else {{
+          await wait(300);
+        }}
         if (history.length > length) {{
           states.push(state());
         }} else {{
           states[0] = state();
         }}
         if ({json.dumps(leaves)}) {{
-          i.contentWindow.location.href = data('z');
-          await wait(300);
+          await load(() => {{ i.contentWindow.location.href = data('z'); }});
           states.push(state());
         }}
         let at = states.length - 1;
         const seen = [];
         for (const delta of states.length === 3 ? [-2, 1, -1, 2, -1, 1] : [-1, 1, -1, 1]) {{
+          const before = loads;
+          // What a data: URL's document told the last time that it was here does not count for the next.
+          if (i.contentDocument !== null) reported = null;
+          const leaving = {json.dumps(leaves)} && Math.max(at, at + delta) === states.length - 1;
           history.go(delta);
-          await wait(300);
           at += delta;
+          // With document.open(), some go nowhere.
+          const limit = {5000 if change in _CHANGES_WITHIN else 300};
+          await until(() => (!leaving || loads > before) && state() === states[at], limit);
           seen.push([at, state()]);
         }}
         return [states, seen];
