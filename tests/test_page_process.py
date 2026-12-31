@@ -1022,6 +1022,18 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="top-as-object-target",
         ),
         pytest.param(
+            "top-as-frame-element-target",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=15, target=1)})",
+            "the library refused a message from the Page: a frame's navigation whose target is not a frame's document",
+            id="top-as-frame-element-target",
+        ),
+        pytest.param(
+            "frame-element-navigation-without-a-target",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=15)})",
+            "the library refused a message from the Page: a target that only a navigation names, and a frame's always names",
+            id="frame-element-navigation-without-a-target",
+        ),
+        pytest.param(
             "embed-navigation-without-a-target",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=21)})",
             "the library refused a message from the Page: a target that only a navigation names, and a frame's always names",
@@ -1206,6 +1218,27 @@ def test_a_message_that_one_side_does_not_take_ends_the_page_with_an_error_that_
     assert _run(_fake_page_program(tmp_path, name, script), "page-first-call") == (
         f"failed, refused: {why}\nended, refused: {why}\nthe Page process is gone\n"
     )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")
+@pytest.mark.parametrize(
+    ("kind", "why"),
+    [
+        # What it is refused for is the message after the form's.
+        pytest.param(11, "message type 77 is unknown", id="an-iframe"),
+        pytest.param(15, "message type 77 is unknown", id="a-frame-element"),
+        pytest.param(20, "a navigation with a method, header lines or a body", id="an-object"),
+        pytest.param(21, "a navigation with a method, header lines or a body", id="an-embed"),
+    ],
+)
+def test_a_form_posts_into_the_frame_of_an_iframe_or_a_frame_element_alone(tmp_path: Path, kind: int, why: str) -> None:
+    url, lines = "http://127.0.0.1:1/f", "Content-Type: application/x-www-form-urlencoded\n"
+    post = _fetch_request(1, url, method="POST", lines=lines, kind=kind, target=2, body=b"a=1")
+    script = f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(8, {post})\nsend(77, b'')"
+
+    output = _run(_fake_page_program(tmp_path, "posts", script), "page-first-call")
+
+    assert output.startswith(f"failed, refused: the library refused a message from the Page: {why}\n")
 
 
 # The first window that document 1 opens, and the second.

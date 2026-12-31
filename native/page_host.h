@@ -1352,8 +1352,8 @@ class PageHost final : public PageChannel::Delegate {
     FetchParams fetch;
     std::string referrer;
     std::optional<NavigationPost> post;
-    // Its Request Kind, an iframe's, an object's or an embed's, which a
-    // traversal that repeats it goes as.
+    // Its Request Kind, one of a frame's navigation, which a traversal that
+    // repeats it goes as.
     PageRequestKind kind = PageRequestKind::kIframe;
     // The policy that CSP Embedded Enforcement requires its document to
     // enforce, as it started, which the response is held to and the document

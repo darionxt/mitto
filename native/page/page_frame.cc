@@ -2488,8 +2488,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // A frame's navigation names the frame's document that the new one takes
   // the place of, which the Session counts the frame tree from, of the
   // destination of its element, as NavigationRequest's
-  // GetDestinationFromFrameTreeNode() takes it. A frame element's goes as an
-  // iframe's until the Session has Baselines of destination frame.
+  // GetDestinationFromFrameTreeNode() takes it.
   if (parent_) {
     page_request.kind = PageRequestKind::kIframe;
     if (const HTMLFrameOwnerElement* const owner = Owner()) {
@@ -2500,8 +2499,10 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
         case FrameOwnerElementType::kEmbed:
           page_request.kind = PageRequestKind::kEmbed;
           break;
-        case FrameOwnerElementType::kIframe:
         case FrameOwnerElementType::kFrame:
+          page_request.kind = PageRequestKind::kFrame;
+          break;
+        case FrameOwnerElementType::kIframe:
           break;
       }
     }

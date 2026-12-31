@@ -877,6 +877,7 @@ def chromes_machine_hints(
     if kind in {
         mitto.RequestKind.NAVIGATION,
         mitto.RequestKind.IFRAME,
+        mitto.RequestKind.FRAME,
         mitto.RequestKind.OBJECT,
         mitto.RequestKind.EMBED,
     }:

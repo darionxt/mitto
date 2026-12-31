@@ -418,6 +418,7 @@ constexpr auto kRequestKindNames =
         {"worker", PageRequestKind::kWorker},
         {"beacon", PageRequestKind::kBeacon},
         {"iframe", PageRequestKind::kIframe},
+        {"frame", PageRequestKind::kFrame},
         {"favicon", PageRequestKind::kFavicon},
         {"module_json", PageRequestKind::kModuleJson},
         {"prefetch", PageRequestKind::kPrefetch},

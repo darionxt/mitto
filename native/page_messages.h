@@ -494,7 +494,9 @@ enum class PageRequestKind : uint8_t {
   kModuleJson = 13,
   // What a link with rel prefetch asks for.
   kPrefetch = 14,
-  // 15 is a frame element's navigation's, which comes with frames' own Kind.
+  // The navigation of the frame of a frameset's frame element, to the
+  // destination frame, which goes as an iframe's does otherwise.
+  kFrame = 15,
   // An XSLT style sheet: what an xml-stylesheet processing instruction, an
   // xsl:import or an xsl:include asks for, in mode same-origin.
   kXslt = 16,
@@ -526,8 +528,8 @@ enum class PageRequestKind : uint8_t {
   kPaintWorklet = 26,
 };
 
-// Whether `kind` is that of a frame's navigation, an iframe's, an object's or
-// an embed's, which names the frame's document.
+// Whether `kind` is that of a frame's navigation, an iframe's, a frame
+// element's, an object's or an embed's, which names the frame's document.
 bool IsFrameNavigationKind(PageRequestKind kind);
 
 // Whether a request of `kind` goes through Blink's ResourceFetcher with the

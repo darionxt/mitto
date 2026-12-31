@@ -252,8 +252,8 @@ std::string EncodeDocumentFrame(PageMessage type,
 }  // namespace
 
 bool IsFrameNavigationKind(PageRequestKind kind) {
-  return kind == PageRequestKind::kIframe || kind == PageRequestKind::kObject ||
-         kind == PageRequestKind::kEmbed;
+  return kind == PageRequestKind::kIframe || kind == PageRequestKind::kFrame ||
+         kind == PageRequestKind::kObject || kind == PageRequestKind::kEmbed;
 }
 
 bool TakesFrameCacheMode(PageRequestKind kind) {
@@ -279,6 +279,7 @@ bool TakesFrameCacheMode(PageRequestKind kind) {
     case PageRequestKind::kWorker:
     case PageRequestKind::kPaintWorklet:
     case PageRequestKind::kIframe:
+    case PageRequestKind::kFrame:
     case PageRequestKind::kFavicon:
     case PageRequestKind::kEventSource:
     case PageRequestKind::kObject:
@@ -291,8 +292,7 @@ namespace {
 
 bool IsRequestKind(uint8_t kind) {
   return (kind >= static_cast<uint8_t>(PageRequestKind::kScript) &&
-          kind <= static_cast<uint8_t>(PageRequestKind::kPrefetch)) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kXslt) ||
+          kind <= static_cast<uint8_t>(PageRequestKind::kXslt)) ||
          kind == static_cast<uint8_t>(PageRequestKind::kPing) ||
          kind == static_cast<uint8_t>(PageRequestKind::kEventSource) ||
          kind == static_cast<uint8_t>(PageRequestKind::kObject) ||
@@ -1024,15 +1024,17 @@ bool IsFormContentType(std::string_view type) {
 
 // Why a navigation's request that has a method, header lines or a body is not
 // a form's submission as Blink's FormSubmission makes it: a POST of the
-// top-level frame or of an iframe, of a body of bytes, whose only line is the
-// Content-Type of a form's, or a reload's of one with no line, which a
-// document that a javascript: URL or XSLT put in the POST's place sends, as
-// DocumentLoader::CreateWebNavigationParamsToCloneDocument() keeps the
-// method and body but not the Content-Type. The navigations of an object's
-// and an embed's frame take none.
+// top-level frame, of an iframe or of a frame element's frame, of a body of
+// bytes, whose only line is the Content-Type of a form's, or a reload's of one
+// with no line, which a document that a javascript: URL or XSLT put in the
+// POST's place sends, as
+// DocumentLoader::CreateWebNavigationParamsToCloneDocument() keeps the method
+// and body but not the Content-Type. The navigations of an object's and an
+// embed's frame take none.
 std::optional<std::string> CheckFormSubmission(const PageRequest& request) {
   if (request.kind != PageRequestKind::kNavigation &&
-      request.kind != PageRequestKind::kIframe) {
+      request.kind != PageRequestKind::kIframe &&
+      request.kind != PageRequestKind::kFrame) {
     return "a navigation with a method, header lines or a body";
   }
   const std::string_view headers = request.headers;
@@ -1107,6 +1109,7 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
   switch (request.kind) {
     case PageRequestKind::kNavigation:
     case PageRequestKind::kIframe:
+    case PageRequestKind::kFrame:
     case PageRequestKind::kObject:
     case PageRequestKind::kEmbed:
       if ((!is_default_mode && mode != PageRequestMode::kNavigate) ||

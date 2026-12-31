@@ -183,6 +183,15 @@ _KINDS = {
         body=_BodySource("iframe_form_urlencoded", _NAVIGATION_CONTENT_TYPES),
         own="frame_same_origin",
     ),
+    # So does that of a frameset's frame, which goes as an iframe's but for its destination.
+    "frame": _KindSource(
+        credentials_mode="include",
+        lines="frame_frameset_form",
+        hints="client_hints_navigation",
+        hints_in_navigation_order=True,
+        body=_BodySource("frame_frameset_form", _NAVIGATION_CONTENT_TYPES),
+        own="frame_frameset",
+    ),
     "favicon": _KindSource(credentials_mode="include", lines="favicon", hints="client_hints_image"),
     # What a module imports as JSON goes as a module does, with the Accept and Sec-Fetch-Dest of its destination.
     "module_json": _KindSource(credentials_mode="same-origin", lines="module_json", hints="client_hints_script"),
@@ -258,6 +267,7 @@ _RECORDED_CONTENT_TYPES = {
     "iframe_form_multipart": ("iframe", "multipart"),
     "iframe_form_text": ("iframe", "text"),
     "iframe_form_cross_site": ("iframe", "form"),
+    "frame_frameset_form": ("frame", "form"),
     "fetch_post_text_same_origin": ("fetch", "text"),
     "fetch_post_text_cross_site": ("fetch", "text"),
     "fetch_post_json_same_origin": ("fetch", "json"),
