@@ -194,8 +194,8 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void WarnIfValueIsInvalid(std::u16string_view value) const;
   // Blink's WarnIfValueIsInvalidAndElementIsVisible(), for a value that a
   // script sets and a value content attribute that changes: the warning only
-  // for an element with a computed style that is not visibility: hidden,
-  // which a Page has none of until style comes (roadmap, M9), so it adds none.
+  // for an element with a computed style that is not visibility: hidden. A
+  // Page adds none, a Known Gap.
   void WarnIfValueIsInvalidAndElementIsVisible(std::u16string_view value) const;
   // The value in the filename mode.
   virtual std::u16string ValueInFilenameValueMode() const;

@@ -27,8 +27,7 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The thumb of an <input type=range>. What dragging it does comes with input
-// (roadmap, M9).
+// The thumb of an <input type=range>. Dragging it does nothing, a Known Gap.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/slider_thumb_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/slider_thumb_element.cc

@@ -9,6 +9,7 @@ from typing import Any, cast
 
 __all__ = [
     "CRASH",
+    "NUMBER",
     "OK",
     "PASS",
     "TIMEOUT",
@@ -163,10 +164,13 @@ def result_from_record(test: str, record: Mapping[str, Any]) -> RunResult:
         raise ResultsError(f"{test}: not a record of the reporter: {error!r}") from error
 
 
+NUMBER = "<number>"
+"""What stands in a message for a number that differs from run to run."""
+
 _RANDOM_PARTS = (
     (re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"), "<uuid>"),
-    (re.compile(r"\d+\.\d{8,}"), "<number>"),
-    (re.compile(r"\b\d{13,}\b"), "<number>"),
+    (re.compile(r"\d+\.\d{8,}"), NUMBER),
+    (re.compile(r"\b\d{13,}\b"), NUMBER),
 )
 """What a test puts in a message that differs from run to run, and its placeholder: a token, such as one that a handler
 keys a stash with, a number with eight decimals or more, such as Math.random()'s or a time in milliseconds, and a whole

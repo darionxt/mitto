@@ -5,6 +5,7 @@ import io
 import signal
 import sys
 import tempfile
+import textwrap
 import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -208,6 +209,7 @@ def _run(args: argparse.Namespace) -> int:
         print(
             f"{len(outcome.agreed_again)} tests agreed with the list when run again: {', '.join(outcome.agreed_again)}"
         )
+        print(f"Their first tries gave:\n{textwrap.indent(str(outcome.first_tries), '  ')}")
     if outcome.changes:
         print(outcome.changes)
     if outcome.finished:

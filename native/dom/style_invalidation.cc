@@ -78,8 +78,8 @@ StyleEngine* EngineForChangeOf(const Element& element) {
 // own scripts are. Of the rest, few change often.
 bool IsForSelectorsAlone(const QualifiedName& name) {
   static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
-      {u"alt", u"class", u"id", u"requiredExtensions", u"role", u"style",
-       u"systemLanguage", u"title", u"viewBox"});
+      {u"alt", u"autocapitalize", u"class", u"id", u"requiredExtensions",
+       u"role", u"style", u"systemLanguage", u"title", u"viewBox"});
   return !name.namespace_uri && (kNames.contains(name.local_name) ||
                                  name.local_name.starts_with(u"aria-") ||
                                  name.local_name.starts_with(u"data-") ||

@@ -29,8 +29,8 @@
 // The HTML Standard's DataTransferItem, as Blink's: an entry of a
 // DataTransfer's store, a string of a type or a file. getAsString() hands the
 // string to its callback from a task on the user interaction task source.
-// webkitGetAsEntry() and getAsFileSystemHandle(), of a dropped file's file
-// system, come with input (roadmap, M9).
+// webkitGetAsEntry() and getAsFileSystemHandle() are of a dropped file's file
+// system, and no file is dropped on a Page.
 //
 // Upstream: third_party/blink/renderer/core/clipboard/data_transfer_item.h
 // Upstream: third_party/blink/renderer/core/clipboard/data_transfer_item.cc

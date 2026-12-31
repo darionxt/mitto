@@ -73,10 +73,9 @@ class HTMLLabelElement final : public HTMLElement {
   // Blink's DefaultEventHandler(): a click that its listeners left alone,
   // unless it was on the element it labels or on interactive content inside
   // the label, fires the user agent's click at that element, for the click
-  // (event_dispatcher.h), and is handled. Blink focuses the element first
-  // for a click of the mouse, and leaves the click alone where a person
-  // dragged across the label's text, which both come with the mouse (roadmap,
-  // M9).
+  // (event_dispatcher.h), and is handled. The element takes the focus first.
+  // A click that ends a drag across the label's text does neither, and a
+  // double click, which selects that text, leaves the focus where it is.
   void DefaultEventHandler(Event& event) override;
 
  private:

@@ -12,7 +12,10 @@
 
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/strings/strcat.h"
 #include "base/time/time.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/document.h"
@@ -27,11 +30,13 @@
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
+#include "v8/include/v8-exception.h"
 #include "v8/include/v8-external.h"
 #include "v8/include/v8-function-callback.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-value.h"
 
 namespace mitto {
 
@@ -97,6 +102,15 @@ class TransitioningDocument {
       : document_(markup),
         frame_(*document_),
         context_scope_(document_.Context()) {
+    // What the promises of a skipped transition are rejected with, but of the
+    // class of all errors.
+    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+        ->SetDOMExceptionHooks(
+            {.create = [](v8::Isolate* isolate, std::string_view name,
+                          std::string_view message) -> v8::Local<v8::Value> {
+              return v8::Exception::Error(bindings::ToV8StringFromUtf8(
+                  isolate, base::StrCat({name, ": ", message})));
+            }});
     (*document_).UpdateStyleAndLayout();
   }
   TransitioningDocument(const TransitioningDocument&) = delete;
@@ -133,7 +147,12 @@ class TransitioningDocument {
     while (Transitions().RunStepsInFrame()) {
     }
   }
-  void RunTasks() { loop_.RunTasks(); }
+  // Those that are due, and then the microtasks, as an event loop does after a
+  // task.
+  void RunTasks() {
+    loop_.RunTasks();
+    v8::Isolate::GetCurrent()->PerformMicrotaskCheckpoint();
+  }
 
  private:
   const ShownDocument document_;

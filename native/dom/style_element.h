@@ -35,12 +35,11 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // What an HTML and an SVG style element have in common, as Blink's
-// StyleElement has it. The Runtime has no style yet (roadmap, M9): an
-// element's sheet is what a page reads and changes, and what its @import rules
-// fetch, holding back scripts, rendering or the parser as the element's place
-// says, and the element hears once they have all ended. The
-// Content-Security-Policies of its execution context check its text first, and
-// one that they refuse makes no sheet.
+// StyleElement has it. An element's sheet is what a page reads and changes, and
+// what its @import rules fetch, holding back scripts, rendering or the parser
+// as the element's place says, and the element hears once they have all ended.
+// The Content-Security-Policies of its execution context check its text first,
+// and one that they refuse makes no sheet.
 //
 // Upstream: third_party/blink/renderer/core/css/style_element.h
 // Upstream: third_party/blink/renderer/core/css/style_element.cc

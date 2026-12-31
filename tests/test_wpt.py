@@ -349,6 +349,44 @@ def test_a_failure_compares_its_message_only_where_chrome_has_one() -> None:
     assert differences_of([chrome(Subtest("a", "FAIL"))], page) == []
 
 
+@pytest.mark.parametrize("now", ["<number>", "4", "4.5"])
+def test_any_number_that_misses_a_bound_matches_one_that_varies_in_chrome(now: str) -> None:
+    recorded = [chrome(Subtest("a", "FAIL", "assert_less_than: late expected a number less than 4 but got <number>"))]
+
+    def found(message: str) -> list[Difference]:
+        return differences_of(recorded, RunResult(TEST, "OK", None, (Subtest("a", "FAIL", message),)))
+
+    assert found(f"assert_less_than: late expected a number less than 4 but got {now}") == []
+    assert found(f"assert_less_than: late expected a number less than 5 but got {now}")
+    assert found("assert_less_than: late expected a number less than 4 but got undefined")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "assert_equals: expected <number> but got <number>",
+        "assert_equals: expected hsl(none none <number>%)",
+        'assert_equals: expected "" but got "type(<number>)"',
+        "assert_less_than: expected a number less than <number> but got <number>",
+    ],
+)
+def test_a_number_that_misses_no_bound_matches_no_other(message: str) -> None:
+    page = Subtest("a", "FAIL", message.replace("<number>", "1"))
+
+    assert differences_of([chrome(Subtest("a", "FAIL", message))], RunResult(TEST, "OK", None, (page,)))
+
+
+@pytest.mark.parametrize("status", ["PASS", "TIMEOUT"])
+def test_a_number_matches_nothing_where_chrome_does_not_fail(status: str) -> None:
+    failed = Subtest("a", "FAIL", "assert_less_than: expected a number less than 4 but got <number>")
+
+    [difference] = differences_of(
+        [chrome(Subtest("a", status, failed.message))], RunResult(TEST, "OK", None, (failed,))
+    )
+
+    assert difference.mitto == failed.outcome
+
+
 def test_the_message_of_a_timeout_or_notrun_does_not_count() -> None:
     page = RunResult(TEST, "OK", None, (Subtest("a", "TIMEOUT", "late"), Subtest("b", "NOTRUN", "x")))
 
@@ -1459,6 +1497,7 @@ def test_a_run_that_agrees_with_the_list_passes() -> None:
 
     assert outcome
     assert outcome.agreed_again == []
+    assert not outcome.first_tries
 
 
 def test_a_test_that_agrees_with_the_list_when_run_again_passes() -> None:
@@ -1469,6 +1508,7 @@ def test_a_test_that_agrees_with_the_list_when_run_again_passes() -> None:
 
     assert outcome
     assert outcome.agreed_again == [TEST]
+    assert outcome.first_tries.unlisted == [Difference(TEST, None, "OK", "TIMEOUT")]
     assert outcome.results == [RunResult(TEST, "OK", None, passing("a"))]
     assert runner.seconds == [(TEST, 10.0), (TEST, 15.0)]
 

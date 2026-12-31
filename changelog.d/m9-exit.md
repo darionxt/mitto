@@ -1,0 +1,1 @@
+- In a Page, whose API stays private, a drag across a label's text no longer clicks the element that it labels, and a double click there gives that element no focus, as in Chrome 157, and a change of `autocapitalize` no longer has every style of the document worked out again ([runtime.md](docs/runtime.md#forms)).

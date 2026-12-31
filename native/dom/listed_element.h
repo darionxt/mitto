@@ -40,7 +40,7 @@
 // form-associated custom element, whose formDisabledCallback hears of one
 // (DisabledStateMightBeChanged()). reportValidity()
 // of an invalid element that no listener canceled scrolls to it, focuses it
-// and shows Chrome's bubble in Blink, which a Page has none of (roadmap, M9).
+// and shows Chrome's bubble in Blink, which a Page has none of.
 // Form state restoration comes later.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/listed_element.cc
@@ -167,10 +167,9 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // Whether the anchor can have the focus, or else the element, or its
   // focusable area, can.
   bool ValidationAnchorOrHostIsFocusable() const;
-  // Blink's ShowValidationMessage(): the anchor gets the focus, or else the
-  // element or its focusable area. Chrome scrolls the anchor into view
-  // first, which a Page does not do yet (roadmap, M9), and shows its bubble
-  // after, which a Page has none of.
+  // Blink's ShowValidationMessage(): the anchor scrolls into view and gets the
+  // focus, or else the element or its focusable area does. Chrome shows its
+  // bubble after, which a Page has none of.
   void ShowValidationMessage();
 
   // Blink's IsValidElement(), for :valid and :invalid: no candidate, or
