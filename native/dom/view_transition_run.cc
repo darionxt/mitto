@@ -778,30 +778,50 @@ bool ViewTransitionRun::HasActiveAnimations() {
     animation.is_there = false;
   }
   std::optional<base::TimeTicks> end = base::TimeTicks();
-  // Whether the pseudo-element is there, and what is in it.
-  const auto add = [&](PseudoId pseudo_id, std::u16string_view name) {
+  const auto add_end = [&end](std::optional<base::TimeTicks> other) {
+    end = end && other ? std::optional(std::max(*end, *other)) : std::nullopt;
+  };
+  // What is in a pseudo-element: nothing where there is none.
+  enum class Contents { kNone, kShown, kSkipped };
+  // Of the one that is in `around`.
+  const auto add = [&](PseudoId pseudo_id, std::u16string_view name,
+                       Contents around) {
+    if (around == Contents::kNone) {
+      return Contents::kNone;
+    }
+    if (around == Contents::kSkipped) {
+      // UpdateTransitionPseudoElements() goes no further than a display lock.
+      // What is in there gets no style, but keeps the animations that it has.
+      for (auto& [key, animation] : animations_) {
+        if (std::get<0>(key) == pseudo_id && std::get<1>(key) == name) {
+          animation.is_there = true;
+          add_end(animation.end);
+        }
+      }
+      return Contents::kSkipped;
+    }
     const ComputedStyle* const style =
         engine->EnsurePseudoElementStyle(*scope, pseudo_id, name);
     if (!style || style->Display() == EDisplay::kNone) {
-      return false;
+      return Contents::kNone;
     }
-    const std::optional<base::TimeTicks> own_end =
-        UpdateAnimationsOf(*style, *scope, pseudo_id, name);
-    end =
-        end && own_end ? std::optional(std::max(*end, *own_end)) : std::nullopt;
-    return true;
+    add_end(UpdateAnimationsOf(*style, *scope, pseudo_id, name));
+    return style->ContentVisibility() == EContentVisibility::kHidden
+               ? Contents::kSkipped
+               : Contents::kShown;
   };
-  if (add(kPseudoIdViewTransition, /*name=*/{})) {
-    for (const NamedElement& named : named_elements_) {
-      if (add(kPseudoIdViewTransitionGroup, named.name) &&
-          add(kPseudoIdViewTransitionImagePair, named.name)) {
-        if (named.has_old_image) {
-          add(kPseudoIdViewTransitionOld, named.name);
-        }
-        if (named.has_new_image) {
-          add(kPseudoIdViewTransitionNew, named.name);
-        }
-      }
+  const Contents groups =
+      add(kPseudoIdViewTransition, /*name=*/{}, Contents::kShown);
+  for (const NamedElement& named : named_elements_) {
+    const Contents group =
+        add(kPseudoIdViewTransitionGroup, named.name, groups);
+    const Contents images =
+        add(kPseudoIdViewTransitionImagePair, named.name, group);
+    if (named.has_old_image) {
+      add(kPseudoIdViewTransitionOld, named.name, images);
+    }
+    if (named.has_new_image) {
+      add(kPseudoIdViewTransitionNew, named.name, images);
     }
   }
   absl::erase_if(animations_,
@@ -848,9 +868,11 @@ std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimationsOf(
                                       *name, name_index),
                          PseudoAnimation{.begin = now,
                                          .paused_since = std::nullopt,
+                                         .end = std::nullopt,
                                          .is_there = true})
             .first->second;
     animation.is_there = true;
+    animation.end.reset();
     if (data.IsPaused(i)) {
       if (!animation.paused_since) {
         animation.paused_since = now;
@@ -867,9 +889,11 @@ std::optional<base::TimeTicks> ViewTransitionRun::UpdateAnimationsOf(
     if (duration.is_inf() ||
         data.Timeline(i) != CssAnimationData::TimelineKind::kDocument) {
       end.reset();
-    } else if (end) {
-      end = std::max(*end,
-                     animation.begin + base::Seconds(duration.InSecondsF()));
+      continue;
+    }
+    animation.end = animation.begin + base::Seconds(duration.InSecondsF());
+    if (end) {
+      end = std::max(*end, *animation.end);
     }
   }
   return end;

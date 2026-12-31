@@ -27,6 +27,7 @@ _CHROME: dict[str, dict[str, Any]] = json.loads(
 )["scales"]
 _KNOWN_GAPS = {
     ("end", "animated_by_a_script"): "a pseudo-element of a transition has no animation of a script's here",
+    ("end_after_a_change", "a_css_transition"): "a pseudo-element of a transition has no CSS transitions here",
     ("members", "animations"): "a script finds no animations of the pseudo-elements of a transition here",
     ("members", "blending"): "the styles of the pseudo-elements of a transition are without their animations here",
     ("members", "hit_tests"): "the pseudo-elements of a transition have no boxes to hit here",

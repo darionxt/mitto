@@ -184,6 +184,8 @@ class ViewTransitionRun final
     // Later than it was by as long as the animation has been paused.
     base::TimeTicks begin;
     std::optional<base::TimeTicks> paused_since;
+    // Null for one that is paused or never ends.
+    std::optional<base::TimeTicks> end;
     // Whether the styles of this frame have it.
     bool is_there;
   };

@@ -302,6 +302,9 @@
     of_its_own: () => timed("@keyframes k { to { opacity: 0.5 } } ::view-transition { animation: k 0.6s }", 500),
     of_unknown_keyframes: () => timed("::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none } ::view-transition-new(root) { animation: unknown 0.6s }", 180),
     hidden: () => timed("::view-transition { display: none }", 180),
+    // What skips its contents gives those in it no style, and so no animation.
+    a_group_with_hidden_content: () => timed("::view-transition-group(root) { content-visibility: hidden } ::view-transition-new(root) { animation-play-state: paused }", 1000),
+    hidden_content: () => timed("::view-transition { content-visibility: hidden } ::view-transition-group(root), ::view-transition-new(root) { animation-play-state: paused }", 1000),
     root_without_a_name: () => timed(":root { view-transition-name: none }", 180),
     of_an_element: () => timed(":root { view-transition-name: none } #a { view-transition-name: a; height: 9px } ::view-transition-group(a) { animation-duration: 0.6s }", 500),
     a_class: () => timed("#a { view-transition-name: a; view-transition-class: c; height: 9px } ::view-transition-group(.c) { animation-duration: 0.6s }", 500),
@@ -336,6 +339,11 @@
     another_animation: () => changed("@keyframes k { to { opacity: 0.5 } } ::view-transition-new(root) { animation-duration: 0.6s } .c::view-transition { animation: k 0.6s }", [[400, "c"]], 800),
     paused_for_a_while: () => changed("::view-transition-new(root) { animation-duration: 0.6s } .c::view-transition-new(root) { animation-play-state: paused }", [[200, "c"], [700, ""]], 900),
     gone: () => changed("::view-transition-new(root) { animation-duration: 3s } .c::view-transition { display: none }", [[100, "c"]], 1500),
+    // Contents that are skipped later keep the animations that they have, and those that are skipped first get theirs later.
+    content_hidden_as_it_runs: () => changed("::view-transition-new(root) { animation-duration: 0.9s } .c::view-transition-group(root) { content-visibility: hidden }", [[100, "c"]], 600),
+    content_hidden_for_a_while: () => changed("::view-transition-group(root) { animation-duration: 0.6s } ::view-transition-new(root) { animation-duration: 0.9s } .c::view-transition-group(root) { content-visibility: hidden }", [[0, "c"], [400, ""]], 1100),
+    content_shown: () => changed("::view-transition-group(root) { animation-duration: 0.6s; content-visibility: hidden } ::view-transition-new(root) { animation-duration: 0.9s } .c::view-transition-group(root) { content-visibility: visible }", [[400, "c"]], 1100),
+    a_css_transition: () => changed("::view-transition { transition: opacity 0.9s } .c::view-transition { opacity: 0.5 }", [[100, "c"]], 600),
     // In the second frame, which comes late.
     in_a_late_frame: async () => {
       await timed("@keyframes k { to { opacity: 0.5 } } .c::view-transition { animation: k 0.4s }", 250, true, () => {
