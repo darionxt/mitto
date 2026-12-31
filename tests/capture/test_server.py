@@ -526,9 +526,9 @@ def test_a_chosen_http3_port_does_not_take_the_number_of_a_tcp_port_of_another_s
     taken = free_ports_for_tcp_and_udp(1)[0]
     steer_http3_port(monkeypatch, taken)
 
-    with socket.socket(family, socket.SOCK_STREAM) as other:
+    with contextlib.ExitStack() as sockets:
         try:
-            other.bind((address, taken))
+            sockets.enter_context(socket.socket(family, socket.SOCK_STREAM)).bind((address, taken))
         except OSError as error:
             pytest.skip(f"cannot bind {address}: {error}")
         with CaptureServer() as server:
@@ -562,7 +562,11 @@ def test_named_ports_may_share_a_number_across_tcp_and_udp() -> None:
 
 
 def refuse_binds(
-    monkeypatch: pytest.MonkeyPatch, kind: socket.SocketKind, error_number: int, times: int | None
+    monkeypatch: pytest.MonkeyPatch,
+    kind: socket.SocketKind,
+    error_number: int,
+    times: int | None,
+    host: str | None = None,
 ) -> list[OSError]:
     """Make the binds of sockets of a kind fail, as the system may refuse them, and return each error they raise.
 
@@ -574,12 +578,13 @@ def refuse_binds(
         kind: The kind of socket whose binds fail.
         error_number: The errno they fail with. Each error's message is "bind N refused", N counting from 1.
         times: How many binds fail before the rest go through, or None for all of them.
+        host: The address whose binds alone fail, or None for any.
     """
     real_bind = socket.socket.bind
     raised: list[OSError] = []
 
     def bind(sock: socket.socket, address: tuple[str, int]) -> None:
-        if sock.type == kind and (times is None or len(raised) < times):
+        if sock.type == kind and host in (None, address[0]) and (times is None or len(raised) < times):
             error = OSError(error_number, f"bind {len(raised) + 1} refused")
             raised.append(error)
             raise error
@@ -615,6 +620,20 @@ def test_gives_up_on_a_bind_that_finds_no_buffer_space_try_after_try(
     assert caught.value.errno == errno.ENOBUFS
     # The error of the last try, whose message socket.create_server() gives the address too.
     assert str(caught.value).startswith(str(refused[-1]))
+
+
+def test_a_look_over_tcp_that_finds_no_buffer_space_does_not_pass_for_a_taken_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The server looks again at the number that it drew for HTTP/3, and keeps it, as nothing has it."""
+    drawn = free_ports_for_tcp_and_udp(1)[0]
+    steer_http3_port(monkeypatch, drawn)
+    refused = refuse_binds(monkeypatch, socket.SOCK_STREAM, errno.ENOBUFS, times=2, host="0.0.0.0")
+
+    with CaptureServer() as server:
+        assert server.port(HTTP3) == drawn
+
+    assert len(refused) == 2
 
 
 def test_does_not_try_again_a_bind_that_fails_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -849,6 +849,21 @@ def _open_udp(family: socket.AddressFamily, address: str, port: int) -> socket.s
     return sock
 
 
+def _bind_tcp_alone(family: socket.AddressFamily, address: str, port: int) -> socket.socket:
+    """Bind a TCP socket that shares its port with no other socket of its family."""
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if family == socket.AF_INET6:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        if sys.platform == "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.bind((address, port))
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
 def _is_tcp_port_free(port: int) -> bool:
     """Return whether no TCP socket on the machine has port, so that connections to it are refused.
 
@@ -856,16 +871,11 @@ def _is_tcp_port_free(port: int) -> bool:
     """
     for family, address in _ANY_ADDRESSES:
         try:
-            with socket.socket(family, socket.SOCK_STREAM) as probe:
-                if family == socket.AF_INET6:
-                    probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-                if sys.platform == "win32":
-                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-                probe.bind((address, port))
+            _open_with_buffer_space(_bind_tcp_alone, family, address, port).close()
         except OSError as error:
             if family == socket.AF_INET6 and error.errno in _NO_IPV6_ERRORS:
                 continue
-            if error.errno in (*_PORT_TAKEN_ERRORS, errno.ENOBUFS):
+            if error.errno in _PORT_TAKEN_ERRORS:
                 return False
             raise
     return True
