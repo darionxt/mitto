@@ -29,17 +29,56 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_label_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_params.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/listed_element.h"
+#include "mitto/dom/mouse_event.h"
+#include "mitto/dom/selection_controller.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/visible_selection.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/style/computed_style.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether a click on `label` comes while its document has a selection that the
+// mouse was not pressed on, as after a drag across the label's text. Not for a
+// click of no place, as click() fires, for a label that can't be selected, or
+// for a click on something that starts no selection, such as an image.
+bool IsLabelTextSelected(const HTMLLabelElement& label,
+                         const Event& click,
+                         const Node* target) {
+  if (!click.IsMouseEvent() ||
+      !static_cast<const MouseEvent&>(click).HasPosition()) {
+    return false;
+  }
+  const Document& document = label.GetDocument();
+  const FrameSelection* const selection = document.ExistingFrameSelection();
+  const LayoutObject* const layout_object = label.GetLayoutObject();
+  if (!selection || !selection->IsAvailable() || !layout_object ||
+      !layout_object->Style().IsSelectable() ||
+      !selection->ComputeVisibleSelectionInDomTree().IsRange()) {
+    return false;
+  }
+  const EventHandler* const event_handler = document.ExistingEventHandler();
+  if (event_handler && event_handler->GetSelectionController()
+                           .MouseDownWasSingleClickInSelection()) {
+    return false;
+  }
+  return target && CanStartSelection(*target);
+}
+
+}  // namespace
 
 // static
 HTMLLabelElement* HTMLLabelElement::Create(Document& document) {
@@ -208,7 +247,8 @@ void HTMLLabelElement::DefaultEventHandlerInternal(Event& event) {
   // RawTarget(): the click's own target, which the event has again once its
   // listeners have run.
   EventTarget* const raw_target = event.Target();
-  if (Node* const target_node = raw_target ? raw_target->ToNode() : nullptr) {
+  Node* const target_node = raw_target ? raw_target->ToNode() : nullptr;
+  if (target_node) {
     if (element->IsShadowIncludingInclusiveAncestorOf(*target_node)) {
       return;
     }
@@ -223,13 +263,21 @@ void HTMLLabelElement::DefaultEventHandlerInternal(Event& event) {
     }
   }
   const cppgc::Persistent<HTMLLabelElement> self(this);
+  GetDocument().UpdateStyleAndLayout();
+  const bool is_label_text_selected =
+      IsLabelTextSelected(*this, event, target_node);
+  // A drag across the label's text only selects it: the control gets neither
+  // the click nor the focus.
+  if (is_label_text_selected &&
+      static_cast<const MouseEvent&>(event).Detail() == 1) {
+    return;
+  }
   processing_click_ = true;
   // The control takes the focus first, as a script's move unless a person
-  // clicked, and keeps its selection. No click of a Page comes from a person
-  // who dragged across the label's text, which keeps the focus where it is in
-  // Chrome.
-  if (element->IsMouseFocusable() ||
-      element->IsShadowHostWithDelegatesFocus()) {
+  // clicked, and keeps its selection. A double or a triple click, which selects
+  // the label's text, only clicks it.
+  if (!is_label_text_selected && (element->IsMouseFocusable() ||
+                                  element->IsShadowHostWithDelegatesFocus())) {
     element->Focus(FocusParams(
         SelectionBehaviorOnFocus::kRestore,
         event.IsTrusted() ? FocusType::kMouse : FocusType::kScript));

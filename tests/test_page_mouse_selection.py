@@ -1,5 +1,6 @@
 """What a Page's mouse selects from Python, through both APIs, as Chrome 157 on Windows does it: a caret, a word, a
-paragraph, with Shift, by a drag, in text fields, and what neither a press nor a drag selects.
+paragraph, with Shift, by a drag, in text fields, what neither a press nor a drag selects, and which clicks on a label
+its control gets while something is selected.
 
 The places are found by the text, so no font's widths matter. docs/runtime.md, "Input", says what a Page does.
 """
@@ -57,7 +58,9 @@ _PAGE = """<!DOCTYPE html><title>t</title>
   // The anchor and the focus, or what a field has selected.
   function selected() {
     const field = document.activeElement;
-    if ("selectionStart" in field) return `${field.selectionStart}-${field.selectionEnd} ${field.selectionDirection}`;
+    if (field.selectionStart !== undefined && field.selectionStart !== null) {
+      return `${field.selectionStart}-${field.selectionEnd} ${field.selectionDirection}`;
+    }
     const {type, anchorNode, anchorOffset, focusNode, focusOffset} = getSelection();
     const at = (node, offset) => `${nameOf(node.nodeType === Node.TEXT_NODE ? node.parentNode : node)}/${offset}`;
     return type === "None" ? type : `${at(anchorNode, anchorOffset)} ${at(focusNode, focusOffset)}`;
@@ -88,6 +91,8 @@ class Case:
     log: Sequence[str]
 
 
+# One pixel.
+_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 _CLICK: Sequence[str] = ("+left", "-left")
 _DOUBLE_CLICK = "+left -left +left -left"
 _TRIPLE_CLICK = f"{_DOUBLE_CLICK} +left -left"
@@ -99,6 +104,15 @@ _DOWN = ["mousedown p", "selectstart #text"]
 _UP = ["mouseup p", "click p"]
 _FIELD_CLICK = ["mousedown field", "mouseup field", "click field"]
 _BIDI = '<p id="p">abc \u05d0\u05d1\u05d2 def</p>'
+_LABEL = """<p id="p">one two</p><label id="l" for="c">alpha beta</label><input id="c" type="checkbox"><script>
+  c.onfocus = () => log.push("focus c");
+  c.onchange = () => log.push("change c");
+</script>"""
+_SELECT_P = "getSelection().selectAllChildren(p);"
+# What a press on the label's text logs, and the click that it ends as.
+_LABEL_DOWN = ["mousedown l", "selectstart #text"]
+_LABEL_UP = ["mouseup l", "click l"]
+_CHECKED = ["click c", "change c"]
 
 CASES: Mapping[str, Case] = {
     "a click": Case(_TWO, ["at p 2", "+left", "look", "-left"], ["p/2 p/2"] * 2, [*_DOWN, *_UP]),
@@ -335,6 +349,72 @@ CASES: Mapping[str, Case] = {
         ["keydown Alt", "at a 2", "+left", "at a 8", "-left", "keyup Alt"],
         ["a/2 a/8"],
         ["mousedown a", "selectstart #text", "mouseup a"],
+    ),
+    # Blink's tests label-selection-by-dragging, label-selection and label-selection-by-textSelection-and-click have what
+    # the first, the second and the image give. The others are by the source of its HTMLLabelElement.
+    "a drag over a label": Case(
+        _LABEL, ["at l 2", "+left", "at l 8", "-left"], ["l/2 l/8"], [*_LABEL_DOWN, *_LABEL_UP]
+    ),
+    "a double click on a label": Case(
+        _LABEL,
+        ["at l 2", _DOUBLE_CLICK],
+        ["l/0 l/6"],
+        [
+            *_LABEL_DOWN,
+            *_LABEL_UP,
+            "focus c",
+            *_CHECKED,
+            *_LABEL_DOWN,
+            *_LABEL_UP,
+            *_CHECKED,
+            "dblclick l",
+        ],
+    ),
+    "a click on an image in a label while a text is selected": Case(
+        _LABEL.replace("alpha", f'<img id="i" width="40" height="40" src="{_IMAGE}">alpha'),
+        ["at p 0", "+left", "at p 7", "-left", (20, 60), *_CLICK],
+        ["p/0 p/7"],
+        [*_DOWN, *_UP, "mousedown i", "mouseup i", "click i", "focus c", *_CHECKED],
+    ),
+    # The press selects anew.
+    "a click on a label while another text is selected": Case(
+        _LABEL,
+        ["at p 0", "+left", "at p 7", "-left", "at l 2", *_CLICK],
+        ["l/2 l/2"],
+        [*_DOWN, *_UP, *_LABEL_DOWN, *_LABEL_UP, "focus c", *_CHECKED],
+    ),
+    "a click on the selected text of a label": Case(
+        _LABEL,
+        ["at l 2", "+left", "at l 8", "-left", "look", "at l 4", *_CLICK],
+        ["l/2 l/8", "None"],
+        [*_LABEL_DOWN, *_LABEL_UP, "mousedown l", *_LABEL_UP, "focus c", *_CHECKED],
+    ),
+    # The press then leaves what is selected, wherever that is.
+    "a click on a label whose mousedown is canceled": Case(
+        f"{_LABEL}<script>l.onmousedown = () => false; {_SELECT_P}</script>",
+        ["at l 2", *_CLICK],
+        ["p/0 p/1"],
+        ["mousedown l", *_LABEL_UP],
+    ),
+    "a click on a label that can't be selected": Case(
+        f"{_LABEL}<script>l.onmousedown = () => false; l.style.userSelect = 'none'; {_SELECT_P}</script>",
+        ["at l 2", *_CLICK],
+        ["p/0 p/1"],
+        ["mousedown l", *_LABEL_UP, "focus c", *_CHECKED],
+    ),
+    # Only a mouse event has a place, but not the one of click().
+    "a script's clicks on a label": Case(
+        f"""{_LABEL}<script>
+          {_SELECT_P}
+          l.dispatchEvent(new MouseEvent("click", {{detail: 1}}));
+          l.dispatchEvent(new MouseEvent("click"));
+          l.dispatchEvent(new Event("click"));
+          c.blur();
+          l.click();
+        </script>""",
+        [],
+        ["p/0 p/1"],
+        ["click l", "click l", *_CHECKED, *["click l", "focus c", *_CHECKED] * 2],
     ),
 }
 

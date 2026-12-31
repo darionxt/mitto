@@ -99,6 +99,10 @@ class SelectionController final
     mouse_down_may_start_select_ = may_start_select;
   }
   bool MouseDownMayStartSelect() const { return mouse_down_may_start_select_; }
+  // Whether the last press was a single click on the selection, which it left.
+  bool MouseDownWasSingleClickInSelection() const {
+    return mouse_down_was_single_click_in_selection_;
+  }
   bool HasExtendedSelection() const {
     return selection_state_ == SelectionState::kExtendedSelection;
   }
