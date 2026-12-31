@@ -3711,6 +3711,7 @@
 "style_variables.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "style_variables.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "style_variables_test.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"style_view_transition_name.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "style_will_change_data.h":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
 "superellipse.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "svg_paint.h":[["874c456c","Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>","              2004, 2005 Rob Buis <buis@kde.org>","Copyright (C) Research In Motion Limited 2010. All rights reserved.","","Based on khtml code by:","Copyright (C) 2000-2003 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000-2003 Dirk Mueller (mueller@kde.org)","          (C) 2002-2003 Apple Computer, Inc."]],
@@ -3930,7 +3931,24 @@
 "url_utils_read_only.h":[["b1430f90","Copyright (C) 2011 Google Inc. All rights reserved.","Copyright (C) 2012 Motorola Mobility Inc."]]
 },
 "third_party/blink/renderer/core/view_transition":{
+"dom_view_transition.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"dom_view_transition.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"page_reveal_event.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "page_reveal_event.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"page_swap_event.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"page_swap_event.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"scoped_view_transition.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
+"view_transition.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"view_transition.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"view_transition_skip_reason.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
+"view_transition_skip_reason.h":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
+"view_transition_style_builder.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"view_transition_style_tracker.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"view_transition_style_tracker.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"view_transition_supplement.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"view_transition_supplement.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"view_transition_type_set.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"view_transition_type_set.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "view_transition_utils.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/workers":{

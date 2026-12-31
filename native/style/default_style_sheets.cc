@@ -36,6 +36,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/strings/strcat.h"
@@ -106,18 +107,29 @@ const scoped_refptr<const RuleSet>& DefaultStyleSheets::Rules(
     DefaultStyleSheet sheet) {
   scoped_refptr<const RuleSet>& rules = rules_[static_cast<size_t>(sheet)];
   if (!rules) {
-    CssParserContext::Options options;
-    options.features = features_;
-    options.mode = CssParserMode::kUaSheetMode;
-    const std::unique_ptr<StyleSheetRules> parsed = ParseStyleSheet(
-        base::ASCIIToUTF16(TextOf(sheet, features_)),
-        base::MakeRefCounted<CssParserContext>(std::move(options)));
-    MediaValues values;
-    values.media_type = MediaTypeOf(sheet);
-    rules = base::MakeRefCounted<RuleSet>(StyleSheetWithImports(parsed.get()),
-                                          MediaQueryEvaluator(values));
+    rules =
+        Parse(base::ASCIIToUTF16(TextOf(sheet, features_)), MediaTypeOf(sheet));
   }
   return rules;
+}
+
+scoped_refptr<const RuleSet> DefaultStyleSheets::RulesOf(
+    std::u16string_view text) const {
+  return Parse(text, "screen");
+}
+
+scoped_refptr<const RuleSet> DefaultStyleSheets::Parse(
+    std::u16string_view text,
+    std::string_view media_type) const {
+  CssParserContext::Options options;
+  options.features = features_;
+  options.mode = CssParserMode::kUaSheetMode;
+  const std::unique_ptr<StyleSheetRules> parsed = ParseStyleSheet(
+      text, base::MakeRefCounted<CssParserContext>(std::move(options)));
+  MediaValues values;
+  values.media_type = media_type;
+  return base::MakeRefCounted<RuleSet>(StyleSheetWithImports(parsed.get()),
+                                       MediaQueryEvaluator(values));
 }
 
 }  // namespace mitto

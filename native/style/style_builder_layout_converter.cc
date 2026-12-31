@@ -974,11 +974,16 @@ StyleKeywordOrName ConvertViewTransitionGroup(StyleResolverState& state,
   return ConvertKeywordOrName(state, value);
 }
 
-scoped_refptr<const CssValue> ConvertViewTransitionName(
+scoped_refptr<const StyleViewTransitionName> ConvertViewTransitionName(
     StyleResolverState& state,
     const CssValue& value) {
-  return IsKeyword(value, CssValueId::kNone) ? nullptr
-                                             : base::WrapRefCounted(&value);
+  if (const auto* const name = DynamicTo<CssCustomIdentValue>(&value)) {
+    return base::MakeRefCounted<StyleViewTransitionName>(
+        ScopedCssName{.name = name->Value(), .tree = state.ValueTreeId()});
+  }
+  return IsKeyword(value, CssValueId::kNone)
+             ? nullptr
+             : base::MakeRefCounted<StyleViewTransitionName>();
 }
 
 }  // namespace mitto::style_builder_converter

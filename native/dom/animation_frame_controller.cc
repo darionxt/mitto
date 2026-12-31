@@ -92,6 +92,7 @@
 #include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/event_target.h"
@@ -363,7 +364,7 @@ PageAnimator* AnimationFrameController::GetPageAnimator() const {
 }
 
 void AnimationFrameController::ScheduleAnimationIfNeeded() {
-  if (lifecycle_updates_deferred_ || frozen_ || !HasScheduledFrameTasks()) {
+  if (!CanBeginFrames() || !HasScheduledFrameTasks()) {
     return;
   }
   // LocalFrameView::ScheduleAnimation(): the page's frames are its animator's.
@@ -656,6 +657,51 @@ void AnimationFrameController::NotifyPaintFinished() {
   }
 }
 
+void AnimationFrameController::ReceiveOverdueCaptureRects() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const Window& window = Window::Current();
+  if (DocumentViewTransitions* const transitions =
+          window.HasDocument() ? window.GetDocument().GetViewTransitions()
+                               : nullptr) {
+    transitions->ReceiveOverdueCaptureRects(base::TimeTicks::Now());
+  }
+}
+
+bool AnimationFrameController::RunViewTransitionSteps() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const Window& window = Window::Current();
+  DocumentViewTransitions* const transitions =
+      window.HasDocument() ? window.GetDocument().GetViewTransitions()
+                           : nullptr;
+  return transitions && transitions->RunStepsInFrame();
+}
+
+void AnimationFrameController::WillCommitFrame() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const Window& window = Window::Current();
+  if (DocumentViewTransitions* const transitions =
+          window.HasDocument() ? window.GetDocument().GetViewTransitions()
+                               : nullptr) {
+    transitions->WillCommitFrame();
+  }
+}
+
+void AnimationFrameController::SetThrottledForViewTransition(
+    bool is_throttled) {
+  throttled_for_view_transition_ = is_throttled;
+  if (is_throttled) {
+    return;
+  }
+  if (PageAnimator* const animator = GetPageAnimator()) {
+    animator->ScheduleAnimationIfNeeded();
+    return;
+  }
+  ScheduleAnimationIfNeeded();
+}
+
 void AnimationFrameController::MarkPaintTiming() {
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
@@ -760,7 +806,16 @@ void AnimationFrameController::UpdateLifecyclePhases(
         needs_to_repeat = true;
       }
     }
-    updates_snapshots = needs_to_repeat;
+    if (needs_to_repeat) {
+      updates_snapshots = true;
+      continue;
+    }
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         controllers) {
+      if (controller && controller->RunViewTransitionSteps()) {
+        needs_to_repeat = true;
+      }
+    }
   }
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {

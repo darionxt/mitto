@@ -177,6 +177,7 @@
 #include <vector>
 
 #include "base/dcheck_is_on.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/physical_offset.h"
@@ -360,6 +361,9 @@ class PaintLayer final : public cppgc::GarbageCollected<PaintLayer> {
     return has_3d_transformed_descendant_;
   }
 
+  // PaintLayerPaintOrderIterator with kAllChildren: those of the negative
+  // z-order list, of the normal flow and of the positive z-order list.
+  HeapValueVector<cppgc::Member<PaintLayer>> ChildrenInPaintOrder() const;
   // PaintLayerStackingNode's lists of a stacking context: the layers stacked
   // in it, those of a z-index of 0 or more and then those of less, each by
   // z-index and then in the order of the tree, with the boxes of the top

@@ -50,6 +50,7 @@
 #include <stdint.h>
 
 #include <array>
+#include <string_view>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
@@ -91,12 +92,17 @@ class DefaultStyleSheets {
 
   // The rules of `sheet`, which is parsed when it is first asked for.
   const scoped_refptr<const RuleSet>& Rules(DefaultStyleSheet sheet);
+  // Those of `text`, a style sheet that the browser makes for a document.
+  scoped_refptr<const RuleSet> RulesOf(std::u16string_view text) const;
   // The counter styles that every document has.
   const scoped_refptr<const CounterStyleMap>& CounterStyles() const {
     return counter_styles_;
   }
 
  private:
+  scoped_refptr<const RuleSet> Parse(std::u16string_view text,
+                                     std::string_view media_type) const;
+
   const bindings::RuntimeFeatureSet features_;
   const scoped_refptr<const CounterStyleMap> counter_styles_;
   std::array<scoped_refptr<const RuleSet>,

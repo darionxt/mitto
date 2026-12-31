@@ -332,6 +332,23 @@ def test_a_nullable_frozen_array_of_elements_converts_as_none_for_null_and_undef
     assert "IterateSequence(isolate, info[0], exception_state" in converted
 
 
+def test_a_nullable_sequence_of_strings_is_none_for_null() -> None:
+    # StartViewTransitionOptions' types, whose default is null too.
+    types = TypeMapper(frozenset(), frozenset())
+    strings = IdlType(
+        TypeKind.SEQUENCE,
+        "sequence<DOMString>",
+        nullable=True,
+        members=(IdlType(TypeKind.STRING, "DOMString"),),
+    )
+
+    assert types.argument_type(strings, "x") == "const std::optional<std::vector<std::u16string>>&"
+    assert types.default_value(strings, "null", "x") == "std::nullopt"
+    converted = "\n".join(types.from_v8(strings, "info[0]", "value", Site(fail="return;"), "x"))
+    assert "if (!info[0]->IsNullOrUndefined()) {" in converted
+    assert "IterateSequence(isolate, info[0], exception_state" in converted
+
+
 def test_a_class_can_give_null_for_an_interface_without_a_class_whatever_the_idl_says() -> None:
     # Blink's classes give null for a type that the IDL does not make nullable, as Document's rootElement does.
     types = TypeMapper(frozenset({"Event"}), frozenset())
@@ -1645,6 +1662,24 @@ def test_overloads_of_a_sequence_and_a_dictionary_choose_neither_for_a_primitive
     assert "if (info[1]->IsArray() || IsIterableObject(isolate, info[1], &iterator_threw)) {" in body
     assert "if (!info[1]->IsNullOrUndefined() && !info[1]->IsObject()) {" in body
     assert body.index("IsIterableObject") < body.index("Overload resolution failed.") < body.index("Options arg2")
+
+
+def test_overloads_of_a_callback_function_and_a_dictionary_choose_neither_for_a_primitive() -> None:
+    # Document's startViewTransition(), startViewTransition(callback) and startViewTransition(options), here with a
+    # message before what differs.
+    callback = IdlType(TypeKind.CALLBACK_FUNCTION, "ViewTransitionCallback")
+    group, dictionaries = _post_message_overloads(Argument("update", callback, False, False, None))
+
+    source = _bindings_of(
+        _interface(operation_groups=(group,)),
+        ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("postMessage",)),
+        dictionaries,
+    )
+
+    body = source[source.index("void PostMessageOperationCallback") :]
+    assert "if (info[1]->IsFunction()) {" in body
+    assert "if (!info[1]->IsNullOrUndefined() && !info[1]->IsObject()) {" in body
+    assert body.index("IsFunction()") < body.index("Overload resolution failed.") < body.index("Options arg2")
 
 
 def test_overloads_of_an_interface_and_a_dictionary_choose_the_interface_for_its_objects() -> None:

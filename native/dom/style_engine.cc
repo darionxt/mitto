@@ -724,6 +724,11 @@ const scoped_refptr<const RuleSet>& StyleEngine::DefaultRules(
   return rules;
 }
 
+scoped_refptr<const RuleSet> StyleEngine::UserAgentRulesOf(
+    std::u16string_view text) const {
+  return GetDefaultStyleSheets().RulesOf(text);
+}
+
 MatchRequest StyleEngine::RulesOf(Node& tree_root) {
   ScopedStyleResolver& resolver = ScopedStyleResolverOf(tree_root);
   const bool has_same_rules = resolver.IsCurrent(rules_version_);

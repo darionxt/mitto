@@ -126,6 +126,25 @@ void PageAnimator::ScheduleHoverUpdate() {
 }
 
 void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
+  // The display's process answers a view transition's capture, and a timer of
+  // the thread here, which may be later than it should. An answer that is due
+  // comes now, before anything of the frame.
+  const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
+  std::vector<base::WeakPtr<AnimationFrameController>> answered;
+  for (Frame* const frame : FramesInTreeOrder(*top_)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && !controller->IsFrozen()) {
+      answered.push_back(controller->GetWeakPtr());
+    }
+  }
+  for (const base::WeakPtr<AnimationFrameController>& controller : answered) {
+    if (controller) {
+      controller->ReceiveOverdueCaptureRects();
+    }
+  }
+  if (!self) {
+    return;
+  }
   frame_requested_ = false;
   // A frame asked for before the top-level document's rendering came to wait
   // again, as a new document's does, or before the page froze.
@@ -147,7 +166,6 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   }
   // WidgetBase::BeginMainFrame(): the input that waited for the frame, whose
   // script may end the document.
-  const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
   top_->GetFrameWidget().DispatchRafAlignedInput();
   if (!self || !can_begin_frames()) {
     return;
@@ -174,8 +192,9 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
     controller->UpdateAnimationTime(frame_time);
     all_controllers.push_back(controller->GetWeakPtr());
     // LocalFrameView::CanThrottleRendering(): a child frame's view throttles
-    // until its document's rendering begins.
-    if (controller->LifecycleUpdatesDeferred()) {
+    // until its document's rendering begins, and while a view transition holds
+    // the old state on the display.
+    if (!controller->CanBeginFrames()) {
       continue;
     }
     controllers.push_back(controller->GetWeakPtr());
@@ -288,6 +307,13 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
        controllers) {
     if (controller) {
       controller->RunPostLifecycleSteps();
+    }
+  }
+  // LayerTreeHost::WillCommit().
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->WillCommitFrame();
     }
   }
   // PostAnimate(): the clocks stand still until the next frame if it comes for

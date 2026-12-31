@@ -1000,6 +1000,8 @@ mitto_bindings_interfaces = [
       "alinkColor",
       "parseHTMLUnsafe",
       "parseHTML",
+      "startViewTransition",
+      "activeViewTransition",
     ]
   },
   {
@@ -1162,6 +1164,8 @@ mitto_bindings_interfaces = [
       "setPointerCapture",
       "releasePointerCapture",
       "hasPointerCapture",
+      "startViewTransition",
+      "activeViewTransition",
     ]
   },
   {
@@ -2619,12 +2623,10 @@ mitto_bindings_interfaces = [
     name = "PageRevealEvent"
     file = "page_reveal_event"
     made_by_known_gaps = true
-
-    # A Page has no view transitions: only the Page makes one.
-    missing = [
-      "constructor",
-      "viewTransition",
-    ]
+  },
+  {
+    name = "PageSwapEvent"
+    file = "page_swap_event"
   },
   {
     name = "OpaqueRange"
@@ -4180,6 +4182,18 @@ mitto_bindings_interfaces = [
   {
     name = "ValidityState"
     file = "validity_state"
+  },
+  {
+    name = "ViewTransition"
+    file = "view_transition"
+  },
+  {
+    name = "ViewTransitionTypeSet"
+    file = "view_transition_type_set"
+    implemented = [
+      "add",
+      "setlike",
+    ]
   },
   {
     name = "Viewport"

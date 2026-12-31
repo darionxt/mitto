@@ -232,7 +232,7 @@ scoped_refptr<const StyleNameList> ConvertViewTransitionClass(
 StyleKeywordOrName ConvertViewTransitionGroup(StyleResolverState& state,
                                               const CssValue& value);
 // The computed value, or null for none.
-scoped_refptr<const CssValue> ConvertViewTransitionName(
+scoped_refptr<const StyleViewTransitionName> ConvertViewTransitionName(
     StyleResolverState& state,
     const CssValue& value);
 

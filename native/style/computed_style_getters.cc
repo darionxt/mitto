@@ -361,6 +361,22 @@ bool ComputedStyleGetters::HasBackground() const {
          BackgroundLayers().HasImage();
 }
 
+StyleIntrinsicLength ComputedStyleGetters::EffectiveContainIntrinsicInlineSize()
+    const {
+  const StyleIntrinsicLength& length = ContainIntrinsicInlineSize();
+  return StyleIntrinsicLength(
+      length.HasAuto() || HasSizeContainmentForViewTransitionScope(),
+      length.GetLength());
+}
+
+StyleIntrinsicLength ComputedStyleGetters::EffectiveContainIntrinsicBlockSize()
+    const {
+  const StyleIntrinsicLength& length = ContainIntrinsicBlockSize();
+  return StyleIntrinsicLength(
+      length.HasAuto() || HasSizeContainmentForViewTransitionScope(),
+      length.GetLength());
+}
+
 unsigned ComputedStyleGetters::EffectiveContainment() const {
   unsigned effective = Contain();
   if (ContainerType() & kContainerTypeInlineSize) {

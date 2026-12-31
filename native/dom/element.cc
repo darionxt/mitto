@@ -1,5 +1,6 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -33,6 +34,7 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/node_rare_data.cc
+// Upstream: third_party/blink/renderer/core/view_transition/scoped_view_transition.cc
 
 #include "mitto/dom/element.h"
 
@@ -82,6 +84,7 @@
 #include "mitto/dom/display_lock_document_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
+#include "mitto/dom/document_view_transitions.h"
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
@@ -3208,6 +3211,29 @@ ElementIntersectionObserverData& Element::EnsureIntersectionObserverData() {
         bindings::MakeGarbageCollected<ElementIntersectionObserverData>();
   }
   return *intersection_observer_data_;
+}
+
+ViewTransition* Element::StartViewTransition(
+    bindings::ExceptionState& exception_state) {
+  return DocumentViewTransitions::Start(this, {}, {});
+}
+
+ViewTransition* Element::StartViewTransition(
+    v8::Local<v8::Function> update,
+    bindings::ExceptionState& exception_state) {
+  return DocumentViewTransitions::Start(this, update, {});
+}
+
+ViewTransition* Element::StartViewTransition(
+    const bindings::ViewTransitionOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return DocumentViewTransitions::Start(
+      this, options.update,
+      options.types.value_or(std::vector<std::u16string>()));
+}
+
+ViewTransition* Element::ActiveViewTransition() const {
+  return DocumentViewTransitions::ActiveOf(*this);
 }
 
 DisplayLockContext& Element::EnsureDisplayLockContext() {

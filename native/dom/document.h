@@ -122,6 +122,8 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/v8-function.h"
+#include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-promise.h"
 
 namespace cppgc {
@@ -162,6 +164,7 @@ class DocumentLoadTiming;
 class DocumentScriptRunner;
 class DocumentTimeline;
 class DocumentType;
+class DocumentViewTransitions;
 class Editor;
 class Element;
 class ElementFragmentAnchor;
@@ -207,6 +210,7 @@ class Text;
 class TransformSource;
 class TreeWalker;
 class TrustedHTMLParserOptions;
+class ViewTransition;
 class Window;
 class XPathExpression;
 class XPathResult;
@@ -752,6 +756,17 @@ class Document : public Node {
     return Hidden() ? u"hidden" : u"visible";
   }
   std::u16string VisibilityStateAsString() const { return VisibilityState(); }
+  // Those of ViewTransitionSupplement's that the document's interface has. An
+  // empty function is none.
+  ViewTransition* StartViewTransition(
+      bindings::ExceptionState& exception_state);
+  ViewTransition* StartViewTransition(
+      v8::Local<v8::Function> update,
+      bindings::ExceptionState& exception_state);
+  ViewTransition* StartViewTransition(
+      const bindings::ViewTransitionOptions& options,
+      bindings::ExceptionState& exception_state);
+  ViewTransition* ActiveViewTransition() const;
   // What a document that permissions policy allows them reads, and one of no
   // window does not. It is never in full screen or in picture-in-picture.
   bool FullscreenEnabled() { return IsFeatureEnabled("fullscreen"); }
@@ -1057,6 +1072,13 @@ class Document : public Node {
   // PaintTiming::NotifyInputEvent(), which counts before the document renders
   // too.
   void DidGetInput();
+  // Null before the first view transition.
+  DocumentViewTransitions* GetViewTransitions() const {
+    return view_transitions_.Get();
+  }
+  DocumentViewTransitions& EnsureViewTransitions();
+  // Whether UpdateStyleAndLayout() would do something.
+  bool NeedsStyleOrLayoutUpdate() const;
   LayoutShiftTracker* GetLayoutShiftTracker() const {
     return layout_shift_tracker_.Get();
   }
@@ -2405,6 +2427,7 @@ class Document : public Node {
   cppgc::Member<FrameScrolling> frame_scrolling_;
   cppgc::Member<PaintTiming> paint_timing_;
   cppgc::Member<LayoutShiftTracker> layout_shift_tracker_;
+  cppgc::Member<DocumentViewTransitions> view_transitions_;
   cppgc::Member<DisplayLockDocumentState> display_lock_document_state_;
   cppgc::Member<LazyLoadMediaObserver> lazy_load_media_observer_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
