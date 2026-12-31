@@ -119,8 +119,9 @@ _HIDDEN_RETRIES = 2
 """How many times a test that reported from a hidden page runs again, in whichever window is free."""
 
 
-def wait_for_seed(executable: Path, user_data_directory: Path) -> str:
-    """Start Chrome from a new user data directory, wait until it has stored a variations seed, and close it.
+def wait_for_seed(executable: Path, user_data_directory: Path, headless_on: Display | None = None) -> str:
+    """Start Chrome from a new user data directory, wait until it has stored a variations seed, and close it. With a
+    display it opens no window.
 
     Returns:
         The seed's serial number, as `Local State` holds it, or "" if only the country came.
@@ -128,7 +129,7 @@ def wait_for_seed(executable: Path, user_data_directory: Path) -> str:
     Raises:
         ChromeError: No seed arrived within six minutes, or Chrome did not start or stop.
     """
-    with Chrome(executable, user_data_directory, recording=False):
+    with Chrome(executable, user_data_directory, recording=False, headless_on=headless_on):
         deadline = time.monotonic() + _SEED_SECONDS
         while time.monotonic() < deadline:
             state = _local_state(user_data_directory)
@@ -577,7 +578,7 @@ def record(
     if earlier is None:
         if seed.exists():
             raise ChromeError(f"{directory} has no results to go on from; delete it, or give a new directory")
-        wait_for_seed(executable, seed)
+        wait_for_seed(executable, seed, headless_on=display if driving_tests().issuperset(planned) else None)
         left = planned
     else:
         if earlier.tests != planned:
@@ -618,14 +619,17 @@ def record(
             print(f"{recording.version}, seed {recording.seed}, {total} tests, {windows} windows.", flush=True)
             print(f"{display}, windows of {size[0]}x{size[1]}.", flush=True)
             group = _Group(server, recording, file, started, emulate_focus=emulate_focus)
-            group.run(open_windows, size, in_windows)
+            area = Tile(*display.work_area)
+            group.run(open_windows, cascade(area, *size, count), in_windows)
         if driving:
             print(f"{len(driving)} tests drive the browser, and run in Chromes without windows.", flush=True)
             with contextlib.ExitStack() as stack:
                 without_windows = [
-                    stack.enter_context(_Window(executable, directory, index, display)) for index in range(windows)
+                    stack.enter_context(_Window(executable, directory, index, display))
+                    for index in range(min(windows, len(driving)))
                 ]
-                group.run(without_windows, size, driving)
+                # None of them covers another, so all their tests have the same place.
+                group.run(without_windows, cascade(area, *size, 1) * len(without_windows), driving)
     print(f"Recorded {len(recording.results)} tests in {time.monotonic() - started:.0f} seconds.", flush=True)
     return recording
 
@@ -646,13 +650,12 @@ class _Group:
         self._failed = threading.Event()
         self._clipboard = 0
 
-    def run(self, windows: Sequence[_Window], size: tuple[int, int], tests: dict[str, float]) -> None:
-        """Run tests, each with how many seconds it has, in windows of a size with their frames.
+    def run(self, windows: Sequence[_Window], tiles: Sequence[Tile], tests: dict[str, float]) -> None:
+        """Run tests, each with how many seconds it has, in windows that open at a tile each.
 
         Raises:
             ChromeError: A test failed twice, or the machine's clipboard changed.
         """
-        tiles = cascade(Tile(*self._recording.display.work_area), *size, len(windows))
         for window, tile in zip(windows, tiles, strict=True):
             window.put_at(tile)
         for test in tests.items():

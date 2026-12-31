@@ -771,6 +771,7 @@ class ScriptedChrome:
     script: ClassVar[dict[str, list[WindowRun | ChromeError]]]
     runs: ClassVar[list[tuple[str, str]]]
     headless: ClassVar[dict[str, Display | None]]
+    tiles: ClassVar[dict[str, Tile]]
     closes_badly = False
     version = "Chrome/157.0.8103.39"
 
@@ -796,6 +797,7 @@ class ScriptedChrome:
 
     def run_in_window(self, server: object, test: str, seconds: float, tile: Tile, **options: object) -> WindowRun:
         self.runs.append((self._directory.name, test))
+        self.tiles[self._directory.name] = tile
         step = self.script[test].pop(0) if self.script.get(test) else passes(test)
         if isinstance(step, ChromeError):
             raise step
@@ -814,8 +816,10 @@ def scripted_chrome(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedChrome]:
         script: ClassVar[dict[str, list[WindowRun | ChromeError]]] = {}
         runs: ClassVar[list[tuple[str, str]]] = []
         headless: ClassVar[dict[str, Display | None]] = {}
+        tiles: ClassVar[dict[str, Tile]] = {}
 
-    def seeded(executable: Path, directory: Path) -> str:
+    def seeded(executable: Path, directory: Path, headless_on: Display | None = None) -> str:
+        Scripted.headless[directory.name] = headless_on
         directory.mkdir(parents=True)
         (directory / "Local State").write_text('{"variations_seed_serial_number": "seed"}', encoding="utf-8")
         return "seed"
@@ -922,7 +926,7 @@ def test_the_tests_that_drive_the_browser_run_in_chromes_without_windows(
     recording = record(Path("chrome"), tmp_path, [("clicks.html", 1), ("b.html", 1)], 1)
 
     assert scripted_chrome.runs == [("1", "b.html"), ("1-2", "clicks.html")]
-    assert scripted_chrome.headless == {"1": None, "1-2": DISPLAY}
+    assert scripted_chrome.headless == {"seed": None, "1": None, "1-2": DISPLAY}
     assert [result.test for result in recording.results] == ["b.html", "clicks.html"]
 
 
@@ -933,7 +937,7 @@ def test_a_recording_of_driving_tests_alone_opens_one_window_for_the_display(
 
     record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 2)
 
-    assert scripted_chrome.headless == {"1": None, "1-2": DISPLAY, "2": DISPLAY}
+    assert scripted_chrome.headless == {"seed": None, "1": None, "1-2": DISPLAY, "2": DISPLAY}
 
 
 def test_driving_tests_alone_need_no_window_on_a_known_display(
@@ -944,7 +948,7 @@ def test_driving_tests_alone_need_no_window_on_a_known_display(
 
     recording = record(Path("chrome"), tmp_path / "1", tests, 2, display=DISPLAY)
 
-    assert scripted_chrome.headless == {"1": DISPLAY, "1-2": DISPLAY, "2": DISPLAY}
+    assert scripted_chrome.headless == {"seed": DISPLAY, "1": DISPLAY, "1-2": DISPLAY, "2": DISPLAY}
     assert recording.display == DISPLAY
 
     scripted_chrome.runs.clear()
@@ -958,7 +962,22 @@ def test_a_window_tells_the_display_where_a_test_needs_one(
 ) -> None:
     record(Path("chrome"), tmp_path, [("a.html", 1)], 1, display=DISPLAY)
 
-    assert scripted_chrome.headless == {"1": None}
+    assert scripted_chrome.headless == {"seed": None, "1": None}
+
+
+def test_chromes_without_windows_need_no_room_beside_one_another(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_chrome, "driving_tests", lambda: frozenset({"a.html", "b.html", "c.html"}))
+    tests = [("a.html", 1), ("b.html", 1), ("c.html", 1)]
+    # Too many for a cascade on this display, and more than there are tests.
+    with pytest.raises(ChromeError, match="uncovered"):
+        cascade(Tile(*DISPLAY.work_area), 816, 700, 30)
+
+    record(Path("chrome"), tmp_path, tests, 30, display=DISPLAY)
+
+    assert set(scripted_chrome.headless) == {"seed", "1", "1-2", "2", "3"}
+    assert set(scripted_chrome.tiles.values()) == {Tile(0, 0, 816, 700)}
 
 
 def test_only_a_chrome_of_tests_takes_input_before_its_page_shows(tmp_path: Path) -> None:
@@ -1048,7 +1067,7 @@ def test_a_new_chrome_opens_at_its_window_s_tile_and_keeps_the_seed_s_preference
     # Anywhere else, its first window might cover another window's test.
     saved = {"browser": {"window_placement": {"left": 10, "maximized": True, "work_area_right": 1920}}, "other": 1}
 
-    def seeded(executable: Path, directory: Path) -> str:
+    def seeded(executable: Path, directory: Path, headless_on: Display | None = None) -> str:
         (directory / "Default").mkdir(parents=True)
         (directory / "Local State").write_text("{}", encoding="utf-8")
         (directory / "Default" / "Preferences").write_text(json.dumps(saved), encoding="utf-8")

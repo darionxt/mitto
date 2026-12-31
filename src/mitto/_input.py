@@ -217,7 +217,8 @@ _WEBDRIVER_KEYS: Final = {
     "\b": ("Backspace", ""),
 }
 
-# Shift's two keys.
+# Shift's two keys. While both are down, the release of one leaves Shift held by the other, as on a keyboard, where
+# ChromeDriver has one bit for both and ends it.
 _WEBDRIVER_SHIFTS: Final = frozenset("\ue008\ue050")
 
 # WindowViewportSize().
