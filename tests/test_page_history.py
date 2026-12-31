@@ -1256,7 +1256,18 @@ def test_a_traversal_repeats_the_initiator_and_referer_of_the_entrys_navigation(
 
 
 @pytest.mark.parametrize("reloads", [False, True], ids=["as it came", "reloaded"])
-@pytest.mark.parametrize("opened_by", ["the caller", "a click", "a script", "a click's open()", "a click on _blank"])
+@pytest.mark.parametrize(
+    "opened_by",
+    [
+        "the caller",
+        "its own URL",
+        "a click",
+        "a script",
+        "a script's replace()",
+        "a click's open()",
+        "a click on _blank",
+    ],
+)
 @pytest.mark.parametrize("goes_back", ["the page", "a frame"])
 def test_a_traversal_is_the_users_as_the_entry_of_its_page_is(
     session: mitto.Session, server: RecordingServer, goes_back: str, opened_by: str, reloads: bool
@@ -1282,11 +1293,16 @@ def test_a_traversal_is_the_users_as_the_entry_of_its_page_is(
       return frames[0].location.pathname;
     })()"""
 
-    with _open_page(session, target if opened_by == "the caller" else start) as page:
+    script = {
+        "its own URL": "location = location.href; 0",
+        "a script": "location.href = '/target'; 0",
+        "a script's replace()": "location.replace('/target')",
+    }
+    with _open_page(session, target if opened_by in ("the caller", "its own URL") else start) as page:
         shown: Page | PagePopup = page
         if opened_by != "the caller":
-            if opened_by == "a script":
-                page.evaluate("location.href = '/target'; 0")
+            if opened_by in script:
+                page.evaluate(script[opened_by])
             else:
                 page.click("a")
             if opened_by in link:
@@ -1304,10 +1320,10 @@ def test_a_traversal_is_the_users_as_the_entry_of_its_page_is(
             assert _next(shown).url == target
     # Chrome's entry of a page has the user's activation or not, for each frame of it. A navigation that a document
     # starts gives its entry none, though a click's own request has Sec-Fetch-User, but for the first one of a window with
-    # no opener, which Chrome's browser starts. A reload keeps the entry.
+    # no opener, which Chrome's browser starts. One that replaces the entry makes a new one, and a reload keeps it.
     opening = dict(server.headers_of("/target")[0])
     traversal = dict(server.headers_of("/target" if goes_back == "the page" else "/frame")[-1])
-    assert opening.get("Sec-Fetch-User") == (None if opened_by == "a script" else "?1")
+    assert opening.get("Sec-Fetch-User") == (None if opened_by.startswith("a script") else "?1")
     of_the_user = opened_by in ("the caller", "a click on _blank")
     assert traversal.get("Sec-Fetch-User") == ("?1" if of_the_user else None)
 
