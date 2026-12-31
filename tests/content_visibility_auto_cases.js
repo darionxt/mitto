@@ -151,6 +151,15 @@
 
   const far = (content = inner) => space(FAR) + auto("", content);
   const button = box("p", "", "", "button");
+  const popovers = `<div id=o popover=manual style="content-visibility: auto; position: absolute; inset: auto; top: ${FAR}px">${inner}</div><div id=q popover=manual>u</div>`;
+  const closesOther = async () => {
+    byId("o").showPopover();
+    byId("q").showPopover();
+    styled();
+    const given = [state(), await states()];
+    byId("q").hidePopover();
+    return [...given, await states(), byId("o").matches(":popover-open"), heard];
+  };
   await cases("others", {
     focus: [far(button), async () => {
       styled();
@@ -180,6 +189,26 @@
       getSelection().setBaseAndExtent(document.body, 0, byId("q").firstChild, 1);
       return [state(), await states()];
     }],
+    // A selection that loses some of its nodes in there and gains none loses it, though others are left.
+    a_selection_that_shrinks: [far(box("p", "", "t", "p") + box("q", "", "u", "p") + box("r", "", "v", "p")), async () => {
+      styled();
+      await frames(3);
+      const select = (from, to) => getSelection().setBaseAndExtent(byId(from).firstChild, 0, byId(to).firstChild, 1);
+      const given = [];
+      for (const [from, to] of [["p", "r"], ["p", "q"], ["p", "r"], ["q", "q"]]) {
+        select(from, to);
+        given.push(state(), await states());
+      }
+      return [...given, heard];
+    }],
+    a_selection_that_moves: [far(box("p", "", "t", "p") + box("q", "", "u", "p")), async () => {
+      styled();
+      await frames(3);
+      getSelection().selectAllChildren(byId("p"));
+      const given = [state()];
+      getSelection().selectAllChildren(byId("q"));
+      return [...given, state(), await states(), heard];
+    }],
     a_dialog: [far(box("p", "", "t", "dialog")), async () => {
       styled();
       await frames(3);
@@ -198,6 +227,22 @@
       const given = [state(), height("p") > 0, await states()];
       byId("p").hidePopover();
       byId("p").style.display = "block";
+      return [...given, await states(), heard];
+    }],
+    // One that is `auto` itself has its ::backdrop in the top layer too, which is in it and counts for its content, also
+    // once another one has left the top layer.
+    two_popovers: [popovers, closesOther],
+    two_popovers_and_no_backdrop: [`<style>#o::backdrop { display: none }</style>${popovers}`, closesOther],
+    // The other one goes at once, before the first has a style again.
+    two_popovers_and_one_opens_again: [popovers, async () => {
+      byId("o").showPopover();
+      byId("q").showPopover();
+      styled();
+      const given = [await states()];
+      byId("o").hidePopover();
+      await frames(3);
+      byId("o").showPopover();
+      byId("q").remove();
       return [...given, await states(), heard];
     }],
   });
