@@ -108,8 +108,13 @@ struct PropertyValue {
   std::u16string value;
 };
 
-// A frame of the array form, before its values and its easing are parsed.
+// A frame of the array form, before its values and its easing are parsed. The
+// offset may point to a CSSNumericValue, which the handles of the call hold and
+// which is read only once no more script runs, as script may change it.
 struct ProcessedKeyframe {
+  STACK_ALLOCATED();
+
+ public:
   bindings::BaseKeyframe base;
   std::vector<PropertyValue> values;
 };
