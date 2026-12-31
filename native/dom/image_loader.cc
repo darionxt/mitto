@@ -661,7 +661,16 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
     // FetchParameters::SetLazyImageNonBlocking() lets it go.
     params.load_blocking =
         lazy_image_load_state_ != LazyImageLoadState::kFullImage;
-    new_image_content = document.Fetcher().RequestResource(params);
+    // The document's window asks for it, as Blink's fetcher of the document
+    // does, and not the window whose script set the source, which may have
+    // gone.
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    const v8::HandleScope handle_scope(isolate);
+    v8::Local<v8::Context> context;
+    if (document.DefaultView()->V8Context(isolate).ToLocal(&context)) {
+      const v8::Context::Scope context_scope(context);
+      new_image_content = document.Fetcher().RequestResource(params);
+    }
     ClearFailedUrl();
   } else {
     // A src that is no URL, as one of only spaces, fires error; none does

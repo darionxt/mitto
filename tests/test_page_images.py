@@ -799,8 +799,44 @@ def test_a_decode_goes_by_the_realm_of_its_image_and_by_the_source_as_the_frame_
             timeout=_TIMEOUT_SECONDS,
         )
 
-    cannot_decode = "EncodingError: The source image cannot be decoded."
-    assert settled == [cannot_decode, cannot_decode, "decoded"]
+    cannot_decode = "The source image cannot be decoded."
+    assert settled == [
+        f"EncodingError: Failed to execute 'decode' on 'HTMLImageElement': {cannot_decode}",
+        f"EncodingError: {cannot_decode}",
+        "decoded",
+    ]
+
+
+@pytest.mark.parametrize("frame_goes", [False, True])
+def test_an_image_of_a_frame_loads_for_the_document_that_it_is_in(
+    session: mitto.Session, server: _Server, frame_goes: bool
+) -> None:
+    # The setter is the frame's, but the request, with its entry in the Performance Timeline, is the page's. So the
+    # image loads though the frame has gone, as in Chrome 157.
+    server.image("/image.png", _png(1, 1))
+    url = server.page("/", "")
+
+    with _open_page(session, url) as page:
+        heard, entries = page.evaluate(
+            f"""(async () => {{
+              const frame = document.body.appendChild(document.createElement('iframe'));
+              const timelines = [performance, frame.contentWindow.performance];
+              const image = new frame.contentWindow.Image();
+              document.adoptNode(image);
+              if ({str(frame_goes).lower()}) frame.remove();
+              const heard = await new Promise(resolve => {{
+                for (const type of ['load', 'error']) image.addEventListener(type, () => resolve(type));
+                setTimeout(resolve, 5000, 'nothing');
+                image.src = location.origin + '/image.png';
+              }});
+              return [heard, timelines.map(
+                timeline => timeline.getEntriesByType('resource').filter(entry => entry.initiatorType === 'img').length)];
+            }})()""",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    assert heard == "load"
+    assert entries == [1, 0]
 
 
 def test_a_revoked_blob_url_loads_no_more_for_another_image(session: mitto.Session, server: _Server) -> None:
