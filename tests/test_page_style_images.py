@@ -887,7 +887,6 @@ def _when_cases() -> Iterator[Case]:
         "inner-text": f"x.className = 'image'; x.innerText; {own}",
         "client-rects": f"x.className = 'image'; x.getClientRects(); {own}",
         "microtask": f"x.className = 'image'; await null; {own}",
-        "task": f"x.className = 'image'; await new Promise((resolve) => setTimeout(resolve)); {own}",
         "animation-frame": f"x.className = 'image'; await new Promise(requestAnimationFrame); {own}",
         "two-animation-frames": f"x.className = 'image'; await frames2(); {own}",
         "new-inline-style": f"x.style.background = 'url(image.png)'; getComputedStyle(x).color; {own}",
@@ -899,6 +898,16 @@ def _when_cases() -> Iterator[Case]:
             named,
             f"{script} const image = await appeared('image.png'); return image && image < await appeared('own.png');",
         )
+    # On a slow machine a frame can come before the timer's task, and then loads the image. So this asks whether the image
+    # came first without a frame, or did not come first although there was one: neither may be.
+    yield Case(
+        "when-task",
+        named,
+        "x.className = 'image'; let frames = 0; requestAnimationFrame(() => { ++frames; });"
+        f"await new Promise((resolve) => setTimeout(resolve)); const framed = frames > 0; {own}"
+        "const image = await appeared('image.png');"
+        "return image && (image < await appeared('own.png')) !== framed;",
+    )
 
     loaded = (
         "await appeared('image.png'); const [page] = performance.getEntriesByType('navigation');"
@@ -906,13 +915,18 @@ def _when_cases() -> Iterator[Case]:
         "return image ? [image.startTime < page.domContentLoadedEventStart, image.startTime < page.loadEventStart,"
         " image.responseEnd <= page.loadEventStart] : null;"
     )
-    yield Case("when-parsed", _styled("#x { background: url(image.png) }"), loaded)
+    # A parser that takes long pauses for other tasks, and the image can be asked for then. So the first value of these two
+    # is whether that happened before DOMContentLoaded although the parser never paused, by a timer of the first script.
+    timer = "<script>setTimeout(() => { window.paused = document.readyState === 'loading'; });</script>"
+    unless_paused = loaded.replace("[image.startTime <", "[!window.paused && image.startTime <")
+    yield Case("when-parsed", timer + _styled("#x { background: url(image.png) }"), unless_paused)
     yield Case(
         "when-load-waits",
-        _styled("#x { background: url(image.png) }")
+        timer
+        + _styled("#x { background: url(image.png) }")
         + "<script>addEventListener('DOMContentLoaded', () => requestAnimationFrame(() =>"
         " setTimeout(() => fetch('/release'), 200)));</script>",
-        loaded,
+        unless_paused,
         held_path="/image.png",
         released_by="/release",
     )

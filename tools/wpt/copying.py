@@ -96,6 +96,8 @@ _QUOTED_RELATIVE = re.compile(
 )
 """A quoted name with an extension, such as `window.open("helper.html")` or `new Worker("worker.js")` gives, which names
 a file of the naming file's directory where there is one."""
+_JOINED = re.compile(r"""(["'`])\s*\+\s*\1""")
+"""Where a script goes on with a string that it has begun, such as `"/css/support/" + "stash.py"`."""
 _LONGEST_NAME = 255
 _LONGEST_PATH = 1024
 """The longest part of a path, and the longest path, that a file system takes. What reads as a longer path, such as a
@@ -202,7 +204,8 @@ def _wanted(relative: Path) -> bool:
 def _closure(root: Path, files: set[str]) -> set[str]:
     """Add every file that the text files name, by an absolute or relative path, a path with nothing in front of it in
     an attribute, a `url()`, an `@import`, a `META: script=` line or a `setAttribute()`, or a Python import, until none
-    is new, and the headers files that wptserve sends with each file.
+    is new, and the headers files that wptserve sends with each file. A path may be in several strings that a script
+    joins.
 
     A handler often joins a file's name to a directory, as `os.path.join(..., "images", "green-96x96.svg")` does, so a
     name with an extension that a Python file quotes counts too, as the few files of the tree that have that name.
@@ -261,12 +264,13 @@ def _references(root: Path, name: str) -> Iterator[str]:
         text = (root / name).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
-    found = set(_ABSOLUTE.findall(text))
+    found: set[str] = set()
     # Names in the tree are a URL's paths, with "/" on every Host.
     directory = posixpath.dirname(name)
-    found.update(posixpath.join(directory, relative) for relative in _RELATIVE.findall(text))
-    found.update(posixpath.join(directory, relative) for relative in _PLAIN_RELATIVE.findall(text))
-    found.update(posixpath.join(directory, relative) for relative in _QUOTED_RELATIVE.findall(text))
+    for written in {text, _JOINED.sub("", text)}:
+        found.update(_ABSOLUTE.findall(written))
+        for pattern in (_RELATIVE, _PLAIN_RELATIVE, _QUOTED_RELATIVE):
+            found.update(posixpath.join(directory, relative) for relative in pattern.findall(written))
     for module, imported in _PYTHON_IMPORT.findall(text):
         path = (module or imported).replace(".", "/")
         found.update((f"{path}.py", path))

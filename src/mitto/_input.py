@@ -217,6 +217,10 @@ _WEBDRIVER_KEYS: Final = {
     "\b": ("Backspace", ""),
 }
 
+# Shift's two keys. While both are down, the release of one leaves Shift held by the other, as on a keyboard, where
+# ChromeDriver has one bit for both and ends it.
+_WEBDRIVER_SHIFTS: Final = frozenset("\ue008\ue050")
+
 # WindowViewportSize().
 _VIEWPORT_SCRIPT = "[Math.floor(innerWidth), Math.floor(innerHeight)]"
 
@@ -725,7 +729,7 @@ class Typist:
                         # that this source has not pressed plays nothing.
                         if action.down or action.value in held:
                             (held.add if action.down else held.discard)(action.value)
-                            yield _packed([action.sample()])
+                            yield _packed([action.sample(shift=not held.isdisjoint(_WEBDRIVER_SHIFTS))])
                     case _MoveAction(origin, x, y, seconds) | _ScrollAction(origin, x, y, seconds):
                         if origin == "pointer":
                             x, y = before[0] + x, before[1] + y
@@ -813,13 +817,20 @@ class _KeyAction:
     down: bool
     value: str
 
-    def sample(self) -> _Sample:
+    def sample(self, *, shift: bool) -> _Sample:
+        """Return the sample, of what the key types with Shift if its source holds Shift, whichever of the key's two
+        characters names it."""
+        flags = _NEVER_REPEATS
         if (known := _WEBDRIVER_KEYS.get(self.value)) is not None:
             code, character = known
-            return _key(0, self.down, _KEYS[code], flags=_NEVER_REPEATS, character=character)
-        key, shift = _TYPED.get(self.value, (UsKey("", 0), False))
-        flags = _NEVER_REPEATS | (_SAYS_SHIFT if shift else 0)
-        return _key(0, self.down, key, flags=flags, character=self.value)
+            key = _KEYS[code]
+        else:
+            character = self.value
+            key, is_shifted = _TYPED.get(character, (UsKey("", 0), False))
+            flags |= _SAYS_SHIFT if is_shifted else 0
+        if shift and character == key.character:
+            character = key.shifted
+        return _key(0, self.down, key, flags=flags, character=character)
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,9 +7,18 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, cast
 
-from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError
+from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
 from mitto._page import Page, PagePopup
-from tools.wpt.driving import RIGHT_MODIFIERS, ActionError, Source, UnsupportedError, Window, script, strokes
+from tools.wpt.driving import (
+    OUT_OF_BOUNDS,
+    RIGHT_MODIFIERS,
+    ActionError,
+    Source,
+    UnsupportedError,
+    Window,
+    script,
+    strokes,
+)
 
 __all__ = ["PageWindow"]
 
@@ -193,7 +202,8 @@ class PageWindow:
         except (PageEndedError, PageTimeoutError):
             raise
         except (PageError, ValueError) as error:
-            raise ActionError(str(error)) from error
+            is_outside = isinstance(error, PageInputError) and str(error).endswith("outside the viewport")
+            raise ActionError(OUT_OF_BOUNDS if is_outside else str(error)) from error
         finally:
             if any(action["type"] == "pointerDown" for source in sources for action in source["actions"]):
                 self._hands.pressed_at = time.monotonic()

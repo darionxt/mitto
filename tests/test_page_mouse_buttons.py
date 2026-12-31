@@ -273,6 +273,25 @@ CASES: Mapping[str, Case] = {
             *_in_frame("pointerup inside 0,0,0", "mouseup inside 0,0,0"),
         ],
     ),
+    # A canceled press keeps the mouse's events back until the release or a move without a button, but the release that an
+    # object has captured does not end that, so the second press has no mousedown. Chrome for Testing 157.0.8103.79 on
+    # Windows gave the log for a real mouse in a window and for its synthetic one without a window.
+    "a press after a canceled one while an object has the mouse": Case(
+        _OBJECT
+        + """<script>
+          o.addEventListener("pointerdown", (event) => event.preventDefault(), {once: true});
+        </script>""",
+        [(50, 50), "+left -left +left -left", (60, 60), *_CLICK],
+        [
+            _down("o")[0],
+            *_up("o"),
+            _down("o")[0],
+            "focus o",
+            *_up("o", count=2),
+            *_down("o"),
+            *_up("o"),
+        ],
+    ),
     "a click outside a popover": Case(
         '<div id="a"></div><div id="p" popover style="inset: auto; top: 200px"></div><script>p.showPopover();</script>',
         [(50, 50), *_CLICK],

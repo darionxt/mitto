@@ -546,7 +546,6 @@ def _when_cases() -> Iterator[Case]:
         "layout": f"e.className = 'a'; e.offsetWidth; {own}",
         "status": f"e.className = 'a'; statuses(); {own}",
         "microtask": f"e.className = 'a'; await null; {own}",
-        "task": f"e.className = 'a'; await sleep(0); {own}",
         "animation-frame": f"e.className = 'a'; await new Promise(requestAnimationFrame); {own}",
         "two-animation-frames": f"e.className = 'a'; await frames2(); {own}",
         "changed-back": f"e.className = 'a'; e.className = ''; {own}",
@@ -556,6 +555,15 @@ def _when_cases() -> Iterator[Case]:
             named,
             f"{script} const font = await appeared('x.ttf'); return font && font < await appeared('own');",
         )
+    # On a slow machine a frame can come before the timer's task, and then loads the font. So this asks whether the font
+    # came first without a frame, or did not come first although there was one: neither may be.
+    yield Case(
+        "when-task",
+        named,
+        "e.className = 'a'; let frames = 0; requestAnimationFrame(() => { ++frames; });"
+        f"await sleep(0); const framed = frames > 0; {own}"
+        "const font = await appeared('x.ttf'); return font && (font < await appeared('own')) !== framed;",
+    )
     yield Case(
         "when-status-changes",
         named,

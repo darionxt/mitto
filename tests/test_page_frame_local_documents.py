@@ -726,7 +726,8 @@ def test_a_frame_that_its_readystatechange_listener_removes_as_it_aborts_starts_
         document.body.appendChild(element);
         for (let i = 0; i < 100; i++) {{
           const d = element.contentDocument;
-          if (d && d.URL === 'about:srcdoc' && d.readyState === 'loading') break;
+          // The document is loading before its parser has put the first script in.
+          if (d && d.URL === 'about:srcdoc' && d.scripts.length === 2) break;
           await settle(10);
         }}
         element.removeAttribute('srcdoc');
@@ -902,7 +903,8 @@ def test_a_frame_s_load_waits_no_more_for_a_srcdoc_that_its_navigation_aborts(or
         for (let i = 0; i < 100; i++) {{
           const inner = outer.contentDocument && outer.contentDocument.querySelector('iframe');
           const d = inner && inner.contentDocument;
-          if (d && d.URL === 'about:srcdoc' && d.readyState === 'loading') break;
+          // The document is loading before its parser has put the script in, whose request it then waits for.
+          if (d && d.URL === 'about:srcdoc' && d.scripts.length === 1) break;
           await settle(10);
         }}
         const before = outerLoaded;

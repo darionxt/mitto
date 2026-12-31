@@ -7,9 +7,9 @@ from dataclasses import asdict, dataclass
 from typing import Any, cast
 
 from tools.wpt.files import TESTS_FILE
-from tools.wpt.needs import CLIPBOARD, TESTDRIVER
+from tools.wpt.needs import LEFT_OUT, TESTDRIVER
 
-__all__ = ["ListedTest", "ListedTestsError", "clipboard_tests", "driving_tests", "dumps_tests", "loads_tests"]
+__all__ = ["ListedTest", "ListedTestsError", "driving_tests", "dumps_tests", "loads_tests"]
 
 
 class ListedTestsError(Exception):
@@ -33,8 +33,8 @@ class ListedTest:
 
     @property
     def runs(self) -> bool:
-        """Whether the harness runs it: a test that drives the browser through testdriver.js does not."""
-        return not self.drives
+        """Whether the harness runs it: all but a test that asks the browser for what the runner does not do."""
+        return LEFT_OUT.isdisjoint(self.needs)
 
     @property
     def drives(self) -> bool:
@@ -51,14 +51,6 @@ class ListedTest:
 def driving_tests() -> frozenset[str]:
     """The addresses of the copy's tests that drive the browser, by its list."""
     return frozenset(test.test for test in loads_tests(TESTS_FILE.read_text(encoding="utf-8")) if test.drives)
-
-
-@functools.cache
-def clipboard_tests() -> frozenset[str]:
-    """The addresses of the copy's tests that copy, cut or paste, by its list."""
-    return frozenset(
-        test.test for test in loads_tests(TESTS_FILE.read_text(encoding="utf-8")) if CLIPBOARD in test.needs
-    )
 
 
 def dumps_tests(tests: Iterable[ListedTest]) -> str:

@@ -2,19 +2,18 @@
 
 This is darionxt/mitto#260's scan. It reads text, so it finds a need a little too often: a test that only mentions
 `getComputedStyle()` in a branch it never takes counts as needing layout. It only labels the differences that a test
-has, and decides nothing about whether the test runs, except for testdriver.js, which the manifest or the test itself
-names, and for what a test asks of the browser through it.
+has, and decides nothing about whether the test runs, except for what a test asks of the browser through testdriver.js,
+which the manifest or the test itself names.
 """
 
 import re
 from collections.abc import Sequence
 from pathlib import Path
 
-__all__ = ["CLIPBOARD", "TESTDRIVER", "needs_of"]
+__all__ = ["CLIPBOARD", "LEFT_OUT", "TESTDRIVER", "needs_of"]
 
 TESTDRIVER = "testdriver"
-"""What a test needs when it drives the browser through testdriver.js: input and other automation, which no recording
-of Chrome here gives either. Such a test does not run."""
+"""What a test needs when it drives the browser through testdriver.js: its input, which the runner performs."""
 
 CLIPBOARD = "clipboard"
 """What a test needs when it copies, cuts or pastes. Only a headless Chrome, which has a clipboard of its own, may run it:
@@ -43,6 +42,14 @@ _DRIVEN = {
 """What a test asks of the browser through testdriver.js, as the test itself says, since the helpers of many tests hold
 more than each of them calls."""
 
+_TEXT_FRAGMENT = "text fragment"
+
+_WINDOW = "window"
+
+LEFT_OUT = frozenset({*_DRIVEN, _TEXT_FRAGMENT, _WINDOW} - {CLIPBOARD})
+"""What the runner does not do for a test that drives the browser, or, for a text fragment, what no Page does, or, for a
+window, what no recording of these tests has. A test that needs any of it does not run."""
+
 _OPENS_TEXT_FRAGMENTS = frozenset(
     {
         "html/editing/the-hidden-attribute/beforematch-scroll-to-text-fragment.html",
@@ -52,6 +59,16 @@ _OPENS_TEXT_FRAGMENTS = frozenset(
 )
 """The tests that wait for a window which opens at a text fragment to find its text. No Page looks for it, and they ask the
 server whether it has without a pause: one of them uses up a machine's ports in ten seconds, and other tests then fail."""
+
+_SCROLL_STATES = "css/css-conditional/container-queries/scroll-state"
+_DIFFERS_WITHOUT_A_WINDOW = frozenset(
+    {
+        f"{_SCROLL_STATES}/scroll-state-scrolled-scrollbar-button-clicks.html",
+        f"{_SCROLL_STATES}/scroll-state-scrolled-scrollbar-track-clicks.html",
+    }
+)
+"""The tests that Chrome passes without a window and runs out of time in with one, which is what a person's Chrome has. The
+recordings of the tests that drive the browser have none, so their result would be the wrong one."""
 
 _POINTERS = ("mouse", "touch", "pen")
 _POINTER_VARIANT = re.compile(rf"\b({'|'.join(_POINTERS)})\b")
@@ -126,7 +143,9 @@ def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, 
     if testdriver:
         found += _asked_of_the_browser(text, query)
         if source in _OPENS_TEXT_FRAGMENTS:
-            found.append("text fragment")
+            found.append(_TEXT_FRAGMENT)
+        if source in _DIFFERS_WITHOUT_A_WINDOW:
+            found.append(_WINDOW)
     return found
 
 
