@@ -4,9 +4,11 @@ import contextlib
 import errno
 import itertools
 import logging
+import random
 import selectors
 import socket
 import ssl
+import sys
 import tempfile
 import threading
 import time
@@ -66,6 +68,12 @@ _CLOSE_TIMEOUT_SECONDS = 5.0
 _LOOPBACKS = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
 _NO_IPV6_ERRORS = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
 _BIND_ATTEMPTS = 20
+_PORT_TAKEN_ERRORS = (errno.EADDRINUSE, errno.EACCES)
+"""What a bind to a number fails with if the number is taken, or in a range that Windows excludes."""
+# The numbers that an HTTP/3 port of 0 is drawn from. They lie below every operating system's range for port 0, so no server
+# that starts later gets the TCP port of the same number that way, and tests/local_server.py hands out none of them. The
+# ports that Chrome refuses as unsafe all lie below 10081.
+_QUIC_PORTS = range(10081, 20000)
 _NO_BUFFER_SPACE_ATTEMPTS = 5
 _NO_BUFFER_SPACE_WAIT_SECONDS = 0.1
 # On loopback a handshake can end before a client has written a request, so what it would send early would not show.
@@ -362,8 +370,8 @@ class CaptureServer:
 
         The server also answers under the names of the case pages, which only a client told how to resolve them finds.
 
-        A port of 0 means any free port whose number no other port of this server has. Named ports may share a number
-        across TCP and UDP.
+        A port of 0 means any free port whose number no other port of this server has. For HTTP/3, it is also one on which
+        nothing listens over TCP. Named ports may share a number across TCP and UDP.
 
         With tickets, connections over TLS get session tickets, so that a client's later connections can resume. Those
         over HTTP/3 allow early data, and those over TCP do not, because Python's ssl has no way to say that they do.
@@ -551,15 +559,15 @@ class CaptureServer:
 
         self._quic_page = _Page(endpoint)
         self._quic = QuicDispatcher(certificate, self._quic_page.answer, record, tickets=self._tickets)
-        for sock in self._bind(endpoint, _open_udp):
+        for sock in self._bind_quic(endpoint):
             self._quic_sockets[sock.family] = sock
             self._selector.register(sock, selectors.EVENT_READ, _QuicListener(sock))
 
     def _bind(
         self, endpoint: _Endpoint, open_socket: Callable[[socket.AddressFamily, str, int], socket.socket]
     ) -> list[socket.socket]:
-        # TCP and UDP number their ports apart, so port 0 may pick the number of a port of the other kind. A client
-        # speaking TCP to the HTTP/3 port would then reach another port's listener instead of being refused.
+        # TCP and UDP number their ports apart, so port 0 may pick the number of a named HTTP/3 port. A client speaking TCP
+        # to the HTTP/3 port would then reach this port's listener instead of being refused.
         others = {other.port or other.requested_port for other in self._endpoints.values() if other is not endpoint}
         for _ in range(_BIND_ATTEMPTS):
             try:
@@ -574,12 +582,32 @@ class CaptureServer:
                 for sock in sockets:
                     sock.close()
                 continue
-            endpoint.port = port
-            for sock in sockets:
-                sock.setblocking(False)
-            self._listeners += sockets
-            return sockets
+            return self._take(endpoint, sockets)
         raise OSError(errno.EADDRINUSE, "no port free on all loopback addresses")
+
+    def _bind_quic(self, endpoint: _Endpoint) -> list[socket.socket]:
+        if endpoint.requested_port != 0:
+            return self._bind(endpoint, _open_udp)
+        # A client that speaks TCP to the HTTP/3 port must be refused, and not reach a listener of this server or of another
+        # process. Holding the TCP port without listening would not do, as macOS lets a connection to it time out.
+        for port in random.sample(_QUIC_PORTS, len(_QUIC_PORTS)):
+            if not _is_tcp_port_free(port):
+                continue
+            try:
+                sockets = _bind_loopback(port, _open_udp)
+            except OSError as error:
+                if error.errno in _PORT_TAKEN_ERRORS:
+                    continue
+                raise
+            return self._take(endpoint, sockets)
+        raise OSError(errno.EADDRINUSE, "no HTTP/3 port free on all loopback addresses")
+
+    def _take(self, endpoint: _Endpoint, sockets: list[socket.socket]) -> list[socket.socket]:
+        endpoint.port = sockets[0].getsockname()[1]
+        for sock in sockets:
+            sock.setblocking(False)
+        self._listeners += sockets
+        return sockets
 
     def _listen_loop(self) -> None:
         while not self._stopping.is_set():
@@ -818,6 +846,33 @@ def _open_udp(family: socket.AddressFamily, address: str, port: int) -> socket.s
         sock.close()
         raise
     return sock
+
+
+def _open_tcp_probe(family: socket.AddressFamily, address: str, port: int) -> socket.socket:
+    """Bind a TCP socket that does not listen."""
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if sys.platform == "win32":
+            # Without it, Windows lets this bind share the port with a socket bound to any address.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.bind((address, port))
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+def _is_tcp_port_free(port: int) -> bool:
+    """Return whether TCP can bind port on each loopback address the machine has, so that connections to it are refused."""
+    try:
+        probes = _bind_loopback(port, _open_tcp_probe)
+    except OSError as error:
+        if error.errno in _PORT_TAKEN_ERRORS:
+            return False
+        raise
+    for probe in probes:
+        probe.close()
+    return True
 
 
 def _bind_loopback(
