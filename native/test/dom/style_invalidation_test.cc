@@ -659,6 +659,8 @@ TEST(StyleInvalidationTest, OnlyWhatRulesAskFor) {
   // A name that nothing but a page's own scripts knows.
   EXPECT_EQ(set(u"x-y", u"1"), "defgh");
   EXPECT_EQ(set(u"viewBox", u"0 0 1 1"), "defgh");
+  // One that no element's look goes by, though Blink has a name for it.
+  EXPECT_EQ(set(u"autocapitalize", u"none"), "defgh");
   EXPECT_EQ(set(u"lang", u"de"), "");
   EXPECT_EQ(set(u"onclick", u"1"), "");
 }
@@ -1093,6 +1095,24 @@ TEST(StyleInvalidationTest, AttributesInQueries) {
                  [&] { Set(document, u"d", u"style", u"--a: \"1\"; --b: 1"); }),
             "");
   EXPECT_EQ(ValuesOf(document.StyleOf(u"p"), "color: rgb(255, 0, 0)"),
+            "color: rgb(255, 0, 0)");
+}
+
+// The rules of a page may still ask for what no other style goes by.
+TEST(StyleInvalidationTest, AutocapitalizeInRules) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>[autocapitalize=words] { color: red } input { "
+      u"order: attr(autocapitalize type(<number>), 7) }</style>"
+      u"<form id=f><input id=i></form><p id=p></p>");
+  const auto set = [&](std::u16string_view id, std::u16string_view value) {
+    return Kept(document, u"fp",
+                [&] { Set(document, id, u"autocapitalize", value); });
+  };
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"i"), "order: 7"), "order: 7");
+  EXPECT_EQ(set(u"i", u"2"), "fp");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"i"), "order: 2"), "order: 2");
+  EXPECT_EQ(set(u"f", u"words"), "p");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"f"), "color: rgb(255, 0, 0)"),
             "color: rgb(255, 0, 0)");
 }
 
