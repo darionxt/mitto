@@ -588,6 +588,50 @@ def test_an_image_that_lets_its_load_go_no_longer_holds_the_window_load_event_ba
     assert complete is True
 
 
+@pytest.mark.usefixtures("exposed_gc")
+def test_an_image_that_loads_in_a_page_outlives_the_frame_that_it_came_from(
+    session: mitto.Session, server: _Server
+) -> None:
+    # Blink's HasPendingActivity() keeps an image that loads while the window of its document is there, whichever other
+    # windows it loaded in before. Nothing else holds this one once its request has gone out.
+    hold = threading.Event()
+    server.image("/first.png", _png(1, 1))
+    server.image("/second.png", _png(2, 2))
+    server.routes["/second.png"].hold = hold
+    url = server.page("/", "<iframe></iframe>")
+
+    try:
+        with _open_page(session, url) as page:
+            page.evaluate(
+                """(() => {
+                  const image = new (document.querySelector('iframe').contentWindow.Image)();
+                  image.src = 'first.png';
+                  document.adoptNode(image);
+                  window.loaded = new Promise(resolve => { image.onload = () => resolve('load'); });
+                  image.src = '/second.png';
+                  window.references = [new WeakRef(image), new WeakRef({})];
+                })()"""
+            )
+            assert server.wait_for_path("/second.png")
+            are_there = page.evaluate(
+                """(async () => {
+                  document.querySelector('iframe').remove();
+                  for (let i = 0; i < 5; ++i) {
+                    await new Promise(resolve => setTimeout(resolve));
+                    gc();
+                  }
+                  return references.map(reference => reference.deref() !== undefined);
+                })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+            # The second shows that the collector ran.
+            assert are_there == [True, False]
+            hold.set()
+            assert page.evaluate("loaded", timeout=_TIMEOUT_SECONDS) == "load"
+    finally:
+        hold.set()
+
+
 def test_a_revoked_blob_url_loads_no_more_for_another_image(session: mitto.Session, server: _Server) -> None:
     # As in Chrome 157, whose revokeObjectURL() drops the URL from the memory cache: the first image loads, and
     # another of the URL once it is revoked fails, where the document's resource would have served it.

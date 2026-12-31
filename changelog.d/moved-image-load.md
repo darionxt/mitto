@@ -1,0 +1,1 @@
+- An image that a script moves from a frame's document to another one, and that loads again there, gets its `load` or `error` event also when the frame goes meanwhile. Until now a Page, whose API stays private, let the garbage collector take such an image before its event if the script held it no more, where Blink keeps it ([runtime.md](docs/runtime.md#images)).

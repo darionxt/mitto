@@ -461,19 +461,17 @@ void ImageLoader::UpdateKeepAlive() {
   keep_alive_ = element_.Get();
   if (keep_alive_window_.Get() != window) {
     keep_alive_window_ = window;
+    // A fetch that the navigation cancelled tells the loader nothing more. An
+    // element that has moved to another window's document since stays while it
+    // loads there.
     window->AddContextDestroyedCallback(base::BindOnce(
         [](const cppgc::WeakPersistent<ImageLoader>& loader) {
           if (loader) {
-            loader->ContextDestroyed();
+            loader->UpdateKeepAlive();
           }
         },
         cppgc::WeakPersistent<ImageLoader>(this)));
   }
-}
-
-void ImageLoader::ContextDestroyed() {
-  // A fetch that the navigation cancelled tells the loader nothing more.
-  keep_alive_.Clear();
 }
 
 void ImageLoader::UpdateFromElement(UpdateFromElementBehavior behavior) {

@@ -248,13 +248,13 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // page holds only its promise or listeners still hears of its end; but
   // not once its window's context has gone, which ends what it waits for.
   void UpdateKeepAlive();
-  void ContextDestroyed();
   class ScopedKeepAliveUpdate;
 
   cppgc::Member<Element> element_;
   const ElementKind kind_;
   cppgc::Persistent<Element> keep_alive_;
-  // The window whose context going lets the element go.
+  // The last window that `keep_alive_` was set for, whose context going updates
+  // it.
   cppgc::WeakMember<Window> keep_alive_window_;
   cppgc::Member<Resource> image_content_;
   cppgc::Member<Resource> image_content_for_image_document_;
