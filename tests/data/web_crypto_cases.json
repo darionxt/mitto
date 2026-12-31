@@ -1,0 +1,362 @@
+{
+ "chrome": "157.0.8103.79",
+ "not secure": [
+  false,
+  "object",
+  false,
+  "undefined",
+  "undefined"
+ ],
+ "record": {
+  "page": {
+   "interfaces": {
+    "tags": [
+     "[object SubtleCrypto]",
+     "[object CryptoKey]"
+    ],
+    "digest": [
+     "function",
+     2,
+     "digest"
+    ],
+    "construct": [
+     "throws TypeError: Failed to construct 'SubtleCrypto': Illegal constructor",
+     "throws TypeError: Failed to construct 'CryptoKey': Illegal constructor"
+    ],
+    "same": [
+     true,
+     true
+    ]
+   },
+   "digests": {
+    "SHA-1": [
+     "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+     "a9993e364706816aba3e25717850c26c9cd0d89d",
+     "af0b191c2de46fe13fe0908f5a6a4e90e0cafc46"
+    ],
+    "SHA-256": [
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+     "a8af099bf2e878609558dbf69d8f88f4a31040a8cf84b549a0cfa912f12ffc3f"
+    ],
+    "SHA-384": [
+     "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b",
+     "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+     "cfe84a17cb1c1c9d4e7d1b1f5e7aee4ba0fa7ccaafe00c80b20b94ef4250ecae24321940e3e66510732fe32f386e4cc7"
+    ],
+    "SHA-512": [
+     "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+     "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+     "6cd2eda9bf9c0597129029b0054b81e433f6b8b7b499a75eb705efd74bac194149835b1d1a14c48be696e4d588456d512a22eae7aa1b57be2b56eae7d35e08cb"
+    ]
+   },
+   "sources": {
+    "an ArrayBuffer": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a part of a buffer": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a DataView": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a Uint16Array": "dde9a2329a5566e58f69f224b3ee1ae919c9a6ae",
+    "a detached buffer": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    "a resizable buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided ArrayBuffer value must not be resizable.",
+    "a view on a resizable buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided ArrayBufferView value must not be resizable.",
+    "a shared buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Failed to convert value to 'ArrayBuffer'.",
+    "a view on a shared buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided ArrayBufferView value must not be shared.",
+    "an array": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "a string": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "null": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "undefined": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
+   },
+   "algorithms": {
+    "in lower case": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an object": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an object in mixed case": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an inherited name": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a String object": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a name that converts": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an array": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a function with that name": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a space after": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "no hyphen": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a long s": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "SHA-224": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "SHA3-256": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "the empty string": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a number": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "null": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "undefined": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a symbol": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Cannot convert a Symbol value to a string",
+    "an empty object": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a null name": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "an undefined name": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a symbol as the name": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Cannot convert a Symbol value to a string",
+    "a name that throws": "RangeError: the name",
+    "a name that throws a string": "rejects with string the name",
+    "a revoked proxy": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Cannot perform 'has' on a proxy that has been revoked",
+    "AES-CBC": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-CBC: Unsupported operation: digest",
+    "AES-GCM": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-GCM: Unsupported operation: digest",
+    "AES-CTR": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-CTR: Unsupported operation: digest",
+    "AES-KW": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-KW: Unsupported operation: digest",
+    "HMAC": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': HMAC: Unsupported operation: digest",
+    "RSASSA-PKCS1-v1_5": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': RSASSA-PKCS1-v1_5: Unsupported operation: digest",
+    "RSA-PSS": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': RSA-PSS: Unsupported operation: digest",
+    "RSA-OAEP": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': RSA-OAEP: Unsupported operation: digest",
+    "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ECDSA: Unsupported operation: digest",
+    "ECDH": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ECDH: Unsupported operation: digest",
+    "HKDF": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': HKDF: Unsupported operation: digest",
+    "PBKDF2": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': PBKDF2: Unsupported operation: digest",
+    "ed25519": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Ed25519: Unsupported operation: digest",
+    "x25519": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': X25519: Unsupported operation: digest",
+    "chacha20-poly1305": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ChaCha20-Poly1305: Unsupported operation: digest",
+    "ml-dsa-44": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-DSA-44: Unsupported operation: digest",
+    "ml-dsa-65": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-DSA-65: Unsupported operation: digest",
+    "ml-dsa-87": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-DSA-87: Unsupported operation: digest",
+    "ml-kem-512": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "ml-kem-768": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-KEM-768: Unsupported operation: digest",
+    "ml-kem-1024": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-KEM-1024: Unsupported operation: digest",
+    "mlkem768-x25519": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': MLKEM768-X25519: Unsupported operation: digest"
+   },
+   "arguments": {
+    "none": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': 2 arguments required, but only 0 present.",
+    "one": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': 2 arguments required, but only 1 present.",
+    "both wrong": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "another receiver": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Illegal invocation",
+    "no receiver": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Illegal invocation"
+   },
+   "order": {
+    "reads": [
+     "has name",
+     "get name"
+    ],
+    "the name's getter changes the bytes": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "the name's getter detaches the buffer": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    "the bytes change after the call": "a9993e364706816aba3e25717850c26c9cd0d89d"
+   },
+   "settling": [
+    "the end of the script",
+    "a microtask before",
+    "a digest of many bytes",
+    "a microtask between",
+    "a digest of none",
+    "an unknown algorithm",
+    "a microtask after",
+    "a task"
+   ],
+   "results": [
+    true,
+    true,
+    20,
+    false,
+    "a9993e364706816aba3e25717850c26c9cd0d89d"
+   ]
+  },
+  "worker": {
+   "interfaces": {
+    "tags": [
+     "[object SubtleCrypto]",
+     "[object CryptoKey]"
+    ],
+    "digest": [
+     "function",
+     2,
+     "digest"
+    ],
+    "construct": [
+     "throws TypeError: Failed to construct 'SubtleCrypto': Illegal constructor",
+     "throws TypeError: Failed to construct 'CryptoKey': Illegal constructor"
+    ],
+    "same": [
+     true,
+     true
+    ]
+   },
+   "digests": {
+    "SHA-1": [
+     "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+     "a9993e364706816aba3e25717850c26c9cd0d89d",
+     "af0b191c2de46fe13fe0908f5a6a4e90e0cafc46"
+    ],
+    "SHA-256": [
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+     "a8af099bf2e878609558dbf69d8f88f4a31040a8cf84b549a0cfa912f12ffc3f"
+    ],
+    "SHA-384": [
+     "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b",
+     "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+     "cfe84a17cb1c1c9d4e7d1b1f5e7aee4ba0fa7ccaafe00c80b20b94ef4250ecae24321940e3e66510732fe32f386e4cc7"
+    ],
+    "SHA-512": [
+     "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+     "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+     "6cd2eda9bf9c0597129029b0054b81e433f6b8b7b499a75eb705efd74bac194149835b1d1a14c48be696e4d588456d512a22eae7aa1b57be2b56eae7d35e08cb"
+    ]
+   },
+   "sources": {
+    "an ArrayBuffer": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a part of a buffer": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a DataView": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a Uint16Array": "dde9a2329a5566e58f69f224b3ee1ae919c9a6ae",
+    "a detached buffer": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    "a resizable buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided ArrayBuffer value must not be resizable.",
+    "a view on a resizable buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided ArrayBufferView value must not be resizable.",
+    "a shared buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Failed to convert value to 'ArrayBuffer'.",
+    "a view on a shared buffer": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided ArrayBufferView value must not be shared.",
+    "an array": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "a string": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "null": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "undefined": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
+   },
+   "algorithms": {
+    "in lower case": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an object": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an object in mixed case": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an inherited name": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a String object": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a name that converts": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "an array": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a function with that name": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "a space after": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "no hyphen": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a long s": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "SHA-224": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "SHA3-256": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "the empty string": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a number": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "null": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "undefined": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a symbol": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Cannot convert a Symbol value to a string",
+    "an empty object": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a null name": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "an undefined name": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: name: Missing or not a string",
+    "a symbol as the name": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Cannot convert a Symbol value to a string",
+    "a name that throws": "RangeError: the name",
+    "a name that throws a string": "rejects with string the name",
+    "a revoked proxy": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Cannot perform 'has' on a proxy that has been revoked",
+    "AES-CBC": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-CBC: Unsupported operation: digest",
+    "AES-GCM": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-GCM: Unsupported operation: digest",
+    "AES-CTR": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-CTR: Unsupported operation: digest",
+    "AES-KW": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': AES-KW: Unsupported operation: digest",
+    "HMAC": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': HMAC: Unsupported operation: digest",
+    "RSASSA-PKCS1-v1_5": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': RSASSA-PKCS1-v1_5: Unsupported operation: digest",
+    "RSA-PSS": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': RSA-PSS: Unsupported operation: digest",
+    "RSA-OAEP": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': RSA-OAEP: Unsupported operation: digest",
+    "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ECDSA: Unsupported operation: digest",
+    "ECDH": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ECDH: Unsupported operation: digest",
+    "HKDF": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': HKDF: Unsupported operation: digest",
+    "PBKDF2": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': PBKDF2: Unsupported operation: digest",
+    "ed25519": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Ed25519: Unsupported operation: digest",
+    "x25519": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': X25519: Unsupported operation: digest",
+    "chacha20-poly1305": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ChaCha20-Poly1305: Unsupported operation: digest",
+    "ml-dsa-44": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-DSA-44: Unsupported operation: digest",
+    "ml-dsa-65": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-DSA-65: Unsupported operation: digest",
+    "ml-dsa-87": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-DSA-87: Unsupported operation: digest",
+    "ml-kem-512": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "ml-kem-768": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-KEM-768: Unsupported operation: digest",
+    "ml-kem-1024": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': ML-KEM-1024: Unsupported operation: digest",
+    "mlkem768-x25519": "DOMException 9 NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': MLKEM768-X25519: Unsupported operation: digest"
+   },
+   "arguments": {
+    "none": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': 2 arguments required, but only 0 present.",
+    "one": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': 2 arguments required, but only 1 present.",
+    "both wrong": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "another receiver": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Illegal invocation",
+    "no receiver": "TypeError: Failed to execute 'digest' on 'SubtleCrypto': Illegal invocation"
+   },
+   "order": {
+    "reads": [
+     "has name",
+     "get name"
+    ],
+    "the name's getter changes the bytes": "a9993e364706816aba3e25717850c26c9cd0d89d",
+    "the name's getter detaches the buffer": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    "the bytes change after the call": "a9993e364706816aba3e25717850c26c9cd0d89d"
+   },
+   "settling": [
+    "the end of the script",
+    "a microtask before",
+    "a digest of many bytes",
+    "a microtask between",
+    "a digest of none",
+    "an unknown algorithm",
+    "a microtask after",
+    "a task"
+   ],
+   "results": [
+    true,
+    true,
+    20,
+    false,
+    "a9993e364706816aba3e25717850c26c9cd0d89d"
+   ]
+  },
+  "realms": {
+   "the frame's own": {
+    "promises": [
+     "frame",
+     "frame",
+     "frame"
+    ],
+    "buffer": "frame",
+    "reasons": [
+     [
+      "frame",
+      "NotSupportedError"
+     ],
+     [
+      "frame",
+      "TypeError"
+     ]
+    ]
+   },
+   "the page's function on the frame's": {
+    "promises": [
+     "frame",
+     "page",
+     "page"
+    ],
+    "buffer": "frame",
+    "reasons": [
+     [
+      "page",
+      "NotSupportedError"
+     ],
+     [
+      "page",
+      "TypeError"
+     ]
+    ]
+   },
+   "the frame's function on the page's": {
+    "promises": [
+     "page",
+     "frame",
+     "frame"
+    ],
+    "buffer": "page",
+    "reasons": [
+     [
+      "frame",
+      "NotSupportedError"
+     ],
+     [
+      "frame",
+      "TypeError"
+     ]
+    ]
+   }
+  },
+  "gone": {
+   "the frame's own": [
+    "frame",
+    "is pending"
+   ],
+   "the page's function on the frame's": [
+    "frame",
+    "is pending"
+   ],
+   "an unknown algorithm": [
+    "frame",
+    "NotSupportedError: Failed to execute 'digest' on 'SubtleCrypto': Algorithm: Unrecognized name"
+   ]
+  }
+ }
+}

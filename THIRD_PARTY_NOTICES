@@ -16706,6 +16706,10 @@ Files:
   native/dom/child_list_mutation_scope.h
   native/dom/color_input_type.cc
   native/dom/color_input_type.h
+  native/dom/crypto_key.cc
+  native/dom/crypto_key.h
+  native/dom/crypto_result_impl.cc
+  native/dom/crypto_result_impl.h
   native/dom/css_style_declaration.cc
   native/dom/css_style_declaration.h
   native/dom/current_input_event.cc
@@ -16828,6 +16832,8 @@ Files:
   native/dom/navigation_policy.cc
   native/dom/navigation_policy.h
   native/dom/navigator.h
+  native/dom/normalize_algorithm.cc
+  native/dom/normalize_algorithm.h
   native/dom/notification.cc
   native/dom/notification.h
   native/dom/number_input_type.cc
@@ -16867,6 +16873,8 @@ Files:
   native/dom/style_resolver.cc
   native/dom/submit_input_type.cc
   native/dom/submit_input_type.h
+  native/dom/subtle_crypto.cc
+  native/dom/subtle_crypto.h
   native/dom/svg_animated_values.cc
   native/dom/svg_animated_values.h
   native/dom/svg_element.cc
@@ -17030,6 +17038,18 @@ Files:
   native/url_user_info.h
   native/web_fonts/web_font_decoder.cc
   native/web_fonts/web_font_decoder.h
+  native/webcrypto/web_crypto_algorithm.cc
+  native/webcrypto/web_crypto_algorithm.h
+  native/webcrypto/web_crypto_algorithm_params.cc
+  native/webcrypto/web_crypto_algorithm_params.h
+  native/webcrypto/web_crypto_key.cc
+  native/webcrypto/web_crypto_key.h
+  native/webcrypto/web_crypto_key_algorithm.cc
+  native/webcrypto/web_crypto_key_algorithm.h
+  native/webcrypto/web_crypto_key_algorithm_params.cc
+  native/webcrypto/web_crypto_key_algorithm_params.h
+  native/webcrypto/web_crypto_result.cc
+  native/webcrypto/web_crypto_result.h
   tools/fonts/chrome_fallback.py
 
 Copyright (C) 2013 Google Inc. All rights reserved.
@@ -17650,6 +17670,8 @@ Files:
   native/dom/idb_version_change_event.h
   native/dom/location.cc
   native/dom/location.h
+  native/dom/normalize_algorithm.cc
+  native/dom/normalize_algorithm.h
   native/dom/origin.cc
   native/dom/origin.h
   native/dom/public_url_manager.cc

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, computes `crypto.subtle.digest()` as Chrome 157 does, with SHA-1, SHA-256, SHA-384 and SHA-512, in windows and in dedicated workers, where it threw `Not implemented.` The other members of `SubtleCrypto` still throw ([runtime.md](docs/runtime.md#web-cryptography)).

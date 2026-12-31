@@ -42,6 +42,7 @@
 #include "base/uuid.h"
 #include "mitto/bindings/v8_crypto.h"
 #include "mitto/dom/quota_exceeded_error.h"
+#include "mitto/dom/subtle_crypto.h"
 #include "v8/include/v8-typed-array.h"
 
 namespace mitto {
@@ -83,6 +84,11 @@ const bindings::WrapperTypeInfo* Crypto::GetWrapperTypeInfo() const {
   return &bindings::V8Crypto::kWrapperTypeInfo;
 }
 
+void Crypto::Trace(cppgc::Visitor* visitor) const {
+  bindings::ScriptWrappable::Trace(visitor);
+  visitor->Trace(subtle_crypto_);
+}
+
 v8::Local<v8::ArrayBufferView> Crypto::GetRandomValues(
     v8::Local<v8::ArrayBufferView> array,
     bindings::ExceptionState& exception_state) {
@@ -117,6 +123,13 @@ v8::Local<v8::ArrayBufferView> Crypto::GetRandomValues(
 
 std::u16string Crypto::RandomUUID() {
   return base::ASCIIToUTF16(base::Uuid::GenerateRandomV4().AsLowercaseString());
+}
+
+SubtleCrypto* Crypto::Subtle() {
+  if (!subtle_crypto_) {
+    subtle_crypto_ = bindings::MakeGarbageCollected<SubtleCrypto>();
+  }
+  return subtle_crypto_.Get();
 }
 
 }  // namespace mitto
