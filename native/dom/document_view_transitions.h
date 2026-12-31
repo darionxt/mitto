@@ -44,6 +44,7 @@
 #include <string>
 #include <vector>
 
+#include "base/time/time.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -97,9 +98,8 @@ class DocumentViewTransitions final
   // it the context, whose end would else end each transition.
   void DidShutDownDocument();
 
-  // The display's answer for each capture that waits for it, each as a task of
-  // its own.
-  void ReceiveCaptureRects();
+  // The display's answers that are due by `now`, each as a task of its own.
+  void ReceiveOverdueCaptureRects(base::TimeTicks now);
   // LocalFrameView::RunViewTransitionSteps() in a frame: lays the document out
   // again if they need it, after which the frame's steps have to run once more.
   // Returns whether that is so.

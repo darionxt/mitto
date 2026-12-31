@@ -126,9 +126,9 @@ void PageAnimator::ScheduleHoverUpdate() {
 }
 
 void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
-  // The display's process answers a view transition's capture well before the
-  // next frame. Here a timer does, which may be later than that, so what still
-  // waits for it gets it now, before anything of the frame.
+  // The display's process answers a view transition's capture, and a timer of
+  // the thread here, which may be later than it should. An answer that is due
+  // comes now, before anything of the frame.
   const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
   std::vector<base::WeakPtr<AnimationFrameController>> answered;
   for (Frame* const frame : FramesInTreeOrder(*top_)) {
@@ -139,7 +139,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   }
   for (const base::WeakPtr<AnimationFrameController>& controller : answered) {
     if (controller) {
-      controller->ReceiveCaptureRects();
+      controller->ReceiveOverdueCaptureRects();
     }
   }
   if (!self) {

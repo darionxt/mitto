@@ -128,9 +128,11 @@ class ViewTransitionRun final
   // The display has answered for this one, which goes on once its callback has
   // finished.
   void OnCaptureRectsReceived();
-  // Whether the display has the capture and has yet to answer.
-  bool AwaitsCaptureRects() const {
-    return is_rendering_paused_ && !has_capture_rects_;
+  // Whether the display should have answered by `now`, though the task that
+  // says so has yet to come.
+  bool HasOverdueCaptureRects(base::TimeTicks now) const {
+    return is_rendering_paused_ && !has_capture_rects_ &&
+           now >= capture_rects_due_;
   }
 
   // What the script's object says.
@@ -302,6 +304,7 @@ class ViewTransitionRun final
   bool pending_dom_callback_ = false;
   bool is_rendering_paused_ = false;
   bool has_capture_rects_ = false;
+  base::TimeTicks capture_rects_due_;
   bool is_first_animating_frame_ = true;
   // Whether no steps have run since the last frame. A frame that lays out again
   // runs them again, but what it has found begins with the next one.

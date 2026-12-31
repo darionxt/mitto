@@ -274,6 +274,7 @@ void ViewTransitionRun::WillCommitFrame() {
     return;
   }
   PauseRendering();
+  capture_rects_due_ = base::TimeTicks::Now() + kCaptureRectsDelay;
   PostWindowTask(window, TaskType::kDOMManipulation,
                  base::BindOnce(
                      [](const cppgc::WeakPersistent<ViewTransitionRun>& run) {

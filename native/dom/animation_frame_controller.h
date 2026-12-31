@@ -216,9 +216,9 @@ class AnimationFrameController {
   // LocalFrameView::RunPrePaintLifecyclePhase(), after each layout of a frame:
   // finds what is not where it was.
   void TrackLayoutShifts();
-  // What the display has answered to the document's view transitions by the
-  // time that a frame begins.
-  void ReceiveCaptureRects();
+  // What the display should have answered to the document's view transitions by
+  // the time that a frame begins.
+  void ReceiveOverdueCaptureRects();
   // LocalFrameView::RunViewTransitionSteps(): whether the lifecycle has to run
   // again after it.
   bool RunViewTransitionSteps();

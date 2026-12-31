@@ -198,9 +198,9 @@ void DocumentViewTransitions::DidShutDownDocument() {
   }
 }
 
-void DocumentViewTransitions::ReceiveCaptureRects() {
+void DocumentViewTransitions::ReceiveOverdueCaptureRects(base::TimeTicks now) {
   for (const cppgc::Member<ViewTransitionRun>& run : AllRuns()) {
-    if (run->AwaitsCaptureRects()) {
+    if (run->HasOverdueCaptureRects(now)) {
       run->OnCaptureRectsReceived();
       v8::MicrotasksScope::PerformCheckpoint(v8::Isolate::GetCurrent());
     }

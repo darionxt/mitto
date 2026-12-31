@@ -269,8 +269,8 @@ TEST(ViewTransitionTest, StartedAgainAsItIsReplaced) {
   }
 }
 
-// The display has answered by the next frame, however late the task comes that
-// says so.
+// A frame begins with the display's answer, however late the task comes that says
+// so, but not before it is due: a `setTimeout(0)` of the callback comes first.
 TEST(ViewTransitionTest, AnsweredByNextFrame) {
   for (const std::u16string_view id :
        {std::u16string_view(u"a"), std::u16string_view(u"root")}) {
@@ -279,19 +279,22 @@ TEST(ViewTransitionTest, AnsweredByNextFrame) {
     document.Start(id, update);
     document.RunStepsInFrame();
     ASSERT_TRUE(document.IsCapturing(id));
-    EXPECT_FALSE(document.RunOf(id)->AwaitsCaptureRects());
+    const base::TimeTicks before = base::TimeTicks::Now();
     document.Transitions().WillCommitFrame();
-    EXPECT_TRUE(document.RunOf(id)->AwaitsCaptureRects());
+    const base::TimeTicks after = base::TimeTicks::Now();
     document.Transitions().OnCaptureCommitted(*document.RunOf(id));
     EXPECT_EQ(update.Calls(), 1);
     // The callback's promise.
     v8::Isolate::GetCurrent()->PerformMicrotaskCheckpoint();
     ASSERT_TRUE(document.RunOf(id));
     EXPECT_FALSE(document.RunOf(id)->UserAgentRules());
-
-    document.Transitions().ReceiveCaptureRects();
+    document.Transitions().ReceiveOverdueCaptureRects(before);
     ASSERT_TRUE(document.RunOf(id));
-    EXPECT_FALSE(document.RunOf(id)->AwaitsCaptureRects());
+    EXPECT_FALSE(document.RunOf(id)->UserAgentRules());
+
+    document.Transitions().ReceiveOverdueCaptureRects(after +
+                                                      base::Milliseconds(2));
+    ASSERT_TRUE(document.RunOf(id));
     // It has its pseudo-elements now.
     EXPECT_TRUE(document.RunOf(id)->UserAgentRules());
   }
