@@ -1705,6 +1705,7 @@
 {"test": "editing/whitespaces/chrome-compat/insert-or-paste-image.tentative.html?execCommand-insertImage", "subtest": null, "chrome": "OK, 12 of 12 subtests pass", "mitto": "OK, 0 of 12 subtests pass", "differing": 12, "digest": "6a1a02d35c5eba54", "owner": "out"},
 {"test": "editing/whitespaces/chrome-compat/insert-or-paste-image.tentative.html?paste-image", "subtest": null, "chrome": "OK, 12 of 12 subtests pass", "mitto": "OK, 0 of 12 subtests pass", "differing": 12, "digest": "2ba8f0bf9a5d13d8", "owner": "out"},
 {"test": "element-timing/first-letter-background.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
+{"test": "element-timing/observe-multiple-images.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "#747"},
 {"test": "event-timing/buffered-and-duration-threshold.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "out"},
 {"test": "event-timing/modal-dialog-interrupt-paint.html", "subtest": null, "chrome": "TIMEOUT", "mitto": "OK", "owner": "out"},
 {"test": "eventsource/shared-worker/eventsource-close.htm", "subtest": "shared worker - EventSource: close()", "chrome": "PASS", "mitto": "FAIL: Failed to read the 'port' property from 'SharedWorker': Not implemented.", "owner": "out"},
