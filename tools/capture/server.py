@@ -852,8 +852,7 @@ def _open_udp(family: socket.AddressFamily, address: str, port: int) -> socket.s
 def _is_tcp_port_free(port: int) -> bool:
     """Return whether no TCP socket on the machine has port, so that connections to it are refused.
 
-    It asks for every address at once: Windows lets a bind to a loopback address share the port with a socket that has it on
-    every address.
+    It asks for every address, as Windows lets a bind to one address share the port with a socket that has it on every one.
     """
     for family, address in _ANY_ADDRESSES:
         try:
