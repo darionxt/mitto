@@ -15,27 +15,55 @@
   const QUICK = "::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) { ";
   const results = {};
   let log = [], logs = false;
-  const tell = (what) => { if (what !== "frame" || log.at(-1) !== "frame") log.push(what); };
-  (function eachFrame() { if (logs) tell("frame"); requestAnimationFrame(eachFrame); })();
+  // When the callback of a transition was called that is not ready yet, and whether a frame came too soon after it.
+  let called = -Infinity, hurried = false;
+  const tell = (what) => {
+    if (/callback$/.test(what)) called = performance.now();
+    else if (/ready/.test(what)) called = -Infinity;
+    if (what !== "frame" || log.at(-1) !== "frame") log.push(what);
+  };
+  (function eachFrame(time) {
+    if (logs) {
+      tell("frame");
+      hurried ||= time - called < 5;
+    }
+    requestAnimationFrame(eachFrame);
+  })();
   // Tells when each promise of a transition settles, and settles as the last of them does.
   const follow = (transition, name = "") => Promise.all(["updateCallbackDone", "ready", "finished"].map((key) => transition[key].then(
     (value) => tell(`${name}${key}${value === undefined ? "" : " with a value"}`), (error) => tell(`${name}${key} ${said(error)}`)))).then(() => {});
   const unhandled = [];
   addEventListener("unhandledrejection", (event) => { event.preventDefault(); unhandled.push(said(event.reason)); });
+  // A frame that takes long has the next one follow at once, which then comes before the display has answered, in Chrome too,
+  // so that `ready` is after it. That is another order than after a quick frame, so the case has another try: many, as a
+  // busy machine is late in most of them. The late tries of all cases have a minute together, and one that is late to the
+  // end says so.
+  let timeForLateTries = 60000;
   const cases = async (group, list, style = "animation-duration: 20ms") => {
     results[group] = {};
     for (const [name, run] of Object.entries(list)) {
-      document.body.innerHTML = `<style>${QUICK}${style} }</style><div id=a></div><div id=b></div>`;
-      await frames(3);
-      log = [];
-      logs = true;
-      const value = await run();
-      logs = false;
-      results[group][name] = value === undefined ? [...log] : value;
-      document.activeViewTransition?.skipTransition();
-      root.removeAttribute("style");
-      await pause(0);
-      await frames(2);
+      for (let tries = 1; ; tries++) {
+        const start = performance.now();
+        document.body.innerHTML = `<style>${QUICK}${style} }</style><div id=a></div><div id=b></div>`;
+        await frames(3);
+        log = [];
+        called = -Infinity;
+        hurried = false;
+        logs = true;
+        const value = await run();
+        logs = false;
+        results[group][name] = value === undefined ? [...log] : value;
+        document.activeViewTransition?.skipTransition();
+        root.removeAttribute("style");
+        await pause(0);
+        await frames(2);
+        if (!hurried) break;
+        timeForLateTries -= performance.now() - start;
+        if (timeForLateTries < 0) {
+          results[group][name] = `a frame was late in each of ${tries} tries`;
+          break;
+        }
+      }
     }
   };
   const update = (name = "") => () => tell(`${name}callback`);
