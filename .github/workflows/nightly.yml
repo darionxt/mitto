@@ -95,11 +95,86 @@ jobs:
     with:
       from-nothing: true
 
+  # The Python tests of Pages, against the Page program that the sanitizers' runtime-ubsan built, driven by the library of
+  # CI's wheel. runtime-ubsan itself runs only those that need no library. Python loads no library built with a sanitizer,
+  # so the two programs come from the two workflows above, and only here can a job wait for both.
+  session-pages:
+    name: Pages of a Session under UBSan (${{ matrix.part }} of ${{ matrix.parts }})
+    needs: [moved, ci, sanitizers]
+    # Also when another job of theirs failed, such as one on macOS. Without one of the two programs it fails, since then
+    # it checked nothing.
+    if: ${{ !cancelled() && needs.moved.outputs.build == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+        parts: [3]
+    env:
+      UV_LOCKED: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-ubuntu-latest
+          path: ${{ runner.temp }}/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page-program-ubsan
+          path: ${{ runner.temp }}/ubsan
+      # The library starts the Page program beside it, so UBSan's takes the place of the wheel's.
+      - name: Install the wheel, with UBSan's Page program
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/wheel-env
+          ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/bin/python
+        run: |
+          uv sync --no-install-project
+          uv pip install --python "$ENVIRONMENT_PYTHON" "$RUNNER_TEMP"/dist/*.whl
+          program="$("$ENVIRONMENT_PYTHON" -c 'import importlib.util, os; print(os.path.join(importlib.util.find_spec("mitto").submodule_search_locations[0], "mitto_page"))')"
+          # An artifact keeps no file modes.
+          install -m 755 "$RUNNER_TEMP/ubsan/mitto_page" "$program"
+          chmod +x "$RUNNER_TEMP/ubsan/llvm-symbolizer"
+          # With the wheel's own program every test would pass too, and say nothing.
+          if ! grep -q __ubsan_handle_ "$program"; then
+            echo "::error::The installed Page program is not built with UBSan."
+            exit 1
+          fi
+          echo "MITTO_PAGE_PROGRAM=$program" >> "$GITHUB_ENV"
+      # What stays out, and why: docs/building.md, "Pages of a Session under UBSan".
+      - name: Run the tests of Pages
+        env:
+          SHARD: ${{ matrix.part }}/${{ matrix.parts }}
+          ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/bin/python
+          UBSAN_OPTIONS: print_stacktrace=1:log_path=${{ runner.temp }}/reports/ubsan:external_symbolizer_path=${{ runner.temp }}/ubsan/llvm-symbolizer
+        run: |
+          mkdir "$RUNNER_TEMP/reports"
+          "$ENVIRONMENT_PYTHON" -m pytest -rs -n auto --dist worksteal --shard "$SHARD" tests/test_page*.py tests/test_header_order.py tests/test_native.py tests/test_range_order.py tests/parity/test_input_parity.py tests/parity/test_parity.py tests/parity/test_script_parity.py
+      # A Page ends at UBSan's first report. Where a test had seen all it looks at by then, it passes all the same.
+      - name: No Page left a report
+        if: ${{ !cancelled() }}
+        run: |
+          found=0
+          for report in "$RUNNER_TEMP"/reports/*; do
+            [ -f "$report" ] || continue
+            found=1
+            echo "::group::$(basename "$report")"
+            cat "$report"
+            echo "::endgroup::"
+          done
+          exit "$found"
+
   # Whatever the build from nothing found lies in what merged since the last commit that passed. One issue names it, and
   # a later failure while that issue is open adds a comment to it.
   report:
     name: Report the failure
-    needs: [moved, ci, sanitizers]
+    needs: [moved, ci, sanitizers, session-pages]
     # failure() alone is false when the only job that did not pass got no runner, which counts as cancelled.
     if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest

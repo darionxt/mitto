@@ -376,6 +376,18 @@ jobs:
           done
           # Without this a report names no source lines, and the toolchain is not cached.
           cp "$build_dir/../../third_party/llvm-build/Release+Asserts/bin/llvm-symbolizer" "$RUNNER_TEMP/native-core"
+      # The Page program, for the nightly run's own job, which runs the tests of the Pages that a Session drives against it
+      # (nightly.yml). Before the tests as well, so that a test that fails here does not keep that job from running.
+      - if: env.CONFIG == 'runtime-ubsan' && inputs.from-nothing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-program-ubsan
+          path: |
+            ${{ runner.temp }}/native-core/mitto_page
+            ${{ runner.temp }}/native-core/llvm-symbolizer
+          if-no-files-found: error
+          # For that job alone, and for running it again the next day.
+          retention-days: 2
       # Before the tests, so that a test that fails does not waste the build. Only main saves a build directory, each time
       # it builds. build-directory-caches.yml deletes the ones before it.
       - if: github.ref == 'refs/heads/main' && !inputs.from-nothing

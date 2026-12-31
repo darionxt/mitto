@@ -734,6 +734,37 @@ Builds of the native core are from two runs from a cold cache, and those of the 
 | Cached, compressed | 65 MiB | 41 MiB | 182 MiB | 89 MiB | 70 MiB | 109 MiB |
 | Build directory in the cache | 426 MiB | 356 MiB | 622 MiB | 609 MiB | 536 MiB | 681 MiB |
 
+#### Pages of a Session under UBSan
+
+`runtime-asan` and `runtime-ubsan` build no library, and Python cannot load one that is built with a sanitizer. So they run only tests that start the Page program themselves, and skip those among them that open a Page through a Session: on 2026-12-31 `runtime-ubsan` ran about 9,300 of the 20,262 tests in `tests/test_page*.py`. [The nightly run](#the-nightly-run) runs all of them under UndefinedBehaviorSanitizer in a job of its own, `Pages of a Session under UBSan`, in [`nightly.yml`](../.github/workflows/nightly.yml). It installs the wheel that CI's Linux build made in the same run, puts the Page program of `runtime-ubsan` in the place of the wheel's, and runs every `tests/test_page*.py` and the tests outside them that open Pages: `test_header_order.py`, `test_native.py`, `test_range_order.py` and three files of the Parity Checks. A new `tests/test_page*.py` is part of it without an entry anywhere. AddressSanitizer has no such job.
+
+The job stands in `nightly.yml` because its two programs come from two workflows that this one calls, and only the workflow that calls them can have a job wait for both. So nothing is built twice, and both programs are of the same commit. `runtime-ubsan` keeps its Page program as the artifact `page-program-ubsan` for two days, in the nightly run alone, and before its own tests: when one of those fails, this job still runs. It runs too when another job of CI or of the sanitizers has failed. When one of the two programs was not built, it fails at the download.
+
+The Page program ends at the first report, which fails a test that still waits for the Page. A test that has its result by then passes, so UndefinedBehaviorSanitizer writes each report into a file, and a step after the tests prints the files and fails if there is one. Before the tests, the job looks for the sanitizer's handlers in the installed Page program, since the wheel's own would pass every test and check nothing. In a trial on 2027-01-01 with a deliberate overflow, the job failed on a test that waited for the Page, on the report of a Page whose test had passed, and with the wheel's own program before any test.
+
+What stays out:
+
+| Tests | Why |
+| --- | --- |
+| The 9 marked `alone` | They time something by the wall clock, which a sanitizer's build and the tests beside them hold up |
+| The 160 of [`tests/test_page_process.py`](../tests/test_page_process.py) | They need the C test program, and are about processes that are killed and channels that close. CI's test jobs run them with the wheel's Page program |
+| `web-platform-tests` | They hold a Page to Chrome's time limits, and compare with a list of what the wheel's Page program gives |
+
+A test that skips itself on Linux, such as those that need a copy of Windows' fonts, skips here too. No test is left out for being slow otherwise, and no report is suppressed.
+
+The tests run in three parts, split as [CI's are](#the-jobs-of-a-host), with a worker per core. In two trials on 2027-01-01, 20,554 passed without a report each time, and a part took 13 to 16 minutes, the three together 42 and 43 machine minutes, of which setting up took about half a minute each. The Parity Checks took an eighth of that.
+
+To run some of these tests on Linux, put the library of `mitto` and the Page program of `runtime-ubsan` into one directory, since the library starts the program beside it:
+
+```bash
+cd /absolute/path/to/new/directory/chromium-<tag>/src/out
+mkdir session-pages
+cp mitto/libmitto_core.so runtime-ubsan/mitto_page session-pages
+export MITTO_NATIVE_LIBRARY="$PWD/session-pages/libmitto_core.so" MITTO_PAGE_PROGRAM="$PWD/session-pages/mitto_page"
+cd /absolute/path/to/mitto
+UBSAN_OPTIONS=print_stacktrace=1 uv run pytest -n auto --dist worksteal tests/test_page_history.py
+```
+
 ### What `main`, a pull request and the nightly run build
 
 [`ci.yml`](../.github/workflows/ci.yml) and [`sanitizers.yml`](../.github/workflows/sanitizers.yml) run on each push to a pull request and to `main`. [`.github/workflows/nightly.yml`](../.github/workflows/nightly.yml) calls both with the input `from-nothing`, which turns off every cache of their native jobs and leaves out CI's Python jobs, which build nothing.
@@ -742,7 +773,7 @@ Builds of the native core are from two runs from a cold cache, and those of the 
 | --- | --- | --- | --- |
 | A pull request | Only what `native/` changed, in `main`'s build directories, or nothing when the pull request changes neither `native/` nor `tools/workspace/`. Of the sanitizer builds, `asan`, `ubsan` and `fuzz`, and `runtime-fuzz` only when it changes what that build fuzzes ([Sanitizer builds](#sanitizer-builds-and-the-fuzz-target)) | CI's library and Page program, until it closes | Cancels the runs of its earlier commits |
 | `main` | The same, in the build directories of its last run, with all six sanitizer builds, and `web-platform-tests` on macOS too | The library, the Page program and the build directories, of which only the newest stay | Cancels nothing |
-| The nightly run | Everything from nothing, on every Host and in each sanitizer configuration, with the same tests as `main`, and fuzzes each target for five minutes | Nothing | Waits for the run before it |
+| The nightly run | Everything from nothing, on every Host and in each sanitizer configuration, with the same tests as `main` and [the tests of a Session's Pages under UBSan](#pages-of-a-session-under-ubsan), and fuzzes each target for five minutes | Nothing | Waits for the run before it |
 
 A build from nothing catches what an incremental one can miss: a file deleted or renamed in the tree whose old output still sits in `out/`, a dependency that `BUILD.gn` does not declare but that the restored directory already holds, a generator whose inputs are not all declared, such as the bindings generator's scripts and IDL files, and file times that make ninja skip a step. Until 2026-11-11 `main` built from nothing after each merge that changed `native/`, which with the Runtime took about 2 hours a merge: `main`'s runs on that day took 113, 124 and 165 minutes on Linux, macOS and Windows, and three of them ran at once. That check now runs once a night, on what merged during the day, and pull requests, which always built incrementally, are as they were. In a trial on 2026-11-11, a push that changed a file of the library and one of the Page program restored `main`'s build directories and rebuilt 39 of the library's steps and 35 of the Runtime's, all of `//mitto`, and its native jobs took 11, 13 and 16 minutes on Linux, macOS and Windows, as a pull request's do.
 
@@ -750,7 +781,7 @@ A cache entry cannot be overwritten under the same key, so the key of a build di
 
 #### The nightly run
 
-The nightly run starts at 21:20 UTC, and by hand from the repository's Actions tab or with `gh workflow run nightly.yml`. GitHub may start a scheduled run late: the Sanitizers' daily run, set for 04:23 UTC until the nightly run replaced it, started 7 to 9 hours late in each of its six runs, from 2026-11-06 to 2026-11-11. Its first job asks the Actions API for the last run of the workflow on `main` whose builds ran to the end, whether they passed or failed, and compares that run's commit with `main`'s head. A run that waited for the one before it starts seconds after that one ends, before the API may list it as finished: in a trial, a run that started 3 seconds after the one before it ended did not find it. So the job first waits until every earlier run shows as finished. A scheduled run stops there when they are equal, so a failure is reported once and not every night until `main` moves. A run that was cancelled checked nothing and does not count, and neither does one whose first job failed and so built nothing, or one with a job that got no runner, such as the build on macOS, since what that job runs is still to be checked. A run started by hand always builds, which is how a failure that may be a flake is tried again. The run's summary links the commits merged since the last run that passed with its builds, since a run that skipped them passes too. In a trial on 2026-11-11 the whole run took 2 hours 34 minutes: CI's native jobs took 85, 103 and 152 minutes on Linux, macOS and Windows, and the sanitizers' 20 to 84, where `runtime-asan` took longest.
+The nightly run starts at 21:20 UTC, and by hand from the repository's Actions tab or with `gh workflow run nightly.yml`. GitHub may start a scheduled run late: the Sanitizers' daily run, set for 04:23 UTC until the nightly run replaced it, started 7 to 9 hours late in each of its six runs, from 2026-11-06 to 2026-11-11. Its first job asks the Actions API for the last run of the workflow on `main` whose builds ran to the end, whether they passed or failed, and compares that run's commit with `main`'s head. A run that waited for the one before it starts seconds after that one ends, before the API may list it as finished: in a trial, a run that started 3 seconds after the one before it ended did not find it. So the job first waits until every earlier run shows as finished. A scheduled run stops there when they are equal, so a failure is reported once and not every night until `main` moves. A run that was cancelled checked nothing and does not count, and neither does one whose first job failed and so built nothing, or one with a job that got no runner, such as the build on macOS, since what that job runs is still to be checked. A run started by hand always builds, which is how a failure that may be a flake is tried again. The run's summary links the commits merged since the last run that passed with its builds, since a run that skipped them passes too. In a trial on 2026-11-11 the whole run took 2 hours 34 minutes: CI's native jobs took 85, 103 and 152 minutes on Linux, macOS and Windows, and the sanitizers' 20 to 84, where `runtime-asan` took longest. On 2026-12-31 it took 3 hours 4 minutes. Since 2027-01-01 [the tests of a Session's Pages under UBSan](#pages-of-a-session-under-ubsan) start once CI's and the sanitizers' jobs have all ended, and take about 15 minutes more. They count like any other job: when they fail, the issue names them, and when one of them gets no runner, the commit does not count as checked, and the next night builds it again.
 
 When a job fails or gets no runner, the run's last job opens an issue titled "Nightly build from nothing failed", with the label `needs-triage`. It names the run, its failed jobs and the commits merged since the last one that passed, where the cause lies. While that issue is open, a later failure adds a comment to it. GitHub also mails the person who last changed the workflow's `cron` line when a scheduled run fails, if their notification settings for Actions ask for it.
 
