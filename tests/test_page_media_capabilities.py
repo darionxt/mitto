@@ -14,7 +14,8 @@ has them for Windows. That xHE-AAC, "mp4a.40.42", came with Windows 11 22H2 is C
 Chrome lacked it on Windows Server 2022.
 
 "odd" holds what tests/media_capabilities_cases.js gave in Chrome 157 on macOS without a GPU, and the lines that its
-console got, and "policy" the same of tests/encrypted_media_policy_cases.js.
+console got, "policy" the same of tests/encrypted_media_policy_cases.js, and "frames" that of
+tests/media_capabilities_frames_cases.js.
 """
 
 import json
@@ -34,6 +35,7 @@ _TESTS = Path(__file__).parent
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "media_capabilities_cases.json").read_text("utf-8"))
 _ODD_CASES = (_TESTS / "media_capabilities_cases.js").read_text("utf-8")
 _POLICY_CASES = (_TESTS / "encrypted_media_policy_cases.js").read_text("utf-8")
+_FRAMES_CASES = (_TESTS / "media_capabilities_frames_cases.js").read_text("utf-8")
 _XHE_AAC = "mp4a.40.42"
 
 _WITHOUT_DECODERS: tuple[GpuVendor, int, str] = ("Intel", 0x0166, "Intel(R) HD Graphics 4000")
@@ -202,13 +204,16 @@ def test_odd_configurations_get_chrome_s_answers_and_errors(server: RecordingSer
     assert console == recorded["console"]
 
 
-def test_a_key_system_is_refused_where_the_permissions_policy_stands_against_it(server: RecordingServer) -> None:
-    recorded = _CASES["policy"]
+@pytest.mark.parametrize(
+    ("name", "cases"), [("policy", _POLICY_CASES), ("frames", _FRAMES_CASES)], ids=["policy", "frames"]
+)
+def test_frames_and_workers_get_chrome_s_answers(server: RecordingServer, name: str, cases: str) -> None:
+    recorded = _CASES[name]
     with (
         mitto.Session(machine=_machine("19.0.0", _WITHOUT_DECODERS)) as session,
         session._open_page(server.page("/", "<title>t</title>"), timeout=TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
-        given = page.evaluate(_POLICY_CASES, timeout=TIMEOUT_SECONDS)
+        given = page.evaluate(cases, timeout=TIMEOUT_SECONDS)
         console = _console(page)
 
     assert given == recorded["answers"]

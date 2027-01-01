@@ -17,12 +17,11 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_media_capabilities.h"
-#include "mitto/dom/document.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/parsed_content_type.h"
 #include "mitto/dom/script_values.h"
-#include "mitto/dom/window.h"
 #include "mitto/media/decoding_info.h"
 #include "mitto/media/platform_decoders.h"
 #include "mitto/media/webrtc_info.h"
@@ -200,22 +199,32 @@ std::optional<media::WebrtcVideo> GetWebrtcVideo(
       .framerate = *configuration.video->framerate};
 }
 
-// A promise that resolves with `info` as a MediaCapabilitiesInfo, or for
-// `is_decode` as a MediaCapabilitiesDecodingInfo, which has the key system's
-// access too: at once, or from a task where Chrome asks its browser first.
+enum class Method { kDecodingInfo, kWebrtcDecodingInfo, kWebrtcEncodingInfo };
+
+// A promise that resolves with `info` as the MediaCapabilitiesDecodingInfo of
+// the receiver's realm, which has the key system's access too, or for
+// encodingInfo() as its MediaCapabilitiesInfo: at once, or from a task where
+// Chrome asks its browser first. In a frame that has gone, a call is never
+// answered, nor is what waits for that task.
 v8::Local<v8::Promise> ResolvedWith(v8::Isolate* isolate,
                                     const media::CapabilitiesInfo& info,
-                                    bool is_decode) {
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+                                    Method method) {
+  const v8::Local<v8::Context> context =
+      bindings::ReceiverRealmScope::CreationContext(isolate);
+  const v8::Context::Scope receiver_scope(context);
   v8::Local<v8::Promise::Resolver> resolver;
   if (!v8::Promise::Resolver::New(context).ToLocal(&resolver)) {
     return v8::Local<v8::Promise>();
+  }
+  if (method != Method::kDecodingInfo &&
+      !ExecutionContext::OfReceiver().HasContext()) {
+    return resolver->GetPromise();
   }
   std::vector<std::pair<std::string_view, v8::Local<v8::Value>>> members = {
       {"powerEfficient", v8::Boolean::New(isolate, info.power_efficient)},
       {"smooth", v8::Boolean::New(isolate, info.smooth)},
       {"supported", v8::Boolean::New(isolate, info.supported)}};
-  if (is_decode) {
+  if (method != Method::kWebrtcEncodingInfo) {
     members.emplace_back("keySystemAccess", v8::Null(isolate));
   }
   const v8::Local<v8::Object> value = PlainObject(isolate, members);
@@ -230,9 +239,15 @@ v8::Local<v8::Promise> ResolvedWith(v8::Isolate* isolate,
 // GetEmeSupport(): what a configuration with a key system throws before Chrome
 // looks for that system. Returns whether it threw.
 bool ThrowIfNoKeySystem(
+    ExecutionContext& context,
     const bindings::MediaCapabilitiesKeySystemConfiguration& configuration,
     bindings::ExceptionState& exception_state) {
-  ExecutionContext& context = ExecutionContext::Current();
+  if (!context.HasContext()) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "The context provided is not associated with a page.");
+    return true;
+  }
   if (!context.AllowsEncryptedMedia()) {
     context.AddConsoleMessage(
         ConsoleLevel::kWarning,
@@ -291,7 +306,7 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
     return v8::Local<v8::Promise>();
   }
 
-  ExecutionContext& context = ExecutionContext::Current();
+  ExecutionContext& context = ExecutionContext::OfReceiver();
   const media::PlatformDecoders decoders =
       media::PlatformDecoders::Of(context.Start());
   if (is_webrtc) {
@@ -302,7 +317,7 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
             configuration.video &&
                 configuration.video->spatial_scalability.value_or(false),
             decoders),
-        /*is_decode=*/true);
+        Method::kWebrtcDecodingInfo);
   }
 
   media::DecodingQuery query;
@@ -316,24 +331,27 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
   }
   std::string console_warning;
   if (!media::CanDecode(query, decoders, console_warning)) {
-    if (!console_warning.empty()) {
+    // A window of no frame has no console.
+    if (!console_warning.empty() && context.HasContext()) {
       context.AddConsoleMessage(ConsoleLevel::kWarning,
                                 std::move(console_warning));
     }
-    return ResolvedWith(isolate, media::CapabilitiesInfo(), /*is_decode=*/true);
+    return ResolvedWith(isolate, media::CapabilitiesInfo(),
+                        Method::kDecodingInfo);
   }
   if (configuration.key_system_configuration) {
-    if (ThrowIfNoKeySystem(*configuration.key_system_configuration,
+    if (ThrowIfNoKeySystem(context, *configuration.key_system_configuration,
                            exception_state)) {
       return v8::Local<v8::Promise>();
     }
     // As Chrome answers for a key system that it does not have.
-    return ResolvedWith(isolate, media::CapabilitiesInfo(), /*is_decode=*/true);
+    return ResolvedWith(isolate, media::CapabilitiesInfo(),
+                        Method::kDecodingInfo);
   }
   return ResolvedWith(isolate,
                       media::GetDecodingInfo(query, decoders,
                                              /*asks_gpu=*/context.IsWindow()),
-                      /*is_decode=*/true);
+                      Method::kDecodingInfo);
 }
 
 v8::Local<v8::Promise> MediaCapabilities::EncodingInfo(
@@ -366,7 +384,7 @@ v8::Local<v8::Promise> MediaCapabilities::EncodingInfo(
                       media::GetWebrtcEncodingInfo(
                           GetWebrtcAudio(configuration),
                           GetWebrtcVideo(configuration), scalability_mode),
-                      /*is_decode=*/false);
+                      Method::kWebrtcEncodingInfo);
 }
 
 }  // namespace mitto

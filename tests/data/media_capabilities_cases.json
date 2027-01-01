@@ -552,5 +552,92 @@
       "Encrypted Media access has been blocked because of a Feature Policy applied to the current document. See https://crbug.com/414348233 for more details.",
       "Permissions policy violation: encrypted-media is not allowed in this document."
     ]
+  },
+  "frames": {
+    "answers": {
+      "inFrame": {
+        "borrowed": {
+          "sound": ["111", "theirs", "theirs"],
+          "unreadable sound": ["000", "theirs", "theirs"],
+          "video": ["110", "theirs", "theirs"],
+          "encrypted sound": ["SecurityError: Failed to execute 'decodingInfo' on 'MediaCapabilities': decodingInfo(): Creating MediaKeySystemAccess is disabled by feature policy."],
+          "encrypted unreadable sound": ["000", "theirs", "theirs"],
+          "encrypted video": ["SecurityError: Failed to execute 'decodingInfo' on 'MediaCapabilities': decodingInfo(): Creating MediaKeySystemAccess is disabled by feature policy."],
+          "received sound": ["111", "theirs", "theirs"],
+          "received unknown sound": ["000", "theirs", "theirs"],
+          "received video": ["110", "theirs", "theirs"],
+          "sent sound": ["111", "theirs", "theirs"],
+          "sent video": ["110", "theirs", "theirs"]
+        },
+        "lent": {
+          "sound": ["111", "ours", "ours"],
+          "unreadable sound": ["000", "ours", "ours"],
+          "video": ["110", "ours", "ours"],
+          "encrypted sound": ["000", "ours", "ours"],
+          "encrypted unreadable sound": ["000", "ours", "ours"],
+          "encrypted video": ["000", "ours", "ours"],
+          "received sound": ["111", "ours", "ours"],
+          "received unknown sound": ["000", "ours", "ours"],
+          "received video": ["110", "ours", "ours"],
+          "sent sound": ["111", "ours", "ours"],
+          "sent video": ["110", "ours", "ours"]
+        }
+      },
+      "removed": {
+        "borrowed": {
+          "sound": ["111", "theirs", "theirs"],
+          "unreadable sound": ["000", "theirs", "theirs"],
+          "video": ["pending"],
+          "encrypted sound": ["InvalidStateError: Failed to execute 'decodingInfo' on 'MediaCapabilities': The context provided is not associated with a page."],
+          "encrypted unreadable sound": ["000", "theirs", "theirs"],
+          "encrypted video": ["InvalidStateError: Failed to execute 'decodingInfo' on 'MediaCapabilities': The context provided is not associated with a page."],
+          "received sound": ["pending"],
+          "received unknown sound": ["pending"],
+          "received video": ["pending"],
+          "sent sound": ["pending"],
+          "sent video": ["pending"]
+        },
+        "own": {
+          "sound": ["111", "theirs", "theirs"],
+          "unreadable sound": ["000", "theirs", "theirs"],
+          "video": ["pending"],
+          "encrypted sound": ["InvalidStateError: Failed to execute 'decodingInfo' on 'MediaCapabilities': The context provided is not associated with a page."],
+          "encrypted unreadable sound": ["000", "theirs", "theirs"],
+          "encrypted video": ["InvalidStateError: Failed to execute 'decodingInfo' on 'MediaCapabilities': The context provided is not associated with a page."],
+          "received sound": ["pending"],
+          "received unknown sound": ["pending"],
+          "received video": ["pending"],
+          "sent sound": ["pending"],
+          "sent video": ["pending"]
+        },
+        "lent": {
+          "sound": ["111", "ours", "ours"],
+          "unreadable sound": ["000", "ours", "ours"],
+          "video": ["110", "ours", "ours"],
+          "encrypted sound": ["000", "ours", "ours"],
+          "encrypted unreadable sound": ["000", "ours", "ours"],
+          "encrypted video": ["000", "ours", "ours"],
+          "received sound": ["111", "ours", "ours"],
+          "received unknown sound": ["000", "ours", "ours"],
+          "received video": ["110", "ours", "ours"],
+          "sent sound": ["111", "ours", "ours"],
+          "sent video": ["110", "ours", "ours"]
+        }
+      }
+    },
+    "console": [
+      "Encrypted Media access has been blocked because of a Feature Policy applied to the current document. See https://crbug.com/414348233 for more details.",
+      "Encrypted Media access has been blocked because of a Feature Policy applied to the current document. See https://crbug.com/414348233 for more details.",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "Permissions policy violation: encrypted-media is not allowed in this document.",
+      "Permissions policy violation: encrypted-media is not allowed in this document."
+    ]
   }
 }
