@@ -1889,6 +1889,7 @@ executable("dom_test") {
     "//mitto/test/webcrypto/hmac_test.cc",
     "//mitto/test/webcrypto/key_derivation_test.cc",
     "//mitto/test/webcrypto/key_pair_test_data.h",
+    "//mitto/test/webcrypto/post_quantum_test.cc",
     "//mitto/test/webcrypto/rsa_test.cc",
     "//mitto/test/webcrypto/sha_test.cc",
     "//mitto/test/webcrypto/test_helpers.cc",
