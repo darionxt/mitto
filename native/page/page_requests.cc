@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/page/page_requests.h"
 
 #include <algorithm>
@@ -164,13 +168,16 @@ uint64_t PageRequests::Start(PageRequest request,
       Send(ExecutionContext::Current().ContextId(), request);
   Open& open = open_[number];
   open.client = &client;
+  open.asker = &ExecutionContext::Current();
   open.streams_body = request.streams_body;
   open.reports_upload = request.reports_upload;
   // fetchLater()'s request goes around the document's ResourceFetcher, so the
-  // Performance Timeline has no entry of it, as in Chrome.
+  // Performance Timeline has no entry of it, as in Chrome, and it loads
+  // nothing until it is sent.
   if (!deferred) {
     open.timed = std::move(timed);
     SetResource(open, request);
+    AskForLocalNetworkOf(ExecutionContext::Current(), open.initial_url);
   }
   // The favicon that Chrome's renderer fetches for the browser, which a
   // ThreadableLoader loads as a script's request. A fetch() marks its
@@ -219,14 +226,39 @@ void PageRequests::SetResource(Open& open, const PageRequest& request) {
       ResourceTypeToString(request, open.timed->initiator_type);
 }
 
+void PageRequests::AskForLocalNetworkOf(ExecutionContext& context,
+                                        const GURL& url) {
+  const std::optional<network::IPAddressSpace> space =
+      network::GetAddressSpaceFromUrl(url);
+  // LocalNetworkAccessChecker::CheckAddressSpace() lets a context reach its
+  // own origin where that is trustworthy, as that of every context whose ask
+  // the Session keeps is.
+  if (space && network::IsUrlLocalNetworkRequest(url) &&
+      !context.GetSecurityOrigin().IsSameOriginWith(url)) {
+    AskForLocalNetwork(context, *space);
+  }
+}
+
+void PageRequests::AskForLocalNetwork(ExecutionContext& context,
+                                      network::IPAddressSpace space) {
+  if (!context.HasContext() || !context.AllowsLocalNetwork(space)) {
+    return;
+  }
+  const uint64_t id = context.ContextId();
+  sender_->SendFromContext(
+      id, EncodeGetLocalNetworkPermissions(id, {.asked_for = space}));
+}
+
 uint64_t PageRequests::StartNavigation(
     uint64_t initiator,
+    ExecutionContext* initiator_window,
     PageRequest request,
     Client& client,
     uint64_t window,
     std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t number = Send(initiator, request);
   open_[number].client = &client;
+  open_[number].asker = initiator_window;
   open_[number].navigation = true;
   open_[number].window = window;
   open_[number].frame_browsing_instance = frame_browsing_instance;
@@ -389,6 +421,8 @@ void PageRequests::StartSynchronous(
       Send(ExecutionContext::Current().ContextId(), request,
            base::BindRepeating(&SynchronousResponse::Add, response));
   open_[number].client = &client;
+  open_[number].asker = &ExecutionContext::Current();
+  AskForLocalNetworkOf(ExecutionContext::Current(), GURL(request.url));
   if (timed) {
     open_[number].timed = std::move(timed);
     SetResource(open_[number], request);
@@ -1230,6 +1264,11 @@ void PageRequests::OnCorsError(const PageCorsError& error) {
     return;
   }
   open->cors_error = error.status;
+  if (error.status.cors_error ==
+          network::CorsError::kLocalNetworkAccessPermissionDenied &&
+      open->asker) {
+    AskForLocalNetwork(*open->asker, error.status.resource_address_space);
+  }
 }
 
 void PageRequests::OnRedirect(const PageRedirect& redirect) {

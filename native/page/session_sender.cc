@@ -539,7 +539,7 @@ uint64_t SessionSender::SendGetLocalNetworkPermissions(
   const uint64_t question = ++last_local_network_question_;
   local_network_permission_routes_.insert_or_assign(context, std::move(route));
   if (!forgotten_.contains(context)) {
-    send_.Run(EncodeGetLocalNetworkPermissions(context, question));
+    send_.Run(EncodeGetLocalNetworkPermissions(context, {.number = question}));
   }
   return question;
 }

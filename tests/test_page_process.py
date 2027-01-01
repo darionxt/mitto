@@ -413,21 +413,47 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "permissions-of-an-unknown-context",
-            f"{_HELLO}\nsend(660, struct.pack('<QQ', 5, 1))",
+            f"{_HELLO}\nsend(660, struct.pack('<QQB', 5, 1, 0))",
             "the library refused a message from the Page: message type 660 of context 5, which is not one of the Page's",
             id="permissions-of-an-unknown-context",
         ),
         pytest.param(
             "permissions-question-without-a-number",
-            f"{_HELLO}\nsend(660, struct.pack('<QQ', 1, 0))",
+            f"{_HELLO}\nsend(660, struct.pack('<QQB', 1, 0, 0))",
             "the library refused a message from the Page: a question for local network permissions without a number",
             id="permissions-question-without-a-number",
         ),
         pytest.param(
             "permissions-question-too-short",
-            f"{_HELLO}\nsend(660, struct.pack('<QI', 1, 1))",
-            "the library refused a message from the Page: a question for local network permissions of 4 bytes",
+            f"{_HELLO}\nsend(660, struct.pack('<QQ', 1, 1))",
+            "the library refused a message from the Page: a question for local network permissions of 8 bytes",
             id="permissions-question-too-short",
+        ),
+        pytest.param(
+            "permissions-question-of-neither",
+            f"{_HELLO}\nsend(660, struct.pack('<QQB', 1, 0, 3))",
+            "the library refused a message from the Page: a question for local network permissions that asks for neither",
+            id="permissions-question-of-neither",
+        ),
+        pytest.param(
+            "permission-ask-with-a-number",
+            f"{_HELLO}\nsend(660, struct.pack('<QQB', 1, 1, 2))",
+            "the library refused a message from the Page: an ask for a local network permission with a number",
+            id="permission-ask-with-a-number",
+        ),
+        pytest.param(
+            # The library takes each of the two asks without a word, as the refusal of what comes next shows.
+            "permission-asks",
+            f"{_HELLO}\nsend(660, struct.pack('<QQB', 1, 0, 1))\nsend(660, struct.pack('<QQB', 1, 0, 2))"
+            "\nsend(77, b'')",
+            "the library refused a message from the Page: message type 77 is unknown",
+            id="permission-asks",
+        ),
+        pytest.param(
+            "permission-ask-of-an-unknown-context",
+            f"{_HELLO}\nsend(660, struct.pack('<QQB', 5, 0, 2))",
+            "the library refused a message from the Page: message type 660 of context 5, which is not one of the Page's",
+            id="permission-ask-of-an-unknown-context",
         ),
         pytest.param(
             "document-numbered-again",

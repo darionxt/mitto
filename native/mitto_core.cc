@@ -224,6 +224,7 @@ struct MittoSession final : public mitto::PageNetwork {
   mitto::network::LocalNetworkRefusals LocalNetworkRefusalsOf(
       const url::Origin& origin) override;
   void RefuseLocalNetwork(const url::Origin& origin,
+                          const mitto::network::ClientSecurityState& asker,
                           mitto::network::IPAddressSpace space) override;
   mitto::WindowsFonts* windows_fonts() override {
     return windows_fonts_for_pages.get();
@@ -1473,9 +1474,11 @@ mitto::network::LocalNetworkRefusals MittoSession::LocalNetworkRefusalsOf(
   return local_network_permissions.RefusalsOf(origin);
 }
 
-void MittoSession::RefuseLocalNetwork(const url::Origin& origin,
-                                      mitto::network::IPAddressSpace space) {
-  if (!local_network_permissions.Refuse(origin, space)) {
+void MittoSession::RefuseLocalNetwork(
+    const url::Origin& origin,
+    const mitto::network::ClientSecurityState& asker,
+    mitto::network::IPAddressSpace space) {
+  if (!local_network_permissions.Refuse(origin, asker, space)) {
     return;
   }
   for (const std::unique_ptr<mitto::PageHost>& page : pages) {

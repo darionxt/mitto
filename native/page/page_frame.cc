@@ -124,6 +124,7 @@
 #include "mitto/dom/xml_document.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/header_rules.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/mime_types.h"
 #include "mitto/navigation_csp.h"
 #include "mitto/page/chrome_object.h"
@@ -2555,11 +2556,22 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   if (parent_ && WithholdsDownloads(sandbox) != sent_downloads_sandboxed_) {
     SendFrameAttributes(WithholdsDownloads(sandbox));
   }
+  PageFrame* const initiator_frame =
+      request.initiator == kNoDocument
+          ? nullptr
+          : runner_->FindFrameOfDocument(request.initiator);
+  Window* const initiator =
+      initiator_frame ? initiator_frame->DomWindow() : nullptr;
   // A worker's thread may number a request in between, so the loader learns
   // its number once the request has it.
   provisional_->SetNumber(runner_->requests().StartNavigation(
-      request.initiator, std::move(page_request), *provisional_,
+      request.initiator, initiator, std::move(page_request), *provisional_,
       page_window().id(), FrameBrowsingInstance()));
+  // A top-level navigation is held to no address.
+  if (parent_ && initiator && network::IsUrlLocalNetworkRequest(request.url) &&
+      AllowsNavigationStart(*window_, *initiator, request)) {
+    runner_->requests().AskForLocalNetworkOf(*initiator, request.url);
+  }
   KeepNavigationNumber();
 }
 

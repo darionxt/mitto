@@ -572,23 +572,57 @@ void Permissions() {
   const auto refusals = [&permissions](const url::Origin& origin) {
     return ToString(permissions.RefusalsOf(origin));
   };
+  // What asks: a secure document of the internet.
+  const network::ClientSecurityState asker = {
+      .ip_address_space = IPAddressSpace::kPublic,
+      .is_web_secure_context = true};
   Expect("before any refusal", refusals(one),
          std::string("local asks, loopback asks"));
+  // Who has no permission to ask for leaves nothing.
+  for (const IPAddressSpace space :
+       {IPAddressSpace::kLocal, IPAddressSpace::kLoopback}) {
+    Expect("a local document",
+           permissions.Refuse(one,
+                              {.ip_address_space = IPAddressSpace::kLocal,
+                               .is_web_secure_context = true},
+                              space),
+           false);
+    Expect("a loopback document",
+           permissions.Refuse(one,
+                              {.ip_address_space = IPAddressSpace::kLoopback,
+                               .is_web_secure_context = true},
+                              space),
+           false);
+    Expect("a document that is no secure context",
+           permissions.Refuse(one,
+                              {.ip_address_space = IPAddressSpace::kPublic,
+                               .is_web_secure_context = false},
+                              space),
+           false);
+  }
+  Expect("after them", refusals(one), std::string("local asks, loopback asks"));
+  Expect("a document whose address is unknown",
+         LocalNetworkPermissions().Refuse(
+             one,
+             {.ip_address_space = IPAddressSpace::kUnknown,
+              .is_web_secure_context = true},
+             IPAddressSpace::kLocal),
+         true);
   Expect("a refusal of loopback",
-         permissions.Refuse(one, IPAddressSpace::kLoopback), true);
+         permissions.Refuse(one, asker, IPAddressSpace::kLoopback), true);
   Expect("after it", refusals(one),
          std::string("local asks, loopback refused"));
   Expect("the same once more",
-         permissions.Refuse(one, IPAddressSpace::kLoopback), false);
+         permissions.Refuse(one, asker, IPAddressSpace::kLoopback), false);
   Expect("another origin's", refusals(other),
          std::string("local asks, loopback asks"));
   Expect("a refusal of the local network",
-         permissions.Refuse(one, IPAddressSpace::kLocal), true);
+         permissions.Refuse(one, asker, IPAddressSpace::kLocal), true);
   Expect("after both", refusals(one),
          std::string("local refused, loopback refused"));
   const url::Origin opaque;
-  Expect("an opaque origin", permissions.Refuse(opaque, IPAddressSpace::kLocal),
-         false);
+  Expect("an opaque origin",
+         permissions.Refuse(opaque, asker, IPAddressSpace::kLocal), false);
   Expect("which keeps none", refusals(opaque),
          std::string("local asks, loopback asks"));
   // It keeps the origins that were asked about last.
@@ -596,11 +630,11 @@ void Permissions() {
     permissions.Refuse(
         url::Origin::Create(GURL(base::StrCat(
             {"https://", base::NumberToString(i), ".example.test/"}))),
-        IPAddressSpace::kLocal);
+        asker, IPAddressSpace::kLocal);
   }
   Expect("the oldest of as many as it keeps", refusals(one),
          std::string("local refused, loopback refused"));
-  permissions.Refuse(other, IPAddressSpace::kLocal);
+  permissions.Refuse(other, asker, IPAddressSpace::kLocal);
   Expect("the one asked about longest ago, after one more",
          refusals(url::Origin::Create(GURL("https://1.example.test/"))),
          std::string("local asks, loopback asks"));

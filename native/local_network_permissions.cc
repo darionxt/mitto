@@ -15,10 +15,12 @@ network::LocalNetworkRefusals LocalNetworkPermissions::RefusalsOf(
 }
 
 bool LocalNetworkPermissions::Refuse(const url::Origin& origin,
+                                     const network::ClientSecurityState& asker,
                                      network::IPAddressSpace space) {
   CHECK(space == network::IPAddressSpace::kLocal ||
         space == network::IPAddressSpace::kLoopback);
-  if (origin.opaque()) {
+  if (origin.opaque() || !asker.is_web_secure_context ||
+      !network::IsLessPublicAddressSpace(space, asker.ip_address_space)) {
     return false;
   }
   const network::LocalNetworkRefusals before = RefusalsOf(origin);

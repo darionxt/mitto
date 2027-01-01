@@ -600,6 +600,27 @@ void ReportBrowserViolations(
   }
 }
 
+// What the start of a navigation of `window`, which `origin_window` starts, is
+// held to: a form's submission to the initiator's form-action, and a frame's
+// navigation to `parent_policies`, its parent's.
+NavigationCsp NavigationCspOf(
+    const Window& window,
+    const Window& origin_window,
+    bool is_form_submission,
+    const std::vector<network::ContentSecurityPolicy>& parent_policies) {
+  NavigationCsp csp;
+  if (is_form_submission) {
+    csp.initiator = NavigationCspDocumentOf(origin_window, kInitiator,
+                                            origin_window.GetDocument()
+                                                .GetContentSecurityPolicy()
+                                                ->GetParsedPolicies());
+  }
+  if (const Window* const parent = ParentWindowOf(window)) {
+    csp.parent = NavigationCspDocumentOf(*parent, kParent, parent_policies);
+  }
+  return csp;
+}
+
 // NavigationRequest::CheckContentSecurityPolicy() as the navigation of
 // `window` to `url` starts, which `origin_window` starts, for a URL that is
 // neither HTTP nor HTTPS nor about:, as Chrome's browser checks it with the
@@ -614,17 +635,8 @@ NavigationCspResult CheckLocalNavigationCsp(
     bool is_form_submission,
     const network::SourceLocation& source_location,
     const std::vector<network::ContentSecurityPolicy>& parent_policies) {
-  const Window* const parent = ParentWindowOf(window);
-  NavigationCsp csp;
-  if (is_form_submission) {
-    csp.initiator = NavigationCspDocumentOf(origin_window, kInitiator,
-                                            origin_window.GetDocument()
-                                                .GetContentSecurityPolicy()
-                                                ->GetParsedPolicies());
-  }
-  if (parent) {
-    csp.parent = NavigationCspDocumentOf(*parent, kParent, parent_policies);
-  }
+  NavigationCsp csp = NavigationCspOf(window, origin_window, is_form_submission,
+                                      parent_policies);
   csp.source_location = source_location;
   if (!csp.initiator && !csp.parent) {
     return NavigationCspResult::kAllowed;
@@ -633,7 +645,8 @@ NavigationCspResult CheckLocalNavigationCsp(
       CheckNavigationCsp(csp, url, url, /*has_followed_redirect=*/false,
                          /*url_upgraded_after_redirect=*/false,
                          /*is_response_check=*/false);
-  ReportBrowserViolations(check.violations, &origin_window, parent);
+  ReportBrowserViolations(check.violations, &origin_window,
+                          ParentWindowOf(window));
   return check.result;
 }
 
@@ -1069,6 +1082,24 @@ void StartNavigation(Window& window,
     navigation.blocked_by_csp = result == NavigationCspResult::kBlocked;
   }
   client->BeginNavigation(navigation);
+}
+
+bool AllowsNavigationStart(const Window& window,
+                           const Window& origin_window,
+                           const NavigationRequest& request) {
+  const Window* const parent = ParentWindowOf(window);
+  const NavigationCsp csp =
+      NavigationCspOf(window, origin_window, request.form_submission,
+                      parent ? parent->GetDocument()
+                                   .GetContentSecurityPolicy()
+                                   ->GetParsedPolicies()
+                             : std::vector<network::ContentSecurityPolicy>());
+  return (!csp.initiator && !csp.parent) ||
+         CheckNavigationCsp(csp, request.url, request.url,
+                            /*has_followed_redirect=*/false,
+                            /*url_upgraded_after_redirect=*/false,
+                            /*is_response_check=*/false)
+                 .result == NavigationCspResult::kAllowed;
 }
 
 bool AllowsLocalNavigationResponse(const Window& window,

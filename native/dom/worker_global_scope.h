@@ -140,6 +140,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   std::u16string Origin() const override;
   bool IsSecureContextForBindings() const override;
   bool AllowsHighEntropyValues() override;
+  bool AllowsLocalNetwork(network::IPAddressSpace space) override;
   // WindowOrWorkerGlobalScope::crossOriginIsolated().
   bool CrossOriginIsolated() const { return CrossOriginIsolatedCapability(); }
   // WorkerPerformance, made the first time, which counts from when the worker
@@ -243,6 +244,10 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   void SetAllowsHighEntropyValues(bool allows) {
     allows_high_entropy_values_ = allows;
   }
+  void SetAllowsLocalNetwork(bool local_network, bool loopback_network) {
+    allows_local_network_ = local_network;
+    allows_loopback_network_ = loopback_network;
+  }
   // Its creator's StorageKey(), or an opaque origin's own.
   void SetStorageKey(std::string key) { storage_key_ = std::move(key); }
   // What importScripts() fetches through. Without one, as in the Page program
@@ -291,6 +296,8 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   url::Origin agent_cluster_origin_;
   std::string storage_key_;
   bool allows_high_entropy_values_ = true;
+  bool allows_local_network_ = true;
+  bool allows_loopback_network_ = true;
   bool closing_ = false;
 };
 

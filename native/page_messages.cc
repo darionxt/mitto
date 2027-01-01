@@ -2218,6 +2218,44 @@ base::expected<PageCorsError, std::string> ReadCorsError(
                                   .inconsistent_address_space = *inconsistent}};
 }
 
+// What the last byte of a PageLocalNetworkQuestion says.
+inline constexpr uint8_t kReadsLocalNetworkPermissions = 0;
+inline constexpr uint8_t kAsksForLocalNetwork = 1;
+inline constexpr uint8_t kAsksForLoopbackNetwork = 2;
+
+base::expected<PageLocalNetworkQuestion, std::string> ReadLocalNetworkQuestion(
+    std::string_view payload) {
+  if (payload.size() != 9) {
+    return base::unexpected(
+        WrongSize("question for local network permissions", payload.size()));
+  }
+  PageLocalNetworkQuestion question;
+  question.number = DecodeUint64(payload.substr(0, 8));
+  switch (static_cast<uint8_t>(payload[8])) {
+    case kReadsLocalNetworkPermissions:
+      // 0 is the number of a change that no question asked for.
+      if (question.number == 0) {
+        return base::unexpected(
+            "a question for local network permissions without a number");
+      }
+      return question;
+    case kAsksForLocalNetwork:
+      question.asked_for = network::IPAddressSpace::kLocal;
+      break;
+    case kAsksForLoopbackNetwork:
+      question.asked_for = network::IPAddressSpace::kLoopback;
+      break;
+    default:
+      return base::unexpected(
+          "a question for local network permissions that asks for neither");
+  }
+  if (question.number != 0) {
+    return base::unexpected(
+        "an ask for a local network permission with a number");
+  }
+  return question;
+}
+
 // The flags of PageLocalNetworkPermissions.
 inline constexpr uint8_t kLocalNetworkRefused = 1;
 inline constexpr uint8_t kLoopbackNetworkRefused = 2;
@@ -3152,10 +3190,21 @@ std::string EncodeCorsError(const PageCorsError& error) {
       base::StrCat({EncodeUint64(error.number), base::as_string_view(bytes)}));
 }
 
-std::string EncodeGetLocalNetworkPermissions(uint64_t context,
-                                             uint64_t question) {
-  return EncodeDocumentFrame(PageMessage::kGetLocalNetworkPermissions, context,
-                             EncodeUint64(question));
+std::string EncodeGetLocalNetworkPermissions(
+    uint64_t context,
+    const PageLocalNetworkQuestion& question) {
+  uint8_t asks = kReadsLocalNetworkPermissions;
+  if (question.asked_for) {
+    CHECK(question.asked_for == network::IPAddressSpace::kLocal ||
+          question.asked_for == network::IPAddressSpace::kLoopback);
+    asks = question.asked_for == network::IPAddressSpace::kLocal
+               ? kAsksForLocalNetwork
+               : kAsksForLoopbackNetwork;
+  }
+  return EncodeDocumentFrame(
+      PageMessage::kGetLocalNetworkPermissions, context,
+      base::StrCat({EncodeUint64(question.number),
+                    std::string(1, static_cast<char>(asks))}));
 }
 
 std::string EncodeLocalNetworkPermissions(
@@ -3954,16 +4003,12 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       return frame;
     }
     case PageMessage::kGetLocalNetworkPermissions: {
-      if (payload.size() != 8) {
-        return base::unexpected(WrongSize(
-            "question for local network permissions", payload.size()));
+      base::expected<PageLocalNetworkQuestion, std::string> question =
+          ReadLocalNetworkQuestion(payload);
+      if (!question.has_value()) {
+        return base::unexpected(std::move(question).error());
       }
-      // 0 is the number of a change that no question asked for.
-      frame.local_network_question = DecodeUint64(payload);
-      if (frame.local_network_question == 0) {
-        return base::unexpected(
-            "a question for local network permissions without a number");
-      }
+      frame.local_network_question = *question;
       return frame;
     }
     case PageMessage::kGetFontTables: {

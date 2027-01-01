@@ -423,9 +423,9 @@ enum class PageMessage : uint32_t {
   // ResourceFetcher::UpdateImagePrioritiesAndSpeculativeDecodes() raises it.
   kRequestPriority = 620,
   // To the Session: a question of a document or worker for the permissions of
-  // Local Network Access, as its number, a 64-bit number. The Session answers
-  // it with a kLocalNetworkPermissions, and tells the context of each later
-  // change.
+  // Local Network Access, as PageLocalNetworkQuestion says. The Session answers
+  // one that reads them with a kLocalNetworkPermissions, and tells the context
+  // of each later change.
   kGetLocalNetworkPermissions = 660,
   // To the Page: the answer, or a change, as PageLocalNetworkPermissions says.
   kLocalNetworkPermissions = 661,
@@ -1659,6 +1659,19 @@ struct PageCorsError {
   network::CorsErrorStatus status;
 };
 
+// What a document or worker asks about the permissions of Local Network Access:
+// what they are, for a script's query, under a number that the answer has too,
+// or for one of them, which a request of its needs, as Chrome's browser asks
+// for it in the document's name. The Session denies that one, as headless
+// Chrome does, and remembers it, and answers nothing. The payload after the
+// context's ID is the number, a 64-bit number, which is 0 for the ask alone,
+// and a byte: 0 reads, 1 asks for the local network and 2 for loopback.
+struct PageLocalNetworkQuestion {
+  uint64_t number = 0;
+  // Local or loopback, for the ask.
+  std::optional<network::IPAddressSpace> asked_for;
+};
+
 // The permissions of Local Network Access that the Session holds to be refused
 // for a document or worker. Its payload is the context, the number of the
 // question that it answers, or 0 for a change that comes unasked, each a 64-bit
@@ -1941,7 +1954,7 @@ struct FrameFromPage {
   // kStorageBuckets.
   PageStorageBucketCall storage_bucket_call;
   // kGetLocalNetworkPermissions.
-  uint64_t local_network_question = 0;
+  PageLocalNetworkQuestion local_network_question;
   // kGetFontTables.
   fonts::FaceFile font_face;
   // kDocumentCommitted.
@@ -2154,9 +2167,9 @@ std::string EncodeResponseStarted(const PageResponseStarted& response);
 std::string EncodeResponseBody(uint64_t number, std::string_view bytes);
 std::string EncodeResponseEnded(const PageResponseEnded& ended);
 std::string EncodeCorsError(const PageCorsError& error);
-// `question` is not 0.
-std::string EncodeGetLocalNetworkPermissions(uint64_t context,
-                                             uint64_t question);
+std::string EncodeGetLocalNetworkPermissions(
+    uint64_t context,
+    const PageLocalNetworkQuestion& question);
 std::string EncodeLocalNetworkPermissions(
     const PageLocalNetworkPermissions& permissions);
 // `line` is at most kMaxPayloadSize - 8 bytes.

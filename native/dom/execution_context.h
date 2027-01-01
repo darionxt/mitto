@@ -95,6 +95,7 @@
 #include "mitto/dom/agent_cluster_key.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -303,6 +304,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // getHighEntropyValues() give them, which a window's console is told of if
   // not.
   virtual bool AllowsHighEntropyValues() = 0;
+  // Whether its permissions policy, for a worker that of the document that it
+  // is under, lets it ask for the permission of Local Network Access for
+  // `space`, local or loopback.
+  virtual bool AllowsLocalNetwork(network::IPAddressSpace space) = 0;
   // WindowOrWorkerGlobalScope's performance, made the first time.
   virtual mitto::Performance* Performance() = 0;
   // Where the context's Cache API reaches the Session, or null for a context

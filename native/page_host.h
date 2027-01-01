@@ -224,12 +224,14 @@ class PageNetwork {
   virtual PreconnectManager& preconnect_manager() = 0;
 
   // What the Session remembers that `origin` was refused of Local Network
-  // Access, and a refusal of the permission for `space`, local or loopback,
-  // which it tells each of its Pages that has a context of `origin`'s that
-  // asked before, as Chrome's browser tells its PermissionStatus observers.
+  // Access, and an ask for the permission for `space`, as
+  // LocalNetworkPermissions::Refuse() takes it. It tells each of its Pages that
+  // has a context of `origin`'s that read them before of a new refusal, as
+  // Chrome's browser tells its PermissionStatus observers.
   virtual network::LocalNetworkRefusals LocalNetworkRefusalsOf(
       const url::Origin& origin) = 0;
   virtual void RefuseLocalNetwork(const url::Origin& origin,
+                                  const network::ClientSecurityState& asker,
                                   network::IPAddressSpace space) = 0;
 
   // The caller's copies of Windows' font files, which the Session's Pages
@@ -648,7 +650,8 @@ class PageHost final : public PageChannel::Delegate {
   void OnUploadProgressTaken(uint64_t number);
   void OnGetCookies(uint64_t question, const CookieContext& context);
   void OnSetCookie(const std::string& line, const CookieContext& context);
-  void OnGetLocalNetworkPermissions(uint64_t question, uint64_t context_id);
+  void OnGetLocalNetworkPermissions(const PageLocalNetworkQuestion& question,
+                                    uint64_t context_id);
   // Tells context `id` what it is refused of Local Network Access, as the
   // answer to `question`, or unasked for 0.
   void SendLocalNetworkPermissions(uint64_t id, uint64_t question);

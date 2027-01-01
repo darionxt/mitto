@@ -5855,10 +5855,28 @@ void PageHost::DeliverBroadcast(const StorageKey& storage_key,
   channel_->Send(EncodeBroadcastReceived(received));
 }
 
-void PageHost::OnGetLocalNetworkPermissions(uint64_t question,
-                                            uint64_t context_id) {
-  FindContext(context_id)->asked_local_network_permissions = true;
-  SendLocalNetworkPermissions(context_id, question);
+void PageHost::OnGetLocalNetworkPermissions(
+    const PageLocalNetworkQuestion& question,
+    uint64_t context_id) {
+  if (!question.asked_for) {
+    FindContext(context_id)->asked_local_network_permissions = true;
+    SendLocalNetworkPermissions(context_id, question.number);
+    return;
+  }
+  // StoragePartitionImpl::OnLocalNetworkAccessPermissionRequired(), which asks
+  // in the name of the document, or of the one that a worker is under, whose
+  // refusal the top-level origin keeps, as GetCanonicalOrigin() has it. The
+  // Page says only that the document's permissions policy does not withhold
+  // the permission: who asks, where from, and under which page is the
+  // library's own. It lets nothing through, as no check of a request reads
+  // what is kept. A document that the back/forward cache keeps asks nothing.
+  const auto context = contexts_.find(context_id);
+  if (context != contexts_.end()) {
+    // A copy, as the Session tells every Page of it.
+    const url::Origin origin = contexts_.at(TopDocumentOf(context_id)).origin;
+    network_->RefuseLocalNetwork(origin, context->second.security_state,
+                                 *question.asked_for);
+  }
 }
 
 void PageHost::SendLocalNetworkPermissions(uint64_t id, uint64_t question) {

@@ -29,10 +29,16 @@ class LocalNetworkPermissions {
 
   // What `origin` has been refused.
   network::LocalNetworkRefusals RefusalsOf(const url::Origin& origin);
-  // Refuses `origin` the permission for `space`, which is local or loopback,
-  // and returns whether that is new. An opaque origin has no settings of its
-  // own, and keeps none.
-  bool Refuse(const url::Origin& origin, network::IPAddressSpace space);
+  // A document or worker that `asker` says the address space of, under a
+  // top-level document of `origin`, asks for the permission for `space`, local
+  // or loopback, for its request. Refuses it to `origin`, and returns whether
+  // that is new. Chrome asks only for a secure context that is less private
+  // than `space`, as any other has its requests refused or let through without
+  // a word, so nothing is kept for one here. An opaque origin has no settings
+  // of its own, and keeps none.
+  bool Refuse(const url::Origin& origin,
+              const network::ClientSecurityState& asker,
+              network::IPAddressSpace space);
 
  private:
   base::LRUCache<url::Origin, network::LocalNetworkRefusals> refusals_{

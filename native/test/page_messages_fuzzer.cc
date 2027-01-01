@@ -434,8 +434,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                    std::string_view(payload).substr(8));
           break;
         case mitto::PageMessage::kGetLocalNetworkPermissions:
-          CHECK_EQ(payload.size(), 16u);
-          CHECK_NE(frame->local_network_question, 0u);
+          CHECK_EQ(frame->local_network_question.number == 0,
+                   frame->local_network_question.asked_for.has_value());
+          CHECK_EQ(mitto::EncodeGetLocalNetworkPermissions(
+                       frame->document, frame->local_network_question)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
           break;
         case mitto::PageMessage::kGetFontTables:
           CHECK_EQ(mitto::EncodeFontQuestion(frame->font_face), payload);

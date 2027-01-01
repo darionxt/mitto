@@ -902,7 +902,12 @@ _UPLOAD_PROGRESS_TAKEN = 222
 _PERMISSIONS_POLICY = 251
 _GET_LOCAL_NETWORK_PERMISSIONS = 660
 _LOCAL_NETWORK_PERMISSIONS = 661
-# The flags of the latter.
+_ADDRESS_ERROR = 662
+# What the first does: it reads the permissions, or asks for one of them for a request.
+_READS = 0
+_ASKS_FOR_LOCAL_NETWORK = 1
+_ASKS_FOR_LOOPBACK_NETWORK = 2
+# The flags of the second.
 _LOCAL_NETWORK_REFUSED = 1
 _LOOPBACK_NETWORK_REFUSED = 2
 _BOTH_REFUSED = 3
@@ -2861,7 +2866,9 @@ def test_permission_queries_settle_in_order_behind_those_that_the_session_answer
     session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"log.join()")
 
     # Each question has a number of its own, and only the permissions of Local Network Access ask one.
-    assert asked == [(_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<Q", number)) for number in (1, 2)]
+    assert asked == [
+        (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", number, _READS)) for number in (1, 2)
+    ]
     assert before == (2, False, '""')
     assert settled == (1, False, '"all"')
     call, failed, log = session.evaluated()
@@ -2885,7 +2892,7 @@ def test_a_change_of_a_local_network_permission_fires_an_event_at_each_status_on
 
     session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
     for question in range(1, 5):
-        assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<Q", question))
+        assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", question, _READS))
         session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", question, 0))
     assert session.evaluated() == (1, False, "null")
     # A context that has gone hears nothing, and what a context knows already is no change.
@@ -2907,6 +2914,69 @@ def test_a_change_of_a_local_network_permission_fires_an_event_at_each_status_on
         b" wait(); })",
     )
     assert session.evaluated() == (2, False, said)
+    assert session.close() == 0
+
+
+def _asks_for(space: int) -> tuple[int, bytes]:
+    return _GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 0, space)
+
+
+@pytest.mark.parametrize(
+    ("url", "name", "space", "address_space", "by_its_url"),
+    [
+        # The URL alone says where it leads, so the document asks as it starts.
+        pytest.param(
+            "https://127.0.0.1/a", "loopback-network", _ASKS_FOR_LOOPBACK_NETWORK, 1, True, id="loopback-address"
+        ),
+        pytest.param("https://printer.local/a", "local-network", _ASKS_FOR_LOCAL_NETWORK, 2, True, id="local-name"),
+        # Only the connection says so.
+        pytest.param("https://a.test/a", "loopback-network", _ASKS_FOR_LOOPBACK_NETWORK, 1, False, id="name"),
+    ],
+)
+def test_a_refused_request_asks_for_its_permission_before_its_page_hears_of_the_failure(
+    session: _Session, url: str, name: str, space: int, address_space: int, by_its_url: bool
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    # The handler asks at once, with no pause.
+    script = (
+        f"fetch({json.dumps(url)}, {{mode: 'no-cors'}}).catch(async (error) =>"
+        f" error.message + ': ' + (await navigator.permissions.query({{name: {json.dumps(name)}}})).state)"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
+    assert session.receive()[0] == _REQUEST
+    if by_its_url:
+        assert session.receive() == _asks_for(space)
+    session.send(_ADDRESS_ERROR, struct.pack("<QBBB", 1, 3, address_space, 0))
+    session.send(_RESPONSE_ENDED, _ended(1, -385))
+
+    assert session.receive() == _asks_for(space)
+    while (message := session.receive())[0] == _CONSOLE:
+        assert b"has been blocked by CORS policy: Permission was denied" in message[1]
+    assert message == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, _READS))
+    flag = _LOCAL_NETWORK_REFUSED if space == _ASKS_FOR_LOCAL_NETWORK else _LOOPBACK_NETWORK_REFUSED
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, flag))
+    assert session.evaluated() == (1, False, '"Failed to fetch: denied"')
+    assert session.close() == 0
+
+
+def test_a_request_to_the_documents_own_origin_or_of_no_secure_context_asks_for_no_permission(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session, "https://127.0.0.1/page")
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/a').catch(() => {}); fetch('/b').catch(() => {}); 1")
+    first, second = session.receive(), session.receive()
+    # Error 1 is that of a client that is no secure context, which no permission would let through.
+    session.send(_ADDRESS_ERROR, struct.pack("<QBBB", 1, 1, 1, 0))
+    session.send(_RESPONSE_ENDED, _ended(1, -385))
+
+    assert (first[0], second[0]) == (_REQUEST, _REQUEST)
+    assert session.evaluated() == (1, False, "1")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"2")
+    assert session.evaluated() == (2, False, "2")
     assert session.close() == 0
 
 

@@ -56,6 +56,7 @@ class WorkletGlobalScope : public bindings::ScriptWrappable,
   std::u16string Origin() const override;
   bool IsSecureContextForBindings() const override;
   bool AllowsHighEntropyValues() override;
+  bool AllowsLocalNetwork(network::IPAddressSpace space) override;
   mitto::Performance* Performance() override;
   CacheStorageHost* GetCacheStorageHost() const override;
   IndexedDbHost* GetIndexedDbHost() const override;

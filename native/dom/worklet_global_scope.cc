@@ -105,6 +105,10 @@ bool WorkletGlobalScope::AllowsHighEntropyValues() {
   return false;
 }
 
+bool WorkletGlobalScope::AllowsLocalNetwork(network::IPAddressSpace space) {
+  return false;
+}
+
 mitto::Performance* WorkletGlobalScope::Performance() {
   return nullptr;
 }

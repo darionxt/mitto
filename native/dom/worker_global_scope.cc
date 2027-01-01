@@ -247,6 +247,11 @@ bool WorkerGlobalScope::AllowsHighEntropyValues() {
   return allows_high_entropy_values_;
 }
 
+bool WorkerGlobalScope::AllowsLocalNetwork(network::IPAddressSpace space) {
+  return space == network::IPAddressSpace::kLocal ? allows_local_network_
+                                                  : allows_loopback_network_;
+}
+
 bool WorkerGlobalScope::IsSecureContextForBindings() const {
   // A worker is a secure context if its creator is, which the Page decides
   // for its context when it starts the worker.

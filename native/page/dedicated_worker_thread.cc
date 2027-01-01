@@ -416,6 +416,8 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);
   scope_->SetStorageKey(params_.storage_key);
   scope_->SetAllowsHighEntropyValues(params_.allows_high_entropy_values);
+  scope_->SetAllowsLocalNetwork(params_.allows_local_network,
+                                params_.allows_loopback_network);
   scope_->SetImportedScriptLoader(this);
   // The worker's own workers, whose errors that nothing canceled go on to
   // this worker's Worker.
