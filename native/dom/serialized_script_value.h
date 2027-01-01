@@ -55,6 +55,7 @@
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/trailer_writer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/serialization_tag.h
 // Upstream: third_party/blink/renderer/bindings/modules/v8/serialization/v8_script_value_serializer_for_modules.cc
+// Upstream: third_party/blink/renderer/bindings/modules/v8/serialization/v8_script_value_deserializer_for_modules.cc
 
 #ifndef MITTO_DOM_SERIALIZED_SCRIPT_VALUE_H_
 #define MITTO_DOM_SERIALIZED_SCRIPT_VALUE_H_
@@ -78,6 +79,7 @@
 
 namespace mitto {
 
+class ExecutionContext;
 class MessagePort;
 class MessagePortChannel;
 class ReadableStream;
@@ -156,6 +158,11 @@ class SerializedScriptValue {
   v8::Local<v8::Value> Deserialize(
       v8::Isolate* isolate,
       const std::vector<MessagePort*>& ports = {}) const;
+
+  // Whether `context` exposes the interface of each object that the value
+  // holds, as SerializedScriptValue::CanDeserializeIn() says. A message whose
+  // value it cannot read is an error there.
+  bool CanDeserializeIn(const ExecutionContext& context) const;
 
   // The bytes, which another process reads with FromWireData().
   const std::vector<uint8_t>& wire_data() const { return data_; }

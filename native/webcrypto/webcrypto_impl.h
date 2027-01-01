@@ -15,6 +15,7 @@
 #include <optional>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/webcrypto/web_crypto_key.h"
 
@@ -95,6 +96,17 @@ class WebCryptoImpl {
       WebCryptoKeyUsageMask usages,
       WebCryptoResult result,
       scoped_refptr<base::SingleThreadTaskRunner> task_runner);
+
+  // The key data of a structured clone, whose reader takes any bytes. Each
+  // returns false on failure, and both run on any thread.
+  static bool SerializeKeyForClone(const WebCryptoKey& key,
+                                   std::vector<uint8_t>& key_data);
+  static bool DeserializeKeyForClone(const WebCryptoKeyAlgorithm& algorithm,
+                                     WebCryptoKeyType type,
+                                     bool extractable,
+                                     WebCryptoKeyUsageMask usages,
+                                     base::span<const uint8_t> key_data,
+                                     WebCryptoKey& key);
 };
 
 }  // namespace mitto::webcrypto

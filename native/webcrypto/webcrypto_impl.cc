@@ -478,4 +478,22 @@ void WebCryptoImpl::DeriveKey(
   CompleteWithKeyOrError(status, derived_key, &result);
 }
 
+// static
+bool WebCryptoImpl::SerializeKeyForClone(const WebCryptoKey& key,
+                                         std::vector<uint8_t>& key_data) {
+  return webcrypto::SerializeKeyForClone(key, &key_data);
+}
+
+// static
+bool WebCryptoImpl::DeserializeKeyForClone(
+    const WebCryptoKeyAlgorithm& algorithm,
+    WebCryptoKeyType type,
+    bool extractable,
+    WebCryptoKeyUsageMask usages,
+    base::span<const uint8_t> key_data,
+    WebCryptoKey& key) {
+  return webcrypto::DeserializeKeyForClone(algorithm, type, extractable, usages,
+                                           key_data, &key);
+}
+
 }  // namespace mitto::webcrypto

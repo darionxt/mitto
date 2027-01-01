@@ -69,6 +69,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_blob.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_crypto_key.h"
 #include "mitto/bindings/v8_dom_exception.h"
 #include "mitto/bindings/v8_dom_matrix.h"
 #include "mitto/bindings/v8_dom_matrix_read_only.h"
@@ -86,6 +87,8 @@
 #include "mitto/bindings/v8_writable_stream.h"
 #include "mitto/dom/blob.h"
 #include "mitto/dom/blob_data.h"
+#include "mitto/dom/crypto_key.h"
+#include "mitto/dom/crypto_key_serialization.h"
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/dom_matrix.h"
 #include "mitto/dom/dom_matrix_read_only.h"
@@ -102,6 +105,7 @@
 #include "mitto/dom/readable_stream.h"
 #include "mitto/dom/transform_stream.h"
 #include "mitto/dom/writable_stream.h"
+#include "mitto/webcrypto/web_crypto_key.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -118,6 +122,7 @@ constexpr uint8_t kVersionTag = 0xFF;
 constexpr uint8_t kTrailerOffsetTag = 0xFE;
 constexpr uint8_t kTrailerRequiresInterfacesTag = 0xA0;
 constexpr uint8_t kMessagePortTag = 'M';
+constexpr uint8_t kCryptoKeyTag = 'K';
 constexpr uint8_t kBlobTag = 'b';
 constexpr uint8_t kFileTag = 'f';
 constexpr uint8_t kFileListTag = 'l';
@@ -546,6 +551,11 @@ class Serializer final : public v8::ValueSerializer::Delegate {
       WriteFile(static_cast<const File&>(wrappable));
       return true;
     }
+    if (info == &bindings::V8CryptoKey::kWrapperTypeInfo) {
+      WriteAndRequireInterfaceTag(kCryptoKeyTag);
+      return WriteCryptoKey(serializer_,
+                            static_cast<const CryptoKey&>(wrappable).Key());
+    }
     if (info == &bindings::V8FileList::kWrapperTypeInfo) {
       // This does not presently deduplicate a File object and its entry in a
       // FileList, which is non-standard behavior.
@@ -947,6 +957,8 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
       return &bindings::V8File::kWrapperTypeInfo;
     case kFileListTag:
       return &bindings::V8FileList::kWrapperTypeInfo;
+    case kCryptoKeyTag:
+      return &bindings::V8CryptoKey::kWrapperTypeInfo;
     case kDOMRectTag:
       return &bindings::V8DOMRect::kWrapperTypeInfo;
     case kDOMRectReadOnlyTag:
@@ -983,6 +995,13 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
       }
       return nullptr;
   }
+}
+
+// V8ScriptValueDeserializerForModules::ExecutionContextExposesInterface(): of
+// the interfaces that the Runtime reads, only CryptoKey is not exposed in every
+// context ([SecureContext]).
+bool ExposesInterfaceOfTag(const ExecutionContext* context, uint8_t tag) {
+  return tag != kCryptoKeyTag || (context && context->IsSecureContext());
 }
 
 // V8ScriptValueDeserializer.
@@ -1028,8 +1047,11 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     // object, or finding the one the context made, does. So the context makes
     // those of the objects that the trailer names first, and each port gets
     // its wrapper.
+    const ExecutionContext* const execution_context =
+        ExecutionContext::From(isolate_, context);
     for (const uint8_t tag : RequiredInterfaces(*data_)) {
-      if (const bindings::WrapperTypeInfo* const info = InterfaceOfTag(tag)) {
+      const bindings::WrapperTypeInfo* const info = InterfaceOfTag(tag);
+      if (info && ExposesInterfaceOfTag(execution_context, tag)) {
         std::ignore = bindings::InterfaceObject(context, *info);
         prepared_.push_back(info);
       }
@@ -1234,6 +1256,14 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
           return {};
         }
         return NewWrapper(Blob::Create(BlobDataHandleOf(uuid, type)));
+      }
+      case kCryptoKeyTag: {
+        const std::optional<webcrypto::WebCryptoKey> key =
+            ReadCryptoKey(deserializer_);
+        if (!key) {
+          return {};
+        }
+        return NewWrapper(bindings::MakeGarbageCollected<CryptoKey>(*key));
       }
       case kFileTag:
         return ReadFile();
@@ -1599,6 +1629,13 @@ SerializedScriptValue SerializedScriptValue::FromWireData(
   serialized.data_ = std::move(data);
   serialized.blob_data_handles_ = std::move(blob_data_handles);
   return serialized;
+}
+
+bool SerializedScriptValue::CanDeserializeIn(
+    const ExecutionContext& context) const {
+  return std::ranges::all_of(
+      RequiredInterfaces(data_),
+      [&context](uint8_t tag) { return ExposesInterfaceOfTag(&context, tag); });
 }
 
 SerializedScriptValue SerializedScriptValue::WireDataOnly() && {
