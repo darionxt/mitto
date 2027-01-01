@@ -83,6 +83,9 @@ TEST(ParseVP9CodecId, NewStyleVP9CodecIDs) {
   EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.10"));
   EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.12"));
   EXPECT_FALSE(ParseNewStyleVp9CodecID("vp09.02.10.13"));
+  // Not upstream's: 264 is 8 in the byte that holds it, and 269 is 13.
+  EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.264"));
+  EXPECT_FALSE(ParseNewStyleVp9CodecID("vp09.02.10.269"));
 
   // Verify chroma subsampling values.
   for (const char* codec_id :

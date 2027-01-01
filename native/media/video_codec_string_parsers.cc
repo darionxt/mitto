@@ -98,7 +98,9 @@ std::optional<VideoType> ParseNewStyleVp9CodecID(std::string_view codec_id) {
       return std::nullopt;
   }
 
-  const int bit_depth = values[2];
+  // Chrome keeps the bit depth in a byte before it checks it, so that 264
+  // passes for 8.
+  const uint8_t bit_depth = static_cast<uint8_t>(values[2]);
   if (bit_depth != 8 && bit_depth != 10 && bit_depth != 12) {
     return std::nullopt;
   }
