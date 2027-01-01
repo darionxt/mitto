@@ -32,6 +32,12 @@ _SCRIPTS: dict[str, tuple[str, bytes]] = {
         "text/javascript",
         b"onerror = (message, filename, line, column, error) => true; throw new Error('kept');",
     ),
+    "/recursion.js": (
+        "text/javascript",
+        b"const recurse = () => recurse() + 1;"
+        b"const outcome = () => { try { return recurse(); } catch (error) { return error.name; } };"
+        b"onmessage = (e) => postMessage(`${outcome()} ${e.data}`); postMessage(outcome());",
+    ),
     "/closes.js": (
         "text/javascript",
         b"postMessage('before'); close(); postMessage('after'); setTimeout(() => postMessage('timer'));",
@@ -520,6 +526,21 @@ def test_an_error_that_the_worker_cancels_stays_there(server: str) -> None:
     })"""
 
     assert _evaluate(server, script) == "stayed in the worker"
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_workers_endless_recursion_throws_and_the_worker_goes_on(server: str) -> None:
+    script = """new Promise((resolve) => {
+        const worker = new Worker('/recursion.js');
+        const answers = [];
+        worker.onmessage = (e) => {
+            answers.push(e.data);
+            if (answers.length === 2) { resolve(answers); } else { worker.postMessage('again'); }
+        };
+        worker.onerror = (e) => resolve(e.message);
+    })"""
+
+    assert _evaluate(server, script) == ["RangeError", "RangeError again"]
 
 
 @pytest.mark.usefixtures("page_program")

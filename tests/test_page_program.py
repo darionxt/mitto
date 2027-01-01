@@ -1644,6 +1644,26 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
     assert session.close() == 0
 
 
+def test_a_workers_endless_recursion_throws_and_the_worker_goes_on(session: _Session) -> None:
+    # Here as well as in test_page_workers.py, since the sanitizers' jobs run this file and have no library for that one.
+    # AddressSanitizer keeps local variables off the thread's stack. A limit that comes from the address of one is either
+    # above the stack, where no script runs at all, or so far below it that the recursion ends the Page.
+    session.start()
+    _loaded(session)
+    script = b"""new Promise((resolve) => {
+        const worker = new Worker('data:text/javascript,' + encodeURIComponent(`
+            const recurse = () => recurse() + 1;
+            try { recurse(); } catch (error) { postMessage([error.name, [1, 2].map((number) => number + 1)]); }`));
+        worker.onmessage = (event) => resolve(event.data);
+        worker.onerror = (event) => resolve(event.message);
+    })"""
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+
+    assert session.receive()[0] == _WORKER_STARTED
+    assert session.evaluated() == (1, False, '["RangeError",[2,3]]')
+    assert session.close() == 0
+
+
 @pytest.mark.parametrize("when", ["response", "end"])
 def test_a_fetch_that_page_code_aborts_while_its_promise_resolves_outlives_the_call(
     session: _Session, when: str
