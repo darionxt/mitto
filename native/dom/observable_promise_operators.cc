@@ -19,7 +19,6 @@
 #include <vector>
 
 #include "base/check.h"
-#include "base/memory/raw_ptr_exclusion.h"
 #include "base/types/expected.h"
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -82,9 +81,12 @@ class RejectPromiseAbortAlgorithm final : public AbortSignal::Algorithm {
 // The promise of an operator, made in the current call's receiver's realm.
 // On the stack only, as the garbage collector scans it.
 struct OperatorPromise {
-  RAW_PTR_EXCLUSION bindings::ScriptPromiseResolver* resolver;
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  bindings::ScriptPromiseResolver* resolver;
   // What keeps the abort algorithm that rejects it, or null for none.
-  RAW_PTR_EXCLUSION AbortSignal::AlgorithmHandle* abort_algorithm_handle;
+  AbortSignal::AlgorithmHandle* abort_algorithm_handle;
   // Whether `signal` had aborted already, so that the promise is rejected and
   // nothing subscribes.
   bool aborted;

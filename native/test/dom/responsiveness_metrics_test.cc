@@ -56,7 +56,7 @@ TestEvent Other(std::u16string_view type) {
 // The metrics, on the heap that their entries are on.
 class HeldMetrics final : public cppgc::GarbageCollected<HeldMetrics> {
  public:
-  void Trace(cppgc::Visitor* visitor) const { metrics_.Trace(visitor); }
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(metrics_); }
   ResponsivenessMetrics& Get() { return metrics_; }
 
  private:

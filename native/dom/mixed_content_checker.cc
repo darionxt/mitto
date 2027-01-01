@@ -7,7 +7,6 @@
 #include <string>
 #include <string_view>
 
-#include "base/memory/raw_ptr_exclusion.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "mitto/dom/execution_context.h"
@@ -19,6 +18,7 @@
 #include "mitto/ip_address_space.h"
 #include "mitto/is_potentially_trustworthy.h"
 #include "url/url_constants.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -164,13 +164,15 @@ std::string MessageAboutWebSocket(std::string_view main_resource_url,
 // fetched with. Made on the stack for one check, it borrows what the worker
 // holds.
 struct WorkerSettings {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
   bool https_state_modern = false;
   uint8_t insecure_request_policy = 0;
-  // A garbage-collected object.
-  RAW_PTR_EXCLUSION ContentSecurityPolicy* csp = nullptr;
+  ContentSecurityPolicy* csp = nullptr;
   // FetchClientSettingsObject::GlobalObjectUrl(): the worker's URL, or its
   // creator's, which a data: worker's script makes long.
-  RAW_PTR_EXCLUSION const GURL* url = nullptr;
+  const GURL* url = nullptr;
 };
 
 WorkerSettings SettingsOf(WorkerGlobalScope& worker, bool outside_settings) {

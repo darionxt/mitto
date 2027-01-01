@@ -20,6 +20,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -30,6 +31,8 @@ namespace {
 // An out-of-flow positioned box in a column, and where it is in the root
 // fragmentation context.
 struct OutOfFlowDescendant {
+  CPPGC_DISALLOW_NEW();
+
   void UpdateLocation() const {
     // Need to locate the containing block manually here. OOF fragments in a
     // fragmentation context are direct children of the enclosing fragmentainer,
