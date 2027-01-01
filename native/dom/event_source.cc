@@ -61,6 +61,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
+#include "mitto/ip_address_space.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
 #include "v8/include/v8-context.h"
@@ -498,11 +499,11 @@ void EventSource::EndRequest(int net_error) {
     NetworkRequestEnded();
     return;
   }
-  // An access check that failed, a redirect that the document may not make,
-  // or a cancellation for a reason of the document's, such as window.stop(),
-  // ends it for good.
+  // An access check that failed, that of Local Network Access too, a redirect
+  // that the document may not make, or a cancellation for a reason of the
+  // document's, such as window.stop(), ends it for good.
   if (net_error == kFailed || net_error == kBlockedByClient ||
-      net_error == kAborted) {
+      net_error == kAborted || network::IsLocalNetworkAccessError(net_error)) {
     AbortConnectionAttempt();
     return;
   }

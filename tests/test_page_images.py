@@ -20,6 +20,7 @@ from mitto import _native
 from mitto._page import Page
 from tests.page_server import TIMEOUT_SECONDS as _TIMEOUT_SECONDS
 from tests.page_server import RecordingServer as _Server
+from tests.page_server import Route
 from tests.page_server import png as _png
 
 pytestmark = pytest.mark.usefixtures("both_apis")
@@ -413,6 +414,49 @@ def test_crossorigin_and_referrerpolicy_change_an_images_request(
     assert _value(open_lines, "Origin") == server.origin
     (private_lines,) = server.headers_of("/private.png")
     assert _value(private_lines, "Referer") is None
+
+
+# The errors that an image fires once its picture has picked its source, the URL that it is called with, and once it has
+# picked the same one again, which waits for as many as it is called with, 10 seconds at most.
+PICKED_AGAIN = """
+(async (url, expected) => {
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const failed = async (count) => { for (let i = 0; errors < count && i < 1000; ++i) await pause(10); };
+  const picture = document.createElement('picture');
+  const source = Object.assign(document.createElement('source'), {srcset: url});
+  const image = Object.assign(new Image(), {crossOrigin: 'anonymous'});
+  let errors = 0;
+  image.onerror = () => { ++errors; };
+  picture.append(source, image);
+  document.body.append(picture);
+  await failed(1);
+  const first = errors;
+  source.media = 'all';
+  await failed(expected);
+  await pause(500);
+  return [first, errors, image.currentSrc === url];
+})
+"""
+
+
+def test_a_picture_picks_an_image_again_whose_cors_check_failed_after_a_redirect(
+    session: mitto.Session, server: _Server, other: _Server
+) -> None:
+    """What failed is the URL that the last redirect led to, so a source of another URL loads again.
+
+    The expected values are those of headless Chrome 157.0.8103.79.
+    """
+    closed_url = other.image("/closed.png", _png(1, 1))
+    server.routes["/redirect.png"] = Route(status=302, headers=[("Location", closed_url)])
+    url = server.page("/", "<p>picked again</p>")
+
+    with _open_page(session, url) as page:
+        closed = page.evaluate(f"{PICKED_AGAIN}('{closed_url}', 1)", timeout=_TIMEOUT_SECONDS)
+        redirected = page.evaluate(f"{PICKED_AGAIN}('{server.url('/redirect.png')}', 2)", timeout=_TIMEOUT_SECONDS)
+
+    assert closed == [1, 1, True]
+    assert redirected == [1, 2, True]
+    assert server.paths().count("/redirect.png") == 2
 
 
 def test_a_lazy_image_loads_at_the_next_rendering_opportunity_once_in_the_document(

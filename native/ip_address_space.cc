@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -23,6 +24,10 @@
 namespace mitto::network {
 
 namespace {
+
+// //net's errors, which the Page has no other use of //net for.
+constexpr int kInconsistentIPAddressSpace = -383;
+constexpr int kBlockedByLocalNetworkAccessChecks = -385;
 
 // An address, IPv4 as an IPv4-mapped IPv6 one, which IPAddressMatchesPrefix()
 // compares an IPv4 address and an IPv6 prefix as, or the other way round.
@@ -112,7 +117,7 @@ std::optional<Address> ParseIPLiteral(std::string_view literal) {
   return IPv4(ipv4[0], ipv4[1], ipv4[2], ipv4[3]);
 }
 
-// IPAddressToIPAddressSpace().
+// NonPublicAddressSpaceMap().Apply().
 IPAddressSpace SpaceOf(const Address& address) {
   for (const Entry& entry : kNonPublicAddressSpaces) {
     if (MatchesPrefix(address, entry)) {
@@ -122,7 +127,33 @@ IPAddressSpace SpaceOf(const Address& address) {
   return IPAddressSpace::kPublic;
 }
 
+// What only local and loopback addresses are, whose two spaces count alike.
+bool IsNonPublic(IPAddressSpace space) {
+  return space == IPAddressSpace::kLocal || space == IPAddressSpace::kLoopback;
+}
+
 }  // namespace
+
+IPAddressSpace IPAddressToIPAddressSpace(base::span<const uint8_t> address) {
+  if (address.size() == 4) {
+    return SpaceOf(IPv4(address[0], address[1], address[2], address[3]));
+  }
+  Address ipv6{};
+  if (address.size() != ipv6.size()) {
+    return IPAddressSpace::kUnknown;
+  }
+  std::ranges::copy(address, ipv6.begin());
+  return SpaceOf(ipv6);
+}
+
+bool IsLessPublicAddressSpace(IPAddressSpace lhs, IPAddressSpace rhs) {
+  return IsNonPublic(lhs) && !IsNonPublic(rhs);
+}
+
+bool IsLocalNetworkAccessError(int net_error) {
+  return net_error == kInconsistentIPAddressSpace ||
+         net_error == kBlockedByLocalNetworkAccessChecks;
+}
 
 std::optional<IPAddressSpace> GetAddressSpaceFromUrl(const GURL& url) {
   if (url.DomainIs("local")) {
@@ -141,7 +172,7 @@ std::optional<IPAddressSpace> GetAddressSpaceFromUrl(const GURL& url) {
 
 bool IsUrlLocalNetworkRequest(const GURL& url) {
   const std::optional<IPAddressSpace> space = GetAddressSpaceFromUrl(url);
-  return space == IPAddressSpace::kLocal || space == IPAddressSpace::kLoopback;
+  return space && IsNonPublic(*space);
 }
 
 }  // namespace mitto::network

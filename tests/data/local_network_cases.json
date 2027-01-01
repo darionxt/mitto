@@ -1,0 +1,1481 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "record": {
+  "secure-loopback-fetches": {
+   "said": [
+    "cors: TypeError: Failed to fetch",
+    "silent: TypeError: Failed to fetch",
+    "no-cors: TypeError: Failed to fetch",
+    "form: TypeError: Failed to fetch",
+    "json: TypeError: Failed to fetch",
+    "delete: TypeError: Failed to fetch",
+    "keepalive: TypeError: Failed to fetch",
+    "entries: cors fetch 0, delete fetch 0, form fetch 0, json fetch 0, keepalive fetch 0, no-cors fetch 0, silent fetch 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/delete' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/form' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/json' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/keepalive' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/silent' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "secure-loopback-streams": {
+   "said": [
+    "xhr: error 0",
+    "event source: error 2",
+    "entries: cors xmlhttprequest 0, events other 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to XMLHttpRequest at 'http://127.0.0.1:own/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to resource at 'http://127.0.0.1:own/events' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "secure-loopback-elements": {
+   "said": [
+    "image: error",
+    "image not there: error",
+    "script: error undefined",
+    "module script: error",
+    "style sheet: error",
+    "font: NetworkError: A network error occurred.",
+    "preload: error",
+    "prefetch: error",
+    "beacon: true",
+    "ping: clicked",
+    "entries: beacon beacon 0, config.js script 0, font.woff2 css 0, image.svg img 0, missing.svg img 0, module.js script 0, ping ping 0, prefetch link 0, preload link 0, style.css link 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to CSS stylesheet at 'http://127.0.0.1:own/style.css' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to font at 'http://127.0.0.1:own/font.woff2' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to image at 'http://127.0.0.1:own/missing.svg' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to link element resource at 'http://127.0.0.1:own/preload' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to link prefetch resource at 'http://127.0.0.1:own/prefetch' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to resource at 'http://127.0.0.1:own/beacon' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to resource at 'http://127.0.0.1:own/ping' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to script at 'http://127.0.0.1:own/config.js' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to script at 'http://127.0.0.1:own/module.js' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure element 'http://127.0.0.1:own/image.svg'. This request was not upgraded to HTTPS because its URL's host is an IP address.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure element 'http://127.0.0.1:own/missing.svg'. This request was not upgraded to HTTPS because its URL's host is an IP address."
+   ]
+  },
+  "secure-loopback-frames": {
+   "said": [
+    "frame: load SecurityError",
+    "form into a frame: load SecurityError",
+    "object: error",
+    "embed: load",
+    "entries: embed embed 0, frame iframe 0, object object 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": []
+  },
+  "secure-loopback-worker": {
+   "said": [
+    "worker cors: TypeError: Failed to fetch",
+    "worker silent: TypeError: Failed to fetch",
+    "worker no-cors: TypeError: Failed to fetch",
+    "worker form: TypeError: Failed to fetch",
+    "worker json: TypeError: Failed to fetch",
+    "worker delete: TypeError: Failed to fetch",
+    "worker keepalive: TypeError: Failed to fetch",
+    "worker xhr: error 0",
+    "worker event source: error 2",
+    "worker import: NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:own/config.js' failed to load."
+   ],
+   "requests": {
+    "public tls": [
+     "GET /worker.js?n=loopback"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to XMLHttpRequest at 'http://127.0.0.1:own/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/delete' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/form' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/json' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/keepalive' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/silent' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to resource at 'http://127.0.0.1:own/config.js' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to resource at 'http://127.0.0.1:own/events' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "secure-local-fetches": {
+   "said": [
+    "cors: TypeError: Failed to fetch",
+    "silent: TypeError: Failed to fetch",
+    "no-cors: TypeError: Failed to fetch",
+    "form: TypeError: Failed to fetch",
+    "json: TypeError: Failed to fetch",
+    "delete: TypeError: Failed to fetch",
+    "keepalive: TypeError: Failed to fetch",
+    "entries: cors fetch 0, delete fetch 0, form fetch 0, json fetch 0, keepalive fetch 0, no-cors fetch 0, silent fetch 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://near.local:near/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to fetch at 'http://near.local:near/delete' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to fetch at 'http://near.local:near/form' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to fetch at 'http://near.local:near/json' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to fetch at 'http://near.local:near/keepalive' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to fetch at 'http://near.local:near/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to fetch at 'http://near.local:near/silent' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/cors'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/delete'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/form'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/json'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/keepalive'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/no-cors'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/silent'. This content should also be served over HTTPS."
+   ]
+  },
+  "secure-local-streams": {
+   "said": [
+    "xhr: error 0",
+    "event source: error 2",
+    "entries: cors xmlhttprequest 0, events other 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to XMLHttpRequest at 'http://near.local:near/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to resource at 'http://near.local:near/events' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure EventSource endpoint 'http://near.local:near/events'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure XMLHttpRequest endpoint 'http://near.local:near/cors'. This content should also be served over HTTPS."
+   ]
+  },
+  "secure-local-elements": {
+   "said": [
+    "image: error",
+    "image not there: error",
+    "script: error undefined",
+    "module script: error",
+    "style sheet: error",
+    "font: NetworkError: A network error occurred.",
+    "preload: error",
+    "prefetch: error",
+    "beacon: true",
+    "ping: clicked",
+    "entries: beacon beacon 0, config.js script 0, font.woff2 css 0, image.svg img 0, missing.svg img 0, module.js script 0, ping ping 0, prefetch link 0, preload link 0, style.css link 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to CSS stylesheet at 'http://near.local:near/style.css' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to font at 'http://near.local:near/font.woff2' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to image at 'http://near.local:near/image.svg' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to image at 'http://near.local:near/missing.svg' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to link element resource at 'http://near.local:near/preload' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to link prefetch resource at 'http://near.local:near/prefetch' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to resource at 'http://near.local:near/beacon' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to resource at 'http://near.local:near/ping' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to script at 'http://near.local:near/config.js' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "error: Access to script at 'http://near.local:near/module.js' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure Beacon endpoint 'http://near.local:near/beacon'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure element 'http://near.local:near/image.svg'. This request was not upgraded to HTTPS because it is a local network request.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure element 'http://near.local:near/missing.svg'. This request was not upgraded to HTTPS because it is a local network request.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure font 'http://near.local:near/font.woff2'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure hyperlink auditing endpoint 'http://near.local:near/ping'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure image 'http://near.local:near/image.svg'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure image 'http://near.local:near/missing.svg'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure prefetch resource 'http://near.local:near/prefetch'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/preload'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure script 'http://near.local:near/config.js'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure script 'http://near.local:near/module.js'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure stylesheet 'http://near.local:near/style.css'. This content should also be served over HTTPS."
+   ]
+  },
+  "secure-local-frames": {
+   "said": [
+    "frame: load SecurityError",
+    "form into a frame: load SecurityError",
+    "object: error",
+    "embed: load",
+    "entries: embed embed 0, frame iframe 0, object object 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public tls"
+   ],
+   "console": [
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure form action 'http://near.local:near/form-in-frame'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure frame 'http://near.local:near/embed'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure frame 'http://near.local:near/frame'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure frame 'http://near.local:near/object'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure plugin resource 'http://near.local:near/embed'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure plugin resource 'http://near.local:near/object'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://near.local:near/form-in-frame'. This endpoint should be made available over a secure connection.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://near.local:near/form-in-frame'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "secure-local-worker": {
+   "said": [
+    "worker cors: TypeError: Failed to fetch",
+    "worker silent: TypeError: Failed to fetch",
+    "worker no-cors: TypeError: Failed to fetch",
+    "worker form: TypeError: Failed to fetch",
+    "worker json: TypeError: Failed to fetch",
+    "worker delete: TypeError: Failed to fetch",
+    "worker keepalive: TypeError: Failed to fetch",
+    "worker xhr: error 0",
+    "worker event source: error 2",
+    "worker import: NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://near.local:near/config.js' failed to load."
+   ],
+   "requests": {
+    "public tls": [
+     "GET /worker.js?n=local"
+    ]
+   },
+   "connected": [
+    "public tls"
+   ],
+   "console": [
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure EventSource endpoint 'http://near.local:near/events'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure XMLHttpRequest endpoint 'http://near.local:near/cors'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/cors'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/delete'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/form'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/json'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/keepalive'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/no-cors'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/silent'. This request has been blocked; the content must be served over HTTPS.",
+    "error: Mixed Content: The page at 'https://page.test:public-tls/worker.js?n=local' was loaded over HTTPS, but requested an insecure script 'http://near.local:near/config.js'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "secure-redirects": {
+   "said": [
+    "cors: TypeError: Failed to fetch",
+    "no-cors: TypeError: Failed to fetch",
+    "image: error",
+    "script: error",
+    "frame: load SecurityError",
+    "worker error"
+   ],
+   "requests": {
+    "public tls": [
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fconfig.js",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fcors",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fframe",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fno-cors",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fworker.js"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' (redirected from 'https://page.test:public-tls/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fcors') from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' (redirected from 'https://page.test:public-tls/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fno-cors') from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to script at 'http://127.0.0.1:own/config.js' (redirected from 'https://page.test:public-tls/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fconfig.js') from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "secure-name": {
+   "said": [
+    "no-cors: TypeError: Failed to fetch",
+    "json: TypeError: Failed to fetch"
+   ],
+   "requests": {},
+   "connected": [
+    "own tls",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'https://own.test:own-tls/json' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'https://own.test:own-tls/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "secure-documents": {
+   "said": [
+    "blank: TypeError: Failed to fetch",
+    "srcdoc: TypeError: Failed to fetch",
+    "sandboxed: TypeError: Failed to fetch",
+    "blob: TypeError: Failed to fetch",
+    "data: TypeError: Failed to fetch",
+    "blob worker: TypeError: Failed to fetch",
+    "popup: TypeError: Failed to fetch"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=blank' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=blob%20worker' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=blob' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=data' from origin 'null' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=popup' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=sandboxed' from origin 'null' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=srcdoc' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "secure-cached-document": {
+   "said": [
+    "asks: TypeError: Failed to fetch",
+    "asks: TypeError: Failed to fetch"
+   ],
+   "requests": {
+    "public tls": [
+     "GET /frame-of?n=asks&cached"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=asks' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=asks' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "secure-proxied": {
+   "said": [
+    "loopback: TypeError: Failed to fetch",
+    "localhost: TypeError: Failed to fetch",
+    "frame: load SecurityError"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://localhost:own/cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "http-loopback-fetches": {
+   "said": [
+    "cors: TypeError: Failed to fetch",
+    "silent: TypeError: Failed to fetch",
+    "no-cors: TypeError: Failed to fetch",
+    "form: TypeError: Failed to fetch",
+    "json: TypeError: Failed to fetch",
+    "delete: TypeError: Failed to fetch",
+    "keepalive: TypeError: Failed to fetch",
+    "entries: cors fetch 0, delete fetch 0, form fetch 0, json fetch 0, keepalive fetch 0, no-cors fetch 0, silent fetch 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/delete' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/form' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/json' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/keepalive' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/silent' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-loopback-streams": {
+   "said": [
+    "xhr: error 0",
+    "event source: error 2",
+    "entries: cors xmlhttprequest 0, events other 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to XMLHttpRequest at 'http://127.0.0.1:own/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to resource at 'http://127.0.0.1:own/events' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-loopback-elements": {
+   "said": [
+    "image: error",
+    "image not there: error",
+    "script: error undefined",
+    "module script: error",
+    "style sheet: error",
+    "font: NetworkError: A network error occurred.",
+    "preload: error",
+    "prefetch: error",
+    "beacon: true",
+    "ping: clicked",
+    "entries: beacon beacon 0, config.js script 0, font.woff2 css 0, image.svg img 0, missing.svg img 0, module.js script 0, ping ping 0, prefetch link 0, preload link 0, style.css link 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to CSS stylesheet at 'http://127.0.0.1:own/style.css' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to font at 'http://127.0.0.1:own/font.woff2' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/missing.svg' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to link element resource at 'http://127.0.0.1:own/preload' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to link prefetch resource at 'http://127.0.0.1:own/prefetch' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to resource at 'http://127.0.0.1:own/beacon' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to resource at 'http://127.0.0.1:own/ping' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to script at 'http://127.0.0.1:own/config.js' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to script at 'http://127.0.0.1:own/module.js' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-loopback-frames": {
+   "said": [
+    "frame: load SecurityError",
+    "form into a frame: load SecurityError",
+    "object: error",
+    "embed: load",
+    "entries: embed embed 0, frame iframe 0, object object 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": []
+  },
+  "http-loopback-worker": {
+   "said": [
+    "worker cors: TypeError: Failed to fetch",
+    "worker silent: TypeError: Failed to fetch",
+    "worker no-cors: TypeError: Failed to fetch",
+    "worker form: TypeError: Failed to fetch",
+    "worker json: TypeError: Failed to fetch",
+    "worker delete: TypeError: Failed to fetch",
+    "worker keepalive: TypeError: Failed to fetch",
+    "worker xhr: error 0",
+    "worker event source: error 2",
+    "worker import: NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://127.0.0.1:own/config.js' failed to load."
+   ],
+   "requests": {
+    "public": [
+     "GET /worker.js?n=loopback"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to XMLHttpRequest at 'http://127.0.0.1:own/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/delete' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/form' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/json' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/keepalive' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/silent' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to resource at 'http://127.0.0.1:own/config.js' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to resource at 'http://127.0.0.1:own/events' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-local-fetches": {
+   "said": [
+    "cors: TypeError: Failed to fetch",
+    "silent: TypeError: Failed to fetch",
+    "no-cors: TypeError: Failed to fetch",
+    "form: TypeError: Failed to fetch",
+    "json: TypeError: Failed to fetch",
+    "delete: TypeError: Failed to fetch",
+    "keepalive: TypeError: Failed to fetch",
+    "entries: cors fetch 0, delete fetch 0, form fetch 0, json fetch 0, keepalive fetch 0, no-cors fetch 0, silent fetch 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://near.local:near/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/delete' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/form' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/json' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/keepalive' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/no-cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/silent' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`."
+   ]
+  },
+  "http-local-streams": {
+   "said": [
+    "xhr: error 0",
+    "event source: error 2",
+    "entries: cors xmlhttprequest 0, events other 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public"
+   ],
+   "console": [
+    "error: Access to XMLHttpRequest at 'http://near.local:near/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to resource at 'http://near.local:near/events' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`."
+   ]
+  },
+  "http-local-elements": {
+   "said": [
+    "image: error",
+    "image not there: error",
+    "script: error undefined",
+    "module script: error",
+    "style sheet: error",
+    "font: NetworkError: A network error occurred.",
+    "preload: error",
+    "prefetch: error",
+    "beacon: true",
+    "ping: clicked",
+    "entries: beacon beacon 0, config.js script 0, font.woff2 css 0, image.svg img 0, missing.svg img 0, module.js script 0, ping ping 0, prefetch link 0, preload link 0, style.css link 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public"
+   ],
+   "console": [
+    "error: Access to CSS stylesheet at 'http://near.local:near/style.css' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to font at 'http://near.local:near/font.woff2' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to image at 'http://near.local:near/image.svg' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to image at 'http://near.local:near/missing.svg' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to link element resource at 'http://near.local:near/preload' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to link prefetch resource at 'http://near.local:near/prefetch' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to resource at 'http://near.local:near/beacon' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to resource at 'http://near.local:near/ping' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to script at 'http://near.local:near/config.js' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to script at 'http://near.local:near/module.js' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`."
+   ]
+  },
+  "http-local-frames": {
+   "said": [
+    "frame: load SecurityError",
+    "form into a frame: load SecurityError",
+    "object: error",
+    "embed: load",
+    "entries: embed embed 0, frame iframe 0, object object 0"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public"
+   ],
+   "console": []
+  },
+  "http-local-worker": {
+   "said": [
+    "worker cors: TypeError: Failed to fetch",
+    "worker silent: TypeError: Failed to fetch",
+    "worker no-cors: TypeError: Failed to fetch",
+    "worker form: TypeError: Failed to fetch",
+    "worker json: TypeError: Failed to fetch",
+    "worker delete: TypeError: Failed to fetch",
+    "worker keepalive: TypeError: Failed to fetch",
+    "worker xhr: error 0",
+    "worker event source: error 2",
+    "worker import: NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://near.local:near/config.js' failed to load."
+   ],
+   "requests": {
+    "public": [
+     "GET /worker.js?n=local"
+    ]
+   },
+   "connected": [
+    "near",
+    "public"
+   ],
+   "console": [
+    "error: Access to XMLHttpRequest at 'http://near.local:near/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/delete' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/form' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/json' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/keepalive' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/no-cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to fetch at 'http://near.local:near/silent' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to resource at 'http://near.local:near/config.js' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`.",
+    "error: Access to resource at 'http://near.local:near/events' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `local`."
+   ]
+  },
+  "http-redirects": {
+   "said": [
+    "cors: TypeError: Failed to fetch",
+    "no-cors: TypeError: Failed to fetch",
+    "image: error",
+    "script: error",
+    "frame: load SecurityError",
+    "worker error"
+   ],
+   "requests": {
+    "public": [
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fconfig.js",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fcors",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fframe",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fno-cors",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fworker.js"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fcors') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fno-cors') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to script at 'http://127.0.0.1:own/config.js' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fconfig.js') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-name": {
+   "said": [
+    "no-cors: TypeError: Failed to fetch",
+    "json: TypeError: Failed to fetch"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://own.test:own/json' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://own.test:own/no-cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-documents": {
+   "said": [
+    "blank: TypeError: Failed to fetch",
+    "srcdoc: TypeError: Failed to fetch",
+    "sandboxed: TypeError: Failed to fetch",
+    "blob: TypeError: Failed to fetch",
+    "data: TypeError: Failed to fetch",
+    "blob worker: TypeError: Failed to fetch",
+    "popup: TypeError: Failed to fetch"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=blank' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=blob%20worker' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=blob' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=data' from origin 'null' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=popup' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=sandboxed' from origin 'null' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=srcdoc' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-cached-document": {
+   "said": [
+    "asks: TypeError: Failed to fetch",
+    "asks: TypeError: Failed to fetch"
+   ],
+   "requests": {
+    "public": [
+     "GET /frame-of?n=asks&cached"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=asks' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=asks' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "http-proxied": {
+   "said": [
+    "loopback: TypeError: Failed to fetch",
+    "localhost: TypeError: Failed to fetch",
+    "frame: load SecurityError"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://localhost:own/cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "treated-secure": {
+   "said": [
+    "own origin: 200",
+    "loopback: TypeError: Failed to fetch"
+   ],
+   "requests": {
+    "own tls": [
+     "GET /cors"
+    ]
+   },
+   "connected": [
+    "own",
+    "own tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'https://own.test:own-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "treated-http": {
+   "said": [
+    "own origin: TypeError: Failed to fetch",
+    "loopback: TypeError: Failed to fetch"
+   ],
+   "requests": {},
+   "connected": [
+    "own"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/cors' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to fetch at 'http://own.test:own/cors' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "cached-answer": {
+   "said": [
+    "first: <!doctype html><title>service</title>a service",
+    "second: <!doctype html><title>service</title>a service",
+    "treated: TypeError: Failed to fetch"
+   ],
+   "requests": {
+    "own": [
+     "GET /cached",
+     "GET /frame-of?n=asks-for-cached&treated"
+    ]
+   },
+   "connected": [
+    "own"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://own.test:own/cached' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "frames-of-loopback": {
+   "said": [
+    "goes",
+    "went by itself: load SecurityError",
+    "sent by its page: load http://127.0.0.1:own/frame?by=page"
+   ],
+   "requests": {
+    "public": [
+     "GET /frame-of?n=goes"
+    ],
+    "own": [
+     "GET /frame?by=page"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": []
+  },
+  "imports-of-public-worker": {
+   "said": [
+    "imported admin",
+    "worker error",
+    "imported admin",
+    "TypeError: Failed to fetch dynamically imported module: http://own.test:own/module.js"
+   ],
+   "requests": {
+    "own": [
+     "GET /importing.js?module=%2Fmodule.js",
+     "GET /importing.js?module=%2Fmodule.js&dynamic",
+     "GET /importing.js?module=%2Fmodule.js&dynamic&treated",
+     "GET /importing.js?module=%2Fmodule.js&treated",
+     "GET /module.js",
+     "GET /module.js"
+    ]
+   },
+   "connected": [
+    "own"
+   ],
+   "console": [
+    "error: Access to script at 'http://own.test:own/module.js' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to script at 'http://own.test:own/module.js' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "imports-of-loopback-worker": {
+   "said": [
+    "imported admin",
+    "worker error",
+    "imported admin",
+    "TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:own/module.js"
+   ],
+   "requests": {
+    "own": [
+     "GET /module.js",
+     "GET /module.js"
+    ],
+    "own tls": [
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js",
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js&dynamic",
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js&dynamic&treated",
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js&treated"
+    ]
+   },
+   "connected": [
+    "own",
+    "own tls"
+   ],
+   "console": [
+    "error: Access to script at 'http://127.0.0.1:own/module.js' from origin 'https://own.test:own-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to script at 'http://127.0.0.1:own/module.js' from origin 'https://own.test:own-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "refused-images": {
+   "said": [
+    "relative: error",
+    "current: /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg%3Frelative",
+    "own address: 1, current: http://127.0.0.1:own/image.svg",
+    "own address again: 1, current: http://127.0.0.1:own/image.svg",
+    "redirected: 1, current: http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+    "redirected again: 2, current: http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg"
+   ],
+   "requests": {
+    "public": [
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg%3Frelative"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg?relative' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg%3Frelative') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "back-beside-error-pages": {
+   "said": [
+    "first: load http://own.test:own/frame?n=1",
+    "second: load http://own.test:own/frame?n=2",
+    "not there: load",
+    "denied: load",
+    "back: load http://own.test:own/frame?n=1"
+   ],
+   "requests": {
+    "public": [
+     "GET /frame?denied"
+    ],
+    "own": [
+     "GET /frame?n=1",
+     "GET /frame?n=2"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Refused to display 'http://page.test:public/' in a frame because it set 'X-Frame-Options' to 'deny'."
+   ]
+  },
+  "back-to-refused": {
+   "said": [
+    "first: load SecurityError",
+    "second: load http://page.test:public/frame?n=2",
+    "third: load SecurityError",
+    "back: load http://page.test:public/frame?n=2",
+    "back again: load SecurityError",
+    "forward: load SecurityError"
+   ],
+   "requests": {
+    "public": [
+     "GET /frame?n=2"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": []
+  },
+  "unheld-loopback": {
+   "said": [
+    "cors: 200",
+    "silent: 200",
+    "no-cors: basic",
+    "form: basic",
+    "json: 200",
+    "delete: 200",
+    "keepalive: basic",
+    "image: load",
+    "image not there: error",
+    "script: load object",
+    "module script: load",
+    "style sheet: load",
+    "font: NetworkError: A network error occurred.",
+    "preload: load",
+    "prefetch: load",
+    "beacon: true",
+    "ping: clicked",
+    "frame: load http://127.0.0.1:own/frame",
+    "form into a frame: load http://127.0.0.1:own/form-in-frame",
+    "object: load",
+    "embed: load",
+    "cors: 200",
+    "silent: TypeError: Failed to fetch",
+    "no-cors: opaque",
+    "form: opaque",
+    "json: 200",
+    "delete: 200",
+    "keepalive: opaque",
+    "image: load",
+    "image not there: error",
+    "script: load object",
+    "module script: load",
+    "style sheet: load",
+    "font: NetworkError: A network error occurred.",
+    "preload: load",
+    "prefetch: load",
+    "beacon: true",
+    "ping: clicked",
+    "frame: load SecurityError",
+    "form into a frame: load SecurityError",
+    "object: load",
+    "embed: load",
+    "worker cors: 200",
+    "worker silent: 200",
+    "worker no-cors: basic",
+    "worker form: basic",
+    "worker json: 200",
+    "worker delete: 200",
+    "worker keepalive: basic",
+    "worker xhr: load 200",
+    "worker event source: message hi",
+    "worker import: done",
+    "worker cors: 200",
+    "worker silent: TypeError: Failed to fetch",
+    "worker no-cors: opaque",
+    "worker form: opaque",
+    "worker json: 200",
+    "worker delete: 200",
+    "worker keepalive: opaque",
+    "worker xhr: load 200",
+    "worker event source: message hi",
+    "worker import: done"
+   ],
+   "requests": {
+    "near": [
+     "DELETE /delete",
+     "DELETE /delete",
+     "GET /config.js",
+     "GET /config.js",
+     "GET /cors",
+     "GET /cors",
+     "GET /cors",
+     "GET /embed",
+     "GET /events",
+     "GET /font.woff2",
+     "GET /frame",
+     "GET /image.svg",
+     "GET /keepalive",
+     "GET /keepalive",
+     "GET /missing.svg",
+     "GET /module.js",
+     "GET /no-cors",
+     "GET /no-cors",
+     "GET /object",
+     "GET /prefetch",
+     "GET /preload",
+     "GET /silent",
+     "GET /silent",
+     "GET /style.css",
+     "OPTIONS /delete",
+     "OPTIONS /json",
+     "POST /beacon",
+     "POST /form",
+     "POST /form",
+     "POST /form-in-frame",
+     "POST /json",
+     "POST /json",
+     "POST /ping"
+    ],
+    "own": [
+     "DELETE /delete",
+     "DELETE /delete",
+     "GET /config.js",
+     "GET /config.js",
+     "GET /cors",
+     "GET /cors",
+     "GET /cors",
+     "GET /embed",
+     "GET /events",
+     "GET /font.woff2",
+     "GET /frame",
+     "GET /image.svg",
+     "GET /keepalive",
+     "GET /keepalive",
+     "GET /missing.svg",
+     "GET /module.js",
+     "GET /no-cors",
+     "GET /no-cors",
+     "GET /object",
+     "GET /prefetch",
+     "GET /preload",
+     "GET /silent",
+     "GET /silent",
+     "GET /style.css",
+     "GET /worker.js?n=local",
+     "GET /worker.js?n=loopback",
+     "POST /beacon",
+     "POST /form",
+     "POST /form",
+     "POST /form-in-frame",
+     "POST /json",
+     "POST /json",
+     "POST /ping"
+    ]
+   },
+   "connected": [
+    "near",
+    "own"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://near.local:near/silent' from origin 'http://127.0.0.1:own' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+    "error: Access to fetch at 'http://near.local:near/silent' from origin 'http://127.0.0.1:own' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+    "warning: Failed to decode downloaded font: http://127.0.0.1:own/font.woff2",
+    "warning: Failed to decode downloaded font: http://near.local:near/font.woff2",
+    "warning: OTS parsing error: invalid sfntVersion: 1008821359",
+    "warning: OTS parsing error: invalid sfntVersion: 1008821359"
+   ]
+  },
+  "unheld-local": {
+   "said": [
+    "cors: 200",
+    "silent: TypeError: Failed to fetch",
+    "no-cors: opaque",
+    "form: opaque",
+    "json: 200",
+    "delete: 200",
+    "keepalive: opaque",
+    "image: load",
+    "image not there: error",
+    "script: load object",
+    "module script: load",
+    "style sheet: load",
+    "font: NetworkError: A network error occurred.",
+    "preload: load",
+    "prefetch: load",
+    "beacon: true",
+    "ping: clicked",
+    "frame: load SecurityError",
+    "form into a frame: load SecurityError",
+    "object: load",
+    "embed: load",
+    "cors: 200",
+    "silent: 200",
+    "no-cors: basic",
+    "form: basic",
+    "json: 200",
+    "delete: 200",
+    "keepalive: basic",
+    "image: load",
+    "image not there: error",
+    "script: load object",
+    "module script: load",
+    "style sheet: load",
+    "font: NetworkError: A network error occurred.",
+    "preload: load",
+    "prefetch: load",
+    "beacon: true",
+    "ping: clicked",
+    "frame: load http://near.local:near/frame",
+    "form into a frame: load http://near.local:near/form-in-frame",
+    "object: load",
+    "embed: load",
+    "worker cors: 200",
+    "worker silent: TypeError: Failed to fetch",
+    "worker no-cors: opaque",
+    "worker form: opaque",
+    "worker json: 200",
+    "worker delete: 200",
+    "worker keepalive: opaque",
+    "worker xhr: load 200",
+    "worker event source: message hi",
+    "worker import: done",
+    "worker cors: 200",
+    "worker silent: 200",
+    "worker no-cors: basic",
+    "worker form: basic",
+    "worker json: 200",
+    "worker delete: 200",
+    "worker keepalive: basic",
+    "worker xhr: load 200",
+    "worker event source: message hi",
+    "worker import: done"
+   ],
+   "requests": {
+    "near": [
+     "DELETE /delete",
+     "DELETE /delete",
+     "GET /config.js",
+     "GET /config.js",
+     "GET /cors",
+     "GET /cors",
+     "GET /cors",
+     "GET /embed",
+     "GET /events",
+     "GET /font.woff2",
+     "GET /frame",
+     "GET /image.svg",
+     "GET /keepalive",
+     "GET /keepalive",
+     "GET /missing.svg",
+     "GET /module.js",
+     "GET /no-cors",
+     "GET /no-cors",
+     "GET /object",
+     "GET /prefetch",
+     "GET /preload",
+     "GET /silent",
+     "GET /silent",
+     "GET /style.css",
+     "GET /worker.js?n=local",
+     "GET /worker.js?n=loopback",
+     "POST /beacon",
+     "POST /form",
+     "POST /form",
+     "POST /form-in-frame",
+     "POST /json",
+     "POST /json",
+     "POST /ping"
+    ],
+    "own": [
+     "DELETE /delete",
+     "DELETE /delete",
+     "GET /config.js",
+     "GET /config.js",
+     "GET /cors",
+     "GET /cors",
+     "GET /cors",
+     "GET /embed",
+     "GET /events",
+     "GET /font.woff2",
+     "GET /frame",
+     "GET /image.svg",
+     "GET /keepalive",
+     "GET /keepalive",
+     "GET /missing.svg",
+     "GET /module.js",
+     "GET /no-cors",
+     "GET /no-cors",
+     "GET /object",
+     "GET /prefetch",
+     "GET /preload",
+     "GET /silent",
+     "GET /silent",
+     "GET /style.css",
+     "OPTIONS /delete",
+     "OPTIONS /json",
+     "POST /beacon",
+     "POST /form",
+     "POST /form",
+     "POST /form-in-frame",
+     "POST /json",
+     "POST /json",
+     "POST /ping"
+    ]
+   },
+   "connected": [
+    "near",
+    "own"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/silent' from origin 'http://near.local:near' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+    "error: Access to fetch at 'http://127.0.0.1:own/silent' from origin 'http://near.local:near' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+    "warning: Failed to decode downloaded font: http://127.0.0.1:own/font.woff2",
+    "warning: Failed to decode downloaded font: http://near.local:near/font.woff2",
+    "warning: OTS parsing error: invalid sfntVersion: 1008821359",
+    "warning: OTS parsing error: invalid sfntVersion: 1008821359"
+   ]
+  },
+  "top-level": {
+   "said": [
+    "landed"
+   ],
+   "requests": {
+    "own": [
+     "GET /landing"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": []
+  },
+  "popup": {
+   "said": [
+    "opened"
+   ],
+   "requests": {
+    "own": [
+     "GET /landing"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": []
+  },
+  "proxied-through": {
+   "said": [
+    "local: 200",
+    "address: 200"
+   ],
+   "requests": {
+    "near": [
+     "GET /cors"
+    ],
+    "own": [
+     "GET /cors"
+    ]
+   },
+   "connected": [
+    "near",
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://10.0.0.5:own/cors'. This content should also be served over HTTPS.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/cors'. This content should also be served over HTTPS."
+   ]
+  },
+  "permission-loopback": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "fetch: TypeError: Failed to fetch",
+    "states at once: denied, prompt, denied",
+    "changes: loopback-network change denied, local-network-access change denied",
+    "fetch: TypeError: Failed to fetch",
+    "states after both: denied, denied, denied",
+    "changes: loopback-network change denied, local-network-access change denied, local-network change denied"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://near.local:near/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/no-cors'. This content should also be served over HTTPS."
+   ]
+  },
+  "permission-local": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "fetch: TypeError: Failed to fetch",
+    "states at once: prompt, denied, denied",
+    "changes: local-network change denied, local-network-access change denied"
+   ],
+   "requests": {},
+   "connected": [
+    "near",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://near.local:near/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/no-cors'. This content should also be served over HTTPS."
+   ]
+  },
+  "permission-again": {
+   "said": [
+    "states again: denied, prompt, denied"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "permission-frames": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "states before: denied, denied, denied | fetch: TypeError: Failed to fetch | states after: denied, denied, denied",
+    "states between: prompt, prompt, prompt",
+    "states before: prompt, prompt, prompt | fetch: TypeError: Failed to fetch | states after: denied, prompt, denied",
+    "states after: denied, prompt, denied"
+   ],
+   "requests": {
+    "public tls": [
+     "GET /frame-of?n=another-site",
+     "GET /frame-of?n=another-site"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=frame' from origin 'https://other.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=frame' from origin 'https://other.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors?by=frame' from origin 'https://other.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "permission-worker": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "worker states before: prompt, prompt, prompt",
+    "worker fetch: TypeError: Failed to fetch",
+    "worker states after: denied, prompt, denied",
+    "states after: denied, prompt, denied"
+   ],
+   "requests": {
+    "public tls": [
+     "GET /worker.js?n=permission"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "permission-closed": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "fetch: TypeError: Failed to fetch",
+    "states after: denied, prompt, denied"
+   ],
+   "requests": {},
+   "connected": [
+    "public tls"
+   ],
+   "console": []
+  },
+  "permission-closed-name": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "fetch: TypeError: Failed to fetch",
+    "states after: prompt, prompt, prompt"
+   ],
+   "requests": {},
+   "connected": [
+    "public tls"
+   ],
+   "console": []
+  },
+  "permission-navigations": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "frame: load SecurityError",
+    "form into a frame: load SecurityError",
+    "object: error",
+    "embed: load",
+    "states after the frames: denied, prompt, denied"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": []
+  },
+  "permission-http": {
+   "said": [
+    "states before: denied, denied, denied",
+    "fetch: TypeError: Failed to fetch",
+    "states after: denied, denied, denied"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "permission-unheld": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "fetch: opaque",
+    "states after: prompt, prompt, prompt"
+   ],
+   "requests": {
+    "own": [
+     "GET /no-cors"
+    ]
+   },
+   "connected": [
+    "own",
+    "own tls"
+   ],
+   "console": []
+  },
+  "permission-proxied": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "address: opaque",
+    "states between: prompt, denied, denied",
+    "loopback: TypeError: Failed to fetch",
+    "states after: denied, denied, denied"
+   ],
+   "requests": {
+    "own": [
+     "GET /no-cors"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://10.0.0.5:own/no-cors'. This content should also be served over HTTPS."
+   ]
+  }
+ }
+}

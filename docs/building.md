@@ -104,7 +104,7 @@ third_party\ninja\ninja.exe -C out\mitto mitto
 
 depot_tools' `ninja` command refuses a build directory where Siso has run, and this one does not.
 
-This builds eight targets from [`native/`](../native), about 4,200 steps in all:
+This builds nine targets from [`native/`](../native), about 4,200 steps in all:
 
 - `mitto_core`, the shared library `out/mitto/libmitto_core.dylib`, `libmitto_core.so` on Linux and `mitto_core.dll` on Windows. It exports only the C API in [`native/include/mitto/mitto.h`](../native/include/mitto/mitto.h), and on Windows also `GetHandleVerifier`, which `//base` marks `__declspec(dllexport)` in `base/win/scoped_handle_verifier.cc`, and `sqlite3_dbdata_init`, which SQLite's amalgamation marks so on Windows for its `dbdata` extension. A linker cannot take those away, and they clash with nothing, because Windows looks up an import in the DLL that the import names. `//base` only looks for its function in the program that started the process, and SQLite only calls its own.
 - `mitto_core_test`, a small C program that drives a request through the C API, the way an outside caller does, and prints the result. Its scenarios of Pages need the Page program beside the library ([runtime.md](runtime.md#tests)).
@@ -113,6 +113,7 @@ This builds eight targets from [`native/`](../native), about 4,200 steps in all:
 - `css_parser_test`, which runs Blink's own tests of its CSS parser against the Runtime's. See [The CSS parser's tests](#the-css-parsers-tests).
 - `content_security_policy_test`, which runs the cases of the network service's own Content-Security-Policy tests against the parser and matching that the library and the Page share. See [The Content-Security-Policy tests](#the-content-security-policy-tests).
 - `orb_test`, which runs the cases of the network service's own Opaque Response Blocking tests against the library's port of it. See [The Opaque Response Blocking tests](#the-opaque-response-blocking-tests).
+- `local_network_access_test`, which runs the cases of the network service's own Local Network Access tests against the library's port of it. See [The Local Network Access tests](#the-local-network-access-tests).
 - `web_font_decoder_test`, which gives whole and broken font files to the Runtime's decoder of web fonts in [`native/web_fonts`](../native/web_fonts), which the library does not link. See [The web font decoder's tests](#the-web-font-decoders-tests).
 
 Run the test program, which needs a network connection:
@@ -183,6 +184,16 @@ The library holds a Page's requests of mode no-cors to Opaque Response Blocking 
 
 ```bash
 out/mitto/orb_test
+```
+
+It prints each check that fails and fails if any does. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.
+
+### The Local Network Access tests
+
+The library keeps a Page of the internet from the caller's machine and network ([runtime.md](runtime.md#local-network-access)), with a port of the network service's check in [`native/local_network_access_checker.h`](../native/local_network_access_checker.h) and [`native/ip_address_space.h`](../native/ip_address_space.h). `local_network_access_test` holds the cases of the network service's `local_network_access_checker_unittest.cc` and `ip_address_space_util_unittest.cc` at the Engine Release, where the library has what they test, and those of a response that came through a proxy or from the cache:
+
+```bash
+out/mitto/local_network_access_test
 ```
 
 It prints each check that fails and fails if any does. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.

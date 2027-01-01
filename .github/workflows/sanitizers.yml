@@ -319,10 +319,10 @@ jobs:
           # What the job runs, and the libraries that each of those loads.
           - config: asan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test web_font_decoder_test libsanitizer_shared_hooks.so
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test local_network_access_test web_font_decoder_test libsanitizer_shared_hooks.so
           - config: ubsan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test web_font_decoder_test
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test local_network_access_test web_font_decoder_test
           - config: fuzz
             tests: fuzz
             files: client_hints_fuzzer content_security_policy_fuzzer cookies_fuzzer orb_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer sri_message_signatures_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_parser_fuzzer css_selector_fuzzer web_font_fuzzer libsanitizer_shared_hooks.so
@@ -434,6 +434,13 @@ jobs:
         if: env.TESTS == 'library'
         run: |
           "$RUNNER_TEMP/native-core/orb_test"
+        env:
+          ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+          UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+      - name: Run the network service's Local Network Access tests
+        if: env.TESTS == 'library'
+        run: |
+          "$RUNNER_TEMP/native-core/local_network_access_test"
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer

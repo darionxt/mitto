@@ -342,11 +342,14 @@ PreflightLoader::PreflightLoader(
     const PreflightRequest& actual,
     PreflightCache& cache,
     std::optional<net::AuthCredentials> proxy_credentials,
+    const AddressSpaceOverrides& address_space_overrides,
     base::RepeatingClosure on_connected,
     Callback callback)
     : cache_(cache),
       actual_(actual),
       proxy_credentials_(std::move(proxy_credentials)),
+      local_network_access_checker_(actual.client_address_space,
+                                    address_space_overrides),
       on_connected_(std::move(on_connected)),
       callback_(std::move(callback)) {
   // CreatePreflightRequest(), steps 1 to 5 of the CORS-preflight fetch.
@@ -413,6 +416,11 @@ void PreflightLoader::Start() {
 int PreflightLoader::OnConnected(net::URLRequest* request,
                                  const net::TransportInfo& info,
                                  net::CompletionOnceCallback callback) {
+  if (const int error = local_network_access_checker_.OnConnected(
+          request->url(), request->initiator(), info);
+      error != net::OK) {
+    return error;
+  }
   on_connected_.Run();
   return net::OK;
 }

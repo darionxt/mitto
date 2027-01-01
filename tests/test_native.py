@@ -533,6 +533,17 @@ def test_session_create_accepts_a_dns_nameserver(native_library: ctypes.CDLL, na
     native_library.mitto_session_destroy(handle)
 
 
+@pytest.mark.parametrize("space", ["public", "local", "loopback"])
+@pytest.mark.parametrize("endpoint", ["127.0.0.1:8445", "[::1]:8445"])
+def test_session_create_accepts_address_space_overrides(native_library: ctypes.CDLL, endpoint: str, space: str) -> None:
+    settings = f'{{"version": 1, "address_space_overrides": {{"{endpoint}": "{space}"}}}}'.encode()
+
+    error, handle = create_session(native_library, settings)
+
+    assert error == 0
+    native_library.mitto_session_destroy(handle)
+
+
 @pytest.mark.parametrize(
     "rules",
     [
@@ -572,6 +583,16 @@ def test_session_create_reads_the_settings_by_their_size(native_library: ctypes.
         pytest.param(b'{"version": "1"}', id="version-is-a-string"),
         pytest.param(b'{"version": 1, "unknown": true}', id="unknown-key"),
         pytest.param(b'{"version": 1, "ignore_certificate_errors_spki_list": "x"}', id="list-is-a-string"),
+        pytest.param(b'{"version": 1, "address_space_overrides": "127.0.0.1:80=public"}', id="overrides-are-a-string"),
+        pytest.param(
+            b'{"version": 1, "address_space_overrides": {"127.0.0.1": "public"}}', id="override-without-a-port"
+        ),
+        pytest.param(b'{"version": 1, "address_space_overrides": {"127.0.0.1:0": "public"}}', id="override-of-port-0"),
+        pytest.param(b'{"version": 1, "address_space_overrides": {"localhost:80": "public"}}', id="override-of-a-name"),
+        pytest.param(b'{"version": 1, "address_space_overrides": {"127.0.0.1:80": 1}}', id="override-is-a-number"),
+        pytest.param(
+            b'{"version": 1, "address_space_overrides": {"127.0.0.1:80": "unknown"}}', id="override-to-no-known-space"
+        ),
         pytest.param(b'{"version": 1, "ignore_certificate_errors_spki_list": [1]}', id="entry-is-a-number"),
         pytest.param(b'{"version": 1, "ignore_certificate_errors_spki_list": ["!"]}', id="entry-is-not-base64"),
         pytest.param(b'{"version": 1, "ignore_certificate_errors_spki_list": ["AAAA"]}', id="entry-is-too-short"),
