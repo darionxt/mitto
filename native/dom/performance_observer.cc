@@ -148,7 +148,7 @@ void PerformanceObserver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(callback_);
   visitor->Trace(context_);
   visitor->Trace(performance_);
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
   bindings::ScriptWrappable::Trace(visitor);
 }
 

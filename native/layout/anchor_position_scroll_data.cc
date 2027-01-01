@@ -172,7 +172,7 @@ void AnchorPositionScrollData::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(anchored_element_);
   visitor->Trace(snapshot_);
   visitor->Trace(non_overflowing_scroll_ranges_);
-  dependent_anchors_.Trace(visitor);
+  visitor->Trace(dependent_anchors_);
   PostLayoutSnapshotClient::Trace(visitor);
 }
 

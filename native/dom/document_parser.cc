@@ -213,7 +213,7 @@ void DocumentParser::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(image_resource_);
   visitor->Trace(references_);
   visitor->Trace(parser_blocking_script_);
-  scripts_after_parsing_.Trace(visitor);
+  visitor->Trace(scripts_after_parsing_);
 }
 
 MarkupPosition DocumentParser::TextPosition() const {

@@ -195,7 +195,7 @@ CustomElementReactionQueue::CustomElementReactionQueue() = default;
 CustomElementReactionQueue::~CustomElementReactionQueue() = default;
 
 void CustomElementReactionQueue::Trace(cppgc::Visitor* visitor) const {
-  reactions_.Trace(visitor);
+  visitor->Trace(reactions_);
 }
 
 void CustomElementReactionQueue::Add(CustomElementReaction& reaction) {

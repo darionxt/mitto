@@ -354,7 +354,7 @@ void Node::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(node_lists_);
   visitor->Trace(mutation_observer_data_);
   visitor->Trace(manually_assigned_slot_);
-  box_state_.Trace(visitor);
+  visitor->Trace(box_state_);
 }
 
 PseudoId Node::GetPseudoId() const {

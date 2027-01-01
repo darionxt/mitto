@@ -87,7 +87,7 @@ SlotNameMap::SlotNameMap() = default;
 SlotNameMap::~SlotNameMap() = default;
 
 void SlotNameMap::Trace(cppgc::Visitor* visitor) const {
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
 }
 
 SlotNameMap::Entry::Entry(const std::u16string& name, HTMLSlotElement* slot)
@@ -170,7 +170,7 @@ FirstSlotCache::FirstSlotCache() = default;
 FirstSlotCache::~FirstSlotCache() = default;
 
 void FirstSlotCache::Trace(cppgc::Visitor* visitor) const {
-  slots_.Trace(visitor);
+  visitor->Trace(slots_);
 }
 
 HTMLSlotElement* FirstSlotCache::Find(const std::u16string& name,

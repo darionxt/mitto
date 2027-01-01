@@ -156,7 +156,7 @@ ReadableStreamDefaultReader::GetWrapperTypeInfo() const {
 }
 
 void ReadableStreamDefaultReader::Trace(cppgc::Visitor* visitor) const {
-  read_requests_.Trace(visitor);
+  visitor->Trace(read_requests_);
   ReadableStreamGenericReader::Trace(visitor);
 }
 

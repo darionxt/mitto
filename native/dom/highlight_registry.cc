@@ -342,7 +342,7 @@ const bindings::WrapperTypeInfo* HighlightRegistry::GetWrapperTypeInfo() const {
 void HighlightRegistry::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(window_);
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
 }
 
 HighlightRegistry::Entry* HighlightRegistry::Find(

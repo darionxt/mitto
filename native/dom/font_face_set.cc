@@ -106,7 +106,7 @@ class FontFaceSet::IterationSource final
 
   void Trace(cppgc::Visitor* visitor) const override {
     bindings::PairIterationSource::Trace(visitor);
-    font_faces_.Trace(visitor);
+    visitor->Trace(font_faces_);
   }
 
  protected:
@@ -167,7 +167,7 @@ class FontFaceSet::LoadFontPromiseResolver final
 
   void Trace(cppgc::Visitor* visitor) const override {
     visitor->Trace(resolver_);
-    font_faces_.Trace(visitor);
+    visitor->Trace(font_faces_);
   }
 
  private:
@@ -223,10 +223,10 @@ const bindings::WrapperTypeInfo* FontFaceSet::GetWrapperTypeInfo() const {
 void FontFaceSet::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(document_);
-  font_faces_.Trace(visitor);
-  loading_fonts_.Trace(visitor);
-  loaded_fonts_.Trace(visitor);
-  failed_fonts_.Trace(visitor);
+  visitor->Trace(font_faces_);
+  visitor->Trace(loading_fonts_);
+  visitor->Trace(loaded_fonts_);
+  visitor->Trace(failed_fonts_);
   visitor->Trace(ready_);
 }
 

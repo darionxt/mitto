@@ -55,8 +55,8 @@ FontFaceList::FontFaceList() = default;
 FontFaceList::~FontFaceList() = default;
 
 void FontFaceList::Trace(cppgc::Visitor* visitor) const {
-  css_connected_faces_.Trace(visitor);
-  other_faces_.Trace(visitor);
+  visitor->Trace(css_connected_faces_);
+  visitor->Trace(other_faces_);
 }
 
 void FontFaceList::Insert(FontFace& font_face, bool css_connected) {
@@ -90,7 +90,7 @@ CssSegmentedFontFace::CssSegmentedFontFace(
 CssSegmentedFontFace::~CssSegmentedFontFace() = default;
 
 void CssSegmentedFontFace::Trace(cppgc::Visitor* visitor) const {
-  font_faces_.Trace(visitor);
+  visitor->Trace(font_faces_);
 }
 
 void CssSegmentedFontFace::AddFontFace(FontFace& font_face,

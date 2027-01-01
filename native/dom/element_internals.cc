@@ -94,7 +94,7 @@ ExplicitlySetAttrElements::ExplicitlySetAttrElements(
 ExplicitlySetAttrElements::~ExplicitlySetAttrElements() = default;
 
 void ExplicitlySetAttrElements::Trace(cppgc::Visitor* visitor) const {
-  elements.Trace(visitor);
+  visitor->Trace(elements);
   visitor->Trace(array);
 }
 
@@ -111,10 +111,10 @@ void ElementInternals::Trace(cppgc::Visitor* visitor) const {
   ListedElement::Trace(visitor);
   visitor->Trace(target_);
   visitor->Trace(validation_anchor_);
-  value_.Trace(visitor);
-  state_.Trace(visitor);
+  visitor->Trace(value_);
+  visitor->Trace(state_);
   visitor->Trace(states_);
-  explicitly_set_attr_elements_.Trace(visitor);
+  visitor->Trace(explicitly_set_attr_elements_);
 }
 
 void ElementInternals::DidUpgrade() {

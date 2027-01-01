@@ -53,8 +53,8 @@ DocumentScriptRunner::~DocumentScriptRunner() = default;
 
 void DocumentScriptRunner::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  pending_in_order_scripts_.Trace(visitor);
-  pending_async_scripts_.Trace(visitor);
+  visitor->Trace(pending_in_order_scripts_);
+  visitor->Trace(pending_async_scripts_);
 }
 
 void DocumentScriptRunner::QueueScriptForExecution(

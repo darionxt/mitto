@@ -143,8 +143,8 @@ void Worklet::Trace(cppgc::Visitor* visitor) const {
   ScriptWrappable::Trace(visitor);
   visitor->Trace(window_);
   visitor->Trace(module_responses_map_);
-  global_scopes_.Trace(visitor);
-  pending_tasks_set_.Trace(visitor);
+  visitor->Trace(global_scopes_);
+  visitor->Trace(pending_tasks_set_);
 }
 
 // The first half of the "addModule(moduleURL, options)" algorithm:

@@ -92,9 +92,9 @@ ElementAnimations::ElementAnimations() = default;
 ElementAnimations::~ElementAnimations() = default;
 
 void ElementAnimations::Trace(cppgc::Visitor* visitor) const {
-  effects_.Trace(visitor);
-  attached_effects_.Trace(visitor);
-  css_animations_.Trace(visitor);
+  visitor->Trace(effects_);
+  visitor->Trace(attached_effects_);
+  visitor->Trace(css_animations_);
 }
 
 void ElementAnimations::DidAttachEffect(KeyframeEffect& effect) {

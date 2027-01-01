@@ -96,7 +96,7 @@ void IDBDatabase::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(execution_context_);
   visitor->Trace(version_change_transaction_);
-  transactions_.Trace(visitor);
+  visitor->Trace(transactions_);
 }
 
 bool IDBDatabase::HasContext() const {

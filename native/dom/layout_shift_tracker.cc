@@ -96,9 +96,9 @@ LayoutShiftTracker::~LayoutShiftTracker() = default;
 
 void LayoutShiftTracker::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  shifts_.Trace(visitor);
-  moved_nodes_.Trace(visitor);
-  attributions_.Trace(visitor);
+  visitor->Trace(shifts_);
+  visitor->Trace(moved_nodes_);
+  visitor->Trace(attributions_);
 }
 
 bool LayoutShiftTracker::IsObserved() const {

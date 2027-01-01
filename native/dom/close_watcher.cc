@@ -47,7 +47,7 @@ CloseWatcherStack::~CloseWatcherStack() = default;
 
 void CloseWatcherStack::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(window_);
-  watchers_.Trace(visitor);
+  visitor->Trace(watchers_);
 }
 
 void CloseWatcherStack::Add(CloseWatcher& watcher) {

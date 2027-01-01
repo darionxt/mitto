@@ -17,8 +17,8 @@ ElementIntersectionObserverData::ElementIntersectionObserverData() = default;
 ElementIntersectionObserverData::~ElementIntersectionObserverData() = default;
 
 void ElementIntersectionObserverData::Trace(cppgc::Visitor* visitor) const {
-  observations_.Trace(visitor);
-  observers_.Trace(visitor);
+  visitor->Trace(observations_);
+  visitor->Trace(observers_);
 }
 
 IntersectionObservation* ElementIntersectionObserverData::GetObservationFor(

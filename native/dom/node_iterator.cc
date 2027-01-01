@@ -103,8 +103,8 @@ const bindings::WrapperTypeInfo* NodeIterator::GetWrapperTypeInfo() const {
 void NodeIterator::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   NodeIteratorBase::Trace(visitor);
-  reference_.Trace(visitor);
-  candidate_.Trace(visitor);
+  visitor->Trace(reference_);
+  visitor->Trace(candidate_);
 }
 
 Node* NodeIterator::NextNode(bindings::ExceptionState& exception_state) {

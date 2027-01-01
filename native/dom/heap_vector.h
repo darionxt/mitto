@@ -219,7 +219,7 @@ class WeakHeapSet {
   WeakHeapSet& operator=(const WeakHeapSet&) = delete;
   ~WeakHeapSet() = default;
 
-  void Trace(cppgc::Visitor* visitor) const { items_.Trace(visitor); }
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(items_); }
 
   // The number of places. With none there is no item, but not the other way.
   size_t size() const { return items_.size(); }

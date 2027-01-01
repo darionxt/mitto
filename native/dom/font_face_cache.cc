@@ -87,9 +87,9 @@ FontFaceCache::FontFaceCache() = default;
 FontFaceCache::~FontFaceCache() = default;
 
 void FontFaceCache::Trace(cppgc::Visitor* visitor) const {
-  families_.Trace(visitor);
-  faces_of_rules_.Trace(visitor);
-  css_connected_font_faces_.Trace(visitor);
+  visitor->Trace(families_);
+  visitor->Trace(faces_of_rules_);
+  visitor->Trace(css_connected_font_faces_);
 }
 
 FontFace* FontFaceCache::FaceOf(const StyleRuleFontFace& rule) const {
@@ -222,8 +222,8 @@ FontFaceCache::Family::Family(std::string name) : name_(std::move(name)) {}
 FontFaceCache::Family::~Family() = default;
 
 void FontFaceCache::Family::Trace(cppgc::Visitor* visitor) const {
-  groups_.Trace(visitor);
-  results_.Trace(visitor);
+  visitor->Trace(groups_);
+  visitor->Trace(results_);
 }
 
 void FontFaceCache::Family::AddFontFace(FontFace& font_face,

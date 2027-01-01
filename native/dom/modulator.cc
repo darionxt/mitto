@@ -240,8 +240,8 @@ void Modulator::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(context_);
   visitor->Trace(map_);
   visitor->Trace(dynamic_module_resolver_);
-  tree_linkers_.Trace(visitor);
-  registered_module_scripts_.Trace(visitor);
+  visitor->Trace(tree_linkers_);
+  visitor->Trace(registered_module_scripts_);
 }
 
 bool Modulator::HasValidContext() const {

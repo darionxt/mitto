@@ -708,12 +708,12 @@ PluginUpdates::PluginUpdates(Document& document) : document_(&document) {
 
 void PluginUpdates::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  awaiting_subtree_attach_.Trace(visitor);
-  awaiting_attach_.Trace(visitor);
-  awaiting_image_input_attach_.Trace(visitor);
-  awaiting_box_.Trace(visitor);
-  awaiting_layout_.Trace(visitor);
-  part_update_set_.Trace(visitor);
+  visitor->Trace(awaiting_subtree_attach_);
+  visitor->Trace(awaiting_attach_);
+  visitor->Trace(awaiting_image_input_attach_);
+  visitor->Trace(awaiting_box_);
+  visitor->Trace(awaiting_layout_);
+  visitor->Trace(part_update_set_);
 }
 
 void PluginUpdates::DelayLoadEventUntilLayoutTreeUpdate() {

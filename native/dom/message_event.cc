@@ -142,7 +142,7 @@ void MessageEvent::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(data_);
   visitor->Trace(source_);
   visitor->Trace(remote_source_);
-  ports_.Trace(visitor);
+  visitor->Trace(ports_);
   visitor->Trace(ports_array_);
   visitor->Trace(user_activation_);
 }

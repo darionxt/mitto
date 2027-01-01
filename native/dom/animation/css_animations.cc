@@ -334,8 +334,8 @@ CssAnimations::~CssAnimations() = default;
 void CssAnimations::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element_);
   visitor->Trace(pseudo_element_);
-  running_.Trace(visitor);
-  transitions_.Trace(visitor);
+  visitor->Trace(running_);
+  visitor->Trace(transitions_);
 }
 
 // static

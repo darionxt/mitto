@@ -80,7 +80,7 @@ RenderBlockingElementLinkMap::RenderBlockingElementLinkMap() = default;
 RenderBlockingElementLinkMap::~RenderBlockingElementLinkMap() = default;
 
 void RenderBlockingElementLinkMap::Trace(cppgc::Visitor* visitor) const {
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
 }
 
 RenderBlockingElementLinkMap::Entry* RenderBlockingElementLinkMap::Find(

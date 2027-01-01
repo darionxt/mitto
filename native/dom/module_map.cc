@@ -26,7 +26,7 @@ class ModuleMap::Entry final : public cppgc::GarbageCollected<Entry>,
     visitor->Trace(module_script_);
     visitor->Trace(map_);
     visitor->Trace(loader_);
-    clients_.Trace(visitor);
+    visitor->Trace(clients_);
   }
 
   const Key& key() const { return key_; }
@@ -91,7 +91,7 @@ ModuleMap::~ModuleMap() = default;
 
 void ModuleMap::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(modulator_);
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
 }
 
 ModuleMap::Entry* ModuleMap::Find(const Key& key) const {

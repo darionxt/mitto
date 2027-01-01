@@ -154,7 +154,7 @@ class LiveList {
   void Trace(cppgc::Visitor* visitor) const {
     visitor->Trace(head_);
     visitor->Trace(tail_);
-    iterators_.Trace(visitor);
+    visitor->Trace(iterators_);
   }
 
  private:

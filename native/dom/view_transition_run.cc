@@ -135,9 +135,9 @@ void ViewTransitionRun::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(types_);
   visitor->Trace(blocked_on_);
   visitor->Trace(blocking_);
-  participants_.Trace(visitor);
-  named_elements_.Trace(visitor);
-  matched_elements_.Trace(visitor);
+  visitor->Trace(participants_);
+  visitor->Trace(named_elements_);
+  visitor->Trace(matched_elements_);
 }
 
 void ViewTransitionRun::Start(ViewTransitionRun* previously_active) {

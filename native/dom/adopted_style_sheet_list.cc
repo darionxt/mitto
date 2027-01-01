@@ -44,7 +44,7 @@ AdoptedStyleSheetList::~AdoptedStyleSheetList() = default;
 void AdoptedStyleSheetList::Trace(cppgc::Visitor* visitor) const {
   ObservableArray::Trace(visitor);
   visitor->Trace(tree_root_);
-  sheets_.Trace(visitor);
+  visitor->Trace(sheets_);
 }
 
 void AdoptedStyleSheetList::Assign(const std::vector<CSSStyleSheet*>& sheets,

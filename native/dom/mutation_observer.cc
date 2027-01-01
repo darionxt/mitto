@@ -332,8 +332,8 @@ void MutationObserver::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(delegate_);
   visitor->Trace(context_);
-  records_.Trace(visitor);
-  registrations_.Trace(visitor);
+  visitor->Trace(records_);
+  visitor->Trace(registrations_);
 }
 
 void MutationObserver::Observe(Node* target,
@@ -520,7 +520,7 @@ void MutationObserverRegistration::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(observer_);
   visitor->Trace(registration_node_);
   visitor->Trace(registration_node_keep_alive_);
-  transient_registration_nodes_.Trace(visitor);
+  visitor->Trace(transient_registration_nodes_);
 }
 
 bool MutationObserverRegistration::ShouldReceiveMutationFrom(
@@ -608,8 +608,8 @@ NodeMutationObserverData::NodeMutationObserverData() = default;
 NodeMutationObserverData::~NodeMutationObserverData() = default;
 
 void NodeMutationObserverData::Trace(cppgc::Visitor* visitor) const {
-  registry_.Trace(visitor);
-  transient_registry_.Trace(visitor);
+  visitor->Trace(registry_);
+  visitor->Trace(transient_registry_);
 }
 
 // static
@@ -681,7 +681,7 @@ MutationObserverInterestGroup::MutationObserverInterestGroup(
 MutationObserverInterestGroup::~MutationObserverInterestGroup() = default;
 
 void MutationObserverInterestGroup::Trace(cppgc::Visitor* visitor) const {
-  observers_.Trace(visitor);
+  visitor->Trace(observers_);
 }
 
 bool MutationObserverInterestGroup::IsOldValueRequested() const {

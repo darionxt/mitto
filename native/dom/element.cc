@@ -301,10 +301,10 @@ const bindings::WrapperTypeInfo* Element::GetWrapperTypeInfo() const {
 
 void Element::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
-  attr_nodes_.Trace(visitor);
-  explicitly_set_attr_elements_.Trace(visitor);
-  cached_attr_associated_elements_.Trace(visitor);
-  token_lists_.Trace(visitor);
+  visitor->Trace(attr_nodes_);
+  visitor->Trace(explicitly_set_attr_elements_);
+  visitor->Trace(cached_attr_associated_elements_);
+  visitor->Trace(token_lists_);
   visitor->Trace(attribute_map_);
   visitor->Trace(class_list_);
   visitor->Trace(pseudo_elements_);
@@ -321,7 +321,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
   visitor->Trace(computed_style_maps_);
-  css_pseudo_elements_.Trace(visitor);
+  visitor->Trace(css_pseudo_elements_);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -654,7 +654,7 @@ CachedAttrAssociatedElements::CachedAttrAssociatedElements(
 CachedAttrAssociatedElements::~CachedAttrAssociatedElements() = default;
 
 void CachedAttrAssociatedElements::Trace(cppgc::Visitor* visitor) const {
-  elements.Trace(visitor);
+  visitor->Trace(elements);
   visitor->Trace(array);
 }
 

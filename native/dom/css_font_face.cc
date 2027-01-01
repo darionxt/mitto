@@ -73,8 +73,8 @@ CssFontFace::~CssFontFace() = default;
 
 void CssFontFace::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(font_face_);
-  segmented_font_faces_.Trace(visitor);
-  sources_.Trace(visitor);
+  visitor->Trace(segmented_font_faces_);
+  visitor->Trace(sources_);
 }
 
 void CssFontFace::UpdateRanges(std::vector<fonts::UnicodeRange> ranges) {

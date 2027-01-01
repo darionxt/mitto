@@ -105,10 +105,10 @@ IntersectionObserverController::~IntersectionObserverController() = default;
 
 void IntersectionObserverController::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(window_);
-  tracked_explicit_root_observers_.Trace(visitor);
-  tracked_implicit_root_observations_.Trace(visitor);
-  pending_intersection_observers_.Trace(visitor);
-  pending_synchronous_observers_.Trace(visitor);
+  visitor->Trace(tracked_explicit_root_observers_);
+  visitor->Trace(tracked_implicit_root_observations_);
+  visitor->Trace(pending_intersection_observers_);
+  visitor->Trace(pending_synchronous_observers_);
 }
 
 // static

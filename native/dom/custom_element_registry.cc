@@ -205,15 +205,15 @@ CustomElementRegistry::CandidateSet::CandidateSet(const std::u16string& name)
 CustomElementRegistry::CandidateSet::~CandidateSet() = default;
 
 void CustomElementRegistry::CandidateSet::Trace(cppgc::Visitor* visitor) const {
-  elements.Trace(visitor);
+  visitor->Trace(elements);
 }
 
 void CustomElementRegistry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(owner_);
-  definitions_.Trace(visitor);
-  candidates_.Trace(visitor);
-  when_defined_resolvers_.Trace(visitor);
-  associated_documents_.Trace(visitor);
+  visitor->Trace(definitions_);
+  visitor->Trace(candidates_);
+  visitor->Trace(when_defined_resolvers_);
+  visitor->Trace(associated_documents_);
   bindings::ScriptWrappable::Trace(visitor);
 }
 

@@ -106,11 +106,11 @@ PointerEventManager::~PointerEventManager() = default;
 void PointerEventManager::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(mouse_event_manager_);
-  element_under_pointer_.Trace(visitor);
+  visitor->Trace(element_under_pointer_);
   visitor->Trace(capture_target_);
   visitor->Trace(pending_capture_target_);
-  pointer_down_target_.Trace(visitor);
-  pointer_up_target_.Trace(visitor);
+  visitor->Trace(pointer_down_target_);
+  visitor->Trace(pointer_up_target_);
 }
 
 WebInputEventResult PointerEventManager::DispatchPointerEvent(

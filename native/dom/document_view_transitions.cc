@@ -78,9 +78,9 @@ DocumentViewTransitions::~DocumentViewTransitions() = default;
 void DocumentViewTransitions::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(document_run_);
-  element_runs_.Trace(visitor);
-  skipped_with_pending_callback_.Trace(visitor);
-  captured_.Trace(visitor);
+  visitor->Trace(element_runs_);
+  visitor->Trace(skipped_with_pending_callback_);
+  visitor->Trace(captured_);
 }
 
 // static

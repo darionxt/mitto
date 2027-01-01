@@ -97,7 +97,7 @@ class SVGAnimatedItemList : public SVGAnimatedListBase {
  public:
   void Trace(cppgc::Visitor* visitor) const override {
     SVGAnimatedListBase::Trace(visitor);
-    items_.Trace(visitor);
+    visitor->Trace(items_);
   }
 
   const HeapVector<SVGListItem<Value>>& Items() {
