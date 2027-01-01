@@ -644,6 +644,7 @@ _KINDS = """
     'DOMQuad': new DOMQuad({x: 1}, {y: 2}, {z: 3}, {w: 4}),
     'DOMMatrix': [new DOMMatrix([1, 2, 3, 4, 5, 6]), new DOMMatrixReadOnly([1, 2, 3, 4, 5, 6]),
       new DOMMatrix([...Array(16).keys()]), new DOMMatrixReadOnly([...Array(16).keys()])],
+    'ImageData': new ImageData(1, 1),
     'DOMException': [new DOMException('m', 'AbortError'), new QuotaExceededError('q', {quota: 2, requested: 3})],
   };
   const open = () => new Promise((resolve, reject) => {
@@ -656,14 +657,14 @@ _KINDS = """
     if (typeof value !== 'object' || value === null) return Object.is(value, -0) ? '-0' : `${typeof value} ${value}`;
     const name = value.constructor.name;
     if ([Number, String, Boolean].some((boxed) => value instanceof boxed)) return `${name} ${value}`;
-    const all = async (values) => `${name} [${(await Promise.all([...values].map(text))).join()}]`;
     if (value instanceof Blob) return [name, value.name, value.type, value.lastModified, await value.text()].join();
     if (value instanceof ArrayBuffer) return `${name} ${new Uint8Array(value)}`;
     if (value instanceof DataView) return `${name} ${value.byteOffset} ${await text(value.buffer)}`;
     if (value instanceof Error) return [name, value.name, value.message, value.code, value.quota, value.requested].join();
     if (value instanceof RegExp || value instanceof Date) return `${name} ${Number(value)} ${value.source} ${value.flags}`;
     if (value.toJSON) return `${name} ${JSON.stringify(value)}`;
-    return value[Symbol.iterator] ? all(value) : `${name} ${Object.keys(value)} ${await all(Object.values(value))}`;
+    const parts = value[Symbol.iterator] ? [...value] : Object.values(value);
+    return `${name} ${Object.keys(value)} [${(await Promise.all(parts.map(text))).join()}]`;
   };
 """
 _READ_KINDS = f"""
@@ -701,6 +702,6 @@ def test_values_that_an_earlier_build_stored_still_read(server_origin: str, tmp_
     ):
         outcome = page.evaluate(_READ_KINDS, timeout=_TIMEOUT_SECONDS)
 
-    assert len(outcome) == 13
+    assert len(outcome) == 14
     for name, read, expected in outcome:
         assert read == expected, name
