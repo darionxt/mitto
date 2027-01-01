@@ -66,29 +66,51 @@ def keep_owners(written: Iterable[Difference], listed: Iterable[Difference]) -> 
     return kept
 
 
+def _check_owner(name: str) -> None:
+    if not OWNER.fullmatch(name):
+        raise ValueError(f'{name!r} is not an owner such as "#283", "M9" or "out"')
+
+
 def move(
-    listed: Sequence[Difference], owner: str, prefixes: Sequence[str] = (), outcome: str | None = None
+    listed: Sequence[Difference],
+    owner: str,
+    prefixes: Sequence[str] = (),
+    outcome: str | None = None,
+    owned_by: str | None = None,
 ) -> tuple[list[Difference], int]:
-    """Give an owner, a ticket, a later milestone or "out", the differences of the tests whose address starts with one
-    of the prefixes, if any, and whose outcome in a Page contains `outcome`, if given, which the one line of a shortened
-    test cannot say. Moving them to the ticket of their test's part takes away the owner that their lines named. Return
-    the list and how many differences moved.
+    """Give an owner, a ticket, a later milestone or "out", the differences that every given filter chooses. Moving them
+    to the ticket of their test's part takes away the owner that their lines named.
+
+    Args:
+        listed: The list.
+        owner: Who gets them.
+        prefixes: Only those of the tests whose address starts with one of these, if any.
+        outcome: Only those whose outcome in a Page contains this, which the one line of a shortened test cannot say.
+        owned_by: Only those that this owner has now, which may be NO_OWNER.
+
+    Returns:
+        The list and how many differences moved.
 
     Raises:
-        ValueError: The owner is not one such as "#283", "M9" or "out", or neither prefixes nor an outcome say what to
-            move.
+        ValueError: An owner is not one such as "#283", "M9" or "out", or no filter says what to move.
     """
-    if not OWNER.fullmatch(owner):
-        raise ValueError(f'{owner!r} is not an owner such as "#283", "M9" or "out"')
-    if not prefixes and outcome is None:
-        raise ValueError("say which differences to move: the start of their tests' addresses, an outcome, or both")
+    _check_owner(owner)
+    if owned_by is not None and owned_by != NO_OWNER:
+        _check_owner(owned_by)
+    if not prefixes and outcome is None and owned_by is None:
+        raise ValueError(
+            "say which differences to move: the start of their tests' addresses, an outcome, or who owns them now"
+        )
     moved = 0
     result: list[Difference] = []
     for difference in listed:
-        chosen = (not prefixes or difference.test.startswith(tuple(prefixes))) and (
-            outcome is None or (difference.digest is None and outcome in (difference.mitto or ""))
+        present = owner_of(difference)
+        chosen = (
+            (not prefixes or difference.test.startswith(tuple(prefixes)))
+            and (outcome is None or (difference.digest is None and outcome in (difference.mitto or "")))
+            and (owned_by is None or present == owned_by)
         )
-        if chosen and owner_of(difference) != owner:
+        if chosen and present != owner:
             difference = _as_listed(difference, owner)
             moved += 1
         result.append(difference)
