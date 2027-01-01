@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "mitto/dom/dom_token_list.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "v8/include/cppgc/member.h"
@@ -134,7 +135,7 @@ class HTMLFormElement final : public HTMLElement {
   void AddRadioButton(HTMLInputElement& input);
   void RemoveRadioButton(HTMLInputElement& input);
   // The radio buttons that joined with `name`, in no order.
-  std::vector<HTMLInputElement*> RadioButtonsNamed(
+  HeapValueVector<cppgc::Member<HTMLInputElement>> RadioButtonsNamed(
       std::u16string_view name) const;
   // The button of the group of `name` that last got the focus, or null, as
   // Blink's LastFocusedButtonForGroup(): it knows that it is, and is the first
@@ -244,7 +245,8 @@ class HTMLFormElement final : public HTMLElement {
   // target, the tree of the outermost such host, or null.
   const Node* ReferenceTargetScope() const;
   // GetNamedElements(): the elements of the name, or the past names map's.
-  std::vector<Element*> GetNamedElements(const std::u16string& name);
+  HeapValueVector<cppgc::Member<Element>> GetNamedElements(
+      const std::u16string& name);
   Element* ElementFromPastNamesMap(const std::u16string& name) const;
   void AddToPastNamesMap(Element* element, const std::u16string& name);
   void RemoveFromPastNamesMap(const Element& element);

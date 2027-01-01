@@ -33,7 +33,6 @@
 
 #include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
-#include "base/memory/raw_ref.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -70,6 +69,7 @@
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -791,17 +791,19 @@ void QueueToggleEvent(Document& document,
 // Blink's ScopedPopoverShowing, with PopoverHintNewBehavior: the document is
 // showing a popover meanwhile.
 class ScopedPopoverShowing {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   explicit ScopedPopoverShowing(Document& document)
       : document_(document), was_being_shown_(document.PopoverShowing()) {
-    document_->SetPopoverShowing(true);
+    document_.SetPopoverShowing(true);
   }
   ScopedPopoverShowing(const ScopedPopoverShowing&) = delete;
   ScopedPopoverShowing& operator=(const ScopedPopoverShowing&) = delete;
-  ~ScopedPopoverShowing() { document_->SetPopoverShowing(was_being_shown_); }
+  ~ScopedPopoverShowing() { document_.SetPopoverShowing(was_being_shown_); }
 
  private:
-  const raw_ref<Document> document_;
+  Document& document_;
   const bool was_being_shown_;
 };
 
@@ -835,29 +837,31 @@ class PopoverCloseWatcherEventListener final : public NativeEventListener {
 // Blink's ScopedPopoverHiding: the document is hiding one more popover, and
 // the popover is being hidden, meanwhile.
 class ScopedPopoverHiding {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   explicit ScopedPopoverHiding(HTMLElement& popover)
       : popover_(popover),
         document_(popover.GetDocument()),
         was_hiding_(popover.GetPopoverData()->hiding_this_popover()) {
-    document_->IncrementPopoverHidingNestingCount();
+    document_.IncrementPopoverHidingNestingCount();
     if (!was_hiding_) {
-      popover_->GetPopoverData()->set_hiding_this_popover(true);
+      popover_.GetPopoverData()->set_hiding_this_popover(true);
     }
   }
   ScopedPopoverHiding(const ScopedPopoverHiding&) = delete;
   ScopedPopoverHiding& operator=(const ScopedPopoverHiding&) = delete;
   ~ScopedPopoverHiding() {
-    document_->DecrementPopoverHidingNestingCount();
-    if (!was_hiding_ && popover_->GetPopoverData()) {
-      popover_->GetPopoverData()->set_hiding_this_popover(false);
+    document_.DecrementPopoverHidingNestingCount();
+    if (!was_hiding_ && popover_.GetPopoverData()) {
+      popover_.GetPopoverData()->set_hiding_this_popover(false);
     }
   }
   bool WasHiding() const { return was_hiding_; }
 
  private:
-  const raw_ref<HTMLElement> popover_;
-  const raw_ref<Document> document_;
+  HTMLElement& popover_;
+  Document& document_;
   const bool was_hiding_;
 };
 
@@ -939,6 +943,7 @@ HTMLElement* FindTopmostPopoverAncestor(
     Element* new_popovers_invoker,
     bool is_popover) {
   Document& document = new_popover_or_top_layer_element.GetDocument();
+  CPPGC_PLUGIN_IGNORE("The document's stacks and the caller hold them.")
   std::vector<const HTMLElement*> positions;
   for (size_t i = 0; i < document.PopoverAutoStack().size(); ++i) {
     positions.push_back(document.PopoverAutoStack()[i]);

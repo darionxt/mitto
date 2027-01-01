@@ -82,6 +82,7 @@
 #include "base/time/time.h"
 #include "mitto/dom/frame_loader.h"
 #include "url/gurl.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -145,6 +146,7 @@ class HttpRefreshScheduler {
   // a delay of at most a second, and a new entry otherwise.
   void NavigateTask();
 
+  CPPGC_PLUGIN_IGNORE("The document owns this.")
   const raw_ref<Document> document_;
   std::optional<Refresh> refresh_;
   bool timer_active_ = false;

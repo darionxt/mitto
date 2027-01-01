@@ -122,6 +122,7 @@
 #include "mitto/page_messages.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/writing_direction_mode.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto::focusgroup {
 
@@ -421,8 +422,11 @@ class FocusgroupVisualOrderTraversalContext {
 
   // The containers whose order the maps have, and what comes after and before
   // each element in it, null at the ends.
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   std::unordered_set<const Node*> reading_flow_elements_;
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   std::unordered_map<const Element*, Element*> reading_flow_next_elements_;
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   std::unordered_map<const Element*, Element*> reading_flow_previous_elements_;
 };
 

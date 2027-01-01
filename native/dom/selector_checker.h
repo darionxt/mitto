@@ -120,6 +120,8 @@ PseudoId PseudoIdOfScrollButton(std::u16string_view direction,
                                 const ComputedStyle* style);
 
 class SelectorChecker {
+  STACK_ALLOCATED();
+
  public:
   // What a selector that matches says of the pseudo-element that it is for.
   struct StyleMatch {
@@ -259,10 +261,10 @@ class SelectorChecker {
 
   const Mode mode_;
   // The root of the tree that a style sheet is of, or `scope_`.
-  const raw_ptr<const Node> tree_root_;
-  const raw_ptr<const Node> scope_;
+  const Node* const tree_root_;
+  const Node* const scope_;
   // The host of the shadow tree whose context selectors match in, or null.
-  const raw_ptr<const Element> shadow_host_;
+  const Element* const shadow_host_;
   const raw_ptr<const PartNames> part_names_;
 };
 

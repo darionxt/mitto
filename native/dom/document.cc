@@ -250,6 +250,7 @@
 #include "url/url_constants.h"
 #include "url/url_util.h"
 #include "v8/include/cppgc/liveness-broker.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -273,6 +274,7 @@ void ThrowInvalidTagName(const std::u16string& name,
 // value. Null for a throw, the registry and is value being given together or
 // a window's registry not the document's.
 struct CreateElementOptions {
+  CPPGC_PLUGIN_IGNORE("The document or the caller's options hold it.")
   raw_ptr<CustomElementRegistry> registry;
   std::optional<std::u16string> is;
 };

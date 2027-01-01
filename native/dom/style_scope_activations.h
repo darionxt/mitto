@@ -46,6 +46,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/dom/selector_checker.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -56,6 +57,7 @@ struct StyleScope;
 // A scope that an element is in.
 struct StyleScopeActivation {
   // What :scope is.
+  CPPGC_PLUGIN_IGNORE("The target holds it, or the trees around it do.")
   raw_ptr<const Node> root;
   // How many generations the element is from there.
   int proximity;
@@ -90,6 +92,7 @@ class StyleScopeActivations {
   const Node* const tree_root_;
   const StyleTarget& target_;
   // Two sheets can have the same scopes, with a root each.
+  CPPGC_PLUGIN_IGNORE("The tree's ScopedStyleResolver holds the roots.")
   std::map<std::pair<const StyleScope*, const Element*>, Activations> cache_;
 };
 

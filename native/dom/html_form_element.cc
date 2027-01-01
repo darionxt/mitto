@@ -45,6 +45,7 @@
 #include "mitto/dom/form_data_event.h"
 #include "mitto/dom/form_submission.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_controls_collection.h"
@@ -63,6 +64,7 @@
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/window.h"
 #include "url/url_constants.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -320,9 +322,9 @@ HTMLFormElement::RadioGroupState HTMLFormElement::GetRadioGroupState(
   return state;
 }
 
-std::vector<HTMLInputElement*> HTMLFormElement::RadioButtonsNamed(
-    std::u16string_view name) const {
-  std::vector<HTMLInputElement*> buttons;
+HeapValueVector<cppgc::Member<HTMLInputElement>>
+HTMLFormElement::RadioButtonsNamed(std::u16string_view name) const {
+  HeapValueVector<cppgc::Member<HTMLInputElement>> buttons;
   const auto found = radio_button_places_.find(name);
   if (found != radio_button_places_.end()) {
     for (const size_t place : found->second) {
@@ -470,9 +472,10 @@ void HTMLFormElement::RemoveFromPastNamesMap(const Element& element) {
   }
 }
 
-std::vector<Element*> HTMLFormElement::GetNamedElements(
+HeapValueVector<cppgc::Member<Element>> HTMLFormElement::GetNamedElements(
     const std::u16string& name) {
-  std::vector<Element*> named_items = Elements()->NamedItems(name);
+  HeapValueVector<cppgc::Member<Element>> named_items =
+      Elements()->NamedItems(name);
   Element* const element_from_past = ElementFromPastNamesMap(name);
   if (!named_items.empty() && named_items.front() != element_from_past) {
     AddToPastNamesMap(named_items.front(), name);
@@ -489,9 +492,10 @@ bindings::ScriptWrappable* HTMLFormElement::AnonymousNamedGetter(
   if (GetNamedElements(name).empty()) {
     return nullptr;
   }
-  const std::vector<Element*> elements = GetNamedElements(name);
+  const HeapValueVector<cppgc::Member<Element>> elements =
+      GetNamedElements(name);
   if (elements.size() == 1) {
-    return elements[0];
+    return elements[0].Get();
   }
   const bool only_match_images = elements.front()->HasHTMLTagName(u"img");
   return GetRadioNodeList(name, only_match_images);

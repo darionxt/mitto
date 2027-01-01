@@ -41,8 +41,10 @@
 #include <vector>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -61,9 +63,9 @@ class HTMLSlotElement final : public HTMLElement {
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
-  std::vector<Node*> AssignedNodesForBinding(
+  HeapValueVector<cppgc::Member<Node>> AssignedNodesForBinding(
       const bindings::AssignedNodesOptions& options) const;
-  std::vector<Element*> AssignedElementsForBinding(
+  HeapValueVector<cppgc::Member<Element>> AssignedElementsForBinding(
       const bindings::AssignedNodesOptions& options) const;
   // The nodes become its manually assigned nodes, in order and each once,
   // and leave any other slot's, which then signal a slot change as this one
@@ -77,16 +79,21 @@ class HTMLSlotElement final : public HTMLElement {
   // Whether it takes slottables, which it does in a shadow tree.
   bool SupportsAssignment() const;
   // The DOM Standard's assigned nodes, as Blink works them out when they are
-  // read.
+  // read. Only the slot's host holds them, so the list is good until the tree
+  // changes.
   std::vector<Node*> AssignedNodes() const;
   // The flattened assigned nodes: the assigned nodes, or the slot's own
   // slottable children while it has none, with each slot among them that
   // takes slottables replaced by its own.
-  std::vector<Node*> FlattenedAssignedNodes() const;
+  HeapValueVector<cppgc::Member<Node>> FlattenedAssignedNodes() const;
   // The manually assigned nodes, which manual slot assignment reads. A node
-  // that is collected leaves them, and one that leaves the host stays among
-  // them, in case it comes back.
-  std::vector<Node*> ManuallyAssignedNodes() const;
+  // that is collected leaves null in its place, and one that leaves the host
+  // stays among them, in case it comes back.
+  const WeakHeapVector<Node>& ManuallyAssignedNodes() const {
+    return manually_assigned_nodes_;
+  }
+  // Whether one of them is still there.
+  bool HasManuallyAssignedNodes() const;
   // Takes `nodes` out of them, at once.
   void RemoveManuallyAssignedNodes(const std::set<const Node*>& nodes);
   // Queues its slotchange for the next delivery of mutation records, once:

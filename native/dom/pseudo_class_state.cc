@@ -76,6 +76,7 @@
 #include "mitto/dom/text_control_element.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto::pseudo_class_state {
 
@@ -213,7 +214,9 @@ bool IsActuallyDisabled(const Element& element) {
 // with no form, its tree's, as HTMLInputElement::RadioButtonGroup() gives
 // them to checkedness, and the one of them that is checked.
 struct RadioGroup {
+  CPPGC_PLUGIN_IGNORE("The radio's tree holds them.")
   std::vector<const Element*> members;
+  CPPGC_PLUGIN_IGNORE("The radio's tree holds it.")
   raw_ptr<const Element> checked = nullptr;
 };
 
@@ -413,6 +416,7 @@ bool AutoDirectionIsRightToLeft(const Element& element) {
   if (element.HasHTMLTagName(u"slot")) {
     const auto& slot = static_cast<const HTMLSlotElement&>(element);
     if (slot.SupportsAssignment()) {
+      CPPGC_PLUGIN_IGNORE("The slot's host holds them.")
       const std::vector<Node*> assigned = slot.AssignedNodes();
       if (!assigned.empty()) {
         for (const Node* const node : assigned) {

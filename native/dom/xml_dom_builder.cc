@@ -54,6 +54,7 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/xml_tree_viewer.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -111,6 +112,7 @@ XmlDomBuilder::XmlDomBuilder(Reader reader,
   // The HTML Standard's XML fragment parsing algorithm, step 2: the prefixes
   // and the default namespace in scope on the context, the element's own
   // name's above its xmlns attributes, outermost first.
+  CPPGC_PLUGIN_IGNORE("|context_element| holds its ancestors.")
   std::vector<Element*> elements;
   for (Element* element = context_element; element;
        element = element->ParentElement()) {
@@ -688,6 +690,7 @@ void XmlDomBuilder::KeepReferences() {
   if (references_->size() <= 2 * live + 256) {
     return;
   }
+  CPPGC_PLUGIN_IGNORE("|references_| holds them.")
   std::vector<Node*> nodes;
   nodes.reserve(live);
   for (const raw_ptr<Node>& node : current_node_stack_) {
