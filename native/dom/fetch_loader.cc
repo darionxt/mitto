@@ -37,6 +37,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -337,6 +338,7 @@ class IntegrityVerifier final
   std::optional<uint64_t> context_destroyed_callback_;
   std::optional<uint64_t> stop_loading_callback_;
   // Itself, until it settles.
+  CPPGC_PLUGIN_IGNORE("Done() clears it, once the context goes at the latest.")
   cppgc::Persistent<IntegrityVerifier> self_;
 };
 
