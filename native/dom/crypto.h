@@ -30,8 +30,7 @@
 //
 // Web Cryptography's Crypto, the window's `crypto`: getRandomValues() and
 // randomUUID() from the system's random numbers, as Chrome's renderer takes
-// them. `subtle` gives the window's SubtleCrypto, whose members stay Known
-// Gaps that throw until the Runtime has WebCrypto (roadmap, M10).
+// them, and `subtle`, its SubtleCrypto.
 //
 // Upstream: third_party/blink/renderer/modules/crypto/crypto.h
 // Upstream: third_party/blink/renderer/modules/crypto/crypto.cc
@@ -44,10 +43,13 @@
 
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/v8-array-buffer.h"
 #include "v8/include/v8-local-handle.h"
 
 namespace mitto {
+
+class SubtleCrypto;
 
 class Crypto final : public bindings::ScriptWrappable {
  public:
@@ -57,12 +59,17 @@ class Crypto final : public bindings::ScriptWrappable {
   ~Crypto() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
   v8::Local<v8::ArrayBufferView> GetRandomValues(
       v8::Local<v8::ArrayBufferView> array,
       bindings::ExceptionState& exception_state);
   std::u16string RandomUUID();
+  SubtleCrypto* Subtle();
+
+ private:
+  cppgc::Member<SubtleCrypto> subtle_crypto_;
 };
 
 }  // namespace mitto

@@ -62,6 +62,7 @@
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-promise.h"
+#include "v8/include/v8-typed-array.h"
 
 namespace mitto::bindings {
 
@@ -218,6 +219,16 @@ bool FromV8ArrayBufferViewMember(v8::Local<v8::Value> value,
   }
   *result = view;
   return true;
+}
+
+bool CheckMaybeSharedUint8Array(v8::Local<v8::Uint8Array> array,
+                                ExceptionState& exception_state) {
+  if (array->HasBuffer() && array->Buffer()->IsResizableByUserJavaScript()) {
+    exception_state.ThrowTypeError(
+        "The provided Uint8Array value must not be resizable.");
+    return false;
+  }
+  return !ExceedsSizeLimit(array->ByteLength(), exception_state);
 }
 
 namespace {
