@@ -29,6 +29,8 @@ PRIVATE_CERTIFICATE_SPKI_HASH = "nVtNMMWlVAx2QAb+AXEK53cS8Fm8sDeKSomcP5jydFk="
 HOST_RESOLVER_RULES = "MAP *.test 127.0.0.1, MAP *.local 127.0.0.1"
 
 _TREATED_AS_PUBLIC = (("Content-Security-Policy", "treat-as-public-address"),)
+# What gives a top-level document an opaque origin.
+_SANDBOXED = (("Content-Security-Policy", "sandbox allow-scripts allow-popups"),)
 # What each page and each worker has: `tried()` logs what `what` came to, as a value or as the error that it threw.
 _TRIED = """
 const within = (promise) => Promise.race([promise, new Promise((r) => setTimeout(r, 20000, 'pending'))]);
@@ -490,6 +492,53 @@ def _permission_cases() -> dict[str, PageCase]:
         "permission-navigations": ("await states('before'); await frames_('{OWN}'); await states('after the frames');"),
     }
     cases = {name: PageCase("PUBLICTLS", script, permission=True) for name, script in scripts.items()}
+    # A page that sandboxes itself has an opaque origin, and the permissions of the origin that it came from.
+    sandboxed = {
+        "permission-sandboxed": scripts["permission-loopback"],
+        "permission-sandboxed-frames": (
+            "await states('before'); await framed({src: '{OTHERTLS}/frame-of?n=another-site'}); await states('between');"
+            " for (const to of ['', ' *']) { await framed({src: '{OTHERTLS}/frame-of?n=another-site', allow:"
+            " ['loopback-network', 'local-network', 'local-network-access'].map((name) => name + to).join('; ')});"
+            " await states('after'); }"
+        ),
+    }
+    for name, script in sandboxed.items():
+        cases[name] = PageCase("PUBLICTLS", script, _SANDBOXED, permission=True)
+    cases["permission-after-sandboxed"] = PageCase(
+        "PUBLICTLS",
+        "if (location.search === '') { location.replace('?sandboxed'); await pause(60000); }"
+        f" if (location.search === '?sandboxed') {{ {asks('{OWN}')} location.replace('?after'); await pause(60000); }}"
+        " await states('in ' + origin);",
+        permission=True,
+    )
+    cases["permission-sandboxed-after"] = PageCase(
+        "PUBLICTLS",
+        f"if (location.search === '') {{ {asks('{OWN}')} location.replace('?sandboxed'); await pause(60000); }}"
+        " await states('in ' + origin);",
+        permission=True,
+    )
+    # Each of the two hears what the other was refused.
+    cases["permission-sandboxed-hears"] = PageCase(
+        "PUBLICTLS",
+        f"""
+  if (location.search === '') {{
+    {_HELD_STATUS}
+    let popup;
+    await told(() => {{ popup = open('?sandboxed'); }});
+    const heard = told(() => {{}});
+    {asks("{OWN}")} await heard; await told(() => popup.postMessage('ask', '*')); await pause(300);
+    log('page hears: ' + changes.join(', ')); popup.close();
+  }} else {{
+    {_HELD_STATUS}
+    opener.postMessage('holds', '*'); while (changes.length < 2) await pause(10);
+    const asked = new Promise((r) => {{ onmessage = r; }});
+    opener.postMessage('hears ' + changes.join(', '), '*'); await asked;
+    {asks("{NEAR}")} while (changes.length < 3) await pause(10);
+    opener.postMessage('hears ' + changes.join(', '), '*');
+  }}
+""",
+        permission=True,
+    )
     cases["permission-http"] = PageCase(
         "PUBLIC", f"await states('before'); {asks('{OWN}')} await states('after');", permission=True
     )
@@ -656,6 +705,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             body = _HEAD.replace("SCRIPT", servers.fill(servers.case.script))
         else:
             servers.reached[self.server.name].requests.append(f"{self.command} {servers.clean(self.path)}")
+        if "sandboxed" in asked:
+            lines += _SANDBOXED
         if "late" in asked:
             time.sleep(1)
         if path == "/worker.js" and "n" in asked:

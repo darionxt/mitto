@@ -37,6 +37,7 @@
 // Copyright 2012 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Copyright 2013 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -794,6 +795,19 @@ bool BlocksCredentialedSubresource(const GURL& url, const GURL& parent_url) {
 bool RestrictsMixedContent(const url::Origin& origin) {
   return origin.GetTupleOrPrecursorTupleIfOpaque().scheme() ==
          url::kHttpsScheme;
+}
+
+// PermissionUtil::GetLastCommittedOriginAsURL() of a top-level document, whose
+// origin is `origin`: that origin, or, for an opaque one, as a sandbox makes
+// it, the one that it was made from. One that was made from none stays as it
+// is, and has no permissions.
+// Upstream: components/permissions/permission_util.cc
+url::Origin TopLevelPermissionOrigin(const url::Origin& origin) {
+  const url::SchemeHostPort& tuple = origin.GetTupleOrPrecursorTupleIfOpaque();
+  return origin.opaque() && tuple.IsValid()
+             ? url::Origin::CreateFromNormalizedTuple(
+                   tuple.scheme(), tuple.host(), tuple.port())
+             : origin;
 }
 
 // MixedContentChecker::ShouldBlockNavigation() of a frame's navigation to
@@ -5872,10 +5886,10 @@ void PageHost::OnGetLocalNetworkPermissions(
   // what is kept. A document that the back/forward cache keeps asks nothing.
   const auto context = contexts_.find(context_id);
   if (context != contexts_.end()) {
-    // A copy, as the Session tells every Page of it.
-    const url::Origin origin = contexts_.at(TopDocumentOf(context_id)).origin;
-    network_->RefuseLocalNetwork(origin, context->second.security_state,
-                                 *question.asked_for);
+    network_->RefuseLocalNetwork(
+        TopLevelPermissionOrigin(
+            contexts_.at(TopDocumentOf(context_id)).origin),
+        context->second.security_state, *question.asked_for);
   }
 }
 
@@ -5888,11 +5902,15 @@ void PageHost::SendLocalNetworkPermissions(uint64_t id, uint64_t question) {
   channel_->Send(EncodeLocalNetworkPermissions(permissions));
 }
 
-const url::Origin& PageHost::PermissionOriginOf(uint64_t id) {
+url::Origin PageHost::PermissionOriginOf(uint64_t id) {
   const Context& context = *FindContext(id);
-  return context.is_worker || context.parent == kNoDocument
-             ? context.origin
-             : contexts_.at(TopDocumentOf(id)).origin;
+  if (context.is_worker) {
+    return context.origin;
+  }
+  // One that the back/forward cache keeps is a top-level one.
+  return TopLevelPermissionOrigin(context.parent == kNoDocument
+                                      ? context.origin
+                                      : contexts_.at(TopDocumentOf(id)).origin);
 }
 
 void PageHost::DeliverLocalNetworkPermissions(const url::Origin& origin) {

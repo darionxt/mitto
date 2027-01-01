@@ -657,8 +657,9 @@ class PageHost final : public PageChannel::Delegate {
   void SendLocalNetworkPermissions(uint64_t id, uint64_t question);
   // The origin whose permissions of Local Network Access context `id` has, as
   // PermissionUtil::GetCanonicalOrigin() gives it: that of the top-level
-  // document over a document, and a worker's own.
-  const url::Origin& PermissionOriginOf(uint64_t id);
+  // document over a document, or the one that a sandbox made it from, and a
+  // worker's own.
+  url::Origin PermissionOriginOf(uint64_t id);
   void OnCancel(uint64_t number);
   void OnSendDeferredRequest(uint64_t number);
   void OnRequestPriority(const PageRequestPriority& raised);

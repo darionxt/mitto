@@ -36,7 +36,7 @@ _HELD_KINDS = ("fetches", "streams", "elements", "frames", "worker")
 # URL has a user and a password, sees one with no request. docs/runtime.md lists that among the Known Gaps.
 _CONNECTED_BEFORE_ITS_CHECK = {"permission-blocked-frame": "own", "permission-not-started": "own"}
 # What Chrome's console has more than once for one request of a frame, as the page and the frame each told the recorder.
-_TOLD_TWICE = ("permission-frames", "permission-workers-of-frames")
+_TOLD_TWICE = ("permission-frames", "permission-workers-of-frames", "permission-sandboxed-frames")
 # What an error in the console says of a request that the address it reached ended.
 _REFUSALS = (
     "blocked by CORS policy: Permission was denied for this request to access the `",
@@ -273,15 +273,20 @@ def test_a_refusal_reaches_the_other_pages_of_its_site() -> None:
             servers.fill("{PUBLICTLS}/landing"), timeout=_TIMEOUT_SECONDS
         ) as same_site,
         session._open_page(  # pyright: ignore[reportPrivateUsage]
+            servers.fill("{PUBLICTLS}/landing?sandboxed"), timeout=_TIMEOUT_SECONDS
+        ) as sandboxed,
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
             servers.fill("{OTHERTLS}/landing"), timeout=_TIMEOUT_SECONDS
         ) as other_site,
     ):
-        for page in (same_site, other_site):
+        for page in (same_site, sandboxed, other_site):
             page.evaluate(_HEARS_CHANGES, timeout=_TIMEOUT_SECONDS)
         with session._open_page(servers.url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             _said(page, servers)
         deadline = time.monotonic() + _TIMEOUT_SECONDS
-        while same_site.evaluate("heard.length", timeout=_TIMEOUT_SECONDS) < 2 and time.monotonic() < deadline:
-            time.sleep(0.05)
-        heard = [page.evaluate("heard", timeout=_TIMEOUT_SECONDS) for page in (same_site, other_site)]
-    assert heard == [["loopback-network denied", "local-network-access denied"], []]
+        for page in (same_site, sandboxed):
+            while page.evaluate("heard.length", timeout=_TIMEOUT_SECONDS) < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+        heard = [page.evaluate("heard", timeout=_TIMEOUT_SECONDS) for page in (same_site, sandboxed, other_site)]
+    of_the_site = ["loopback-network denied", "local-network-access denied"]
+    assert heard == [of_the_site, of_the_site, []]
