@@ -190,8 +190,9 @@ action_with_pydeps("generate_bindings") {
 
 # Chromium's check of code that uses V8's C++ heap, a plugin of its Clang, for
 # the bindings and every target that builds on them. A list that the collector
-# cannot see stops the build. docs/building.md says which lists to use, and how
-# to make an exception.
+# cannot see stops the build, and so does a class of mitto's that does not say
+# what it holds. docs/building.md says which lists to use, and how to make an
+# exception.
 config("cpp_heap_checks") {
   if (clang_use_chrome_plugins) {
     cflags = [
@@ -199,6 +200,10 @@ config("cpp_heap_checks") {
       "-add-plugin",
       "-Xclang",
       "blink-gc-plugin",
+      "-Xclang",
+      "-plugin-arg-blink-gc-plugin",
+      "-Xclang",
+      "check-namespace=mitto",
     ]
   }
 }
