@@ -96,5 +96,40 @@
       "14": 2.549,
       "16": 2.043
     }
+  },
+  "gpu_vendors": {
+    "credit": "Firefox Public Data Report, Hardware Across the Web, GPU Vendor, week of 2026-12-14",
+    "url": "https://data.firefox.com/dashboard/hardware",
+    "shares": {
+      "Intel": 63.596,
+      "AMD": 14.164,
+      "NVIDIA": 12.837,
+      "Apple": 4.838,
+      "Other": 4.566
+    }
+  },
+  "gpu_models": {
+    "credit": "Firefox Public Data Report, Hardware Across the Web, GPU Model, week of 2026-12-14",
+    "url": "https://data.firefox.com/dashboard/hardware",
+    "shares": {
+      "Coffee Lake (GT2)": 11.075,
+      "gen12-raptorlake": 5.664,
+      "gen12-tigerlake-gt2": 5.258,
+      "GFX9-RENOIR": 4.19,
+      "Haswell (GT2)": 4.005,
+      "gen12-alderlake-gt2": 3.892,
+      "Skylake (GT2)": 3.877,
+      "Kaby Lake (GT2)": 3.824,
+      "gen12-alderlake-gt1": 3.821,
+      "GFX9-RAVEN": 2.181,
+      "Kaby Lake (GT1.5)": 1.929,
+      "Ivy Bridge (GT1)": 1.808,
+      "Sandy Bridge (GT1)": 1.489,
+      "Ivy Bridge (GT2)": 1.373,
+      "gen12-mtl": 1.371,
+      "gen12-arl": 1.329,
+      "gen11-icelake-gt1": 1.294,
+      "gen9lp-geminilake": 1.119
+    }
   }
 }

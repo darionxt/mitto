@@ -31,6 +31,7 @@ DISPLAYS_AUGUST = statcounter_url("resolution", "Screen%20Resolution", "2026-08"
 WINDOWS_OCTOBER = statcounter_url("windows_version", "Windows%20Version", "2026-10")
 FIREFOX_DISPLAYS = f"{FIREFOX_DATA_URL}/resolution/index.json"
 FIREFOX_MEMORY = f"{FIREFOX_DATA_URL}/ram/index.json"
+FIREFOX_GPU_MODELS = f"{FIREFOX_DATA_URL}/gpuModel/index.json"
 
 # The build of the Engine Release, whose DEPS pins the ICU that the time zones come from.
 BUILD = "157.0.8103.39"
@@ -102,6 +103,8 @@ def test_a_refresh_with_the_answers_of_the_tables_periods_writes_both_files_byte
         "  as before: Firefox Public Data Report, Hardware Across the Web, Display Resolution, week of 2026-10-26",
         "  as before: Firefox Public Data Report, Hardware Across the Web, Memory, week of 2026-10-26",
         "  as before: Firefox Public Data Report, Hardware Across the Web, CPU Cores, week of 2026-10-26",
+        "  as before: Firefox Public Data Report, Hardware Across the Web, GPU Vendor, week of 2026-12-14",
+        "  as before: Firefox Public Data Report, Hardware Across the Web, GPU Model, week of 2026-12-14",
         "No source has anything new, so the table stays as it is.",
         f"The time zones of Chromium {BUILD} are those of {statistics.parent / TIME_ZONES_PATH.name} already.",
     ]
@@ -142,6 +145,33 @@ def test_a_refresh_takes_statcounters_newest_final_month_and_firefoxs_newest_wee
     )
     assert "  as before: Firefox Public Data Report, Hardware Across the Web, Memory, week of 2026-10-26" in report
     assert f"  git diff -- {statistics} {table_path}\n" in report
+
+
+@pytest.mark.parametrize(
+    ("newest", "taken"), [("2026-12-28", "2026-12-14"), ("2027-01-04", "2026-12-14"), ("2027-01-11", "2027-01-11")]
+)
+def test_a_refresh_takes_the_gpus_of_the_newest_week_outside_the_holidays(
+    newest: str, taken: str, files: Files
+) -> None:
+    statistics, *_ = files
+    answer = json.loads(saved(FIREFOX_GPU_MODELS))
+    for weeks in answer["data"]["populations"].values():
+        weeks.extend({"x": newest, "y": week["y"]} for week in list(weeks) if week["x"] == "2026-12-14")
+
+    refresh(OCTOBER_IS_FINAL, answering({FIREFOX_GPU_MODELS: json.dumps(answer).encode()}), files)
+
+    assert read_statistics(statistics).gpu_models.credit.endswith(f", week of {taken}")
+
+
+def test_a_refresh_names_the_gpus_that_the_table_and_firefox_do_not_share(files: Files) -> None:
+    answer = json.loads(saved(FIREFOX_GPU_MODELS))
+    models = answer["data"]["populations"]
+    models["gen13-novalake"] = models.pop("gen9lp-geminilake")
+
+    report = refresh(OCTOBER_IS_FINAL, answering({FIREFOX_GPU_MODELS: json.dumps(answer).encode()}), files)
+
+    assert "GPUs that Firefox names and tools/release/gpus.py does not: gen13-novalake\n" in report
+    assert "GPUs of tools/release/gpus.py that Firefox no longer names: gen9lp-geminilake\n" in report
 
 
 def test_a_month_that_statcounter_writes_as_sept_is_september(files: Files) -> None:

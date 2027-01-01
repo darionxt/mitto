@@ -2,7 +2,8 @@
 
 StatCounter has a month on the second of the next and revises it for 45 days, so a refresh takes its newest month that
 it no longer revises, through the CSV link that its pages use for their download. The Firefox Public Data Report has a
-new week each week, at stable JSON addresses, so a refresh takes its newest week. The time zones that Chrome on Windows
+new week each week, at stable JSON addresses, so a refresh takes its newest week, and of its GPUs the newest that is not
+of the holidays at the end of a year. The time zones that Chrome on Windows
 can give come from the ICU that the Engine Release builds with, through Chromium's Gitiles servers. See
 docs/releasing.md.
 """
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from tools.release.gitiles import CHROMIUM_URL
+from tools.release.gpus import families_apart
 from tools.release.machines import (
     STATISTICS_PATH,
     TABLE_PATH,
@@ -82,6 +84,11 @@ _STATCOUNTER_PERIOD = re.compile(r"Market Share Perc\. \(([A-Za-z]+) (\d{4})\)")
 # Firefox gives its shares to 16 digits. Three decimals, finer than StatCounter's two, keep the statistics readable.
 _FIREFOX_DECIMALS = 3
 
+# The weeks that start from one of these days to the other, as month and day, count another mix of computers: NVIDIA has
+# 1.3 points more in the week of 2026-12-21 than in the week before.
+_HOLIDAYS_FROM = (12, 20)
+_HOLIDAYS_TO = (1, 6)
+
 # The shares of one source add up to 100%, less what their rounding loses.
 _LEEWAY_PERCENT = 0.5
 
@@ -122,7 +129,7 @@ def statcounter_month(today: date) -> date:
 
 def fetch_statistics(today: date, fetch: Fetch = fetch_from_the_network) -> Statistics:
     """Return what the sources say on `today`: StatCounter's newest month that it no longer revises, and Firefox's
-    newest week.
+    newest week, which for its GPUs is the newest outside the holidays.
 
     Raises:
         WebError: A source did not answer, or its answer is not what this reads.
@@ -134,6 +141,8 @@ def fetch_statistics(today: date, fetch: Fetch = fetch_from_the_network) -> Stat
         pixel_displays=_firefox("resolution", "Display Resolution", fetch),
         memory=_firefox("ram", "Memory", fetch),
         processor_cores=_firefox("cpuCores", "CPU Cores", fetch),
+        gpu_vendors=_firefox("gpuVendor", "GPU Vendor", fetch, holidays=False),
+        gpu_models=_firefox("gpuModel", "GPU Model", fetch, holidays=False, whole=False),
     )
 
 
@@ -196,6 +205,11 @@ def refresh_table(
             lines.append(f"  revised:   {new.credit}")
         else:
             lines.append(f"  as before: {new.credit}")
+    without_a_row, without_a_share = families_apart(after.gpu_models.shares)
+    if without_a_row:
+        lines.append(f"GPUs that Firefox names and tools/release/gpus.py does not: {', '.join(without_a_row)}")
+    if without_a_share:
+        lines.append(f"GPUs of tools/release/gpus.py that Firefox no longer names: {', '.join(without_a_share)}")
     if table_changed:
         lines += [
             f"Wrote {_shown(statistics_path)} and {_shown(table_path)}. Read their diff before committing them:",
@@ -219,6 +233,8 @@ def _sources(statistics: Statistics) -> tuple[Source, ...]:
         statistics.pixel_displays,
         statistics.memory,
         statistics.processor_cores,
+        statistics.gpu_vendors,
+        statistics.gpu_models,
     )
 
 
@@ -287,17 +303,27 @@ def _names_month(head: str, month: date) -> bool:
     return len(name) >= 3 and _MONTHS[month.month - 1].lower().startswith(name) and year == month.year
 
 
-def _firefox(metric: str, title: str, fetch: Fetch) -> Source:
-    """Return what the Firefox Public Data Report says of a metric for its newest week."""
+def _firefox(metric: str, title: str, fetch: Fetch, *, holidays: bool = True, whole: bool = True) -> Source:
+    """Return what the Firefox Public Data Report says of a metric for its newest week.
+
+    Without `holidays` that is the newest week that does not start in them. A metric that is not `whole` names only some
+    of what it counts, so its shares add up to less than 100%.
+    """
     url = f"{FIREFOX_DATA_URL}/{metric}/index.json"
     by_week = _firefox_weeks(json_answer(fetch(url), url), url)
-    if not by_week:
+    weeks = [week for week in by_week if holidays or not _in_the_holidays(week)]
+    if not weeks:
         raise WebError(f"{url} gave no week")
-    week = max(by_week)
+    week = max(weeks)
     shares = {name: round(share, _FIREFOX_DECIMALS) for name, share in by_week[week].items()}
-    _check_total(shares, url)
+    _check_total(shares, url, whole=whole)
     largest_first = dict(sorted(shares.items(), key=lambda item: -item[1]))
     return Source(f"{_FIREFOX}, {title}, week of {week.isoformat()}", _FIREFOX_PAGE, largest_first)
+
+
+def _in_the_holidays(week: date) -> bool:
+    day = (week.month, week.day)
+    return day >= _HOLIDAYS_FROM or day <= _HOLIDAYS_TO
 
 
 def _firefox_weeks(answer: Any, url: str) -> dict[date, dict[str, float]]:
@@ -340,7 +366,7 @@ def _percentage(share: float, url: str) -> float:
     return share
 
 
-def _check_total(shares: Mapping[str, float], url: str) -> None:
+def _check_total(shares: Mapping[str, float], url: str, *, whole: bool = True) -> None:
     total = sum(shares.values())
-    if abs(total - 100) > _LEEWAY_PERCENT:
+    if total - 100 > _LEEWAY_PERCENT or (whole and 100 - total > _LEEWAY_PERCENT):
         raise WebError(f"{url} gave shares that add up to {total:.3f}%, and not 100%")

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from mitto._window import READ_SCALES, Rect, first_window, maximised_viewport, normal_viewport, work_area
+from tools.release.gpus import GpuShareError, gpu_rows
 
 __all__ = [
     "STATISTICS",
@@ -29,6 +30,7 @@ __all__ = [
     "display_shares",
     "dumps_statistics",
     "dumps_table",
+    "groups_but_the_gpu",
     "logical_processors",
     "read_statistics",
     "table_data",
@@ -70,6 +72,8 @@ class Statistics:
         pixel_displays: Firefox's shares of each display size, in pixels.
         memory: Firefox's shares of each size of memory, in whole GB.
         processor_cores: Firefox's shares of each number of physical processor cores.
+        gpu_vendors: Firefox's shares of each vendor of GPUs, such as "Intel".
+        gpu_models: Firefox's shares of each family of GPUs that it names, such as "Skylake (GT2)", of all GPUs.
     """
 
     windows_versions: Source
@@ -77,6 +81,8 @@ class Statistics:
     pixel_displays: Source
     memory: Source
     processor_cores: Source
+    gpu_vendors: Source
+    gpu_models: Source
 
 
 def read_statistics(path: Path = STATISTICS_PATH) -> Statistics:
@@ -120,6 +126,9 @@ _TOUCH_POINTS = {0: 100}
 _AUDIO_INPUTS = {True: 70, False: 30}
 _VIDEO_INPUTS = {True: 50, False: 50}
 _AUDIO_OUTPUTS = {True: 100}
+# The sound output's values that are usual on Windows: 48 kHz, in periods of 10 ms, and stereo.
+_AUDIO_OUTPUT_RATE = {"audio_output_sample_rate": 48000, "audio_output_period_frames": 480}
+_AUDIO_OUTPUT_CHANNELS = {2: 100}
 # The refresh rate of the primary display, in hertz, at which Chrome begins frames: the shape of what Firefox's telemetry
 # finds on Windows, which comes with no licence, without 30 and 50 Hz, which remote desktops and virtual machines give.
 _REFRESH_RATES = {60: 84, 144: 5, 120: 3, 165: 3, 75: 2, 240: 2, 100: 1}
@@ -198,6 +207,16 @@ def table_data(statistics: Statistics = STATISTICS) -> dict[str, Any]:
     Raises:
         MachineTableError: If a source names a value that the table cannot use, or has no share of what it needs.
     """
+    groups = groups_but_the_gpu(statistics)
+    try:
+        rows = gpu_rows(
+            statistics.gpu_vendors.shares,
+            statistics.gpu_models.shares,
+            {name: group["rows"] for name, group in groups.items()},
+            _PARTS,
+        )
+    except GpuShareError as error:
+        raise MachineTableError(f"the GPUs cannot have their shares: {error}") from error
     return {
         "licence": LICENCE,
         "credits": [
@@ -209,47 +228,77 @@ def table_data(statistics: Statistics = STATISTICS) -> dict[str, Any]:
                     statistics.pixel_displays,
                     statistics.memory,
                     statistics.processor_cores,
+                    statistics.gpu_vendors,
+                    statistics.gpu_models,
                 )
             ),
             f"Worked into a table of weighted rows for mitto by its authors, and shared under CC BY-SA 3.0, {_LICENCE_URL}",
         ],
         "groups": {
-            "platform_version": {
-                "source": statistics.windows_versions.credit,
-                "rows": _platform_version_rows(statistics.windows_versions.shares),
-            },
-            "display": {
+            **groups,
+            "gpu": {
                 "source": (
-                    f"{statistics.pixel_displays.credit}, split by scale by {statistics.css_displays.credit}. The window:"
-                    f" {_OWNER_WINDOWS}, and the owner's taskbar, at the bottom as Windows sets it up, with the taskbar"
-                    " and Chrome's bars read on Windows 11 at each scale and on Windows 10 at 100%, whose taskbar is taken"
-                    " to be as high at every scale"
+                    f"{statistics.gpu_vendors.credit}, and {statistics.gpu_models.credit}, with the owner's shares of what"
+                    " it leaves without a name. The weights are worked out so that whole Machines have those shares. The"
+                    " ids are those of the PCI ID Repository, https://pci-ids.ucw.cz/, 2027.01.01, under the 3-clause BSD"
+                    " licence"
                 ),
-                "rows": _display_rows(statistics),
+                "rows": rows,
             },
-            "memory": {"source": statistics.memory.credit, "rows": _memory_rows(statistics.memory.shares)},
-            "network": {
-                "source": f"{_OWNER}: Chrome's starting values for Wi-Fi and Ethernet",
-                "rows": _network_rows(),
-            },
-            "color_scheme": {"source": _OWNER, "rows": _rows("color_scheme", _COLOR_SCHEMES)},
-            "reduced_motion": {"source": _OWNER, "rows": _rows("reduced_motion", _REDUCED_MOTION)},
-            "reduced_transparency": {"source": _OWNER, "rows": _rows("reduced_transparency", _REDUCED_TRANSPARENCY)},
-            "contrast_theme": {"source": _OWNER, "rows": _rows("contrast_theme", _CONTRAST_THEMES)},
-            "inverted_colors": {"source": _OWNER, "rows": _rows("inverted_colors", _INVERTED_COLORS)},
-            "time_zone": {"source": _OWNER_TIME_ZONES, "rows": _time_zone_rows()},
-            "processors": {
-                "source": (
-                    f"{statistics.processor_cores.credit}, as logical processors by the owner's rule: two for each"
-                    " core, and 16 for 10 cores and 20 for 14, as Intel's processors with cores of two kinds have"
-                ),
-                "rows": _processor_rows(statistics.processor_cores.shares),
-            },
-            "touch_points": {"source": _OWNER, "rows": _rows("touch_points", _TOUCH_POINTS)},
-            "audio_input": {"source": _OWNER, "rows": _rows("audio_input", _AUDIO_INPUTS)},
-            "video_input": {"source": _OWNER, "rows": _rows("video_input", _VIDEO_INPUTS)},
-            "audio_output": {"source": _OWNER, "rows": _rows("audio_output", _AUDIO_OUTPUTS)},
-            "refresh_rate": {"source": _OWNER, "rows": _rows("refresh_rate", _REFRESH_RATES)},
+        },
+    }
+
+
+def groups_but_the_gpu(statistics: Statistics) -> dict[str, dict[str, Any]]:
+    """Return each group of the table but the GPU, whose weights follow from these groups'.
+
+    Raises:
+        MachineTableError: If a source names a value that the table cannot use, or has no share of what it needs.
+    """
+    return {
+        "platform_version": {
+            "source": statistics.windows_versions.credit,
+            "rows": _platform_version_rows(statistics.windows_versions.shares),
+        },
+        "display": {
+            "source": (
+                f"{statistics.pixel_displays.credit}, split by scale by {statistics.css_displays.credit}. The window:"
+                f" {_OWNER_WINDOWS}, and the owner's taskbar, at the bottom as Windows sets it up, with the taskbar"
+                " and Chrome's bars read on Windows 11 at each scale and on Windows 10 at 100%, whose taskbar is taken"
+                " to be as high at every scale"
+            ),
+            "rows": _display_rows(statistics),
+        },
+        "memory": {"source": statistics.memory.credit, "rows": _memory_rows(statistics.memory.shares)},
+        "network": {
+            "source": f"{_OWNER}: Chrome's starting values for Wi-Fi and Ethernet",
+            "rows": _network_rows(),
+        },
+        "color_scheme": {"source": _OWNER, "rows": _rows("color_scheme", _COLOR_SCHEMES)},
+        "reduced_motion": {"source": _OWNER, "rows": _rows("reduced_motion", _REDUCED_MOTION)},
+        "reduced_transparency": {"source": _OWNER, "rows": _rows("reduced_transparency", _REDUCED_TRANSPARENCY)},
+        "contrast_theme": {"source": _OWNER, "rows": _rows("contrast_theme", _CONTRAST_THEMES)},
+        "inverted_colors": {"source": _OWNER, "rows": _rows("inverted_colors", _INVERTED_COLORS)},
+        "time_zone": {"source": _OWNER_TIME_ZONES, "rows": _time_zone_rows()},
+        "processors": {
+            "source": (
+                f"{statistics.processor_cores.credit}, as logical processors by the owner's rule: two for each"
+                " core, and 16 for 10 cores and 20 for 14, as Intel's processors with cores of two kinds have"
+            ),
+            "rows": _processor_rows(statistics.processor_cores.shares),
+        },
+        "touch_points": {"source": _OWNER, "rows": _rows("touch_points", _TOUCH_POINTS)},
+        "audio_input": {"source": _OWNER, "rows": _rows("audio_input", _AUDIO_INPUTS)},
+        "video_input": {"source": _OWNER, "rows": _rows("video_input", _VIDEO_INPUTS)},
+        "audio_output": {"source": _OWNER, "rows": _rows("audio_output", _AUDIO_OUTPUTS)},
+        "refresh_rate": {"source": _OWNER, "rows": _rows("refresh_rate", _REFRESH_RATES)},
+        "audio_output_rate": {
+            "source": f"{_OWNER}: the usual values on Windows",
+            "rows": _weighted([{**_AUDIO_OUTPUT_RATE, "share": 100}]),
+        },
+        "audio_output_channels": {
+            "source": f"{_OWNER}: the usual values on Windows",
+            "rows": _rows("audio_output_channels", _AUDIO_OUTPUT_CHANNELS),
         },
     }
 
