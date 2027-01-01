@@ -1430,7 +1430,7 @@ Chrome brings the decoders of H.264, VP8, VP9, AV1 and of almost every audio cod
 
 Known Gaps:
 
-- A Page takes 4096 by 2160 pixels, either way up, for the largest frame that a GPU decodes. Chrome asks the driver, and many GPUs go beyond it. A Machine does not say.
+- A Page takes 4096 by 2160 pixels, either way up, for the largest frame that a GPU decodes. Chrome asks the driver, and many GPUs go beyond it. A Machine does not say. So a larger video is not `powerEfficient` in a page, and one of HEVC, which Chrome leaves to the GPU, is not `supported` either, such as one of 7680 by 4320 pixels. Chrome says yes to both where the GPU goes that far. In a worker and of a call it does not ask for the size.
 - `encodingInfo()` has the encoders of WebRTC alone, so no video is `powerEfficient` and H.265 is not `supported`. Chrome has the GPU's too, and a Machine says what its GPU decodes, not what it encodes.
 - `decodingInfo()` with a `keySystemConfiguration` throws what Chrome throws, and then finds no key system, not even `org.w3.clearkey`, so nothing is supported.
 - `getCapabilities()` of `RTCRtpSender` and `RTCRtpReceiver`, `isConfigSupported()` of WebCodecs' decoders and encoders, and `navigator.requestMediaKeySystemAccess()`, which tell a page of the same codecs, give their types' defaults.
