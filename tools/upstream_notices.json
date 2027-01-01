@@ -659,6 +659,7 @@
 },
 "services/network/public/cpp/cors":{
 "cors.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"cors_error_status.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "origin_access_entry.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
 "services/network/public/cpp/orb":{
@@ -683,6 +684,7 @@
 },
 "services/network/public/mojom":{
 "content_security_policy.mojom":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"cors.mojom":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "integrity_algorithm.mojom":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "network_context.mojom":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "origin_or_wildcard_header_value.mojom":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
@@ -4688,7 +4690,8 @@
 "subresource_integrity.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/loader/cors":{
-"cors.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
+"cors.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"cors_error_string.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/loader/fetch":{
 "buffering_bytes_consumer.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],

@@ -248,6 +248,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kResponseEnded:
       case PageMessage::kRequestBodyCredit:
       case PageMessage::kUploadProgress:
+      case PageMessage::kCorsError:
       case PageMessage::kRedirect:
         if (!started_) {
           Refuse("a response came before the start");
@@ -666,6 +667,9 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kUploadProgress:
         runner_->OnUploadProgress(frame.upload_progress);
+        return;
+      case PageMessage::kCorsError:
+        runner_->OnCorsError(frame.cors_error);
         return;
       case PageMessage::kRedirect:
         runner_->OnRedirect(std::move(frame.redirect));

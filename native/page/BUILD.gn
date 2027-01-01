@@ -50,6 +50,8 @@ executable("mitto_page") {
     "browsing_context_groups.h",
     "chrome_object.cc",
     "chrome_object.h",
+    "cors_error_string.cc",
+    "cors_error_string.h",
     "dedicated_worker_messaging_proxy.cc",
     "dedicated_worker_messaging_proxy.h",
     "dedicated_worker_thread.cc",

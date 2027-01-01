@@ -26,6 +26,7 @@
 #include "mitto/dom/performance.h"
 #include "mitto/dom/window.h"
 #include "mitto/header_rules.h"
+#include "mitto/page/cors_error_string.h"
 #include "mitto/page/resource_timing.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -169,6 +170,7 @@ uint64_t PageRequests::Start(PageRequest request,
   // Performance Timeline has no entry of it, as in Chrome.
   if (!deferred) {
     open.timed = std::move(timed);
+    SetResource(open, request);
   }
   // The favicon that Chrome's renderer fetches for the browser, which a
   // ThreadableLoader loads as a script's request. A fetch() marks its
@@ -201,10 +203,20 @@ uint64_t PageRequests::StartWorkerScript(PageRequest request,
                                          std::string_view entry_url) {
   const uint64_t number = Start(std::move(request), client,
                                 /*render_blocking=*/false, u"other");
-  Timed& timed = *open_[number].timed;
-  timed.worker_script = true;
-  timed.url = base::UTF8ToUTF16(entry_url);
+  Open& open = open_[number];
+  open.timed->worker_script = true;
+  open.timed->url = base::UTF8ToUTF16(entry_url);
+  // The browser fetches it, and tells the console of no CORS error.
+  open.resource_type = {};
   return number;
+}
+
+// static
+void PageRequests::SetResource(Open& open, const PageRequest& request) {
+  open.initial_url = GURL(request.url);
+  open.last_url = open.initial_url;
+  open.resource_type =
+      ResourceTypeToString(request, open.timed->initiator_type);
 }
 
 uint64_t PageRequests::StartNavigation(
@@ -377,7 +389,10 @@ void PageRequests::StartSynchronous(
       Send(ExecutionContext::Current().ContextId(), request,
            base::BindRepeating(&SynchronousResponse::Add, response));
   open_[number].client = &client;
-  open_[number].timed = std::move(timed);
+  if (timed) {
+    open_[number].timed = std::move(timed);
+    SetResource(open_[number], request);
+  }
   const base::TimeTicks deadline = timeout.is_zero()
                                        ? base::TimeTicks::Max()
                                        : base::TimeTicks::Now() + timeout;
@@ -417,6 +432,9 @@ void PageRequests::StartSynchronous(
           break;
         case PageMessage::kUploadProgress:
           OnUploadProgress(frame.upload_progress);
+          break;
+        case PageMessage::kCorsError:
+          OnCorsError(frame.cors_error);
           break;
         // A redirect waits for this thread's answer.
         case PageMessage::kRedirect:
@@ -1199,6 +1217,21 @@ void PageRequests::OnUploadProgress(const PageUploadProgress& progress) {
   ProcessUploadProgress(progress);
 }
 
+void PageRequests::OnCorsError(const PageCorsError& error) {
+  Open* const open = Find(error.number, "an error of its address");
+  if (!open) {
+    return;
+  }
+  // It waits for the end, which may wait for a frozen window.
+  if (open->local_traversal || open->cors_error) {
+    refuse_.Run(base::StrCat({"an error of the address of request ",
+                              base::NumberToString(error.number),
+                              ", which connects to none or had one"}));
+    return;
+  }
+  open->cors_error = error.status;
+}
+
 void PageRequests::OnRedirect(const PageRedirect& redirect) {
   Open* const open = Find(redirect.number, "a redirect");
   if (!open) {
@@ -1243,6 +1276,7 @@ void PageRequests::ProcessRedirect(const PageRedirect& redirect) {
   const RequestContextScope context_scope(
       isolate, open.timed ? &open.timed->context : nullptr);
   Client* const client = open.client;
+  open.last_url = GURL(redirect.new_url);
   if (client->AllowsRedirect(GURL(redirect.new_url),
                              redirect.insecure_scheme_was_upgraded)) {
     sender_->SendForRequest(redirect.number,
@@ -1267,6 +1301,23 @@ void PageRequests::ProcessUploadProgress(const PageUploadProgress& progress) {
   const RequestContextScope context_scope(
       isolate, open.timed ? &open.timed->context : nullptr);
   open.client->OnUploadProgress(progress.position, progress.size);
+}
+
+// static
+void PageRequests::LogCorsError(const Open& open) {
+  ExecutionContext* const context = open.timed->execution_context;
+  if (!context || !context->HasContext()) {
+    return;
+  }
+  // What a worker fetches through outside settings is its creator's request.
+  const url::Origin& origin =
+      open.timed->outside_settings && !context->IsWindow()
+          ? static_cast<WorkerGlobalScope*>(context)->OutsideOrigin()
+          : context->GetSecurityOrigin();
+  context->AddConsoleMessage(ConsoleLevel::kError,
+                             GetErrorStringForConsoleMessage(
+                                 *open.cors_error, open.initial_url,
+                                 open.last_url, origin, open.resource_type));
 }
 
 bool PageRequests::TakeBodyOfEnd(PageResponseBody body) {
@@ -1326,6 +1377,11 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
     return;
   }
   Client* const client = open->client;
+  // ResourceLoader::HandleError(), which a load that the page let go never
+  // reaches.
+  if (client && open->cors_error && !open->resource_type.empty()) {
+    LogCorsError(*open);
+  }
   std::optional<Timed> timed = std::move(open->timed);
   open_.erase(ended.number);
   // ResourceFetcher adds the entry before the resource's clients hear of the

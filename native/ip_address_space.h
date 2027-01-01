@@ -35,6 +35,16 @@ enum class IPAddressSpace {
   kUnknown,
 };
 
+// What of network::mojom::ClientSecurityState decides what a document or worker
+// may reach: its address space, and whether it is a secure context, as Chrome's
+// browser works it out for its requests, which goes by the origin that its
+// response had before any sandbox took it, where Blink's isSecureContext goes
+// by what is left.
+struct ClientSecurityState {
+  IPAddressSpace ip_address_space = IPAddressSpace::kUnknown;
+  bool is_web_secure_context = false;
+};
+
 // IPAddressToIPAddressSpace() of an address of 4 or 16 bytes in network order.
 // Unknown for any other length.
 IPAddressSpace IPAddressToIPAddressSpace(base::span<const uint8_t> address);

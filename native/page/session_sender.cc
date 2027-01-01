@@ -24,6 +24,8 @@ uint64_t RequestOf(const FrameFromSession& frame) {
       return frame.request_body_credit.number;
     case PageMessage::kUploadProgress:
       return frame.upload_progress.number;
+    case PageMessage::kCorsError:
+      return frame.cors_error.number;
     case PageMessage::kRedirect:
       return frame.redirect.number;
     default:

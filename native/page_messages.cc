@@ -261,6 +261,7 @@ bool IsKnown(uint32_t type) {
           type <= static_cast<uint32_t>(PageMessage::kLocated)) ||
          type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
          type == static_cast<uint32_t>(PageMessage::kRequestPriority) ||
+         type == static_cast<uint32_t>(PageMessage::kCorsError) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
           type <= static_cast<uint32_t>(PageMessage::kEvictDocument)) ||
          type == static_cast<uint32_t>(PageMessage::kFrameAttributes) ||
@@ -2143,6 +2144,78 @@ base::expected<PageUploadProgress, std::string> ReadUploadProgress(
   return progress;
 }
 
+constexpr uint8_t ToByte(network::CorsError error) {
+  switch (error) {
+    case network::CorsError::kInsecureLocalNetwork:
+      return 1;
+    case network::CorsError::kInvalidLocalNetworkAccess:
+      return 2;
+    case network::CorsError::kLocalNetworkAccessPermissionDenied:
+      return 3;
+  }
+}
+
+constexpr uint8_t ToByte(network::IPAddressSpace space) {
+  switch (space) {
+    case network::IPAddressSpace::kUnknown:
+      return 0;
+    case network::IPAddressSpace::kLoopback:
+      return 1;
+    case network::IPAddressSpace::kLocal:
+      return 2;
+    case network::IPAddressSpace::kPublic:
+      return 3;
+  }
+}
+
+// The one of `values` that ToByte() makes `byte` of, or nullopt.
+template <typename T, size_t N>
+std::optional<T> FromByte(const std::array<T, N>& values, char byte) {
+  const auto found = std::ranges::find(values, static_cast<uint8_t>(byte),
+                                       [](T value) { return ToByte(value); });
+  return found == values.end() ? std::nullopt : std::optional<T>(*found);
+}
+
+base::expected<PageCorsError, std::string> ReadCorsError(
+    std::string_view payload) {
+  constexpr std::array kErrors = {
+      network::CorsError::kInsecureLocalNetwork,
+      network::CorsError::kInvalidLocalNetworkAccess,
+      network::CorsError::kLocalNetworkAccessPermissionDenied};
+  constexpr std::array kSpaces = {
+      network::IPAddressSpace::kUnknown, network::IPAddressSpace::kLoopback,
+      network::IPAddressSpace::kLocal, network::IPAddressSpace::kPublic};
+  if (payload.size() != 11) {
+    return base::unexpected(
+        WrongSize("error of a request's address", payload.size()));
+  }
+  const std::optional<network::CorsError> error = FromByte(kErrors, payload[8]);
+  const std::optional<network::IPAddressSpace> resource =
+      FromByte(kSpaces, payload[9]);
+  const std::optional<network::IPAddressSpace> inconsistent =
+      FromByte(kSpaces, payload[10]);
+  if (!error || !resource || !inconsistent) {
+    return base::unexpected("an error of a request's address of no kind");
+  }
+  // A request that connects again finds another address space than before, and
+  // the other two errors are of an address that is not public.
+  const bool valid =
+      *error == network::CorsError::kInvalidLocalNetworkAccess
+          ? *resource != *inconsistent
+          : (*resource == network::IPAddressSpace::kLoopback ||
+             *resource == network::IPAddressSpace::kLocal) &&
+                *inconsistent == network::IPAddressSpace::kUnknown;
+  if (!valid) {
+    return base::unexpected(
+        "an error of a request's address in address spaces that do not give "
+        "it");
+  }
+  return PageCorsError{.number = DecodeUint64(payload.substr(0, 8)),
+                       .status = {.cors_error = *error,
+                                  .resource_address_space = *resource,
+                                  .inconsistent_address_space = *inconsistent}};
+}
+
 base::expected<PageCredit, std::string> ReadCredit(std::string_view payload) {
   if (payload.size() != 12) {
     return base::unexpected(WrongSize("credit", payload.size()));
@@ -3038,6 +3111,15 @@ std::string EncodeUploadProgress(const PageUploadProgress& progress) {
                      base::StrCat({EncodeUint64(progress.number),
                                    EncodeUint64(progress.position),
                                    EncodeUint64(progress.size)}));
+}
+
+std::string EncodeCorsError(const PageCorsError& error) {
+  const uint8_t bytes[] = {ToByte(error.status.cors_error),
+                           ToByte(error.status.resource_address_space),
+                           ToByte(error.status.inconsistent_address_space)};
+  return EncodeFrame(
+      PageMessage::kCorsError,
+      base::StrCat({EncodeUint64(error.number), base::as_string_view(bytes)}));
 }
 
 std::string EncodeUploadProgressTaken(uint64_t number) {
@@ -4160,6 +4242,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kStorageBucketsAnswer:
     case PageMessage::kRequestBodyCredit:
     case PageMessage::kUploadProgress:
+    case PageMessage::kCorsError:
     case PageMessage::kPermissionsPolicy:
     case PageMessage::kIsolation:
     case PageMessage::kAgentClusterRequest:
@@ -4368,6 +4451,14 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
         return base::unexpected(std::move(progress).error());
       }
       frame.upload_progress = *progress;
+      return frame;
+    }
+    case PageMessage::kCorsError: {
+      base::expected<PageCorsError, std::string> error = ReadCorsError(payload);
+      if (!error.has_value()) {
+        return base::unexpected(std::move(error).error());
+      }
+      frame.cors_error = *error;
       return frame;
     }
     case PageMessage::kPermissionsPolicy: {

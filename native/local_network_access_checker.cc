@@ -19,6 +19,7 @@
 namespace mitto {
 namespace {
 
+using network::CorsError;
 using network::IPAddressSpace;
 
 // TransportInfoToIPAddressSpace(): what comes through a proxy has the proxy's
@@ -60,9 +61,9 @@ IPAddressSpace ResponseAddressSpace(const net::HttpResponseInfo& response,
 }
 
 LocalNetworkAccessChecker::LocalNetworkAccessChecker(
-    std::optional<IPAddressSpace> client_address_space,
+    std::optional<network::ClientSecurityState> client_security_state,
     const AddressSpaceOverrides& overrides)
-    : client_address_space_(client_address_space), overrides_(overrides) {}
+    : client_security_state_(client_security_state), overrides_(overrides) {}
 
 LocalNetworkAccessChecker::~LocalNetworkAccessChecker() = default;
 
@@ -74,23 +75,26 @@ int LocalNetworkAccessChecker::OnConnected(
       TransportInfoToIPAddressSpace(info, *overrides_);
   const std::optional<IPAddressSpace> last_address_space =
       std::exchange(response_address_space_, address_space);
-  // CheckAddressSpace(), whose policies are kBlock and kPermissionBlock, by
-  // whether the client is a secure context. Headless Chrome denies the
-  // permission that the second asks for, so both end alike.
+  // CheckAddressSpace().
   if (net::IsUrlPotentiallyTrustworthy(url) && initiator &&
       initiator->IsSameOriginWith(url)) {
     return net::OK;
   }
-  if (!client_address_space_) {
+  if (!client_security_state_) {
     return net::OK;
   }
   // One request may connect twice with no redirect in between, as for a range
   // that the cache holds a part of, or once a proxy has its credentials.
   if (last_address_space && *last_address_space != address_space) {
+    cors_error_status_ = {
+        .cors_error = CorsError::kInvalidLocalNetworkAccess,
+        .resource_address_space = address_space,
+        .inconsistent_address_space = *last_address_space,
+    };
     return net::ERR_INCONSISTENT_IP_ADDRESS_SPACE;
   }
-  if (!network::IsLessPublicAddressSpace(address_space,
-                                         *client_address_space_)) {
+  if (!network::IsLessPublicAddressSpace(
+          address_space, client_security_state_->ip_address_space)) {
     return net::OK;
   }
   if (IsCached(info.type)) {
@@ -98,11 +102,21 @@ int LocalNetworkAccessChecker::OnConnected(
     return net::
         ERR_CACHED_IP_ADDRESS_SPACE_BLOCKED_BY_LOCAL_NETWORK_ACCESS_POLICY;
   }
+  // The client's policy is kBlock where it is no secure context, and otherwise
+  // kPermissionBlock, whose permission headless Chrome denies, so that both end
+  // the request.
+  cors_error_status_ = {
+      .cors_error = client_security_state_->is_web_secure_context
+                        ? CorsError::kLocalNetworkAccessPermissionDenied
+                        : CorsError::kInsecureLocalNetwork,
+      .resource_address_space = address_space,
+  };
   return net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS;
 }
 
 void LocalNetworkAccessChecker::Reset() {
   response_address_space_.reset();
+  cors_error_status_.reset();
 }
 
 }  // namespace mitto

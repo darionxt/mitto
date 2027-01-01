@@ -21,6 +21,7 @@
 #include "base/token.h"
 #include "base/types/expected.h"
 #include "mitto/cache_storage_messages.h"
+#include "mitto/cors_error_status.h"
 #include "mitto/font_messages.h"
 #include "mitto/indexed_db_messages.h"
 #include "mitto/input_messages.h"
@@ -421,6 +422,9 @@ enum class PageMessage : uint32_t {
   // viewport, as Blink's
   // ResourceFetcher::UpdateImagePrioritiesAndSpeculativeDecodes() raises it.
   kRequestPriority = 620,
+  // To the Page: why Local Network Access ends a request, as PageCorsError
+  // says, just before its kResponseEnded.
+  kCorsError = 662,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -1638,6 +1642,16 @@ struct PageResponseEnded {
   std::string body;
 };
 
+// Why Local Network Access ends a request of the Page's, as the
+// cors_error_status of Chrome's URLLoaderCompletionStatus tells Blink. Its
+// payload is the request's number, a byte for the error, 1 to 3 in the order of
+// network::CorsError, and one for each of the two address spaces, 1 for
+// loopback, 2 for local, 3 for public and 0 for unknown.
+struct PageCorsError {
+  uint64_t number = 0;
+  network::CorsErrorStatus status;
+};
+
 // CookieSameSite's values, and none for a cookie whose same-site mode is
 // unspecified.
 enum class PageCookieSameSite : uint8_t {
@@ -1990,6 +2004,8 @@ struct FrameFromSession {
   PageResponseBody body;
   // kResponseEnded.
   PageResponseEnded ended;
+  // kCorsError.
+  PageCorsError cors_error;
   // kCookies: the number of the question, and the line.
   uint64_t cookies_answer = 0;
   std::string cookies;
@@ -2116,6 +2132,7 @@ std::string EncodeResponseStarted(const PageResponseStarted& response);
 // `bytes` is at most kBodyWindow bytes.
 std::string EncodeResponseBody(uint64_t number, std::string_view bytes);
 std::string EncodeResponseEnded(const PageResponseEnded& ended);
+std::string EncodeCorsError(const PageCorsError& error);
 // `line` is at most kMaxPayloadSize - 8 bytes.
 std::string EncodeCookies(uint64_t answer, std::string_view line);
 // The name fits in a frame.

@@ -106,6 +106,7 @@ class ScriptRunner final : public base::TaskObserver {
   void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(PageCredit credit);
   void OnUploadProgress(PageUploadProgress progress);
+  void OnCorsError(PageCorsError error);
   void OnRedirect(PageRedirect redirect);
   void OnIsolation(PageIsolation isolation);
   void OnAgentClusterRequest(PageAgentClusterRequest request);

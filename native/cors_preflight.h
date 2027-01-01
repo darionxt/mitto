@@ -161,9 +161,9 @@ struct PreflightRequest {
   CredentialsMode credentials_mode = CredentialsMode::kSameOrigin;
   // Whether a redirect has made the request's origin "null".
   bool tainted = false;
-  // The request's RequestOptions::client_address_space, which holds the
+  // The request's RequestOptions::client_security_state, which holds the
   // preflight as it holds the request.
-  std::optional<network::IPAddressSpace> client_address_space;
+  std::optional<network::ClientSecurityState> client_security_state;
 };
 
 // Whether `cache` holds a result that lets `request` go without a preflight.
@@ -198,6 +198,11 @@ class PreflightLoader final : public net::URLRequest::Delegate {
   ~PreflightLoader() override;
 
   void Start();
+
+  // Why the address of the preflight's connection ended it, if it did.
+  const std::optional<network::CorsErrorStatus>& cors_error_status() const {
+    return local_network_access_checker_.cors_error_status();
+  }
 
   // net::URLRequest::Delegate:
   int OnConnected(net::URLRequest* request,

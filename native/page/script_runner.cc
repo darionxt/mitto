@@ -541,6 +541,11 @@ void ScriptRunner::OnUploadProgress(PageUploadProgress progress) {
                          base::Unretained(requests_.get()), progress));
 }
 
+void ScriptRunner::OnCorsError(PageCorsError error) {
+  RunTask(base::BindOnce(&PageRequests::OnCorsError,
+                         base::Unretained(requests_.get()), error));
+}
+
 void ScriptRunner::OnRedirect(PageRedirect redirect) {
   RunTask(base::BindOnce(&PageRequests::OnRedirect,
                          base::Unretained(requests_.get()),

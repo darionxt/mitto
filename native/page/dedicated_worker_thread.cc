@@ -722,6 +722,9 @@ void DedicatedWorkerThread::Scope::OnResponse(FrameFromSession frame) {
     case PageMessage::kUploadProgress:
       requests_->OnUploadProgress(frame.upload_progress);
       return;
+    case PageMessage::kCorsError:
+      requests_->OnCorsError(frame.cors_error);
+      return;
     case PageMessage::kRedirect:
       requests_->OnRedirect(frame.redirect);
       return;

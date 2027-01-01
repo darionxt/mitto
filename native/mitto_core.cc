@@ -838,7 +838,7 @@ class RequestJob final : public net::URLRequest::Delegate,
         request_headers_(std::move(headers)),
         options_(std::move(options)),
         body_(std::move(body)),
-        local_network_access_checker_(options_.client_address_space,
+        local_network_access_checker_(options_.client_security_state,
                                       session_->address_space_overrides) {
     if (options_.fetch) {
       fetch_rules_.emplace(*std::move(options_.fetch), url_,
@@ -955,7 +955,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     preflight.destination = fetch_rules_->params().destination;
     preflight.credentials_mode = fetch_rules_->params().credentials_mode;
     preflight.tainted = fetch_rules_->tainted();
-    preflight.client_address_space = options_.client_address_space;
+    preflight.client_security_state = options_.client_security_state;
     return preflight;
   }
 
@@ -996,12 +996,12 @@ class RequestJob final : public net::URLRequest::Delegate,
   // CorsURLLoader::OnPreflightRequestComplete(). This may delete the job, so
   // nothing may touch it afterwards.
   void ContinueAfterPreflight(int net_error) {
-    preflight_.reset();
     read_timer_.Stop();
     if (net_error != net::OK) {
       Finish(net_error);
       return;
     }
+    preflight_.reset();
     StartConnectTimer();
     if (deferred_redirect_) {
       DeferredRedirect redirect = *std::move(deferred_redirect_);
@@ -1288,12 +1288,18 @@ class RequestJob final : public net::URLRequest::Delegate,
   void Finish(int result) {
     // Before the request goes.
     const RequestTotals totals = Totals();
+    const std::optional<network::CorsErrorStatus> cors_error_status =
+        preflight_ ? preflight_->cors_error_status()
+                   : local_network_access_checker_.cors_error_status();
     CompleteUpload();
     // Deleting the request from its delegate's callback is allowed.
     preflight_.reset();
     request_.reset();
     // A client that abandoned the request has gone.
     if (client_) {
+      if (cors_error_status) {
+        client_->OnCorsError(*cors_error_status);
+      }
       client_->OnTotals(totals);
       client_->OnFinished(result);
     }

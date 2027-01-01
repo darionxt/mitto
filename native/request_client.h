@@ -19,6 +19,7 @@
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/time/time.h"
+#include "mitto/cors_error_status.h"
 #include "mitto/request_channel.h"
 #include "net/base/io_buffer.h"
 #include "net/base/request_priority.h"
@@ -88,6 +89,10 @@ class RequestClient {
   // `position` of the `size` bytes of the body have gone, if the request's
   // options ask for that (RequestOptions::report_upload_progress).
   virtual void OnUploadProgress(uint64_t position, uint64_t size) {}
+
+  // The address that the request, or its preflight, connected to ends it, just
+  // before OnTotals(): URLLoaderCompletionStatus's cors_error_status.
+  virtual void OnCorsError(const network::CorsErrorStatus& status) {}
 
   // What the request took, just before OnFinished().
   virtual void OnTotals(const RequestTotals& totals) {}

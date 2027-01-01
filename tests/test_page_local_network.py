@@ -9,7 +9,7 @@ the page saw.
 
 import contextlib
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,12 @@ _AS_CHROME = read_cases(Path(__file__).parent / "data" / "local_network_cases.js
 # The servers of the caller's own machine and network.
 _PRIVATE = ("near", "own", "own tls")
 _HELD_KINDS = ("fetches", "streams", "elements", "frames", "worker")
+# What an error in the console says of a request that the address it reached ended.
+_REFUSALS = (
+    "blocked by CORS policy: Permission was denied for this request to access the `",
+    "blocked by CORS policy: The request client is not a secure context and the resource is in more-private address",
+    "blocked by CORS policy: Request had a target IP address space of `",
+)
 
 
 @pytest.fixture
@@ -95,6 +101,20 @@ def _without_frames_entries(said: list[str]) -> list[str]:
     return lines
 
 
+def _refusals(console: Iterable[str]) -> list[str]:
+    """The errors of `console` that tell of a refusal, in order of their text.
+
+    docs/runtime.md lists the other CORS errors, such as that of a server that lets no other origin read it, among the
+    Known Gaps.
+    """
+    return sorted(line for line in console if any(refusal in line for refusal in _REFUSALS))
+
+
+def _console(page: Any, servers: Servers) -> list[str]:
+    """What the console says, each line after its level, as the recording has it."""
+    return [f"{message.level}: {servers.clean(message.text)}" for message in page.console_messages]
+
+
 def _private(reached: dict[str, list[str]]) -> dict[str, list[str]]:
     return {name: requests for name, requests in reached.items() if name in _PRIVATE}
 
@@ -105,9 +125,11 @@ def test_a_page_reaches_what_chrome_lets_it_reach(name: str) -> None:
     expected = _AS_CHROME[name]
     with _page_of(CASES[name]) as (page, servers):
         said = _said(page, servers)
+        console = _console(page, servers)
         requests = servers.requests()
         connected = servers.connected()
     assert said == _without_frames_entries(expected["said"])
+    assert _refusals(console) == _refusals(expected["console"])
     assert requests == expected["requests"]
     assert connected == expected["connected"]
 
@@ -130,10 +152,12 @@ def test_a_page_through_a_proxy_on_loopback_counts_as_public(scheme: str) -> Non
         # No setting says anything of the proxy, so its address is loopback's.
         assert f"127.0.0.1:{servers.proxy.server_port}" not in servers.address_space_overrides
         said = _said(page, servers)
+        console = _console(page, servers)
         requests = servers.requests()
         through_proxy = [target.partition(":")[0] for target in servers.proxy.socks_targets]
     assert "page.test" in through_proxy
     assert said == _AS_CHROME[name]["said"]
+    assert _refusals(console) == _refusals(_AS_CHROME[name]["console"])
     assert _private(requests) == {}
 
 

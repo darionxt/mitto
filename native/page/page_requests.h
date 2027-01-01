@@ -315,6 +315,9 @@ class PageRequests {
   void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnUploadProgress(const PageUploadProgress& progress);
+  // The address that request `error.number` connected to ends it, just before
+  // its end.
+  void OnCorsError(const PageCorsError& error);
   void OnIsolation(const PageIsolation& isolation);
   void OnAgentClusterRequest(const PageAgentClusterRequest& request);
   void OnRestore(uint64_t number);
@@ -403,6 +406,13 @@ class PageRequests {
     uint64_t body_sent = 0;
     // For a request of the Page's, not the navigation.
     std::optional<Timed> timed;
+    // For one that Blink's ResourceLoader loads: where it started and where it
+    // is after its redirects, and what a CORS error calls what it loads.
+    GURL initial_url;
+    GURL last_url;
+    std::string_view resource_type;
+    // Why the address that it connected to ends it, which its end says next.
+    std::optional<network::CorsErrorStatus> cors_error;
     // A navigation, the Session's or a document's, and whether the Session
     // has said what its final response asks of its agent cluster, whether the
     // Session refuses that response, and whether it has said whether its
@@ -455,6 +465,12 @@ class PageRequests {
   // it once the client takes them.
   void HoldBody(PageResponseBody body);
   void SendCredit(uint64_t number, size_t bytes);
+  // Notes what a CORS error says of `request`, which `open` is, with its entry
+  // of the Performance Timeline.
+  static void SetResource(Open& open, const PageRequest& request);
+  // Writes `open`'s CORS error to the console of the context that asked, as
+  // ResourceLoader::HandleError() does before the client hears of the end.
+  static void LogCorsError(const Open& open);
   // Whether `open` is a request of a window that the back/forward cache keeps
   // frozen.
   static bool IsFrozen(const Open& open);

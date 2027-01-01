@@ -19994,6 +19994,8 @@ Files:
   native/layout/text_geometry.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
+  native/page/cors_error_string.cc
+  native/page/cors_error_string.h
   native/page/favicon_loader.cc
   native/page/favicon_loader.h
   native/page/page_fetcher.cc
@@ -24137,6 +24139,8 @@ Files of mitto:
   native/layout/text_geometry.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
+  native/page/cors_error_string.cc
+  native/page/cors_error_string.h
   native/page/favicon_loader.cc
   native/page/favicon_loader.h
   native/page/page_fetcher.cc
