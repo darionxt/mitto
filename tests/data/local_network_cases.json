@@ -1634,8 +1634,8 @@
   "permission-sandboxed-hears": {
    "said": [
     "holds",
-    "hears loopback-network change denied, local-network-access change denied",
     "fetch: TypeError: Failed to fetch",
+    "hears loopback-network change denied, local-network-access change denied",
     "hears loopback-network change denied, local-network-access change denied, local-network change denied",
     "page hears: loopback-network change denied, local-network-access change denied, local-network change denied"
    ],

@@ -517,7 +517,7 @@ def _permission_cases() -> dict[str, PageCase]:
         " await states('in ' + origin);",
         permission=True,
     )
-    # Each of the two hears what the other was refused.
+    # Each of the two hears what the other was refused. Nothing orders what two windows do, so each waits for the other.
     cases["permission-sandboxed-hears"] = PageCase(
         "PUBLICTLS",
         f"""
@@ -525,14 +525,14 @@ def _permission_cases() -> dict[str, PageCase]:
     {_HELD_STATUS}
     let popup;
     await told(() => {{ popup = open('?sandboxed'); }});
-    const heard = told(() => {{}});
-    {asks("{OWN}")} await heard; await told(() => popup.postMessage('ask', '*')); await pause(300);
+    {asks("{OWN}")} await told(() => popup.postMessage('say', '*'));
+    await told(() => popup.postMessage('ask', '*')); while (changes.length < 3) await pause(10);
     log('page hears: ' + changes.join(', ')); popup.close();
   }} else {{
     {_HELD_STATUS}
-    opener.postMessage('holds', '*'); while (changes.length < 2) await pause(10);
-    const asked = new Promise((r) => {{ onmessage = r; }});
-    opener.postMessage('hears ' + changes.join(', '), '*'); await asked;
+    const answered = (text) => new Promise((r) => {{ onmessage = r; opener.postMessage(text, '*'); }});
+    await answered('holds'); while (changes.length < 2) await pause(10);
+    await answered('hears ' + changes.join(', '));
     {asks("{NEAR}")} while (changes.length < 3) await pause(10);
     opener.postMessage('hears ' + changes.join(', '), '*');
   }}
