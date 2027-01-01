@@ -14,6 +14,7 @@
 // Microsoft names the build 22621, whose sec-ch-ua-platform-version is 15.
 //
 // Upstream: content/renderer/media/render_media_client.cc
+// Upstream: gpu/config/gpu_driver_bug_list.json
 // Upstream: media/gpu/windows/supported_profile_helpers.cc
 // Upstream: media/mojo/services/gpu_mojo_media_client_win.cc
 

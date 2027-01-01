@@ -14,7 +14,7 @@ has them for Windows. That xHE-AAC, "mp4a.40.42", came with Windows 11 22H2 is C
 Chrome lacked it on Windows Server 2022.
 
 "odd" holds what tests/media_capabilities_cases.js gave in Chrome 157 on macOS without a GPU, and the lines that its
-console got.
+console got, and "policy" the same of tests/encrypted_media_policy_cases.js.
 """
 
 import json
@@ -33,6 +33,7 @@ from tests.page_server import TIMEOUT_SECONDS, RecordingServer
 _TESTS = Path(__file__).parent
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "media_capabilities_cases.json").read_text("utf-8"))
 _ODD_CASES = (_TESTS / "media_capabilities_cases.js").read_text("utf-8")
+_POLICY_CASES = (_TESTS / "encrypted_media_policy_cases.js").read_text("utf-8")
 _XHE_AAC = "mp4a.40.42"
 
 _WITHOUT_DECODERS: tuple[GpuVendor, int, str] = ("Intel", 0x0166, "Intel(R) HD Graphics 4000")
@@ -199,6 +200,38 @@ def test_odd_configurations_get_chrome_s_answers_and_errors(server: RecordingSer
     for name in ("shapes", "atOnce"):
         assert {place: given[place][name] for place in ("page", "worker")} == recorded[name]
     assert console == recorded["console"]
+
+
+def test_a_key_system_is_refused_where_the_permissions_policy_stands_against_it(server: RecordingServer) -> None:
+    recorded = _CASES["policy"]
+    with (
+        mitto.Session(machine=_machine("19.0.0", _WITHOUT_DECODERS)) as session,
+        session._open_page(server.page("/", "<title>t</title>"), timeout=TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        given = page.evaluate(_POLICY_CASES, timeout=TIMEOUT_SECONDS)
+        console = _console(page)
+
+    assert given == recorded["answers"]
+    assert console == recorded["console"]
+
+
+def test_encrypted_dolby_vision_is_left_to_the_key_system(server: RecordingServer) -> None:
+    # Chromium's source alone has this, for its build for Windows: the one for macOS, which gave the other cases, has no
+    # Dolby Vision. What shows it is the error, as no key system that a Page has plays such a video.
+    video = _file('video/mp4; codecs="dvh1.05.06"', 1280, 720)[1]
+    questions = [
+        ["decodingInfo", video],
+        ["decodingInfo", video | {"keySystemConfiguration": {"keySystem": ""}}],
+        ["decodingInfo", video | {"keySystemConfiguration": {"keySystem": "org.example.none"}}],
+    ]
+
+    in_page, in_worker = _answers(server, _machine("19.0.0", _WITHOUT_DECODERS), questions)
+
+    failed = "Failed to execute 'decodingInfo' on 'MediaCapabilities':"
+    no_name = f"TypeError: {failed} The key system String is not valid."
+    no_worker = f"InvalidStateError: {failed} Encrypted Media decoding info not available in Worker context."
+    assert in_page == ["000", no_name, "000"]
+    assert in_worker == ["000", no_worker, no_worker]
 
 
 def _console(page: Page) -> list[str]:

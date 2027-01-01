@@ -1,4 +1,5 @@
 // Copyright 2017 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -232,14 +233,7 @@ bool ThrowIfNoKeySystem(
     const bindings::MediaCapabilitiesKeySystemConfiguration& configuration,
     bindings::ExceptionState& exception_state) {
   ExecutionContext& context = ExecutionContext::Current();
-  if (!context.IsWindow()) {
-    exception_state.ThrowDOMException(
-        "InvalidStateError",
-        "Encrypted Media decoding info not available in Worker context.");
-    return true;
-  }
-  if (!static_cast<Window&>(context).GetDocument().IsFeatureEnabledOrReport(
-          "encrypted-media")) {
+  if (!context.AllowsEncryptedMedia()) {
     context.AddConsoleMessage(
         ConsoleLevel::kWarning,
         "Encrypted Media access has been blocked because of a Feature Policy "
@@ -249,6 +243,12 @@ bool ThrowIfNoKeySystem(
         "SecurityError",
         "decodingInfo(): Creating MediaKeySystemAccess is disabled by feature "
         "policy.");
+    return true;
+  }
+  if (!context.IsWindow()) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "Encrypted Media decoding info not available in Worker context.");
     return true;
   }
   if (!context.IsSecureContext()) {
@@ -307,6 +307,7 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
 
   media::DecodingQuery query;
   query.is_media_source = configuration.type == u"media-source";
+  query.is_encrypted = configuration.key_system_configuration.has_value();
   if (configuration.audio) {
     query.audio = GetStreamType(*configuration.audio->content_type);
   }

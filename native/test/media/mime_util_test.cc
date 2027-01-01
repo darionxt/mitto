@@ -322,6 +322,32 @@ TEST(PlatformDecodersTest, WindowsAndItsGpu) {
   }
 }
 
+TEST(PlatformDecodersTest, Vp9ByWindows) {
+  using enum VideoCodecProfile;
+  // By Windows 10 1607, 1703, 1709 and 1803.
+  const struct {
+    const char* platform_version;
+    VideoCodecProfiles gpu_profiles;
+  } kCases[] = {{"3.0.0", {kAV1Main}},
+                {"4.0.0", {kVP9Profile0, kVP9Profile2, kAV1Main}},
+                {"5.0.0", {kVP9Profile0, kAV1Main}},
+                {"6.0.0", {kVP9Profile0, kVP9Profile2, kAV1Main}}};
+  for (const auto& expected : kCases) {
+    SCOPED_TRACE(expected.platform_version);
+    PageStart start;
+    start.navigator.user_agent_data.platform_version =
+        expected.platform_version;
+    start.gpu.video_formats = {"vp9-profile-0", "vp9-profile-2", "av1-main"};
+    const PlatformDecoders decoders = PlatformDecoders::Of(start);
+    EXPECT_TRUE(decoders.gpu_profiles == expected.gpu_profiles);
+    // Chrome decodes it in software all the same.
+    EXPECT_EQ(
+        SupportsType::kSupported,
+        IsSupportedMediaFormat(
+            "video/webm", std::vector<std::string>{"vp09.02.10.10"}, decoders));
+  }
+}
+
 TEST(PlatformDecodersTest, SizesOfFrames) {
   using enum VideoCodecProfile;
   // By the makers of GPUs, the smallest frame of each codec.

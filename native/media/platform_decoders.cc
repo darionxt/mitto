@@ -20,6 +20,9 @@ namespace {
 
 // The major version of sec-ch-ua-platform-version that Windows 11 22H2 sends.
 constexpr int kWindows11Version22H2 = 15;
+// Those of Windows 10 1703, build 15063, and 1709, which Chrome calls RS3.
+constexpr int kWindows10Version1703 = 4;
+constexpr int kWindows10Version1709 = 5;
 
 // GetMinResolutionForVendor(): the smallest width and height of a frame.
 int GetMinLength(VideoCodecProfile profile, bool is_nvidia) {
@@ -81,10 +84,14 @@ PlatformDecoders PlatformDecoders::Of(const PageStart& start) {
   if (decodes("hevc-rext")) {
     decoders.gpu_profiles.Put(VideoCodecProfile::kHEVCRext);
   }
-  if (decodes("vp9-profile-0")) {
+  // disable_accelerated_vp9_decode, which Chrome's list of GPU bugs sets for
+  // each Windows before 1703. 1709 has trouble with profile 2 alone.
+  const bool accelerates_vp9 = major >= kWindows10Version1703;
+  if (accelerates_vp9 && decodes("vp9-profile-0")) {
     decoders.gpu_profiles.Put(VideoCodecProfile::kVP9Profile0);
   }
-  if (decodes("vp9-profile-2")) {
+  if (accelerates_vp9 && major != kWindows10Version1709 &&
+      decodes("vp9-profile-2")) {
     decoders.gpu_profiles.Put(VideoCodecProfile::kVP9Profile2);
   }
   if (decodes("av1-main")) {

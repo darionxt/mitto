@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 
+#include <initializer_list>
 #include <string>
 #include <utility>
 
@@ -110,6 +111,37 @@ TEST(DecodingInfoTest, MediaSource) {
     // And Chrome says nothing of it to the console.
     EXPECT_EQ("", WarningOf(query));
   }
+}
+
+TEST(DecodingInfoTest, EncryptedDolbyVision) {
+  // Of H.265, of H.264 and of AV1. Only the first two are left to the key
+  // system, which the others would not reach.
+  for (const auto& [codec, is_left] :
+       std::initializer_list<std::pair<const char16_t*, bool>>{
+           {u"dvh1.05.06", true},
+           {u"dvhe.05.06", true},
+           {u"dvav.09.05", false},
+           {u"dav1.10.06", false}}) {
+    DecodingQuery query = VideoQuery(u"video/mp4", codec);
+    EXPECT_FALSE(CanDecodeWith(query, WithGpu()));
+    query.is_encrypted = true;
+    EXPECT_EQ(is_left, CanDecodeWith(query, WithGpu()));
+  }
+
+  // A profile that there is not, a container that does not hold it, and a
+  // sound that does not play are still told at once.
+  DecodingQuery query = VideoQuery(u"video/mp4", u"dvh1.06.06");
+  query.is_encrypted = true;
+  EXPECT_EQ("Failed to parse video contentType: video/mp4; codecs=dvh1.06.06",
+            WarningOf(query));
+  query = VideoQuery(u"video/webm", u"dvh1.05.06");
+  query.is_encrypted = true;
+  EXPECT_FALSE(CanDecodeWith(query, WithGpu()));
+  query = VideoQuery(u"video/mp4", u"dvh1.05.06");
+  query.is_encrypted = true;
+  query.audio = AudioQuery(u"audio/mp4", u"mp4a.40.42").audio;
+  EXPECT_TRUE(CanDecodeWith(query, WithGpu()));
+  EXPECT_FALSE(CanDecodeWith(query, PlatformDecoders()));
 }
 
 TEST(DecodingInfoTest, ConsoleWarnings) {

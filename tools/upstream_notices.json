@@ -555,6 +555,9 @@
 "video_color_space.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "video_color_space.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
+"media/capabilities":{
+"webrtc_video_stats_db.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]]
+},
 "media/filters":{
 "stream_parser_factory.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
@@ -4280,6 +4283,9 @@
 "text_encoder.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "text_encoder_stream.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "text_encoder_stream.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
+},
+"third_party/blink/renderer/modules/encryptedmedia":{
+"encrypted_media_utils.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "third_party/blink/renderer/modules/eventsource":{
 "event_source.cc":[["feee9de5","Copyright (C) 2009, 2012 Ericsson AB. All rights reserved.","Copyright (C) 2010 Apple Inc. All rights reserved.","Copyright (C) 2011, Code Aurora Forum. All rights reserved."]],

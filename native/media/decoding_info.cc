@@ -164,7 +164,20 @@ bool CanDecode(const DecodingQuery& query,
   if (audio && audio->xhe_aac && !decoders.xhe_aac) {
     return false;
   }
-  return !video || IsSupportedVideo(*query.video, *video, decoders);
+  if (!video) {
+    return true;
+  }
+  // The build flag ENABLE_PLATFORM_ENCRYPTED_DOLBY_VISION decides this, which
+  // Chrome's build for Windows alone has. Its feature, on by default there,
+  // kPlatformEncryptedDolbyVision, is the key system's to ask. As Chrome for
+  // macOS is built without either, only the source vouches for this answer.
+  // IsDolbyVisionVideoCodec() looks at the string, and for these two alone.
+  const std::u16string& codec = query.video->type.codec;
+  if (query.is_encrypted &&
+      (codec.starts_with(u"dvh1.") || codec.starts_with(u"dvhe."))) {
+    return true;
+  }
+  return IsSupportedVideo(*query.video, *video, decoders);
 }
 
 CapabilitiesInfo GetDecodingInfo(const DecodingQuery& query,

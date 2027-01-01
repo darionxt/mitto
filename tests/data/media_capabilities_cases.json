@@ -531,5 +531,26 @@
       "Invalid (ambiguous) video codec string: video/webm; codecs=vp9",
       "Invalid (ambiguous) video codec string: video/webm; codecs=vp9"
     ]
+  },
+  "policy": {
+    "answers": {
+      "document": [
+        "false",
+        "InvalidStateError: Failed to execute 'decodingInfo' on 'MediaCapabilities': Encrypted Media decoding info not available in Worker context.",
+        "SecurityError: Failed to execute 'decodingInfo' on 'MediaCapabilities': decodingInfo(): Creating MediaKeySystemAccess is disabled by feature policy."
+      ],
+      "sandboxed": [
+        "SecurityError: Failed to execute 'decodingInfo' on 'MediaCapabilities': decodingInfo(): Creating MediaKeySystemAccess is disabled by feature policy.",
+        "SecurityError: Failed to execute 'decodingInfo' on 'MediaCapabilities': decodingInfo(): Creating MediaKeySystemAccess is disabled by feature policy.",
+        "SecurityError: Failed to execute 'decodingInfo' on 'MediaCapabilities': decodingInfo(): Creating MediaKeySystemAccess is disabled by feature policy."
+      ]
+    },
+    "console": [
+      "Encrypted Media access has been blocked because of a Feature Policy applied to the current document. See https://crbug.com/414348233 for more details.",
+      "Encrypted Media access has been blocked because of a Feature Policy applied to the current document. See https://crbug.com/414348233 for more details.",
+      "Encrypted Media access has been blocked because of a Feature Policy applied to the current document. See https://crbug.com/414348233 for more details.",
+      "Encrypted Media access has been blocked because of a Feature Policy applied to the current document. See https://crbug.com/414348233 for more details.",
+      "Permissions policy violation: encrypted-media is not allowed in this document."
+    ]
   }
 }

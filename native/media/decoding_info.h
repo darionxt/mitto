@@ -73,12 +73,15 @@ struct DecodingQuery {
   ~DecodingQuery();
 
   bool is_media_source = false;
+  // Whether it names a key system.
+  bool is_encrypted = false;
   std::optional<StreamType> audio;
   std::optional<VideoStream> video;
 };
 
 // Whether Chrome plays what `query` asks for. Of a codec string that it cannot
-// read it writes `console_warning`, which is left alone otherwise.
+// read it writes `console_warning`, which is left alone otherwise. Encrypted
+// Dolby Vision passes, as Chrome on Windows leaves it to the key system.
 bool CanDecode(const DecodingQuery& query,
                const PlatformDecoders& decoders,
                std::string& console_warning);
