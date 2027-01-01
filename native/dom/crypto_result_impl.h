@@ -36,6 +36,7 @@
 #ifndef MITTO_DOM_CRYPTO_RESULT_IMPL_H_
 #define MITTO_DOM_CRYPTO_RESULT_IMPL_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <string>
@@ -72,6 +73,11 @@ class CryptoResultImpl final : public webcrypto::CryptoResult {
   CryptoResultImpl(ExecutionContext& context,
                    bindings::ScriptPromiseResolver* resolver);
   ~CryptoResultImpl() override;
+
+  // How many operations of this thread's contexts have not settled, for the
+  // command line, which ends once nothing waits. Only one that runs on the
+  // crypto thread is still unsettled when its task ends.
+  static size_t UnsettledCount();
 
   // webcrypto::CryptoResult:
   void CompleteWithError(webcrypto::WebCryptoErrorType error_type,

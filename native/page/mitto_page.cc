@@ -79,6 +79,7 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation_frame_controller.h"
+#include "mitto/dom/crypto_result_impl.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_timer.h"
 #include "mitto/dom/error_reporting.h"
@@ -394,11 +395,13 @@ class CommandLineLoop final : public base::TaskObserver {
     base::CurrentThread::Get()->AddTaskObserver(this);
   }
 
-  // Whether nothing waits that a later task would run: a timer, or in a
-  // window an idle callback, an animation frame or a scheduled task too.
+  // Whether nothing waits that a later task would run: a timer, an operation
+  // of crypto.subtle, or in a window an idle callback, an animation frame or a
+  // scheduled task too.
   bool NothingWaits() const {
     mitto::ExecutionContext& context = mitto::ExecutionContext::Current();
-    if (context.TimerCount() != 0) {
+    if (context.TimerCount() != 0 ||
+        mitto::CryptoResultImpl::UnsettledCount() != 0) {
       return false;
     }
     if (!context.IsWindow()) {

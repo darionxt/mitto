@@ -64,6 +64,8 @@ namespace mitto {
 
 namespace {
 
+constinit thread_local size_t g_unsettled_count = 0;
+
 // WebCryptoErrorToExceptionCode(), with the exception itself.
 v8::Local<v8::Value> CreateException(v8::Isolate* isolate,
                                      webcrypto::WebCryptoErrorType error_type,
@@ -147,6 +149,7 @@ CryptoResultImpl::CryptoResultImpl(ExecutionContext& context,
     : context_(&context),
       resolver_(resolver),
       cancel_(base::MakeRefCounted<webcrypto::CryptoResultCancel>()) {
+  ++g_unsettled_count;
   // Sync cancellation state.
   if (!context.HasContext()) {
     Cancel();
@@ -164,6 +167,11 @@ CryptoResultImpl::CryptoResultImpl(ExecutionContext& context,
 
 CryptoResultImpl::~CryptoResultImpl() {
   DCHECK(!resolver_);
+}
+
+// static
+size_t CryptoResultImpl::UnsettledCount() {
+  return g_unsettled_count;
 }
 
 void CryptoResultImpl::CompleteWithError(
@@ -274,7 +282,10 @@ void CryptoResultImpl::Cancel() {
 }
 
 void CryptoResultImpl::ClearResolver() {
-  resolver_ = nullptr;
+  if (resolver_) {
+    resolver_ = nullptr;
+    --g_unsettled_count;
+  }
   if (context_destroyed_callback_) {
     context_->RemoveContextDestroyedCallback(context_destroyed_callback_);
     context_destroyed_callback_ = 0;

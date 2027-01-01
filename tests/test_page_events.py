@@ -207,6 +207,21 @@ def test_a_promise_that_is_rejected_or_never_settles_ends_the_command_line_with_
     assert (pending.returncode, pending.stderr) == (_SCRIPT_THREW, "the promise did not settle\n")
 
 
+def test_the_command_line_waits_for_what_crypto_subtle_derives(program: Path) -> None:
+    # PBKDF2 runs on a thread of its own, and no timer or other task waits beside it.
+    script = """
+      (async () => {
+        const {subtle} = crypto;
+        const password = await subtle.importKey("raw", new Uint8Array(8), "PBKDF2", false, ["deriveBits", "deriveKey"]);
+        const algorithm = {name: "PBKDF2", hash: "SHA-512", salt: new Uint8Array(8), iterations: 100000};
+        const bits = await subtle.deriveBits(algorithm, password, 128);
+        const key = await subtle.deriveKey(algorithm, password, {name: "AES-GCM", length: 128}, false, ["encrypt"]);
+        return [bits.byteLength, key.type];
+      })()
+    """
+    assert _evaluate(program, script) == [16, "secret"]
+
+
 def test_performance_now_is_coarsened_to_a_tenth_of_a_millisecond_and_never_goes_back(program: Path) -> None:
     script = """
       (() => {
