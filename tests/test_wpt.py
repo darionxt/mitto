@@ -1705,6 +1705,30 @@ def test_moving_differences_gives_them_a_ticket_and_moving_them_back_takes_it_aw
     assert [d.owner for d in back] == [None, None, None]
 
 
+def test_moving_what_one_owner_has_leaves_the_others_differences_of_the_same_test() -> None:
+    listed = [
+        Difference(TEST, "a", "PASS", "FAIL: no such interface", "M10"),
+        Difference(TEST, "b", "PASS", "FAIL: no such interface", "out"),
+        Difference(TEST, "c", "PASS", "FAIL: no such interface"),
+        Difference(ENCODING, "a", "PASS", "FAIL: no such interface", "M10"),
+        Difference("fetch/a.html", "a", "PASS", "FAIL: no such interface"),
+    ]
+
+    of_one_test, moved = move(listed, "#972", [TEST], owned_by="M10")
+    assert moved == 1
+    assert [d.owner for d in of_one_test] == ["#972", "out", None, "M10", None]
+    of_any_test, moved = move(listed, "#972", owned_by="M10")
+    assert moved == 2
+    assert [d.owner for d in of_any_test] == ["#972", "out", None, "#972", None]
+    # The ticket of a test's part owns a line that names no owner, and nothing owns one of a test in no part.
+    of_the_part, moved = move(listed, "#972", owned_by="#274")
+    assert moved == 1
+    assert [d.owner for d in of_the_part] == ["M10", "out", "#972", "M10", None]
+    of_nothing, moved = move(listed, "#972", outcome="interface", owned_by=NO_OWNER)
+    assert moved == 1
+    assert [d.owner for d in of_nothing] == ["M10", "out", None, "M10", "#972"]
+
+
 def test_a_later_milestone_or_out_owns_what_the_roadmap_puts_there() -> None:
     listed = [
         Difference(ENCODING, None, "OK", "TIMEOUT"),
@@ -1737,6 +1761,11 @@ def test_a_later_milestone_or_out_owns_what_the_roadmap_puts_there() -> None:
 def test_a_move_needs_a_ticket_and_what_to_move(ticket: str, prefixes: list[str], error: str) -> None:
     with pytest.raises(ValueError, match=error):
         move([DIFFERENCE], ticket, prefixes)
+
+
+def test_a_move_from_an_owner_needs_one_that_the_list_can_name() -> None:
+    with pytest.raises(ValueError, match="'m10' is not an owner"):
+        move([DIFFERENCE], "#285", ["dom/"], owned_by="m10")
 
 
 def test_counts_by_owner_go_by_the_ticket_that_owns_each_difference() -> None:

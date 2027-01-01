@@ -729,8 +729,9 @@ void MessagePort::Accept(TransferableMessage message) {
 }
 
 // CreateMessageEvent(): a messageerror event for a value that this context may
-// not read, a WebAssembly module of another origin or a SharedArrayBuffer of
-// another agent cluster, wherever the port was when it was sent.
+// not read, a WebAssembly module of another origin, a SharedArrayBuffer of
+// another agent cluster, wherever the port was when it was sent, or an object
+// whose interface this context does not expose.
 MessageEvent* MessagePort::CreateMessageEvent(TransferableMessage& message) {
   ExecutionContext* const context = context_.Get();
   // Whether the sender locked it to its agent cluster, which a message that
@@ -745,7 +746,8 @@ MessageEvent* MessagePort::CreateMessageEvent(TransferableMessage& message) {
   }
   if ((message.message.IsOriginCheckRequired() &&
        !message.sender_origin.IsSameOriginWith(context->GetSecurityOrigin())) ||
-      (locked && message.sender_agent_cluster != context->AgentCluster())) {
+      (locked && message.sender_agent_cluster != context->AgentCluster()) ||
+      !message.message.CanDeserializeIn(*context)) {
     return MessageEvent::CreateError(/*origin=*/std::nullopt);
   }
   const std::vector<cppgc::Persistent<MessagePort>> ports =

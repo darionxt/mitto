@@ -212,11 +212,13 @@ void DispatchPostMessage(Window& window,
   // included, and a value locked to its agent cluster, a SharedArrayBuffer's
   // or a module's, in another agent cluster, as Blink compares the sender's
   // with the recipient's: keyed by origin or by site, and by whether
-  // Document-Isolation-Policy isolates it.
+  // Document-Isolation-Policy isolates it. So is a value with an object whose
+  // interface the recipient does not expose.
   if ((data.IsOriginCheckRequired() &&
        !source_origin.IsSameOriginWith(window.GetSecurityOrigin())) ||
       (data.IsLockedToAgentCluster() &&
-       source_agent_cluster != window.AgentCluster())) {
+       source_agent_cluster != window.AgentCluster()) ||
+      !data.CanDeserializeIn(window)) {
     MessageEvent* const error = MessageEvent::CreateError(origin, source);
     error->SetRemoteSource(remote_source);
     error->SetSenderOrigin(source_origin);
