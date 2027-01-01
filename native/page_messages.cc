@@ -1,3 +1,7 @@
+// Copyright 2011 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/page_messages.h"
 
 #include <inttypes.h>
@@ -156,7 +160,8 @@ constexpr auto kStartNames = std::to_array<StartName>({
 // The numbers of a start, each a field of PageStart, and the least and the
 // most that a Machine can have. Windows holds Chrome to 64 logical processors,
 // in one group of them, and a Machine's display refreshes from 24 to 1000
-// times a second. The limits of the sound output are media::limits'.
+// times a second. The limits of the sound output are Chrome's own.
+// Upstream: media/base/limits.h
 struct StartNumber {
   std::string_view key;
   int PageStart::* field;
