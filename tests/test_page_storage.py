@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 import mitto
-from mitto import _native
+from mitto import _machine, _native
 from mitto._errors import ScriptError
 from tests.inherited_descriptors import child_holding_descriptors_of
 from tests.local_server import QuietServer
@@ -336,6 +336,51 @@ def test_a_storage_directory_names_the_machine_whose_storage_it_holds(native_lib
         pass
     with pytest.raises(ValueError, match=r"holds the cookies of another Machine than .* holds the storage of"):
         mitto.Session(cookie_file=cookie_file, _storage=storage)
+
+
+def test_a_storage_directory_keeps_the_machine_that_a_session_filled_in(
+    native_library: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # What a build of mitto wrote that did not know the GPU, in both files.
+    storage = tmp_path / "storage"
+    cookie_file = tmp_path / "cookies.json"
+    with mitto.Session(machine=mitto.Machine.draw(seed=1), cookie_file=cookie_file, _storage=storage) as session:
+        machine = session.machine
+    machine_file = storage / "Machine.json"
+    for path in (machine_file, cookie_file):
+        held = json.loads(path.read_text(encoding="utf-8"))
+        for name in ("gpu_vendor", "gpu_device_id", "gpu_name"):
+            del held["machine"][name]
+        path.write_text(json.dumps(held), encoding="utf-8")
+
+    with mitto.Session(cookie_file=cookie_file, _storage=storage) as session:
+        assert session.machine == machine
+    # A later mitto, whose table draws another GPU from the same seed.
+    table = _machine.load_table()
+    other = next(row for row in table["groups"]["gpu"]["rows"] if row["gpu_name"] != machine.gpu_name)
+    gpus: _machine.TableGroup = {"source": "", "rows": [{**other, "fits": {}}]}
+    monkeypatch.setattr(_machine, "load_table", lambda: {**table, "groups": {**table["groups"], "gpu": gpus}})
+
+    assert mitto.Machine.draw(seed=1) != machine
+    with mitto.Session(cookie_file=cookie_file, _storage=storage) as session:
+        assert session.machine == machine
+
+
+def test_a_storage_directory_with_its_whole_machine_is_not_written_again(native_library: Any, tmp_path: Path) -> None:
+    storage = tmp_path / "storage"
+    with mitto.Session(_storage=storage):
+        pass
+    machine_file = storage / "Machine.json"
+    # Another form of the same, which a Session that wrote it again would change.
+    machine_file.write_text(
+        json.dumps(json.loads(machine_file.read_text(encoding="utf-8")), indent=2), encoding="utf-8"
+    )
+    held = machine_file.read_bytes()
+
+    with mitto.Session(_storage=storage):
+        pass
+
+    assert machine_file.read_bytes() == held
 
 
 def test_one_session_at_a_time_has_a_storage_directory(native_library: Any, tmp_path: Path) -> None:

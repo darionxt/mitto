@@ -6,6 +6,9 @@
     "Firefox Public Data Report, Hardware Across the Web, Display Resolution, week of 2026-10-26, https://data.firefox.com/dashboard/hardware, under CC BY-SA 3.0",
     "Firefox Public Data Report, Hardware Across the Web, Memory, week of 2026-10-26, https://data.firefox.com/dashboard/hardware, under CC BY-SA 3.0",
     "Firefox Public Data Report, Hardware Across the Web, CPU Cores, week of 2026-10-26, https://data.firefox.com/dashboard/hardware, under CC BY-SA 3.0",
+    "Firefox Public Data Report, Hardware Across the Web, GPU Vendor, week of 2026-12-14, https://data.firefox.com/dashboard/hardware, under CC BY-SA 3.0",
+    "Firefox Public Data Report, Hardware Across the Web, GPU Model, week of 2026-12-14, https://data.firefox.com/dashboard/hardware, under CC BY-SA 3.0",
+    "Firefox Public Data Report, Hardware Across the Web, Operating System, week of 2026-12-14, https://data.firefox.com/dashboard/hardware, under CC BY-SA 3.0",
     "Worked into a table of weighted rows for mitto by its authors, and shared under CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/"
   ],
   "groups": {
@@ -215,6 +218,87 @@
         {"refresh_rate": 75, "weight": 20000},
         {"refresh_rate": 240, "weight": 20000},
         {"refresh_rate": 100, "weight": 10000}
+      ]
+    },
+    "audio_output_rate": {
+      "source": "The owner of mitto, where no public source has weights: the usual values on Windows",
+      "rows": [
+        {"audio_output_sample_rate": 48000, "audio_output_period_frames": 480, "weight": 1000000}
+      ]
+    },
+    "audio_output_channels": {
+      "source": "The owner of mitto, where no public source has weights: the usual values on Windows",
+      "rows": [
+        {"audio_output_channels": 2, "weight": 1000000}
+      ]
+    },
+    "gpu": {
+      "source": "Firefox Public Data Report, Hardware Across the Web, GPU Vendor, week of 2026-12-14, and Firefox Public Data Report, Hardware Across the Web, GPU Model, week of 2026-12-14, with the owner's shares of what it leaves without a name. The GPUs of processors that Windows 11 does not support have the shares that go with the table's part of Windows 10, by Firefox Public Data Report, Hardware Across the Web, Operating System, week of 2026-12-14, and the owner's assumption that one in ten is on Windows 11. The weights are worked out so that whole Machines have those shares. The ids are those of the PCI ID Repository, https://pci-ids.ucw.cz/, 2027.01.01, under the 3-clause BSD licence",
+      "rows": [
+        {"gpu_vendor": "Intel", "gpu_device_id": 32103, "gpu_name": "Intel(R) Graphics", "fits": {"processors": [20, 24], "memory": [8, null], "display_width": [1920, null]}, "weight": 297120},
+        {"gpu_vendor": "Intel", "gpu_device_id": 42880, "gpu_name": "Intel(R) UHD Graphics 770", "fits": {"processors": [20, 32], "memory": [8, null]}, "weight": 197935},
+        {"gpu_vendor": "Intel", "gpu_device_id": 338, "gpu_name": "Intel(R) HD Graphics", "fits": {"windows": [10, 10], "processors": [4, 4], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "weight": 47859},
+        {"gpu_vendor": "Intel", "gpu_device_id": 42912, "gpu_name": "Intel(R) Iris(R) Xe Graphics", "fits": {"processors": [16, 20], "memory": [8, null]}, "weight": 45669},
+        {"gpu_vendor": "Intel", "gpu_device_id": 2582, "gpu_name": "Intel(R) HD Graphics Family", "fits": {"windows": [10, 10], "processors": [4, 4], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "weight": 35338},
+        {"gpu_vendor": "Intel", "gpu_device_id": 6422, "gpu_name": "Intel(R) HD Graphics 520", "fits": {"windows": [10, 10], "processors": [4, 4], "refresh_rate": [null, 75]}, "weight": 34304},
+        {"gpu_vendor": "Intel", "gpu_device_id": 32085, "gpu_name": "Intel(R) Arc(TM) Graphics", "fits": {"processors": [16, 22], "memory": [8, null], "display_width": [1920, null]}, "weight": 33947},
+        {"gpu_vendor": "Intel", "gpu_device_id": 22806, "gpu_name": "Intel(R) HD Graphics 620", "fits": {"windows": [10, 10], "processors": [4, 4], "refresh_rate": [null, 75]}, "weight": 33935},
+        {"gpu_vendor": "Intel", "gpu_device_id": 18086, "gpu_name": "Intel(R) Iris(R) Xe Graphics", "fits": {"processors": [16, 20], "memory": [8, null]}, "weight": 31381},
+        {"gpu_vendor": "Intel", "gpu_device_id": 18048, "gpu_name": "Intel(R) UHD Graphics 770", "fits": {"processors": [16, 24], "memory": [8, null]}, "weight": 28376},
+        {"gpu_vendor": "AMD", "gpu_device_id": 5567, "gpu_name": "AMD Radeon 780M Graphics", "fits": {"processors": [16, 16], "memory": [8, null]}, "weight": 21760},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 10370, "gpu_name": "NVIDIA GeForce RTX 4060", "fits": {"processors": [12, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 15767},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 12036, "gpu_name": "NVIDIA GeForce RTX 5070", "fits": {"processors": [12, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 14015},
+        {"gpu_vendor": "Intel", "gpu_device_id": 18088, "gpu_name": "Intel(R) Iris(R) Xe Graphics", "fits": {"processors": [12, 12], "memory": [8, null]}, "weight": 13642},
+        {"gpu_vendor": "Intel", "gpu_device_id": 6418, "gpu_name": "Intel(R) HD Graphics 530", "fits": {"windows": [10, 10], "processors": [4, 8], "refresh_rate": [null, 75]}, "weight": 12175},
+        {"gpu_vendor": "Intel", "gpu_device_id": 22802, "gpu_name": "Intel(R) HD Graphics 630", "fits": {"windows": [10, 10], "processors": [4, 8], "refresh_rate": [null, 75]}, "weight": 12044},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 11525, "gpu_name": "NVIDIA GeForce RTX 5060", "fits": {"processors": [12, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 10511},
+        {"gpu_vendor": "Intel", "gpu_device_id": 1042, "gpu_name": "Intel(R) HD Graphics 4600", "fits": {"windows": [10, 10], "processors": [4, 8], "display_width": [null, 2560], "refresh_rate": [null, 75]}, "weight": 9166},
+        {"gpu_vendor": "Intel", "gpu_device_id": 1046, "gpu_name": "Intel(R) HD Graphics 4600", "fits": {"windows": [10, 10], "processors": [4, 8], "display_width": [null, 2560], "refresh_rate": [null, 75]}, "weight": 9166},
+        {"gpu_vendor": "Intel", "gpu_device_id": 354, "gpu_name": "Intel(R) HD Graphics 4000", "fits": {"windows": [10, 10], "processors": [8, 8], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "weight": 9125},
+        {"gpu_vendor": "Intel", "gpu_device_id": 16018, "gpu_name": "Intel(R) UHD Graphics 630", "fits": {"processors": [12, 12]}, "weight": 8762},
+        {"gpu_vendor": "AMD", "gpu_device_id": 30032, "gpu_name": "AMD Radeon RX 9070 XT", "fits": {"processors": [12, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 7019},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 10243, "gpu_name": "NVIDIA GeForce RTX 4060 Ti", "fits": {"processors": [12, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 7007},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 10118, "gpu_name": "NVIDIA GeForce RTX 4070", "fits": {"processors": [12, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 7007},
+        {"gpu_vendor": "Intel", "gpu_device_id": 39497, "gpu_name": "Intel(R) Iris(R) Xe Graphics", "fits": {"processors": [8, 8], "memory": [4, null]}, "weight": 6908},
+        {"gpu_vendor": "AMD", "gpu_device_id": 5761, "gpu_name": "AMD Radeon(TM) Graphics", "fits": {"processors": [12, 16], "memory": [8, null]}, "weight": 6383},
+        {"gpu_vendor": "Intel", "gpu_device_id": 358, "gpu_name": "Intel(R) HD Graphics 4000", "fits": {"windows": [10, 10], "processors": [4, 8], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "weight": 6075},
+        {"gpu_vendor": "AMD", "gpu_device_id": 5710, "gpu_name": "AMD Radeon(TM) Graphics", "fits": {"processors": [12, 32], "memory": [8, null]}, "weight": 5991},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 9476, "gpu_name": "NVIDIA GeForce RTX 3060", "fits": {"processors": [8, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 4170},
+        {"gpu_vendor": "Intel", "gpu_device_id": 12677, "gpu_name": "Intel(R) UHD Graphics 600", "fits": {"processors": [4, 4], "memory": [null, 8], "display_width": [null, 1920], "refresh_rate": [null, 60]}, "weight": 3183},
+        {"gpu_vendor": "Intel", "gpu_device_id": 39877, "gpu_name": "Intel(R) UHD Graphics 630", "fits": {"processors": [12, 20]}, "weight": 2542},
+        {"gpu_vendor": "Intel", "gpu_device_id": 16027, "gpu_name": "Intel(R) UHD Graphics 630", "fits": {"processors": [8, 16], "display_width": [1920, null]}, "weight": 2099},
+        {"gpu_vendor": "Intel", "gpu_device_id": 18066, "gpu_name": "Intel(R) UHD Graphics 730", "fits": {"processors": [8, 12], "memory": [4, null]}, "weight": 1935},
+        {"gpu_vendor": "AMD", "gpu_device_id": 29824, "gpu_name": "AMD Radeon RX 7600", "fits": {"processors": [8, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 1519},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 9353, "gpu_name": "NVIDIA GeForce RTX 3060 Ti", "fits": {"processors": [8, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 1516},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 7944, "gpu_name": "NVIDIA GeForce RTX 2060", "fits": {"processors": [8, null], "memory": [8, null], "display_width": [1920, null]}, "weight": 1438},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 9602, "gpu_name": "NVIDIA GeForce RTX 3050", "fits": {"processors": [8, null], "memory": [8, null], "display_width": [1920, null]}, "weight": 1438},
+        {"gpu_vendor": "Intel", "gpu_device_id": 16032, "gpu_name": "Intel(R) UHD Graphics 620", "fits": {"processors": [4, 8], "refresh_rate": [null, 75]}, "weight": 1393},
+        {"gpu_vendor": "Intel", "gpu_device_id": 39745, "gpu_name": "Intel(R) UHD Graphics", "fits": {"processors": [4, 8], "refresh_rate": [null, 75]}, "weight": 1393},
+        {"gpu_vendor": "AMD", "gpu_device_id": 29695, "gpu_name": "AMD Radeon RX 6600", "fits": {"processors": [8, null], "memory": [8, null], "display_width": [1920, null]}, "weight": 1260},
+        {"gpu_vendor": "Intel", "gpu_device_id": 22807, "gpu_name": "Intel(R) UHD Graphics 620", "fits": {"processors": [4, 8], "refresh_rate": [null, 75]}, "weight": 1206},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 9352, "gpu_name": "NVIDIA GeForce RTX 3070", "fits": {"processors": [8, null], "memory": [16, null], "display_width": [1920, null]}, "weight": 1137},
+        {"gpu_vendor": "AMD", "gpu_device_id": 5688, "gpu_name": "AMD Radeon(TM) Graphics", "fits": {"processors": [8, 16], "memory": [4, null]}, "weight": 1126},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 8644, "gpu_name": "NVIDIA GeForce GTX 1660 SUPER", "fits": {"processors": [8, null], "memory": [8, null], "display_width": [1920, null]}, "weight": 1078},
+        {"gpu_vendor": "AMD", "gpu_device_id": 5592, "gpu_name": "AMD Radeon(TM) Vega 8 Graphics", "fits": {"processors": [4, 8], "refresh_rate": [null, 75]}, "weight": 1016},
+        {"gpu_vendor": "Intel", "gpu_device_id": 338, "gpu_name": "Intel(R) HD Graphics", "fits": {"windows": [11, 11], "processors": [4, 4], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "rare": true, "weight": 957},
+        {"gpu_vendor": "Intel", "gpu_device_id": 35414, "gpu_name": "Intel(R) UHD Graphics", "fits": {"processors": [4, 8], "refresh_rate": [null, 75]}, "weight": 814},
+        {"gpu_vendor": "Intel", "gpu_device_id": 2582, "gpu_name": "Intel(R) HD Graphics Family", "fits": {"windows": [11, 11], "processors": [4, 4], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "rare": true, "weight": 707},
+        {"gpu_vendor": "Intel", "gpu_device_id": 6422, "gpu_name": "Intel(R) HD Graphics 520", "fits": {"windows": [11, 11], "processors": [4, 4], "refresh_rate": [null, 75]}, "rare": true, "weight": 686},
+        {"gpu_vendor": "Intel", "gpu_device_id": 22806, "gpu_name": "Intel(R) HD Graphics 620", "fits": {"windows": [11, 11], "processors": [4, 4], "refresh_rate": [null, 75]}, "rare": true, "weight": 679},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 8066, "gpu_name": "NVIDIA GeForce GTX 1650", "fits": {"memory": [8, null], "display_width": [1600, null]}, "weight": 345},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 7171, "gpu_name": "NVIDIA GeForce GTX 1060 6GB", "fits": {"memory": [8, null], "display_width": [1600, null]}, "weight": 268},
+        {"gpu_vendor": "AMD", "gpu_device_id": 5686, "gpu_name": "AMD Radeon(TM) Graphics", "fits": {"processors": [4, 16], "memory": [4, null]}, "weight": 246},
+        {"gpu_vendor": "Intel", "gpu_device_id": 6418, "gpu_name": "Intel(R) HD Graphics 530", "fits": {"windows": [11, 11], "processors": [4, 8], "refresh_rate": [null, 75]}, "rare": true, "weight": 244},
+        {"gpu_vendor": "Intel", "gpu_device_id": 22802, "gpu_name": "Intel(R) HD Graphics 630", "fits": {"windows": [11, 11], "processors": [4, 8], "refresh_rate": [null, 75]}, "rare": true, "weight": 241},
+        {"gpu_vendor": "AMD", "gpu_device_id": 26591, "gpu_name": "Radeon RX 580 Series", "fits": {"memory": [8, null], "display_width": [1600, null]}, "weight": 192},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 7298, "gpu_name": "NVIDIA GeForce GTX 1050 Ti", "fits": {"memory": [8, null], "display_width": [1600, null]}, "weight": 192},
+        {"gpu_vendor": "Intel", "gpu_device_id": 354, "gpu_name": "Intel(R) HD Graphics 4000", "fits": {"windows": [11, 11], "processors": [8, 8], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "rare": true, "weight": 183},
+        {"gpu_vendor": "Intel", "gpu_device_id": 1042, "gpu_name": "Intel(R) HD Graphics 4600", "fits": {"windows": [11, 11], "processors": [4, 8], "display_width": [null, 2560], "refresh_rate": [null, 75]}, "rare": true, "weight": 183},
+        {"gpu_vendor": "Intel", "gpu_device_id": 1046, "gpu_name": "Intel(R) HD Graphics 4600", "fits": {"windows": [11, 11], "processors": [4, 8], "display_width": [null, 2560], "refresh_rate": [null, 75]}, "rare": true, "weight": 183},
+        {"gpu_vendor": "Intel", "gpu_device_id": 358, "gpu_name": "Intel(R) HD Graphics 4000", "fits": {"windows": [11, 11], "processors": [4, 8], "memory": [null, 16], "display_width": [null, 1920], "refresh_rate": [null, 75]}, "rare": true, "weight": 121},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 4747, "gpu_name": "NVIDIA GeForce GT 710", "fits": {"display_width": [null, 1920], "refresh_rate": [null, 75]}, "weight": 64},
+        {"gpu_vendor": "NVIDIA", "gpu_device_id": 7425, "gpu_name": "NVIDIA GeForce GT 1030", "fits": {"memory": [4, null], "refresh_rate": [null, 75]}, "weight": 39},
+        {"gpu_vendor": "Intel", "gpu_device_id": 42880, "gpu_name": "Intel(R) UHD Graphics 770", "fits": {}, "weight": 1}
       ]
     }
   }

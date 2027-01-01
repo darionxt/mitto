@@ -90,6 +90,14 @@ void WebCryptoResult::CompleteWithKey(const WebCryptoKey& key) {
   Reset();
 }
 
+void WebCryptoResult::CompleteWithKeyPair(const WebCryptoKey& public_key,
+                                          const WebCryptoKey& private_key) {
+  if (!Cancelled()) {
+    impl_->CompleteWithKeyPair(public_key, private_key);
+  }
+  Reset();
+}
+
 void WebCryptoResult::RunReply(base::OnceClosure reply) {
   if (!Cancelled()) {
     impl_->RunReply(std::move(reply));

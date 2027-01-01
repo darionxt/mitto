@@ -24,6 +24,7 @@ import pytest
 import mitto
 from mitto import _native, _page
 from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
+from mitto._machine import GpuVendor
 from mitto._native import (
     ConsoleMessage,
     KnownGap,
@@ -160,6 +161,57 @@ def test_a_page_lists_the_media_devices_of_its_machine(
     script = "navigator.mediaDevices.enumerateDevices().then((devices) => devices.map((device) => device.kind))"
     with mitto.Session(machine=machine) as session, _open_page(session, secure_url) as page:
         assert page.evaluate(script) == kinds
+
+
+_EVERY_VIDEO_FORMAT = ["h264", "hevc-main", "hevc-main-10", "hevc-rext", "vp9-profile-0", "vp9-profile-2", "av1-main"]
+
+
+@pytest.mark.parametrize(
+    ("vendor", "device_id", "name", "uniform_vectors", "video_formats"),
+    [
+        ("Intel", 0x0166, "Intel(R) HD Graphics 4000", 4096, []),
+        ("NVIDIA", 0x2F04, "NVIDIA GeForce RTX 5070", 4095, _EVERY_VIDEO_FORMAT),
+    ],
+    ids=["no-video-decoder", "every-video-format"],
+)
+def test_a_page_starts_with_the_gpu_and_the_sound_output_of_its_machine(
+    page_program: None,
+    monkeypatch: pytest.MonkeyPatch,
+    vendor: GpuVendor,
+    device_id: int,
+    name: str,
+    uniform_vectors: int,
+    video_formats: list[str],
+) -> None:
+    starts: list[_native.PageStart] = []
+    open_page = _native.Session.open_page
+
+    def opened(native: _native.Session, start: _native.PageStart, **options: Any) -> _native.NativePage:
+        starts.append(start)
+        return open_page(native, start, **options)
+
+    monkeypatch.setattr(_native.Session, "open_page", opened)
+    machine = mitto.Machine.draw(
+        seed=1,
+        gpu_vendor=vendor,
+        gpu_device_id=device_id,
+        gpu_name=name,
+        audio_output_sample_rate=96000,
+        audio_output_period_frames=960,
+        audio_output_channels=8,
+    )
+    with mitto.Session(machine=machine) as session, _open_page(session) as page:
+        assert page.evaluate("1") == 1
+
+    (start,) = (one.to_option() for one in starts)
+    assert start["gpu"] == {
+        "vendor": f"Google Inc. ({vendor})",
+        "renderer": f"ANGLE ({vendor}, {name} (0x{device_id:08X}) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "max_vertex_uniform_vectors": uniform_vectors,
+        "max_samples": 8,
+        "video_formats": video_formats,
+    }
+    assert [start[key] for key in start if key.startswith("audio_output")] == [96000, 960, 8]
 
 
 # Members of interfaces that the Runtime implements behind a runtime-enabled feature that differs between Chrome Releases,
