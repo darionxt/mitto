@@ -66,7 +66,7 @@ class CryptoThreadPool {
     base::Thread::Options options;
     // Nothing waits for an operation when the Page ends.
     options.joinable = false;
-    worker_thread_.StartWithOptions(std::move(options));
+    is_started_ = worker_thread_.StartWithOptions(std::move(options));
   }
 
   CryptoThreadPool(const CryptoThreadPool&) = delete;
@@ -75,12 +75,15 @@ class CryptoThreadPool {
   static bool PostTask(const base::Location& from_here,
                        base::OnceClosure task) {
     static base::NoDestructor<CryptoThreadPool> crypto_thread_pool;
-    return crypto_thread_pool->worker_thread_.task_runner()->PostTask(
-        from_here, std::move(task));
+    // A thread that did not start takes tasks all the same and runs none.
+    return crypto_thread_pool->is_started_ &&
+           crypto_thread_pool->worker_thread_.task_runner()->PostTask(
+               from_here, std::move(task));
   }
 
  private:
   base::Thread worker_thread_;
+  bool is_started_ = false;
 };
 
 void CompleteWithThreadPoolError(WebCryptoResult* result) {

@@ -81,6 +81,42 @@ def test_keys_their_order_of_checks_and_their_errors_are_chrome_s(
     assert record["gone"] == as_chrome["gone"]
 
 
+def test_a_getter_that_removes_the_frame_of_an_export_leaves_the_page_whole(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The key's text becomes an object of the frame's, whose missing members are looked up on its Object.prototype, and
+    # the promise looks there for a `then`.
+    script = """
+      (async () => {
+        const removes = async (member, throws) => {
+          const frame = document.body.appendChild(document.createElement('iframe'));
+          const {crypto: {subtle}, Object} = frame.contentWindow;
+          const key = await subtle.importKey('raw', new Uint8Array(16), 'AES-GCM', true, ['encrypt']);
+          let calls = 0;
+          Object.defineProperty(Object.prototype, member, {get() {
+            ++calls;
+            frame.remove();
+            if (throws) throw new Error('thrown');
+          }});
+          const exported = subtle.exportKey('jwk', key).then(() => 'settled', () => 'settled');
+          const state = await Promise.race([exported, new Promise((resolve) => setTimeout(resolve, 100, 'pending'))]);
+          return [calls, frame.isConnected, state];
+        };
+        const record = [await removes('crv', false), await removes('crv', true)];
+        record.push((await removes('then', false)).slice(0, 2));
+        const key = await crypto.subtle.importKey('raw', new Uint8Array(16), 'AES-GCM', true, ['encrypt']);
+        return [...record, (await crypto.subtle.exportKey('jwk', key)).kty];
+      })()
+    """
+    with _open_page(session, server.page("/", "<title>c</title>")) as page:
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [
+            [1, False, "pending"],
+            [1, False, "pending"],
+            [1, False],
+            "oct",
+        ]
+
+
 def test_a_kept_window_has_its_derived_bits_once_it_comes_back(session: mitto.Session, server: RecordingServer) -> None:
     kept = server.page("/kept", _KEPT)
     server.page("/", "<title>c</title>")

@@ -201,11 +201,18 @@ void CryptoResultImpl::CompleteWithJson(std::string_view utf8_data) {
     v8::Local<v8::Value> json_dictionary;
     bindings::JsonWebKey json_web_key;
     bindings::ExceptionState exception_state(isolate);
-    if (!v8::JSON::Parse(isolate->GetCurrentContext(),
-                         bindings::ToV8StringFromUtf8(isolate, utf8_data))
-             .ToLocal(&json_dictionary) ||
-        !bindings::FromV8(isolate, json_dictionary, exception_state,
-                          &json_web_key)) {
+    const bool is_converted =
+        v8::JSON::Parse(isolate->GetCurrentContext(),
+                        bindings::ToV8StringFromUtf8(isolate, utf8_data))
+            .ToLocal(&json_dictionary) &&
+        bindings::FromV8(isolate, json_dictionary, exception_state,
+                         &json_web_key);
+    // A member that the key lacks is looked up on Object.prototype, where a
+    // getter of the page's can remove the frame, which cancels this.
+    if (!resolver_) {
+      return;
+    }
+    if (!is_converted) {
       // No exception where a worker's thread is being terminated.
       if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
         resolver_->Reject(isolate, try_catch.Exception());

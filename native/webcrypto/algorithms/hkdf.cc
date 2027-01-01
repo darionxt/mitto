@@ -17,6 +17,7 @@
 #include "mitto/webcrypto/status.h"
 #include "mitto/webcrypto/web_crypto_algorithm_params.h"
 #include "mitto/webcrypto/web_crypto_key_algorithm.h"
+#include "third_party/boringssl/src/include/openssl/digest.h"
 #include "third_party/boringssl/src/include/openssl/err.h"
 #include "third_party/boringssl/src/include/openssl/hkdf.h"
 
@@ -88,6 +89,11 @@ class HkdfImplementation : public AlgorithmImplementation {
 
     // Size output to fit length
     unsigned int derived_bytes_len = *length_bits / 8;
+    // HKDF() refuses these too, but only once the output has its size, which
+    // can be 512 MiB.
+    if (derived_bytes_len > 255 * EVP_MD_size(digest_algorithm)) {
+      return Status::ErrorHkdfLengthTooLong();
+    }
     derived_bytes->resize(derived_bytes_len);
 
     // Algorithm dispatch checks that the algorithm in |base_key| matches
