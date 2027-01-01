@@ -307,17 +307,20 @@ def _other_cases() -> dict[str, PageCase]:
   const ended = () => new Promise((r) => { image.onerror = () => r('error'); image.onload = () => r('load'); });
   await tried('relative', () => { image.src = to('/image.svg?relative'); return ended(); });
   log('current: ' + image.currentSrc);
-  for (const [name, url] of [['own address', '{OWN}/image.svg'], ['redirected', '{PUBLIC}' + to('/image.svg')]]) {
+  for (const [name, url, again] of [['own address', '{OWN}/image.svg', 1],
+      ['redirected', '{PUBLIC}' + to('/image.svg'), 2]]) {
     const picture = document.createElement('picture');
     const source = Object.assign(document.createElement('source'), {srcset: url});
     const picked = document.createElement('img');
     let errors = 0;
     picked.onerror = () => { ++errors; };
+    const failed = async (count) => { while (errors < count) await pause(10); };
     picture.append(source, picked);
     document.body.append(picture);
-    await pause(500);
+    await within(failed(1));
     log(name + ': ' + errors + ', current: ' + picked.currentSrc);
     source.media = 'all';
+    await within(failed(again));
     await pause(500);
     log(name + ' again: ' + errors + ', current: ' + picked.currentSrc);
   }
