@@ -415,7 +415,9 @@ class FocusNavigation final {
   bool has_reading_flow_container_ = false;
   Element* reading_flow_first_element_ = nullptr;
   Element* reading_flow_last_element_ = nullptr;
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   std::unordered_map<const Element*, Element*> reading_flow_next_elements_;
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   std::unordered_map<const Element*, Element*> reading_flow_previous_elements_;
 };
 
@@ -530,6 +532,7 @@ class ScopedFocusNavigation {
   FocusNavigation navigation_;
   // The entry of each focusgroup segment, by the segment's first item, for
   // one walk.
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   std::unordered_map<const Element*, const Element*>
       focusgroup_segment_entry_cache_;
   // The root of the directional key handler of the focused element, once
@@ -1245,6 +1248,7 @@ Element* FocusController::FindFocusableElementForTesting(FocusType type,
                                                          Element& element) {
   CHECK(type == FocusType::kForward || type == FocusType::kBackward);
   element.GetDocument().UpdateStyleAndLayout();
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   OwnerMap owner_map;
   ScopedFocusNavigation scope =
       ScopedFocusNavigation::CreateFor(element, owner_map);
@@ -1318,6 +1322,7 @@ bool FocusController::AdvanceFocusInDocumentOrder(
   if (!document) {
     return false;
   }
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   OwnerMap owner_map;
 
   Element* current = start;

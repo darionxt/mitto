@@ -37,10 +37,11 @@
 
 #include <optional>
 #include <string_view>
-#include <vector>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -64,8 +65,9 @@ std::optional<HitTestResult> HitTestInDocument(
 // TreeScope::ElementsFromHitTestResult(): the elements of a list-based
 // `result`, as the tree whose root is `scope_root` sees them, and the document
 // element in the end.
-std::vector<Element*> ElementsFromHitTestResult(const Node& scope_root,
-                                                const HitTestResult& result);
+HeapValueVector<cppgc::Member<Element>> ElementsFromHitTestResult(
+    const Node& scope_root,
+    const HitTestResult& result);
 
 }  // namespace mitto
 

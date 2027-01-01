@@ -63,6 +63,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto::layout_tree_builder_traversal {
 
@@ -224,6 +225,7 @@ Element* ParentElement(const Node& node) {
 }
 
 std::vector<Node*> Children(const Element& element) {
+  CPPGC_PLUGIN_IGNORE("The flat tree or |element| holds them.")
   std::vector<Node*> children;
   const bool has_pseudo_elements = element.HasPseudoElements();
   for (const PseudoId pseudo_id : kElementChildPseudoOrder) {

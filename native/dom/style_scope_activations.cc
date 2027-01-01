@@ -39,6 +39,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/style/rule_set.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -104,6 +105,7 @@ StyleScopeActivations::Activations StyleScopeActivations::Calculate(
   }
 
   // The target and what is around it, up to the top of the outer scope.
+  CPPGC_PLUGIN_IGNORE("The target's tree holds them.")
   std::vector<const Element*> chain;
   const Element* const ceiling = ActivationCeiling(outer.front());
   for (const Element* element = target_.element; element;

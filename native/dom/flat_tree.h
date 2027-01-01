@@ -43,7 +43,8 @@ namespace mitto {
 class Element;
 
 // FlatTreeTraversal's children of `element`, without the comments and
-// processing instructions, which nothing that asks has a use for.
+// processing instructions, which nothing that asks has a use for. Only the tree
+// holds them, so the list is good until the tree changes.
 std::vector<Node*> FlatTreeChildren(const Element& element);
 
 // FlatTreeTraversal's walks in the order of the flat tree, as

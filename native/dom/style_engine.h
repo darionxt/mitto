@@ -81,6 +81,7 @@
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -632,6 +633,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   HeapVector<CssAnimations> animation_updates_;
   // OldStyleOf()'s of the styles that may be made again. No script runs in a
   // scope, so that the elements stay in the tree, which keeps them alive.
+  CPPGC_PLUGIN_IGNORE("The tree holds the elements, as no script runs.")
   std::map<std::pair<const Element*, PseudoId>,
            scoped_refptr<const ComputedStyle>>
       old_styles_;
@@ -644,6 +646,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // EvaluateContainerStyleFeature() is open. A function that asks the next
   // container of itself more than once would double the questions with each
   // one.
+  CPPGC_PLUGIN_IGNORE("The tree holds the containers, as no script runs.")
   std::map<std::pair<const Element*, const MediaQueryExp*>, KleeneValue>
       container_answers_;
   bool is_asking_container_ = false;
