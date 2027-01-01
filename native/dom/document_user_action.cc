@@ -112,6 +112,7 @@
 #include "mitto/dom/machine_cursor.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -155,6 +156,7 @@ Element* ElementWithUserActionOf(Element* element) {
 
 // InclusiveAncestorsForActiveOrHover(). The tree holds them all.
 std::vector<Element*> InclusiveAncestorsForActiveOrHover(Element* element) {
+  CPPGC_PLUGIN_IGNORE("The tree holds them.")
   std::vector<Element*> chain;
   for (; element; element = element->UserActionElementParent()) {
     chain.push_back(element);
@@ -260,6 +262,7 @@ void Document::UpdateHoverState(Element* inner_element_in_document) {
   // Update our current hover element.
   hover_element_ = new_hover_element;
 
+  CPPGC_PLUGIN_IGNORE("The tree holds them.")
   std::vector<Element*> elements_to_remove_from_chain;
   if (old_hover_element && old_hover_element->IsConnected()) {
     elements_to_remove_from_chain =
@@ -267,6 +270,7 @@ void Document::UpdateHoverState(Element* inner_element_in_document) {
   }
 
   // Now set the hover state for our new object up to the root.
+  CPPGC_PLUGIN_IGNORE("The tree holds them.")
   const std::vector<Element*> elements_to_add_to_chain =
       InclusiveAncestorsForActiveOrHover(new_hover_element);
 

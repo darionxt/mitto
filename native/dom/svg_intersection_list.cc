@@ -33,14 +33,15 @@
 
 #include <algorithm>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 
 #include "base/check.h"
-#include "base/containers/flat_set.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_from_point.h"
 #include "mitto/dom/element_geometry.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/svg_element.h"
@@ -63,6 +64,8 @@
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -99,11 +102,12 @@ enum class ElementResultFilter {
 
 // The tree holds the elements of the lists here, as no script runs before a
 // NodeList has them.
-std::vector<Element*> ComputeIntersectionList(SVGSVGElement& root,
-                                              SVGElement* reference_element,
-                                              const gfx::RectF& rect,
-                                              ElementResultFilter filter) {
-  std::vector<Element*> elements;
+HeapValueVector<cppgc::Member<Element>> ComputeIntersectionList(
+    SVGSVGElement& root,
+    SVGElement* reference_element,
+    const gfx::RectF& rect,
+    ElementResultFilter filter) {
+  HeapValueVector<cppgc::Member<Element>> elements;
   root.GetDocument().UpdateStyleAndLayout();
   if (!root.GetLayoutObject() && root.BoxState().is_box_hidden) {
     // Blink's update opens no hidden content, but there it still has the boxes
@@ -143,7 +147,7 @@ std::vector<Element*> ComputeIntersectionList(SVGSVGElement& root,
   elements = ElementsFromHitTestResult(TreeScopeOf(root), result);
   // We want all elements that are SVGGraphicsElements and descendants of the
   // common subtree root.
-  std::erase_if(elements, [&](Element* element) {
+  elements.EraseIf([&](Element* element) {
     if (!AsSVGGraphicsElement(element) ||
         !common_subtree_root->Contains(element)) {
       return true;
@@ -153,7 +157,7 @@ std::vector<Element*> ComputeIntersectionList(SVGSVGElement& root,
   });
   // Hit-testing traverses the tree from last to first child for each
   // container, so the result needs to be reversed.
-  std::ranges::reverse(elements);
+  std::reverse(elements.begin(), elements.end());
   return elements;
 }
 
@@ -197,7 +201,7 @@ bool IsEnclosed(SVGSVGElement& svg_root,
 
 NodeList* SVGSVGElement::GetIntersectionList(SVGRect* rect,
                                              SVGElement* reference_element) {
-  const std::vector<Element*> elements =
+  const HeapValueVector<cppgc::Member<Element>> elements =
       ComputeIntersectionList(*this, reference_element, rect->Rect(),
                               ElementResultFilter::kOnlyDescendants);
   return NodeList::CreateStatic({elements.begin(), elements.end()});
@@ -210,10 +214,11 @@ bool SVGSVGElement::CheckIntersection(SVGElement* element, SVGRect* rect) {
   }
 
   // Collect intersecting descendants of the SVGSVGElement within `rect`.
-  const std::vector<Element*> intersecting_elements =
+  const HeapValueVector<cppgc::Member<Element>> intersecting_elements =
       ComputeIntersectionList(*this, element, rect->Rect(),
                               ElementResultFilter::kDescendantsOrReference);
-  const base::flat_set<const Element*> intersecting_element_set(
+  CPPGC_PLUGIN_IGNORE("The tree holds them, as no script runs here.")
+  const std::unordered_set<const Element*> intersecting_element_set(
       intersecting_elements.begin(), intersecting_elements.end());
 
   // This implements the spec section named "find the non-container graphics
@@ -241,6 +246,7 @@ NodeList* SVGSVGElement::GetEnclosureList(SVGRect* query_rect,
   SVGElement* const root = InnermostCommonSubtreeRoot(*this, reference_element);
 
   const gfx::RectF rect = query_rect->Rect();
+  CPPGC_PLUGIN_IGNORE("The tree holds them, as no script runs here.")
   std::vector<Node*> nodes;
   if (root) {
     for (Node* node = root->NextInTree(root); node;

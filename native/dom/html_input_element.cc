@@ -68,7 +68,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/notreached.h"
@@ -94,6 +93,7 @@
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_data_list_element.h"
@@ -1537,8 +1537,9 @@ HTMLInputElement::CheckableType HTMLInputElement::GetCheckableType() const {
   return CheckableType::kOther;
 }
 
-std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
-  std::vector<HTMLInputElement*> group;
+HeapValueVector<cppgc::Member<HTMLInputElement>>
+HTMLInputElement::RadioButtonGroup() {
+  HeapValueVector<cppgc::Member<HTMLInputElement>> group;
   const std::optional<std::u16string_view> name = NameOf(*this);
   if (!name || name->empty()) {
     group.push_back(this);
@@ -1557,7 +1558,9 @@ std::vector<HTMLInputElement*> HTMLInputElement::RadioButtonGroup() {
         group.push_back(input);
       }
     }
-    if (std::ranges::find(group, this) == group.end()) {
+    if (std::ranges::none_of(group, [this](const HTMLInputElement* input) {
+          return input == this;
+        })) {
       group.push_back(this);
     }
     return group;

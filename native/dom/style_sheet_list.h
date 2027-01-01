@@ -65,9 +65,9 @@
 
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -98,7 +98,7 @@ class StyleSheetList final : public bindings::ScriptWrappable {
 
   // StyleSheetCollection::PrepareUpdateActiveStyleSheets(): those that apply if
   // their media match, in the order of the cascade.
-  std::vector<CSSStyleSheet*> ActiveStyleSheets();
+  HeapValueVector<cppgc::Member<CSSStyleSheet>> ActiveStyleSheets();
 
   // Document::DidChangeStyleSheets() and DidChangeStyleSheetCandidates(), of
   // this tree: what it has is collected again when next asked for.
@@ -110,7 +110,7 @@ class StyleSheetList final : public bindings::ScriptWrappable {
 
  private:
   // The sheets of the tree's nodes, but for those of links that still load.
-  std::vector<CSSStyleSheet*> CollectStyleSheets();
+  HeapValueVector<cppgc::Member<CSSStyleSheet>> CollectStyleSheets();
   // Finds the tree's `style` and `link` elements and its processing
   // instructions anew once one came or went, so that a change of a rule alone
   // does not walk the tree.

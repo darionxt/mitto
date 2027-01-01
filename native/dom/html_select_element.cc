@@ -69,6 +69,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -112,11 +113,13 @@ void AddConsoleWarning(Document& document, std::string text) {
 bool FollowsWithinSelect(const Node& node,
                          const Node& other,
                          const HTMLSelectElement& select) {
+  CPPGC_PLUGIN_IGNORE("|node| holds its ancestors.")
   std::vector<const Node*> node_ancestors;
   for (const Node* ancestor = &node; ancestor && ancestor != &select;
        ancestor = ancestor->ParentNode()) {
     node_ancestors.push_back(ancestor);
   }
+  CPPGC_PLUGIN_IGNORE("|other| holds its ancestors.")
   std::vector<const Node*> other_ancestors;
   for (const Node* ancestor = &other; ancestor && ancestor != &select;
        ancestor = ancestor->ParentNode()) {

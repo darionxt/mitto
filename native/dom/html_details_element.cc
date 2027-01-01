@@ -23,6 +23,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_details_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/platform_locale.h"
 #include "mitto/dom/shadow_element_utils.h"
@@ -30,6 +31,7 @@
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -246,9 +248,9 @@ void HTMLDetailsElement::MaybeCloseForExclusivity() {
   }
 }
 
-std::vector<HTMLDetailsElement*>
+HeapValueVector<cppgc::Member<HTMLDetailsElement>>
 HTMLDetailsElement::OtherElementsInNameGroup() {
-  std::vector<HTMLDetailsElement*> group;
+  HeapValueVector<cppgc::Member<HTMLDetailsElement>> group;
   const std::u16string name = Name();
   if (name.empty()) {
     return group;

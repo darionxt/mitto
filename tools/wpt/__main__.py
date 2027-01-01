@@ -124,6 +124,9 @@ def main() -> int:
     )
     give.add_argument("tests", nargs="*", metavar="PREFIX", help="only those of the tests whose address starts so")
     give.add_argument("--outcome", help="only those whose outcome in a Page contains this text")
+    give.add_argument(
+        "--owned-by", metavar="OWNER", help=f'only those that this owner has now, such as "M10", "out" or "{NO_OWNER}"'
+    )
 
     args = parser.parse_args()
     # A console of Windows may lack a character of a test, which then shows as its code rather than ending the command.
@@ -147,7 +150,7 @@ def main() -> int:
             case "owner":
                 return _print_owner(args.ticket, args.list)
             case "move":
-                return _move(args.ticket, args.tests, args.outcome)
+                return _move(args.ticket, args.tests, args.outcome, args.owned_by)
             case _:
                 return _print_counts()
     except (ListedTestsError, ResultsError, DifferencesError, DisplayError, ServerError, ChromeError, OSError) as error:
@@ -308,12 +311,18 @@ def _counted(number: int, thing: str) -> str:
     return f"{number:,} {thing}" if number == 1 else f"{number:,} {thing}s"
 
 
-def _move(ticket: str, prefixes: Sequence[str], outcome: str | None) -> int:
+def _move(ticket: str, prefixes: Sequence[str], outcome: str | None, owned_by: str | None) -> int:
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
     try:
-        written, moved = move(listed, ticket, prefixes, outcome)
+        written, moved = move(listed, ticket, prefixes, outcome, owned_by)
         # One line cannot say which of its subtests has the outcome.
-        shortened = {d.test for d in listed if d.digest is not None and d.test.startswith(tuple(prefixes) or "")}
+        shortened = {
+            d.test
+            for d in listed
+            if d.digest is not None
+            and d.test.startswith(tuple(prefixes) or "")
+            and (owned_by is None or owner_of(d) == owned_by)
+        }
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
