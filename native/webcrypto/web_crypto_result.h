@@ -39,6 +39,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <string_view>
 
 #include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
@@ -49,6 +50,8 @@
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto::webcrypto {
+
+class WebCryptoKey;
 
 enum WebCryptoErrorType {
   kWebCryptoErrorTypeType,
@@ -82,6 +85,9 @@ class CryptoResult : public cppgc::GarbageCollected<CryptoResult> {
 
   virtual void CompleteWithError(WebCryptoErrorType, const std::string&) = 0;
   virtual void CompleteWithBuffer(base::span<const uint8_t> bytes) = 0;
+  virtual void CompleteWithJson(std::string_view utf8_data) = 0;
+  virtual void CompleteWithBoolean(bool) = 0;
+  virtual void CompleteWithKey(const WebCryptoKey&) = 0;
 
   virtual void Trace(cppgc::Visitor* visitor) const {}
 };
@@ -104,6 +110,10 @@ class WebCryptoResult {
 
   // Makes a copy of the input data given as a span of bytes.
   void CompleteWithBuffer(base::span<const uint8_t>);
+  // Makes a copy of the input data given as JSON in UTF-8.
+  void CompleteWithJson(std::string_view utf8_data);
+  void CompleteWithBoolean(bool);
+  void CompleteWithKey(const WebCryptoKey&);
 
   // Returns true if the underlying operation was cancelled.
   // This method can be called from any thread.

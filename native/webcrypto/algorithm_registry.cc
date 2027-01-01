@@ -20,7 +20,16 @@ namespace {
 // This class is used as a singleton. All methods must be threadsafe.
 class AlgorithmRegistry {
  public:
-  AlgorithmRegistry() : sha_(CreateShaImplementation()) {}
+  AlgorithmRegistry()
+      : sha_(CreateShaImplementation()),
+        aes_gcm_(CreateAesGcmImplementation()),
+        aes_cbc_(CreateAesCbcImplementation()),
+        aes_ctr_(CreateAesCtrImplementation()),
+        aes_kw_(CreateAesKwImplementation()),
+        chacha20_poly1305_(CreateChaCha20Poly1305Implementation()),
+        hmac_(CreateHmacImplementation()),
+        hkdf_(CreateHkdfImplementation()),
+        pbkdf2_(CreatePbkdf2Implementation()) {}
 
   const AlgorithmImplementation* GetAlgorithm(WebCryptoAlgorithmId id) const {
     switch (id) {
@@ -29,6 +38,22 @@ class AlgorithmRegistry {
       case kWebCryptoAlgorithmIdSha384:
       case kWebCryptoAlgorithmIdSha512:
         return sha_.get();
+      case kWebCryptoAlgorithmIdAesGcm:
+        return aes_gcm_.get();
+      case kWebCryptoAlgorithmIdAesCbc:
+        return aes_cbc_.get();
+      case kWebCryptoAlgorithmIdAesCtr:
+        return aes_ctr_.get();
+      case kWebCryptoAlgorithmIdAesKw:
+        return aes_kw_.get();
+      case kWebCryptoAlgorithmIdHmac:
+        return hmac_.get();
+      case kWebCryptoAlgorithmIdHkdf:
+        return hkdf_.get();
+      case kWebCryptoAlgorithmIdPbkdf2:
+        return pbkdf2_.get();
+      case kWebCryptoAlgorithmIdChaCha20Poly1305:
+        return chacha20_poly1305_.get();
       default:
         return nullptr;
     }
@@ -36,6 +61,14 @@ class AlgorithmRegistry {
 
  private:
   const std::unique_ptr<AlgorithmImplementation> sha_;
+  const std::unique_ptr<AlgorithmImplementation> aes_gcm_;
+  const std::unique_ptr<AlgorithmImplementation> aes_cbc_;
+  const std::unique_ptr<AlgorithmImplementation> aes_ctr_;
+  const std::unique_ptr<AlgorithmImplementation> aes_kw_;
+  const std::unique_ptr<AlgorithmImplementation> chacha20_poly1305_;
+  const std::unique_ptr<AlgorithmImplementation> hmac_;
+  const std::unique_ptr<AlgorithmImplementation> hkdf_;
+  const std::unique_ptr<AlgorithmImplementation> pbkdf2_;
 };
 
 }  // namespace

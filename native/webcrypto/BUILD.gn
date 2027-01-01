@@ -13,9 +13,28 @@ source_set("webcrypto") {
     "algorithm_implementations.h",
     "algorithm_registry.cc",
     "algorithm_registry.h",
+    "algorithms/aes.cc",
+    "algorithms/aes.h",
+    "algorithms/aes_cbc.cc",
+    "algorithms/aes_ctr.cc",
+    "algorithms/aes_gcm.cc",
+    "algorithms/aes_kw.cc",
+    "algorithms/chacha20_poly1305.cc",
+    "algorithms/chacha20_poly1305.h",
+    "algorithms/hkdf.cc",
+    "algorithms/hmac.cc",
+    "algorithms/pbkdf2.cc",
+    "algorithms/secret_key_util.cc",
+    "algorithms/secret_key_util.h",
     "algorithms/sha.cc",
     "algorithms/util.cc",
     "algorithms/util.h",
+    "generate_key_result.cc",
+    "generate_key_result.h",
+    "jwk.cc",
+    "jwk.h",
+    "key_handle.cc",
+    "key_handle.h",
     "status.cc",
     "status.h",
     "web_crypto_algorithm.cc",
@@ -38,5 +57,8 @@ source_set("webcrypto") {
     "//third_party/boringssl",
     "//v8",
   ]
-  deps = [ "//crypto" ]
+  deps = [
+    "//crypto",
+    "//third_party/abseil-cpp:absl",
+  ]
 }

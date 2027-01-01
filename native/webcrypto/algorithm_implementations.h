@@ -17,6 +17,14 @@ namespace mitto::webcrypto {
 class AlgorithmImplementation;
 
 std::unique_ptr<AlgorithmImplementation> CreateShaImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateAesCbcImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateAesCtrImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateAesGcmImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateAesKwImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateChaCha20Poly1305Implementation();
+std::unique_ptr<AlgorithmImplementation> CreateHmacImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateHkdfImplementation();
+std::unique_ptr<AlgorithmImplementation> CreatePbkdf2Implementation();
 
 }  // namespace mitto::webcrypto
 

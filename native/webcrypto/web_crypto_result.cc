@@ -68,6 +68,27 @@ void WebCryptoResult::CompleteWithBuffer(base::span<const uint8_t> bytes) {
   Reset();
 }
 
+void WebCryptoResult::CompleteWithJson(std::string_view utf8_data) {
+  if (!Cancelled()) {
+    impl_->CompleteWithJson(utf8_data);
+  }
+  Reset();
+}
+
+void WebCryptoResult::CompleteWithBoolean(bool value) {
+  if (!Cancelled()) {
+    impl_->CompleteWithBoolean(value);
+  }
+  Reset();
+}
+
+void WebCryptoResult::CompleteWithKey(const WebCryptoKey& key) {
+  if (!Cancelled()) {
+    impl_->CompleteWithKey(key);
+  }
+  Reset();
+}
+
 bool WebCryptoResult::Cancelled() const {
   return cancel_->Cancelled();
 }
