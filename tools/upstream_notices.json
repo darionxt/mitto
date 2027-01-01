@@ -4773,6 +4773,9 @@
 "third_party/blink/renderer/platform/loader/fetch/url_loader":{
 "worker_main_script_loader.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
+"third_party/blink/renderer/platform/media":{
+"web_encrypted_media_client_impl.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+},
 "third_party/blink/renderer/platform/network":{
 "content_security_policy_parsers.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "form_data_encoder.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.","          (C) 2006 Alexey Proskuryakov (ap@nypop.com)","Copyright (C) 2008 Torch Mobile Inc. All rights reserved.","(http://www.torchmobile.com/)"]],

@@ -3,6 +3,7 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Copyright 2024 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -10,6 +11,7 @@
 
 #include <cmath>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,24 +20,24 @@
 #include <vector>
 
 #include "base/functional/bind.h"
-#include "base/location.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_media_capabilities.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/parsed_content_type.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/media/decoding_info.h"
 #include "mitto/media/platform_decoders.h"
 #include "mitto/media/webrtc_info.h"
 #include "mitto/page_messages.h"
-#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
+#include "v8/include/v8-persistent-handle.h"
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
@@ -236,11 +238,25 @@ void WarnOfKeySystem(
 
 enum class Method { kDecodingInfo, kWebrtcDecodingInfo, kWebrtcEncodingInfo };
 
-// A promise that resolves with `info` as the MediaCapabilitiesDecodingInfo of
-// the receiver's realm, which has the key system's access too, or for
-// encodingInfo() as its MediaCapabilitiesInfo: at once, or from a task where
-// Chrome asks its browser first. In a frame that has gone, a call is never
-// answered, nor is what waits for that task.
+// `info` as the MediaCapabilitiesDecodingInfo of the current realm, which has
+// the key system's access too, or for encodingInfo() as its
+// MediaCapabilitiesInfo.
+v8::Local<v8::Object> InfoObject(v8::Isolate* isolate,
+                                 const media::CapabilitiesInfo& info,
+                                 Method method) {
+  std::vector<std::pair<std::string_view, v8::Local<v8::Value>>> members = {
+      {"powerEfficient", v8::Boolean::New(isolate, info.power_efficient)},
+      {"smooth", v8::Boolean::New(isolate, info.smooth)},
+      {"supported", v8::Boolean::New(isolate, info.supported)}};
+  if (method != Method::kWebrtcEncodingInfo) {
+    members.emplace_back("keySystemAccess", v8::Null(isolate));
+  }
+  return PlainObject(isolate, members);
+}
+
+// A promise of the receiver's realm that resolves with `info`: at once, or from
+// a task where Chrome asks its browser first. In a frame that has gone, a call
+// is never answered, nor is what waits for that task.
 v8::Local<v8::Promise> ResolvedWith(v8::Isolate* isolate,
                                     const media::CapabilitiesInfo& info,
                                     Method method) {
@@ -255,14 +271,7 @@ v8::Local<v8::Promise> ResolvedWith(v8::Isolate* isolate,
       !ExecutionContext::OfReceiver().HasContext()) {
     return resolver->GetPromise();
   }
-  std::vector<std::pair<std::string_view, v8::Local<v8::Value>>> members = {
-      {"powerEfficient", v8::Boolean::New(isolate, info.power_efficient)},
-      {"smooth", v8::Boolean::New(isolate, info.smooth)},
-      {"supported", v8::Boolean::New(isolate, info.supported)}};
-  if (method != Method::kWebrtcEncodingInfo) {
-    members.emplace_back("keySystemAccess", v8::Null(isolate));
-  }
-  const v8::Local<v8::Object> value = PlainObject(isolate, members);
+  const v8::Local<v8::Object> value = InfoObject(isolate, info, method);
   if (info.asks_browser) {
     ResolveFromTask(isolate, resolver, value);
   } else {
@@ -316,6 +325,36 @@ bool ThrowIfNoKeySystem(
 }
 
 }  // namespace
+
+struct MediaCapabilities::WaitingAnswers {
+  struct Answer {
+    v8::Global<v8::Promise::Resolver> resolver;
+    v8::Global<v8::Object> info;
+  };
+
+  // WebEncryptedMediaClientImpl::OnKeySystemsUpdated(), in the frame's context.
+  // Resolving may run a page's script, as a getter that it gave
+  // Object.prototype for "then". A question from there is answered at once, and
+  // once it has removed the frame, the others stay as they are.
+  static void Resolve(std::unique_ptr<WaitingAnswers> waiting) {
+    const std::vector<Answer> answers = std::move(waiting->answers);
+    waiting.reset();
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    const ExecutionContext& context = ExecutionContext::Current();
+    for (const Answer& answer : answers) {
+      if (!context.HasContext()) {
+        return;
+      }
+      const v8::HandleScope handle_scope(isolate);
+      std::ignore = answer.resolver.Get(isolate)->Resolve(
+          isolate->GetCurrentContext(), answer.info.Get(isolate));
+    }
+  }
+
+  // In the order of their questions.
+  std::vector<Answer> answers;
+  base::WeakPtrFactory<WaitingAnswers> weak_factory{this};
+};
 
 // static
 MediaCapabilities* MediaCapabilities::Create() {
@@ -380,9 +419,7 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
       return v8::Local<v8::Promise>();
     }
     WarnOfKeySystem(context, configuration);
-    // As Chrome answers for a key system that it does not have.
-    return ResolvedWith(isolate, {.asks_browser = WaitsForKeySystems()},
-                        Method::kDecodingInfo);
+    return AnswerWithoutKeySystem(isolate);
   }
   return ResolvedWith(isolate,
                       media::GetDecodingInfo(query, decoders,
@@ -390,19 +427,33 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
                       Method::kDecodingInfo);
 }
 
-bool MediaCapabilities::WaitsForKeySystems() {
+v8::Local<v8::Promise> MediaCapabilities::AnswerWithoutKeySystem(
+    v8::Isolate* isolate) {
+  const v8::Local<v8::Context> context =
+      bindings::ReceiverRealmScope::CreationContext(isolate);
+  const v8::Context::Scope receiver_scope(context);
+  v8::Local<v8::Promise::Resolver> resolver;
+  if (!v8::Promise::Resolver::New(context).ToLocal(&resolver)) {
+    return v8::Local<v8::Promise>();
+  }
+  const v8::Local<v8::Object> info =
+      InfoObject(isolate, media::CapabilitiesInfo(), Method::kDecodingInfo);
   if (!asked_for_key_systems_) {
     asked_for_key_systems_ = true;
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(
-                       [](cppgc::WeakPersistent<MediaCapabilities> self) {
-                         if (self) {
-                           self->has_key_systems_ = true;
-                         }
-                       },
-                       cppgc::WeakPersistent<MediaCapabilities>(this)));
+    auto waiting = std::make_unique<WaitingAnswers>();
+    waiting_answers_ = waiting->weak_factory.GetWeakPtr();
+    PostTaskInContext(
+        &ExecutionContext::OfReceiver(), TaskType::kMiscPlatformAPI,
+        base::BindOnce(&WaitingAnswers::Resolve, std::move(waiting)));
   }
-  return !has_key_systems_;
+  if (waiting_answers_) {
+    waiting_answers_->answers.push_back(
+        {.resolver = v8::Global<v8::Promise::Resolver>(isolate, resolver),
+         .info = v8::Global<v8::Object>(isolate, info)});
+  } else {
+    std::ignore = resolver->Resolve(context, info);
+  }
+  return resolver->GetPromise();
 }
 
 v8::Local<v8::Promise> MediaCapabilities::EncodingInfo(

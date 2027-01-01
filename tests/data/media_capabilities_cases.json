@@ -641,17 +641,20 @@
     ]
   },
   "keySystems": {
-    "answers": [
-      [
-        ["asked", {"atOnce": ["no name"], "settled": ["no name", "a sound", "a video"]}],
-        ["asked", {"atOnce": ["a sound", "a video", "no name"], "settled": ["a sound", "a video", "no name"]}]
+    "answers": {
+      "frames": [
+        [
+          ["asked", {"atOnce": ["no name", "after no name"], "settled": ["no name", "after no name", "a sound", "a video", "after a sound", "after a video"]}],
+          ["asked", {"atOnce": ["a sound", "a video", "no name", "after a sound", "after a video", "after no name"], "settled": ["a sound", "a video", "no name", "after a sound", "after a video", "after no name"]}]
+        ],
+        [
+          ["refused", {"atOnce": ["no name", "an unknown codec", "after no name", "after an unknown codec"], "settled": ["no name", "an unknown codec", "after no name", "after an unknown codec", "no key system", "after no key system"]}],
+          ["asked", {"atOnce": ["no name", "after no name"], "settled": ["no name", "after no name", "a sound", "a video", "after a sound", "after a video"]}],
+          ["asked", {"atOnce": ["a sound", "a video", "no name", "after a sound", "after a video", "after no name"], "settled": ["a sound", "a video", "no name", "after a sound", "after a video", "after no name"]}]
+        ]
       ],
-      [
-        ["refused", {"atOnce": ["no name", "an unknown codec"], "settled": ["no name", "an unknown codec", "no key system"]}],
-        ["asked", {"atOnce": ["no name"], "settled": ["no name", "a sound", "a video"]}],
-        ["asked", {"atOnce": ["a sound", "a video", "no name"], "settled": ["a sound", "a video", "no name"]}]
-      ]
-    ],
+      "removed": ["no name", "a sound", "a video"]
+    },
     "console": [
       "Failed to parse audio contentType: audio/webm; codecs=none",
       "It is recommended that a robustness level be specified. Not specifying the robustness level could result in unexpected behavior.",
