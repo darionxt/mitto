@@ -37,6 +37,8 @@
 #define MITTO_DOM_CRYPTO_KEY_H_
 
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/webcrypto/web_crypto_key.h"
@@ -46,6 +48,15 @@
 #include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
+
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
+
+namespace webcrypto {
+class CryptoResult;
+class WebCryptoAlgorithm;
+}  // namespace webcrypto
 
 class CryptoKey final : public bindings::ScriptWrappable {
  public:
@@ -64,6 +75,21 @@ class CryptoKey final : public bindings::ScriptWrappable {
   v8::Local<v8::Object> Usages();
 
   const webcrypto::WebCryptoKey& Key() const { return key_; }
+
+  // If the key cannot be used with the indicated algorithm, returns false
+  // and completes the CryptoResult with an error.
+  bool CanBeUsedForAlgorithm(const webcrypto::WebCryptoAlgorithm& algorithm,
+                             webcrypto::WebCryptoKeyUsage usage,
+                             webcrypto::CryptoResult* result) const;
+
+  // On failure, these return false and throw an exception. On success, they
+  // write the parsed value to the output parameter and return true.
+  static bool ParseFormat(std::u16string_view format_string,
+                          webcrypto::WebCryptoKeyFormat& format,
+                          bindings::ExceptionState& exception_state);
+  static bool ParseUsageMask(const std::vector<std::u16string>& usages,
+                             webcrypto::WebCryptoKeyUsageMask& mask,
+                             bindings::ExceptionState& exception_state);
 
  private:
   const webcrypto::WebCryptoKey key_;

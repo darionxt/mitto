@@ -37,6 +37,12 @@
 #ifndef MITTO_DOM_SUBTLE_CRYPTO_H_
 #define MITTO_DOM_SUBTLE_CRYPTO_H_
 
+#include <stdint.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -44,6 +50,8 @@
 #include "v8/include/v8-promise.h"
 
 namespace mitto {
+
+class CryptoKey;
 
 class SubtleCrypto final : public bindings::ScriptWrappable {
  public:
@@ -53,9 +61,72 @@ class SubtleCrypto final : public bindings::ScriptWrappable {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
   // The members of the interface.
+  v8::Local<v8::Promise> Encrypt(
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      CryptoKey* key,
+      const bindings::ArrayBufferOrArrayBufferView& raw_data,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> Decrypt(
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      CryptoKey* key,
+      const bindings::ArrayBufferOrArrayBufferView& raw_data,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> Sign(
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      CryptoKey* key,
+      const bindings::ArrayBufferOrArrayBufferView& raw_data,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> VerifySignature(
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      CryptoKey* key,
+      const bindings::ArrayBufferOrArrayBufferView& raw_signature,
+      const bindings::ArrayBufferOrArrayBufferView& raw_data,
+      bindings::ExceptionState& exception_state);
   v8::Local<v8::Promise> Digest(
       const bindings::ObjectOrDOMString& raw_algorithm,
       const bindings::ArrayBufferOrArrayBufferView& raw_data,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> GenerateKey(
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      bool extractable,
+      const std::vector<std::u16string>& raw_key_usages,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> ImportKey(
+      const std::u16string& raw_format,
+      const bindings::ArrayBufferOrArrayBufferViewOrJsonWebKey& raw_key_data,
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      bool extractable,
+      const std::vector<std::u16string>& raw_key_usages,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> ExportKey(const std::u16string& raw_format,
+                                   CryptoKey* key,
+                                   bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> WrapKey(
+      const std::u16string& raw_format,
+      CryptoKey* key,
+      CryptoKey* wrapping_key,
+      const bindings::ObjectOrDOMString& raw_wrap_algorithm,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> UnwrapKey(
+      const std::u16string& raw_format,
+      const bindings::ArrayBufferOrArrayBufferView& raw_wrapped_key,
+      CryptoKey* unwrapping_key,
+      const bindings::ObjectOrDOMString& raw_unwrap_algorithm,
+      const bindings::ObjectOrDOMString& raw_unwrapped_key_algorithm,
+      bool extractable,
+      const std::vector<std::u16string>& raw_key_usages,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> DeriveBits(
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      CryptoKey* base_key,
+      std::optional<uint32_t> length_bits,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> DeriveKey(
+      const bindings::ObjectOrDOMString& raw_algorithm,
+      CryptoKey* base_key,
+      const bindings::ObjectOrDOMString& raw_derived_key_type,
+      bool extractable,
+      const std::vector<std::u16string>& raw_key_usages,
       bindings::ExceptionState& exception_state);
 };
 

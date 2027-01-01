@@ -187,11 +187,17 @@ struct DeriveKeyState {
 // --------------------------------------------------------------------
 //
 // * The methods named Do*() run on the crypto thread.
-// * The methods named Do*Reply() run on the origin thread.
+// * The methods named Do*Reply() run on the origin thread, and hand the result
+//   to Complete*() once the page that asked runs tasks.
 
-void DoDeriveBitsReply(std::unique_ptr<DeriveBitsState> state) {
+void CompleteDeriveBits(std::unique_ptr<DeriveBitsState> state) {
   CompleteWithBufferOrError(state->status, state->derived_bytes,
                             &state->result);
+}
+
+void DoDeriveBitsReply(std::unique_ptr<DeriveBitsState> state) {
+  WebCryptoResult result = state->result;
+  result.RunReply(base::BindOnce(CompleteDeriveBits, std::move(state)));
 }
 
 void DoDeriveBits(std::unique_ptr<DeriveBitsState> passed_state) {
@@ -206,8 +212,13 @@ void DoDeriveBits(std::unique_ptr<DeriveBitsState> passed_state) {
       FROM_HERE, base::BindOnce(DoDeriveBitsReply, std::move(passed_state)));
 }
 
-void DoDeriveKeyReply(std::unique_ptr<DeriveKeyState> state) {
+void CompleteDeriveKey(std::unique_ptr<DeriveKeyState> state) {
   CompleteWithKeyOrError(state->status, state->derived_key, &state->result);
+}
+
+void DoDeriveKeyReply(std::unique_ptr<DeriveKeyState> state) {
+  WebCryptoResult result = state->result;
+  result.RunReply(base::BindOnce(CompleteDeriveKey, std::move(state)));
 }
 
 void DoDeriveKey(std::unique_ptr<DeriveKeyState> passed_state) {

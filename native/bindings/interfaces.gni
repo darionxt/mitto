@@ -4044,8 +4044,21 @@ mitto_bindings_interfaces = [
     name = "SubtleCrypto"
     file = "subtle_crypto"
 
-    # The other members come with the algorithms that work with keys.
-    implemented = [ "digest" ]
+    # The other members come with the post-quantum algorithms.
+    implemented = [
+      "decrypt",
+      "deriveBits",
+      "deriveKey",
+      "digest",
+      "encrypt",
+      "exportKey",
+      "generateKey",
+      "importKey",
+      "sign",
+      "unwrapKey",
+      "verify",
+      "wrapKey",
+    ]
   },
   {
     name = "TaskController"
