@@ -52,6 +52,7 @@ def _each(vendor: str, device_ids: Iterable[int], formats: tuple[str, ...]) -> d
 
 # The formats of each GPU that the table has. Chrome's list of driver bugs takes some away from what the driver offers: all
 # of them from 0x0166, HEVC from Intel's Haswell, and VP9 from its Skylake.
+# Upstream: gpu/config/gpu_driver_bug_list.json
 _VIDEO_FORMATS: Mapping[tuple[str, int], tuple[str, ...]] = {
     **_each("Intel", (0x0166,), ()),
     **_each("Intel", (0x0162, 0x0152, 0x0412, 0x0A16, 0x0416), _H264),
