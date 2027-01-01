@@ -32,6 +32,11 @@ _AS_CHROME = read_cases(Path(__file__).parent / "data" / "local_network_cases.js
 # The servers of the caller's own machine and network.
 _PRIVATE = ("near", "own", "own tls")
 _HELD_KINDS = ("fetches", "streams", "elements", "frames", "worker")
+# Chrome opens a connection for a navigation before it checks it, so the server of a frame that a policy blocks sees one
+# with no request. docs/runtime.md lists that among the Known Gaps.
+_CONNECTED_BEFORE_ITS_CHECK = {"permission-blocked-frame": "own"}
+# What Chrome's console has more than once for one request of a frame, as the page and the frame each told the recorder.
+_TOLD_TWICE = ("permission-frames", "permission-workers-of-frames")
 # What an error in the console says of a request that the address it reached ended.
 _REFUSALS = (
     "blocked by CORS policy: Permission was denied for this request to access the `",
@@ -129,13 +134,12 @@ def test_a_page_reaches_what_chrome_lets_it_reach(name: str) -> None:
         requests = servers.requests()
         connected = servers.connected()
     refusals, expected_refusals = _refusals(console), _refusals(expected["console"])
-    if name == "permission-frames":
-        # The recording has one of the two errors twice, as the page and its frame each told of it.
+    if name in _TOLD_TWICE:
         refusals, expected_refusals = sorted(set(refusals)), sorted(set(expected_refusals))
     assert said == _without_frames_entries(expected["said"])
     assert refusals == expected_refusals
     assert requests == expected["requests"]
-    assert connected == expected["connected"]
+    assert connected == [server for server in expected["connected"] if server != _CONNECTED_BEFORE_ITS_CHECK.get(name)]
 
 
 @pytest.mark.parametrize("address_space", ["loopback", "local"])
@@ -225,7 +229,7 @@ _STATES = """(async () => {
 
 @pytest.mark.usefixtures("page_program")
 def test_a_session_keeps_a_refusal_for_its_site_alone() -> None:
-    """As a Chrome profile keeps it, which a second document of the site finds in the case permission-again."""
+    """As a Chrome profile keeps it, which the cases permission-again and permission-other-site show of one page."""
     case = CASES["permission-closed"]
     with _session_of(case) as (session, servers):
         states: dict[str, str] = {}
@@ -261,7 +265,7 @@ _HEARS_CHANGES = """(async () => {
 
 @pytest.mark.usefixtures("page_program")
 def test_a_refusal_reaches_the_other_pages_of_its_site() -> None:
-    """Chrome's browser tells the PermissionStatus observers of every tab of the profile whose page has that origin."""
+    """As Chrome's browser tells every document and worker of the site, which permission-changes-elsewhere shows."""
     case = CASES["permission-closed"]
     with (
         _session_of(case) as (session, servers),

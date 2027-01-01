@@ -139,8 +139,19 @@ _FRAME_OF_ANOTHER_SITE = (
   await tried('fetch', async () => (await fetch('{OWN}/no-cors?by=frame', {mode: 'no-cors'})).type);
   await states('after'); parent.postMessage(said.join(' | '), '*'); })();</script>"""
 )
+# The same for a worker that such a frame starts, which tells what its own states are.
+_FRAME_WITH_A_WORKER = (
+    "<!doctype html><body><script>const said = []; const log = (text) => said.push(text);"
+    + _TRIED
+    + """(async () => { await states('before');
+  await new Promise((r) => { const worker = new Worker('/worker.js?n=permission');
+    worker.onmessage = ({data}) => { if (data === null) { worker.terminate(); r(); } else { log('worker ' + data); } };
+  });
+  await states('after'); parent.postMessage(said.join(' | '), '*'); })();</script>"""
+)
 _FRAMES: Mapping[str, str] = {
     "another-site": _FRAME_OF_ANOTHER_SITE,
+    "another-site-worker": _FRAME_WITH_A_WORKER,
     # Its document asks by itself, so that one from the cache asks as the one from the server did.
     "asks": "<!doctype html><body><script>const tell = (text) => parent.postMessage(text, '*');"
     "fetch('{OWN}/no-cors?by=asks', {mode: 'no-cors'}).then((r) => tell('asks: ' + r.type),"
@@ -161,6 +172,9 @@ _WORKERS: Mapping[str, str] = {
     " catch (e) { log('import: ' + e.name + ': ' + e.message); }",
     "permission": "await states('before');"
     " await tried('fetch', async () => (await fetch('{OWN}/no-cors', {mode: 'no-cors'})).type); await states('after');",
+    "permission-change": "const status = await navigator.permissions.query({name: 'loopback-network'});"
+    " const changed = new Promise((r) => { status.onchange = r; }); log('holds ' + status.state); await changed;"
+    " log('hears ' + status.state);",
 }
 
 
@@ -408,6 +422,37 @@ def _permission_cases() -> dict[str, PageCase]:
             " allow: 'loopback-network; local-network; local-network-access'}); await states('after');"
         ),
         "permission-worker": "await states('before'); await workers('/worker.js?n=permission'); await states('after');",
+        "permission-workers-of-frames": (
+            "await states('before'); await framed({src: '{OTHERTLS}/frame-of?n=another-site-worker'});"
+            " await states('between'); await framed({src: '{OTHERTLS}/frame-of?n=another-site-worker',"
+            " allow: 'loopback-network; local-network; local-network-access'}); await states('after');"
+        ),
+        # A refusal is that of the page's site, and another site knows nothing of it.
+        "permission-other-site": (
+            f"if (location.hostname === 'page.test') {{ {asks('{OWN}')} location.replace('{{OTHERTLS}}/');"
+            " await pause(60000); } await states('at the other site');"
+        ),
+        # Another document and a worker of the site hear of it too.
+        "permission-changes-elsewhere": """
+  const frame = document.createElement('iframe'); frame.src = '/landing';
+  await new Promise((r) => { frame.onload = r; document.body.append(frame); });
+  const changes = [];
+  for (const name of ['loopback-network', 'local-network', 'local-network-access']) {
+    const status = await frame.contentWindow.navigator.permissions.query({name});
+    status.onchange = () => changes.push(name + ' ' + status.state);
+  }
+  await new Promise((done) => { const worker = new Worker('/worker.js?n=permission-change');
+    worker.onmessage = ({data}) => { if (data === null) { worker.terminate(); done(); return; } log('worker ' + data);
+      if (data === 'holds prompt') fetch('{OWN}/no-cors', {mode: 'no-cors'}).catch(() => {}); }; });
+  await pause(300);
+  log('frame hears: ' + changes.join(', '));
+""",
+        # Its own policy lets the page have no frame, so nothing is asked for.
+        "permission-blocked-frame": (
+            "document.head.append(Object.assign(document.createElement('meta'),"
+            " {httpEquiv: 'Content-Security-Policy', content: \"frame-src 'none'\"}));"
+            " await tried('frame', () => added('iframe', {src: '{OWN}/frame'})); await states('after');"
+        ),
         # Nothing listens there, so nothing is refused, but the URL alone says that the address is loopback's.
         "permission-closed": f"await states('before'); {asks('{CLOSED}')} await states('after');",
         "permission-closed-name": f"await states('before'); {asks('{CLOSEDNAME}')} await states('after');",

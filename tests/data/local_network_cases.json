@@ -1383,6 +1383,79 @@
     "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
    ]
   },
+  "permission-workers-of-frames": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "states before: denied, denied, denied | worker states before: prompt, prompt, prompt | worker fetch: TypeError: Failed to fetch | worker states after: prompt, prompt, prompt | states after: denied, denied, denied",
+    "states between: prompt, prompt, prompt",
+    "states before: prompt, prompt, prompt | worker states before: prompt, prompt, prompt | worker fetch: TypeError: Failed to fetch | worker states after: prompt, prompt, prompt | states after: denied, prompt, denied",
+    "states after: denied, prompt, denied"
+   ],
+   "requests": {
+    "public tls": [
+     "GET /frame-of?n=another-site-worker",
+     "GET /frame-of?n=another-site-worker",
+     "GET /worker.js?n=permission",
+     "GET /worker.js?n=permission"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://other.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://other.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://other.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "permission-other-site": {
+   "said": [
+    "states at the other site: prompt, prompt, prompt"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "permission-changes-elsewhere": {
+   "said": [
+    "worker holds prompt",
+    "worker hears denied",
+    "frame hears: loopback-network denied, local-network-access denied"
+   ],
+   "requests": {
+    "public tls": [
+     "GET /landing",
+     "GET /worker.js?n=permission-change"
+    ]
+   },
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "permission-blocked-frame": {
+   "said": [
+    "frame: load",
+    "states after: prompt, prompt, prompt"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Framing 'http://127.0.0.1:own/' violates the following Content Security Policy directive: \"frame-src 'none'\". The request has been blocked.\n"
+   ]
+  },
   "permission-closed": {
    "said": [
     "states before: prompt, prompt, prompt",
