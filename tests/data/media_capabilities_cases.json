@@ -639,5 +639,25 @@
       "Permissions policy violation: encrypted-media is not allowed in this document.",
       "Permissions policy violation: encrypted-media is not allowed in this document."
     ]
+  },
+  "keySystems": {
+    "answers": [
+      [
+        ["asked", {"atOnce": ["no name"], "settled": ["no name", "a sound", "a video"]}],
+        ["asked", {"atOnce": ["a sound", "a video", "no name"], "settled": ["a sound", "a video", "no name"]}]
+      ],
+      [
+        ["refused", {"atOnce": ["no name", "an unknown codec"], "settled": ["no name", "an unknown codec", "no key system"]}],
+        ["asked", {"atOnce": ["no name"], "settled": ["no name", "a sound", "a video"]}],
+        ["asked", {"atOnce": ["a sound", "a video", "no name"], "settled": ["a sound", "a video", "no name"]}]
+      ]
+    ],
+    "console": [
+      "Failed to parse audio contentType: audio/webm; codecs=none",
+      "It is recommended that a robustness level be specified. Not specifying the robustness level could result in unexpected behavior.",
+      "It is recommended that a robustness level be specified. Not specifying the robustness level could result in unexpected behavior.",
+      "It is recommended that a robustness level be specified. Not specifying the robustness level could result in unexpected behavior.",
+      "It is recommended that a robustness level be specified. Not specifying the robustness level could result in unexpected behavior."
+    ]
   }
 }

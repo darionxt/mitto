@@ -1,5 +1,8 @@
 // Copyright 2017 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -11,6 +14,9 @@
 //
 // Upstream: third_party/blink/renderer/modules/encryptedmedia/encrypted_media_utils.h
 // Upstream: third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
+// Upstream: third_party/blink/renderer/modules/encryptedmedia/media_key_system_access_initializer_base.cc
+// Upstream: third_party/blink/renderer/platform/peerconnection/webrtc_util.cc
+// Upstream: media/base/key_systems_impl.cc
 
 #ifndef MITTO_DOM_MEDIA_CAPABILITIES_H_
 #define MITTO_DOM_MEDIA_CAPABILITIES_H_
@@ -43,6 +49,15 @@ class MediaCapabilities final : public bindings::ScriptWrappable {
   v8::Local<v8::Promise> EncodingInfo(
       const bindings::MediaEncodingConfiguration& configuration,
       bindings::ExceptionState& exception_state);
+
+ private:
+  // KeySystemsImpl::UpdateIfNeeded(): whether a question for a key system waits
+  // for the browser, which the first one of a frame has Chrome ask what key
+  // systems there are. Those before its answer, in a task, wait with it.
+  bool WaitsForKeySystems();
+
+  bool asked_for_key_systems_ = false;
+  bool has_key_systems_ = false;
 };
 
 }  // namespace mitto

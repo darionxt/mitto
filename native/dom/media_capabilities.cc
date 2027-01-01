@@ -1,5 +1,8 @@
 // Copyright 2017 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -14,8 +17,11 @@
 #include <utility>
 #include <vector>
 
+#include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_media_capabilities.h"
@@ -26,6 +32,7 @@
 #include "mitto/media/platform_decoders.h"
 #include "mitto/media/webrtc_info.h"
 #include "mitto/page_messages.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -199,6 +206,34 @@ std::optional<media::WebrtcVideo> GetWebrtcVideo(
       .framerate = *configuration.video->framerate};
 }
 
+// MediaKeySystemAccessInitializerBase::GenerateWarningAndReportMetrics(), of a
+// key system that the page names, whether Chrome has it or not.
+void WarnOfKeySystem(
+    ExecutionContext& context,
+    const bindings::MediaDecodingConfiguration& configuration) {
+  const bindings::MediaCapabilitiesKeySystemConfiguration& key_system =
+      *configuration.key_system_configuration;
+  const std::u16string& name = *key_system.key_system;
+  if (name == u"com.microsoft.playready.recommendation" ||
+      name == u"com.microsoft.playready.recommendation.3000") {
+    context.AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        base::UTF16ToUTF8(name) +
+            ": Internal testing is highly recommended prior to enabling "
+            "PlayReady playback on Windows. Failure to do so may cause "
+            "application instability or playback errors.\n\nBefore generating "
+            "a request, setServerCertificate() must be called with a valid "
+            "server certificate. Otherwise, generateRequest() could fail.");
+  } else if (name == u"com.widevine.alpha" && configuration.video &&
+             (!key_system.video || key_system.video->robustness.empty())) {
+    context.AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "It is recommended that a robustness level be specified. Not "
+        "specifying the robustness level could result in unexpected "
+        "behavior.");
+  }
+}
+
 enum class Method { kDecodingInfo, kWebrtcDecodingInfo, kWebrtcEncodingInfo };
 
 // A promise that resolves with `info` as the MediaCapabilitiesDecodingInfo of
@@ -344,14 +379,30 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
                            exception_state)) {
       return v8::Local<v8::Promise>();
     }
+    WarnOfKeySystem(context, configuration);
     // As Chrome answers for a key system that it does not have.
-    return ResolvedWith(isolate, media::CapabilitiesInfo(),
+    return ResolvedWith(isolate, {.asks_browser = WaitsForKeySystems()},
                         Method::kDecodingInfo);
   }
   return ResolvedWith(isolate,
                       media::GetDecodingInfo(query, decoders,
                                              /*asks_gpu=*/context.IsWindow()),
                       Method::kDecodingInfo);
+}
+
+bool MediaCapabilities::WaitsForKeySystems() {
+  if (!asked_for_key_systems_) {
+    asked_for_key_systems_ = true;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](cppgc::WeakPersistent<MediaCapabilities> self) {
+                         if (self) {
+                           self->has_key_systems_ = true;
+                         }
+                       },
+                       cppgc::WeakPersistent<MediaCapabilities>(this)));
+  }
+  return !has_key_systems_;
 }
 
 v8::Local<v8::Promise> MediaCapabilities::EncodingInfo(

@@ -14,7 +14,6 @@
 // Upstream: third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
 // Upstream: third_party/blink/renderer/platform/peerconnection/webrtc_decoding_info_handler.cc
 // Upstream: third_party/blink/renderer/platform/peerconnection/webrtc_encoding_info_handler.cc
-// Upstream: third_party/blink/renderer/platform/peerconnection/webrtc_util.cc
 // Upstream: media/capabilities/webrtc_video_stats_db.h
 // Upstream: media/mojo/services/webrtc_video_perf_history.cc
 

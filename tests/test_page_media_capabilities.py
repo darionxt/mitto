@@ -14,8 +14,8 @@ has them for Windows. That xHE-AAC, "mp4a.40.42", came with Windows 11 22H2 is C
 Chrome lacked it on Windows Server 2022.
 
 "odd" holds what tests/media_capabilities_cases.js gave in Chrome 157 on macOS without a GPU, and the lines that its
-console got, "policy" the same of tests/encrypted_media_policy_cases.js, and "frames" that of
-tests/media_capabilities_frames_cases.js.
+console got, "policy" the same of tests/encrypted_media_policy_cases.js, "frames" that of
+tests/media_capabilities_frames_cases.js, and "keySystems" that of tests/key_system_cases.js.
 """
 
 import json
@@ -36,6 +36,7 @@ _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "media_capabilities_cases
 _ODD_CASES = (_TESTS / "media_capabilities_cases.js").read_text("utf-8")
 _POLICY_CASES = (_TESTS / "encrypted_media_policy_cases.js").read_text("utf-8")
 _FRAMES_CASES = (_TESTS / "media_capabilities_frames_cases.js").read_text("utf-8")
+_KEY_SYSTEM_CASES = (_TESTS / "key_system_cases.js").read_text("utf-8")
 _XHE_AAC = "mp4a.40.42"
 
 _WITHOUT_DECODERS: tuple[GpuVendor, int, str] = ("Intel", 0x0166, "Intel(R) HD Graphics 4000")
@@ -205,9 +206,11 @@ def test_odd_configurations_get_chrome_s_answers_and_errors(server: RecordingSer
 
 
 @pytest.mark.parametrize(
-    ("name", "cases"), [("policy", _POLICY_CASES), ("frames", _FRAMES_CASES)], ids=["policy", "frames"]
+    ("name", "cases"),
+    [("policy", _POLICY_CASES), ("frames", _FRAMES_CASES), ("keySystems", _KEY_SYSTEM_CASES)],
+    ids=["policy", "frames", "key-systems"],
 )
-def test_frames_and_workers_get_chrome_s_answers(server: RecordingServer, name: str, cases: str) -> None:
+def test_scripts_get_chrome_s_answers_and_console(server: RecordingServer, name: str, cases: str) -> None:
     recorded = _CASES[name]
     with (
         mitto.Session(machine=_machine("19.0.0", _WITHOUT_DECODERS)) as session,
@@ -237,6 +240,28 @@ def test_encrypted_dolby_vision_is_left_to_the_key_system(server: RecordingServe
     no_worker = f"InvalidStateError: {failed} Encrypted Media decoding info not available in Worker context."
     assert in_page == ["000", no_name, "000"]
     assert in_worker == ["000", no_worker, no_worker]
+
+
+@pytest.mark.parametrize(
+    "name", ["com.microsoft.playready.recommendation", "com.microsoft.playready.recommendation.3000"]
+)
+def test_playready_warns_a_page(server: RecordingServer, name: str) -> None:
+    # Chromium's source alone has this, for its build for Windows.
+    video = _file('video/webm; codecs="vp8"', 1280, 720)[1] | {"keySystemConfiguration": {"keySystem": name}}
+    with (
+        mitto.Session(machine=_machine("19.0.0", _WITHOUT_DECODERS)) as session,
+        session._open_page(server.page("/", "<title>t</title>"), timeout=TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        page.evaluate(
+            f"navigator.mediaCapabilities.decodingInfo({json.dumps(video)}).then(() => 0)", timeout=TIMEOUT_SECONDS
+        )
+        console = _console(page)
+
+    assert console == [
+        f"{name}: Internal testing is highly recommended prior to enabling PlayReady playback on Windows. Failure to do so "
+        "may cause application instability or playback errors.\n\nBefore generating a request, setServerCertificate() must "
+        "be called with a valid server certificate. Otherwise, generateRequest() could fail."
+    ]
 
 
 def _console(page: Page) -> list[str]:

@@ -542,6 +542,7 @@
 "media/base":{
 "audio_codecs.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "audio_codecs_unittest.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"key_systems_impl.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "limits.h":[["0a940c1a","Copyright 2011 The Chromium Authors"]],
 "media_types.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "mime_util.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
@@ -4285,7 +4286,8 @@
 "text_encoder_stream.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
 "third_party/blink/renderer/modules/encryptedmedia":{
-"encrypted_media_utils.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
+"encrypted_media_utils.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"media_key_system_access_initializer_base.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "third_party/blink/renderer/modules/eventsource":{
 "event_source.cc":[["feee9de5","Copyright (C) 2009, 2012 Ericsson AB. All rights reserved.","Copyright (C) 2010 Apple Inc. All rights reserved.","Copyright (C) 2011, Code Aurora Forum. All rights reserved."]],
