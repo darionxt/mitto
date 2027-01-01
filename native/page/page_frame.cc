@@ -140,6 +140,7 @@
 #include "mitto/page/script_runner.h"
 #include "mitto/page/session_cookie_jar.h"
 #include "mitto/page/session_history.h"
+#include "mitto/page/session_local_network_permissions.h"
 #include "mitto/page/session_sender.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -5683,6 +5684,7 @@ void PageFrame::EvictDocument(uint64_t document) {
     window.SetFetcher(nullptr);
     window.SetTasks(nullptr);
     window.SetWorkerStarter(nullptr);
+    window.SetLocalNetworkPermissionHost(nullptr);
     window.SetWorkletScopeFactory(nullptr);
   }
   stored->timers->Stop();
@@ -6439,6 +6441,7 @@ void PageFrame::AttachWindow(const PageConnection& connection,
   window.SetFrame(this);
   window.SetTasks(window_tasks_.get());
   window.SetWorkerStarter(worker_starter_.get());
+  window.SetLocalNetworkPermissionHost(&runner_->local_network_permissions());
   if (source == PageDocumentSource::kInitialEmpty) {
     window.GetDocument().SetInitialEmptyDocument();
     // It has begun rendering before it had any frames, and paints something
@@ -6534,6 +6537,7 @@ void PageFrame::DetachWindow() {
     Window::Current().SetFrame(nullptr);
     Window::Current().SetTasks(nullptr);
     Window::Current().SetWorkerStarter(nullptr);
+    Window::Current().SetLocalNetworkPermissionHost(nullptr);
     Window::Current().SetWorkletScopeFactory(nullptr);
     // Document::Shutdown(): its slots fire no slotchange that waits, and the
     // mouse is over none of its elements and holds none down.

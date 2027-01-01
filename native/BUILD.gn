@@ -236,11 +236,14 @@ source_set("orb") {
 }
 
 # Local Network Access, as Chrome's network service holds a renderer's requests
-# to it, which the library holds a Page's to.
+# to it, which the library holds a Page's to, and what a Session remembers of
+# its refusals.
 source_set("local_network_access_checker") {
   sources = [
     "local_network_access_checker.cc",
     "local_network_access_checker.h",
+    "local_network_permissions.cc",
+    "local_network_permissions.h",
   ]
   public_deps = [
     ":content_security_policy",

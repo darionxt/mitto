@@ -51,6 +51,7 @@ class PageStorageHosts;
 class PageWindow;
 class PageRequests;
 class SessionCookieJar;
+class SessionLocalNetworkPermissions;
 struct NewWindowParams;
 
 // Fills `buffer` from the system's random source, which needs no file, for
@@ -144,6 +145,9 @@ class ScriptRunner final : public base::TaskObserver {
   PageReporter& reporter() { return *reporter_; }
   PageRequests& requests() { return *requests_; }
   SessionCookieJar& cookie_jar() { return *cookie_jar_; }
+  SessionLocalNetworkPermissions& local_network_permissions() {
+    return *local_network_permissions_;
+  }
   // What the Page's windows share of their browsing instances.
   BrowsingContextGroups& groups() { return groups_; }
   // What window.chrome of a new window reads, whose loading starts at
@@ -270,6 +274,8 @@ class ScriptRunner final : public base::TaskObserver {
   std::map<uint64_t, uint64_t> waiting_calls_;
   raw_ptr<SessionCookieJar> cookie_jar_ = nullptr;
   std::unique_ptr<PageRequests> requests_;
+  // What the documents of every window ask, which go before it.
+  std::unique_ptr<SessionLocalNetworkPermissions> local_network_permissions_;
   BrowsingContextGroups groups_;
   // The Page's open windows, its own first, each after the window of its
   // opener, as Blink links a new Page after its opener's in the ring of

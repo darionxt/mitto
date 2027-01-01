@@ -54,6 +54,10 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   using StorageBucketRoute =
       base::RepeatingCallback<void(uint64_t host,
                                    PageStorageBucketAnswer answer)>;
+  // Takes what the Session says of a context's permissions of Local Network
+  // Access, on the I/O thread, for the context's thread.
+  using LocalNetworkPermissionRoute =
+      base::RepeatingCallback<void(PageLocalNetworkPermissions permissions)>;
 
   // `send` hands a frame to the I/O thread, from any thread.
   explicit SessionSender(base::RepeatingCallback<void(std::string)> send);
@@ -224,6 +228,21 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   // refusal, which this returns. The I/O thread.
   std::optional<std::string> RouteStorageBucket(PageStorageBucketAnswer answer);
 
+  // Asks for the permissions of Local Network Access of `context`, and returns
+  // the question's number, the Page's next. The answer and each later change
+  // go to `route`, in the place of the context's route before, until
+  // RemoveLocalNetworkPermissionRoute(). A question of a context that the
+  // Session has forgotten takes its number and goes nowhere, and no answer
+  // comes. Any thread, as is the next.
+  uint64_t SendGetLocalNetworkPermissions(uint64_t context,
+                                          LocalNetworkPermissionRoute route);
+  void RemoveLocalNetworkPermissionRoute(uint64_t context);
+  // Hands `permissions` to the route of their context. Those of a context that
+  // has gone go unheard, and an answer to a question that the Page never
+  // numbered is a refusal, which this returns. The I/O thread.
+  std::optional<std::string> RouteLocalNetworkPermissions(
+      const PageLocalNetworkPermissions& permissions);
+
  private:
   friend class base::RefCountedThreadSafe<SessionSender>;
   ~SessionSender();
@@ -288,6 +307,10 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   uint64_t last_storage_bucket_question_ GUARDED_BY(lock_) = 0;
   // The host of each question that waits for its answer.
   std::map<uint64_t, uint64_t> storage_bucket_questions_ GUARDED_BY(lock_);
+  // By context.
+  std::map<uint64_t, LocalNetworkPermissionRoute>
+      local_network_permission_routes_ GUARDED_BY(lock_);
+  uint64_t last_local_network_question_ GUARDED_BY(lock_) = 0;
 };
 
 }  // namespace mitto

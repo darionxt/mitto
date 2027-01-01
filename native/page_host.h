@@ -54,6 +54,7 @@
 #include "base/unguessable_token.h"
 #include "mitto/cross_origin_policies.h"
 #include "mitto/fonts/font_tables.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/navigation_csp.h"
 #include "mitto/network_quality.h"
 #include "mitto/orb.h"
@@ -221,6 +222,15 @@ class PageNetwork {
   // What resolves and connects as its Pages' documents hint, as Chrome's
   // browser has one PreconnectManager for a profile.
   virtual PreconnectManager& preconnect_manager() = 0;
+
+  // What the Session remembers that `origin` was refused of Local Network
+  // Access, and a refusal of the permission for `space`, local or loopback,
+  // which it tells each of its Pages that has a context of `origin`'s that
+  // asked before, as Chrome's browser tells its PermissionStatus observers.
+  virtual network::LocalNetworkRefusals LocalNetworkRefusalsOf(
+      const url::Origin& origin) = 0;
+  virtual void RefuseLocalNetwork(const url::Origin& origin,
+                                  network::IPAddressSpace space) = 0;
 
   // The caller's copies of Windows' font files, which the Session's Pages
   // share, or null for a Session without a folder of them.
@@ -427,6 +437,11 @@ class PageHost final : public PageChannel::Delegate {
   void DeliverBroadcast(const StorageKey& storage_key,
                         const PageBroadcast& broadcast);
 
+  // The Session refused `origin` one of the permissions of Local Network
+  // Access: each context of the Page's that asked about them as `origin` hears
+  // what they are now.
+  void DeliverLocalNetworkPermissions(const url::Origin& origin);
+
   base::WeakPtr<PageHost> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
  private:
@@ -493,6 +508,9 @@ class PageHost final : public PageChannel::Delegate {
     // context that started a worker; kNoDocument for the top-level document.
     uint64_t parent = kNoDocument;
     bool is_worker = false;
+    // Whether it asked about the permissions of Local Network Access, so that
+    // it hears when one of them changes.
+    bool asked_local_network_permissions = false;
     // Whether a sandbox makes a document's origin opaque, and with it that of
     // each document under it.
     bool sandboxed_origin = false;
@@ -630,6 +648,14 @@ class PageHost final : public PageChannel::Delegate {
   void OnUploadProgressTaken(uint64_t number);
   void OnGetCookies(uint64_t question, const CookieContext& context);
   void OnSetCookie(const std::string& line, const CookieContext& context);
+  void OnGetLocalNetworkPermissions(uint64_t question, uint64_t context_id);
+  // Tells context `id` what it is refused of Local Network Access, as the
+  // answer to `question`, or unasked for 0.
+  void SendLocalNetworkPermissions(uint64_t id, uint64_t question);
+  // The origin whose permissions of Local Network Access context `id` has, as
+  // PermissionUtil::GetCanonicalOrigin() gives it: that of the top-level
+  // document over a document, and a worker's own.
+  const url::Origin& PermissionOriginOf(uint64_t id);
   void OnCancel(uint64_t number);
   void OnSendDeferredRequest(uint64_t number);
   void OnRequestPriority(const PageRequestPriority& raised);
@@ -745,7 +771,8 @@ class PageHost final : public PageChannel::Delegate {
   // Context `id`, or null after refusing a message of `type` that names a
   // context that is not the Page's. A message of a document that the
   // back/forward cache keeps goes unheard, but for its storage's messages,
-  // which go on only with what it began.
+  // which go on only with what it began, and its question for the permissions
+  // of Local Network Access, whose answer waits in the Page.
   const Context* ContextOf(uint64_t id, uint32_t type);
   // The URL that what a context asks for is judged by: its own, or its
   // origin's for a frame's initial about:blank or a worker of a blob: URL.

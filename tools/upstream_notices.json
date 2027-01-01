@@ -4349,6 +4349,7 @@
 "permission_status.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "permission_status.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "permission_status_listener.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"permission_status_listener.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "permission_utils.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "permissions.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },

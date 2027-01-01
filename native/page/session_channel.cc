@@ -446,6 +446,18 @@ class SessionLink final : public PageChannel::Delegate
           Refuse(*std::move(why));
         }
         return;
+      case PageMessage::kLocalNetworkPermissions:
+        if (!started_) {
+          Refuse("local network permissions came before the start");
+          return;
+        }
+        // To the queue of the context that asked.
+        if (std::optional<std::string> why =
+                sender_->RouteLocalNetworkPermissions(
+                    frame->local_network_permissions)) {
+          Refuse(*std::move(why));
+        }
+        return;
       case PageMessage::kStorageBucketsAnswer:
         if (!started_) {
           Refuse("a Storage Buckets answer came before the start");
@@ -496,6 +508,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kCacheStorage:
       case PageMessage::kIndexedDb:
       case PageMessage::kStorageBuckets:
+      case PageMessage::kGetLocalNetworkPermissions:
       case PageMessage::kDocumentCommitted:
       case PageMessage::kSameDocumentNavigation:
       case PageMessage::kAboutBlankNavigation:

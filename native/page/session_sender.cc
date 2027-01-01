@@ -532,4 +532,42 @@ std::optional<std::string> SessionSender::RouteStorageBucket(
   return std::nullopt;
 }
 
+uint64_t SessionSender::SendGetLocalNetworkPermissions(
+    uint64_t context,
+    LocalNetworkPermissionRoute route) {
+  const base::AutoLock lock(lock_);
+  const uint64_t question = ++last_local_network_question_;
+  local_network_permission_routes_.insert_or_assign(context, std::move(route));
+  if (!forgotten_.contains(context)) {
+    send_.Run(EncodeGetLocalNetworkPermissions(context, question));
+  }
+  return question;
+}
+
+void SessionSender::RemoveLocalNetworkPermissionRoute(uint64_t context) {
+  const base::AutoLock lock(lock_);
+  local_network_permission_routes_.erase(context);
+}
+
+std::optional<std::string> SessionSender::RouteLocalNetworkPermissions(
+    const PageLocalNetworkPermissions& permissions) {
+  LocalNetworkPermissionRoute route;
+  {
+    const base::AutoLock lock(lock_);
+    if (permissions.question > last_local_network_question_) {
+      return base::StrCat({"an answer to local network permissions question ",
+                           base::NumberToString(permissions.question),
+                           ", which no script waits for"});
+    }
+    const LocalNetworkPermissionRoute* const found =
+        base::FindOrNull(local_network_permission_routes_, permissions.context);
+    if (!found) {
+      return std::nullopt;
+    }
+    route = *found;
+  }
+  route.Run(permissions);
+  return std::nullopt;
+}
+
 }  // namespace mitto

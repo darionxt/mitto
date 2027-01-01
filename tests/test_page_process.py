@@ -412,6 +412,24 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="unknown-document",
         ),
         pytest.param(
+            "permissions-of-an-unknown-context",
+            f"{_HELLO}\nsend(660, struct.pack('<QQ', 5, 1))",
+            "the library refused a message from the Page: message type 660 of context 5, which is not one of the Page's",
+            id="permissions-of-an-unknown-context",
+        ),
+        pytest.param(
+            "permissions-question-without-a-number",
+            f"{_HELLO}\nsend(660, struct.pack('<QQ', 1, 0))",
+            "the library refused a message from the Page: a question for local network permissions without a number",
+            id="permissions-question-without-a-number",
+        ),
+        pytest.param(
+            "permissions-question-too-short",
+            f"{_HELLO}\nsend(660, struct.pack('<QI', 1, 1))",
+            "the library refused a message from the Page: a question for local network permissions of 4 bytes",
+            id="permissions-question-too-short",
+        ),
+        pytest.param(
             "document-numbered-again",
             f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 1, 0, 0, 0))",
             "the library refused a message from the Page: a document numbered 1, after a context numbered 1",

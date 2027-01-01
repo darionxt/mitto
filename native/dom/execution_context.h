@@ -112,6 +112,7 @@ namespace mitto {
 class CacheStorageHost;
 class ContentSecurityPolicy;
 class IndexedDbHost;
+class LocalNetworkPermissionHost;
 class Modulator;
 class StorageBucketHost;
 class TrustedTypePolicyFactory;
@@ -481,6 +482,15 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // The tasks of the context, which the Page program keeps, and which go with
   // it: without them, a task posted to the context never runs.
   void SetTasks(WindowTasks* tasks) { tasks_ = tasks; }
+  // Where the context's Permissions API reaches the Session, or null for a
+  // context without one, as the Page program's command line makes, and for one
+  // that has gone.
+  LocalNetworkPermissionHost* GetLocalNetworkPermissionHost() const {
+    return local_network_permission_host_;
+  }
+  void SetLocalNetworkPermissionHost(LocalNetworkPermissionHost* host) {
+    local_network_permission_host_ = host;
+  }
   WindowTasks* GetTasks() const { return tasks_; }
 
   // What the context reads of the browser and the machine, from the Page's
@@ -644,6 +654,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   raw_ptr<DOMTimerCoordinator> timers_ = nullptr;
   raw_ptr<Fetcher> fetcher_ = nullptr;
   raw_ptr<WindowTasks> tasks_ = nullptr;
+  raw_ptr<LocalNetworkPermissionHost> local_network_permission_host_ = nullptr;
   raw_ptr<WorkerStarter> worker_starter_ = nullptr;
   std::map<uint64_t, base::OnceClosure> signal_timers_;
   // In the order they were added.

@@ -15,8 +15,9 @@
 // library has what they test: the library's checker answers with //net's error,
 // as the interceptor around Chrome's does, and holds no request to a required
 // address space. Those of what the library adds, the responses of a proxy and
-// of the cache, and those of the CORS error that each refusal comes with,
-// follow them.
+// of the cache, those of the CORS error that each refusal comes with, and those
+// of what a Session remembers of the refusals
+// (native/local_network_permissions.h), follow them.
 //
 // Upstream: services/network/local_network_access_checker_unittest.cc
 // Upstream: services/network/public/cpp/ip_address_space_util_unittest.cc
@@ -36,6 +37,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "mitto/cors_error_status.h"
 #include "mitto/ip_address_space.h"
+#include "mitto/local_network_permissions.h"
 #include "net/base/ip_address.h"
 #include "net/base/ip_endpoint.h"
 #include "net/base/net_errors.h"
@@ -54,6 +56,7 @@ namespace {
 using network::CorsError;
 using network::CorsErrorStatus;
 using network::IPAddressSpace;
+using network::LocalNetworkRefusals;
 
 constexpr int kCachedRefusal =
     net::ERR_CACHED_IP_ADDRESS_SPACE_BLOCKED_BY_LOCAL_NETWORK_ACCESS_POLICY;
@@ -99,6 +102,12 @@ std::string ToString(const std::optional<CorsErrorStatus>& status) {
   }
   return base::StrCat({error, ", ", ToString(status->resource_address_space),
                        ", ", ToString(status->inconsistent_address_space)});
+}
+
+std::string ToString(const LocalNetworkRefusals& refusals) {
+  return base::StrCat(
+      {refusals.local_network ? "local refused" : "local asks", ", ",
+       refusals.loopback_network ? "loopback refused" : "loopback asks"});
 }
 
 std::string ToString(std::string value) {
@@ -555,6 +564,50 @@ void Responses() {
          int{net::OK});
 }
 
+// What a Session remembers of the permissions that it refused.
+void Permissions() {
+  LocalNetworkPermissions permissions;
+  const url::Origin one = url::Origin::Create(GURL("https://one.test/a"));
+  const url::Origin other = url::Origin::Create(GURL("https://one.test:444/"));
+  const auto refusals = [&permissions](const url::Origin& origin) {
+    return ToString(permissions.RefusalsOf(origin));
+  };
+  Expect("before any refusal", refusals(one),
+         std::string("local asks, loopback asks"));
+  Expect("a refusal of loopback",
+         permissions.Refuse(one, IPAddressSpace::kLoopback), true);
+  Expect("after it", refusals(one),
+         std::string("local asks, loopback refused"));
+  Expect("the same once more",
+         permissions.Refuse(one, IPAddressSpace::kLoopback), false);
+  Expect("another origin's", refusals(other),
+         std::string("local asks, loopback asks"));
+  Expect("a refusal of the local network",
+         permissions.Refuse(one, IPAddressSpace::kLocal), true);
+  Expect("after both", refusals(one),
+         std::string("local refused, loopback refused"));
+  const url::Origin opaque;
+  Expect("an opaque origin", permissions.Refuse(opaque, IPAddressSpace::kLocal),
+         false);
+  Expect("which keeps none", refusals(opaque),
+         std::string("local asks, loopback asks"));
+  // It keeps the origins that were asked about last.
+  for (size_t i = 1; i < LocalNetworkPermissions::kMaxOrigins; ++i) {
+    permissions.Refuse(
+        url::Origin::Create(GURL(base::StrCat(
+            {"https://", base::NumberToString(i), ".example.test/"}))),
+        IPAddressSpace::kLocal);
+  }
+  Expect("the oldest of as many as it keeps", refusals(one),
+         std::string("local refused, loopback refused"));
+  permissions.Refuse(other, IPAddressSpace::kLocal);
+  Expect("the one asked about longest ago, after one more",
+         refusals(url::Origin::Create(GURL("https://1.example.test/"))),
+         std::string("local asks, loopback asks"));
+  Expect("the one asked about since", refusals(one),
+         std::string("local refused, loopback refused"));
+}
+
 int RunAll() {
   AddressSpaces();
   Overrides();
@@ -564,6 +617,7 @@ int RunAll() {
   ProxiesAndTheCache();
   CorsErrors();
   Responses();
+  Permissions();
   if (g_failures) {
     printf("%d of %d checks failed\n", g_failures, g_checks);
     return 1;

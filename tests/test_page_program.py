@@ -900,6 +900,12 @@ _BROADCAST_RECEIVED = 26
 _UPLOAD_PROGRESS = 221
 _UPLOAD_PROGRESS_TAKEN = 222
 _PERMISSIONS_POLICY = 251
+_GET_LOCAL_NETWORK_PERMISSIONS = 660
+_LOCAL_NETWORK_PERMISSIONS = 661
+# The flags of the latter.
+_LOCAL_NETWORK_REFUSED = 1
+_LOOPBACK_NETWORK_REFUSED = 2
+_BOTH_REFUSED = 3
 _ISOLATION = 300
 _AGENT_CLUSTER_REQUEST = 301
 _REDIRECT = 320
@@ -2800,6 +2806,30 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
             f"an end of a response with {_BODY_WINDOW + 1} bytes of its body",
             id="end-with-more-than-a-window",
         ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQ", 1, 0),
+            "a report of local network permissions of 16 bytes",
+            id="local-network-permissions-too-short",
+        ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQB", 1, 0, 4),
+            "a report of local network permissions with an unknown flag",
+            id="local-network-permissions-of-an-unknown-flag",
+        ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQB", 0, 0, 1),
+            "a report of local network permissions for no context",
+            id="local-network-permissions-of-no-context",
+        ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQB", 1, 5, 1),
+            "an answer to local network permissions question 5, which no script waits for",
+            id="local-network-permissions-that-nothing-asked-for",
+        ),
     ],
 )
 def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
@@ -2810,6 +2840,74 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
     session.send(message_type, payload)
 
     assert session.refusal() == why
+
+
+def test_permission_queries_settle_in_order_behind_those_that_the_session_answers(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = (
+        b"window.log = []; const ask = (name) =>"
+        b" navigator.permissions.query({name}).then((status) => log.push(name + ' ' + status.state));"
+        b"Promise.all(['loopback-network', 'geolocation', 'local-network-access', 'midi'].map(ask)).then(() => 'all')"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    asked = [session.receive(), session.receive()]
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"log.join()")
+    before = session.evaluated()
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, 0))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 2, _LOOPBACK_NETWORK_REFUSED))
+    settled = session.evaluated()
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"log.join()")
+
+    # Each question has a number of its own, and only the permissions of Local Network Access ask one.
+    assert asked == [(_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<Q", number)) for number in (1, 2)]
+    assert before == (2, False, '""')
+    assert settled == (1, False, '"all"')
+    call, failed, log = session.evaluated()
+    assert (call, failed) == (3, False)
+    names, states = zip(*(entry.split(" ") for entry in json.loads(log).split(",")), strict=True)
+    assert names == ("loopback-network", "geolocation", "local-network-access", "midi")
+    assert states[1:] == ("prompt", "denied", "prompt")
+    assert session.close() == 0
+
+
+def test_a_change_of_a_local_network_permission_fires_an_event_at_each_status_once(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = (
+        b"window.log = []; (async () => {"
+        b" for (const name of ['local-network', 'local-network-access', 'loopback-network', 'loopback-network']) {"
+        b" const status = await navigator.permissions.query({name});"
+        b" status.onchange = (e) => log.push([name, e.type, e.isTrusted, e.target === status, status.state].join(' '));"
+        b" } return null; })()"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    for question in range(1, 5):
+        assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<Q", question))
+        session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", question, 0))
+    assert session.evaluated() == (1, False, "null")
+    # A context that has gone hears nothing, and what a context knows already is no change.
+    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", 1, 0, _LOCAL_NETWORK_REFUSED))
+    for flags in (_LOOPBACK_NETWORK_REFUSED, _LOOPBACK_NETWORK_REFUSED, _BOTH_REFUSED):
+        session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 0, flags))
+
+    # The permission that was refused changes before the one that stands for either.
+    said = json.dumps(
+        ",".join(
+            f"{name} change true true denied"
+            for name in ("loopback-network", "loopback-network", "local-network-access", "local-network")
+        )
+    )
+    session.send(
+        _EVALUATE,
+        struct.pack("<QQ", 2, 0)
+        + b"new Promise((done) => { const wait = () => log.length < 4 ? setTimeout(wait, 5) : done(log.join());"
+        b" wait(); })",
+    )
+    assert session.evaluated() == (2, False, said)
+    assert session.close() == 0
 
 
 _ISOLATION_OF_NAVIGATION = struct.pack("<QBBBB", 0, 0, 0, 0, 0)

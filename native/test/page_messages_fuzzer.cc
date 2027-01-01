@@ -85,6 +85,14 @@ void ReadAsFromSession(uint32_t type, const std::string& payload) {
                  .substr(mitto::kFrameHeaderSize),
              payload);
   }
+  // The permissions of a context, as an answer or unasked.
+  if (frame->type == mitto::PageMessage::kLocalNetworkPermissions) {
+    CHECK_NE(frame->local_network_permissions.context, mitto::kNoDocument);
+    CHECK_EQ(
+        mitto::EncodeLocalNetworkPermissions(frame->local_network_permissions)
+            .substr(mitto::kFrameHeaderSize),
+        payload);
+  }
   // An end, with the last bytes of a body that may come in it.
   if (frame->type == mitto::PageMessage::kResponseEnded) {
     CHECK_LE(frame->ended.body.size(), mitto::kBodyWindow);
@@ -425,6 +433,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK_EQ(mitto::EncodeStorageBucketCall(frame->storage_bucket_call),
                    std::string_view(payload).substr(8));
           break;
+        case mitto::PageMessage::kGetLocalNetworkPermissions:
+          CHECK_EQ(payload.size(), 16u);
+          CHECK_NE(frame->local_network_question, 0u);
+          break;
         case mitto::PageMessage::kGetFontTables:
           CHECK_EQ(mitto::EncodeFontQuestion(frame->font_face), payload);
           break;
@@ -618,6 +630,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kStorageBucketsAnswer:
         case mitto::PageMessage::kRequestBodyCredit:
         case mitto::PageMessage::kUploadProgress:
+        case mitto::PageMessage::kLocalNetworkPermissions:
         case mitto::PageMessage::kCorsError:
         case mitto::PageMessage::kPermissionsPolicy:
         case mitto::PageMessage::kIsolation:

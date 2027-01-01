@@ -45,6 +45,16 @@ struct ClientSecurityState {
   bool is_web_secure_context = false;
 };
 
+// Which of the two permissions of Local Network Access, blink::PermissionType's
+// LOCAL_NETWORK and LOOPBACK_NETWORK, an origin has been refused.
+struct LocalNetworkRefusals {
+  bool local_network = false;
+  bool loopback_network = false;
+
+  friend bool operator==(const LocalNetworkRefusals&,
+                         const LocalNetworkRefusals&) = default;
+};
+
 // IPAddressToIPAddressSpace() of an address of 4 or 16 bytes in network order.
 // Unknown for any other length.
 IPAddressSpace IPAddressToIPAddressSpace(base::span<const uint8_t> address);

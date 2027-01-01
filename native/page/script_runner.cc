@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/check.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
@@ -42,6 +43,7 @@
 #include "mitto/page/page_storage_hosts.h"
 #include "mitto/page/page_window.h"
 #include "mitto/page/session_cookie_jar.h"
+#include "mitto/page/session_local_network_permissions.h"
 #include "third_party/icu/source/common/unicode/locid.h"
 #include "third_party/icu/source/common/unicode/stringpiece.h"
 #include "third_party/icu/source/common/unicode/unistr.h"
@@ -140,6 +142,10 @@ std::optional<std::string> ScriptRunner::Start(
   cookie_jar_->SetSend(send_);
   refuse_ = refuse;
   requests_ = std::make_unique<PageRequests>(sender_, std::move(refuse));
+  // The Page program makes the event loop before any frame.
+  CHECK(EventLoop::Get());
+  local_network_permissions_ = std::make_unique<SessionLocalNetworkPermissions>(
+      sender_, EventLoop::Get()->TaskRunner(TaskType::kPermission));
   // The Page's own window, the first of its browsing context group, whose
   // top-level frame is the Page's first.
   windows_.push_back(std::make_unique<PageWindow>(

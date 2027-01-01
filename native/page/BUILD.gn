@@ -107,6 +107,8 @@ executable("mitto_page") {
     "session_fonts.h",
     "session_history.cc",
     "session_history.h",
+    "session_local_network_permissions.cc",
+    "session_local_network_permissions.h",
     "session_storage_backend.cc",
     "session_storage_backend.h",
     "session_storage_buckets.cc",

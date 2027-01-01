@@ -261,7 +261,9 @@ bool IsKnown(uint32_t type) {
           type <= static_cast<uint32_t>(PageMessage::kLocated)) ||
          type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
          type == static_cast<uint32_t>(PageMessage::kRequestPriority) ||
-         type == static_cast<uint32_t>(PageMessage::kCorsError) ||
+         (type >=
+              static_cast<uint32_t>(PageMessage::kGetLocalNetworkPermissions) &&
+          type <= static_cast<uint32_t>(PageMessage::kCorsError)) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
           type <= static_cast<uint32_t>(PageMessage::kEvictDocument)) ||
          type == static_cast<uint32_t>(PageMessage::kFrameAttributes) ||
@@ -2216,6 +2218,34 @@ base::expected<PageCorsError, std::string> ReadCorsError(
                                   .inconsistent_address_space = *inconsistent}};
 }
 
+// The flags of PageLocalNetworkPermissions.
+inline constexpr uint8_t kLocalNetworkRefused = 1;
+inline constexpr uint8_t kLoopbackNetworkRefused = 2;
+
+base::expected<PageLocalNetworkPermissions, std::string>
+ReadLocalNetworkPermissions(std::string_view payload) {
+  if (payload.size() != 17) {
+    return base::unexpected(
+        WrongSize("report of local network permissions", payload.size()));
+  }
+  const uint8_t flags = static_cast<uint8_t>(payload[16]);
+  if ((flags & ~(kLocalNetworkRefused | kLoopbackNetworkRefused)) != 0) {
+    return base::unexpected(
+        "a report of local network permissions with an unknown flag");
+  }
+  PageLocalNetworkPermissions permissions;
+  permissions.context = DecodeUint64(payload.substr(0, 8));
+  permissions.question = DecodeUint64(payload.substr(8, 8));
+  permissions.refusals.local_network = (flags & kLocalNetworkRefused) != 0;
+  permissions.refusals.loopback_network =
+      (flags & kLoopbackNetworkRefused) != 0;
+  if (permissions.context == kNoDocument) {
+    return base::unexpected(
+        "a report of local network permissions for no context");
+  }
+  return permissions;
+}
+
 base::expected<PageCredit, std::string> ReadCredit(std::string_view payload) {
   if (payload.size() != 12) {
     return base::unexpected(WrongSize("credit", payload.size()));
@@ -3122,6 +3152,23 @@ std::string EncodeCorsError(const PageCorsError& error) {
       base::StrCat({EncodeUint64(error.number), base::as_string_view(bytes)}));
 }
 
+std::string EncodeGetLocalNetworkPermissions(uint64_t context,
+                                             uint64_t question) {
+  return EncodeDocumentFrame(PageMessage::kGetLocalNetworkPermissions, context,
+                             EncodeUint64(question));
+}
+
+std::string EncodeLocalNetworkPermissions(
+    const PageLocalNetworkPermissions& permissions) {
+  const char flags = static_cast<char>(
+      (permissions.refusals.local_network ? kLocalNetworkRefused : 0) |
+      (permissions.refusals.loopback_network ? kLoopbackNetworkRefused : 0));
+  return EncodeFrame(PageMessage::kLocalNetworkPermissions,
+                     base::StrCat({EncodeUint64(permissions.context),
+                                   EncodeUint64(permissions.question),
+                                   std::string_view(&flags, 1)}));
+}
+
 std::string EncodeUploadProgressTaken(uint64_t number) {
   return EncodeFrame(PageMessage::kUploadProgressTaken, EncodeUint64(number));
 }
@@ -3537,6 +3584,7 @@ bool NamesDocument(PageMessage type) {
     case PageMessage::kNetworkHint:
     case PageMessage::kFrameAttributes:
     case PageMessage::kPolicyAdded:
+    case PageMessage::kGetLocalNetworkPermissions:
       return true;
     default:
       return false;
@@ -3905,6 +3953,19 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.storage_bucket_call = *std::move(call);
       return frame;
     }
+    case PageMessage::kGetLocalNetworkPermissions: {
+      if (payload.size() != 8) {
+        return base::unexpected(WrongSize(
+            "question for local network permissions", payload.size()));
+      }
+      // 0 is the number of a change that no question asked for.
+      frame.local_network_question = DecodeUint64(payload);
+      if (frame.local_network_question == 0) {
+        return base::unexpected(
+            "a question for local network permissions without a number");
+      }
+      return frame;
+    }
     case PageMessage::kGetFontTables: {
       base::expected<fonts::FaceFile, std::string> face =
           ReadFontQuestion(payload);
@@ -4242,6 +4303,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kStorageBucketsAnswer:
     case PageMessage::kRequestBodyCredit:
     case PageMessage::kUploadProgress:
+    case PageMessage::kLocalNetworkPermissions:
     case PageMessage::kCorsError:
     case PageMessage::kPermissionsPolicy:
     case PageMessage::kIsolation:
@@ -4461,6 +4523,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       frame.cors_error = *error;
       return frame;
     }
+    case PageMessage::kLocalNetworkPermissions: {
+      base::expected<PageLocalNetworkPermissions, std::string> permissions =
+          ReadLocalNetworkPermissions(payload);
+      if (!permissions.has_value()) {
+        return base::unexpected(std::move(permissions).error());
+      }
+      frame.local_network_permissions = *permissions;
+      return frame;
+    }
     case PageMessage::kPermissionsPolicy: {
       base::expected<PagePermissionsPolicy, std::string> policy =
           ReadPermissionsPolicy(payload);
@@ -4607,6 +4678,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kGetFontTables:
     case PageMessage::kInputPlayed:
     case PageMessage::kLocated:
+    case PageMessage::kGetLocalNetworkPermissions:
       return base::unexpected(WrongWay(type, "a Session"));
   }
   NOTREACHED();

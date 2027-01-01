@@ -12,12 +12,14 @@
 
 #include "mitto/dom/permissions.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/functional/bind.h"
-#include "base/memory/scoped_refptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_context.h"
 #include "mitto/bindings/per_context_data.h"
@@ -26,16 +28,25 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_permissions.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/local_network_permission_host.h"
+#include "mitto/dom/permission_status.h"
+#include "mitto/dom/permission_status_listener.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/window.h"
 #include "net/base/url_util.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "v8/include/cppgc/allocation.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
-#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-cppgc.h"
 #include "v8/include/v8-primitive.h"
+#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -556,7 +567,68 @@ std::u16string_view StateOf(Kind kind, ExecutionContext& context) {
   }
 }
 
+// The permissions of Local Network Access, in the order in which the browser
+// tells of a refusal: the one that was refused, and then the one that stands
+// for either.
+constexpr auto kLocalNetworkKinds = std::to_array<Kind>({
+    Kind::kLoopbackNetwork,
+    Kind::kLocalNetwork,
+    Kind::kLocalNetworkAccess,
+});
+
+// Whether `kind` is one of them and `refusals` deny it, as its content setting,
+// and LocalNetworkAccessCompatPermissionContext for the one that stands for
+// either, which is denied as soon as one of the two is.
+bool IsRefused(Kind kind, const network::LocalNetworkRefusals& refusals) {
+  switch (kind) {
+    case Kind::kLocalNetworkAccess:
+      return refusals.local_network || refusals.loopback_network;
+    case Kind::kLocalNetwork:
+      return refusals.local_network;
+    case Kind::kLoopbackNetwork:
+      return refusals.loopback_network;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
+
+class Permissions::PendingQuery final
+    : public cppgc::GarbageCollected<PendingQuery> {
+ public:
+  // `question` is the number of the one that the Session has to answer, or 0
+  // for a query that only waits for those before it.
+  PendingQuery(v8::Isolate* isolate,
+               v8::Local<v8::Promise::Resolver> resolver,
+               PermissionStatusListener& listener,
+               std::u16string_view state,
+               uint64_t question)
+      : resolver_(isolate, resolver),
+        listener_(&listener),
+        state_(state),
+        question_(question) {}
+
+  void Trace(cppgc::Visitor* visitor) const {
+    visitor->Trace(resolver_);
+    visitor->Trace(listener_);
+  }
+
+  v8::Local<v8::Promise::Resolver> resolver(v8::Isolate* isolate) const {
+    return resolver_.Get(isolate);
+  }
+  PermissionStatusListener& listener() const { return *listener_; }
+  std::u16string_view state() const { return state_; }
+  uint64_t question() const { return question_; }
+  void Answered() { question_ = 0; }
+
+ private:
+  const v8::TracedReference<v8::Promise::Resolver> resolver_;
+  const cppgc::Member<PermissionStatusListener> listener_;
+  // StateOf()'s, which is a literal.
+  const std::u16string_view state_;
+  uint64_t question_;
+};
 
 // static
 Permissions* Permissions::Create() {
@@ -568,6 +640,12 @@ Permissions::~Permissions() = default;
 
 const bindings::WrapperTypeInfo* Permissions::GetWrapperTypeInfo() const {
   return &bindings::V8Permissions::kWrapperTypeInfo;
+}
+
+void Permissions::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(listeners_);
+  visitor->Trace(pending_);
+  bindings::ScriptWrappable::Trace(visitor);
 }
 
 v8::Local<v8::Promise> Permissions::Query(
@@ -592,23 +670,171 @@ v8::Local<v8::Promise> Permissions::Query(
            .ToLocal(&resolver)) {
     return v8::Local<v8::Promise>();
   }
-  Listener& listener = listeners_[static_cast<int>(descriptor->kind)];
-  if (!listener.state) {
-    listener.name = descriptor->name;
-    listener.state = base::MakeRefCounted<PermissionStatus::SharedState>();
+  PermissionStatusListener& listener =
+      ListenerOf(static_cast<int>(descriptor->kind), descriptor->name);
+  ExecutionContext& context = ExecutionContext::Current();
+  // A page that the permission is withheld from, or that is not secure, is
+  // denied whatever the Session remembers.
+  const std::u16string_view state = StateOf(descriptor->kind, context);
+  const uint64_t question =
+      std::ranges::contains(kLocalNetworkKinds, descriptor->kind) &&
+              state == u"prompt"
+          ? AskSession(context)
+          : 0;
+  if (question == 0 && pending_.empty()) {
+    Resolve(isolate, resolver, listener, state);
+  } else {
+    pending_.push_back(cppgc::MakeGarbageCollected<PendingQuery>(
+        isolate->GetCppHeap()->GetAllocationHandle(), isolate, resolver,
+        listener, state, question));
   }
+  return resolver->GetPromise();
+}
+
+PermissionStatusListener& Permissions::ListenerOf(int kind,
+                                                  std::u16string_view name) {
+  for (size_t i = 0; i < listeners_.size(); ++i) {
+    if (listeners_[i]->kind() == kind) {
+      return *listeners_[i];
+    }
+  }
+  listeners_.push_back(cppgc::MakeGarbageCollected<PermissionStatusListener>(
+      v8::Isolate::GetCurrent()->GetCppHeap()->GetAllocationHandle(), kind,
+      std::u16string(name)));
+  return *listeners_.back();
+}
+
+uint64_t Permissions::AskSession(ExecutionContext& context) {
+  LocalNetworkPermissionHost* const host =
+      context.GetLocalNetworkPermissionHost();
+  if (!host) {
+    return 0;
+  }
+  if (asked_as_.empty()) {
+    context.AddContextDestroyedCallback(base::BindOnce(
+        [](const cppgc::WeakPersistent<Permissions>& self,
+           const cppgc::WeakPersistent<ExecutionContext>& context) {
+          if (self && context) {
+            self->ContextDestroyed(*context);
+          }
+        },
+        cppgc::WeakPersistent<Permissions>(this),
+        cppgc::WeakPersistent<ExecutionContext>(&context)));
+  }
+  asked_as_.insert(context.ContextId());
+  return host->Ask(
+      context.ContextId(),
+      base::BindRepeating(
+          [](const cppgc::WeakPersistent<Permissions>& self,
+             const cppgc::WeakPersistent<ExecutionContext>& context,
+             uint64_t question, network::LocalNetworkRefusals refusals) {
+            if (self && context) {
+              self->OnLocalNetworkPermissions(*context, question, refusals);
+            }
+          },
+          cppgc::WeakPersistent<Permissions>(this),
+          cppgc::WeakPersistent<ExecutionContext>(&context)));
+}
+
+void Permissions::OnLocalNetworkPermissions(
+    ExecutionContext& context,
+    uint64_t question,
+    network::LocalNetworkRefusals refusals) {
+  if (!context.HasContext()) {
+    return;
+  }
+  // The queues of a page that the back/forward cache keeps stand still.
+  if (context.IsInBackForwardCache()) {
+    context.HoldTask(
+        TaskType::kPermission,
+        base::BindOnce(
+            [](const cppgc::WeakPersistent<Permissions>& self,
+               const cppgc::WeakPersistent<ExecutionContext>& context,
+               uint64_t question, network::LocalNetworkRefusals refusals) {
+              if (self && context) {
+                self->OnLocalNetworkPermissions(*context, question, refusals);
+              }
+            },
+            cppgc::WeakPersistent<Permissions>(this),
+            cppgc::WeakPersistent<ExecutionContext>(&context), question,
+            refusals));
+    return;
+  }
+  // The Session only ever adds to them, but for an origin that it no longer
+  // remembers, which a later query finds out.
+  refusals_ = refusals;
+  for (const Kind kind : kLocalNetworkKinds) {
+    if (!IsRefused(kind, refusals)) {
+      continue;
+    }
+    for (size_t i = 0; i < listeners_.size(); ++i) {
+      if (listeners_[i]->kind() == static_cast<int>(kind)) {
+        listeners_[i]->OnPermissionStatusChange(u"denied");
+        break;
+      }
+    }
+  }
+  if (question == 0) {
+    return;
+  }
+  for (size_t i = 0; i < pending_.size(); ++i) {
+    if (pending_[i]->question() == question) {
+      pending_[i]->Answered();
+      break;
+    }
+  }
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  while (!pending_.empty() && pending_[0]->question() == 0) {
+    PendingQuery* const query = pending_[0];
+    pending_.erase(0);
+    const v8::Local<v8::Promise::Resolver> resolver = query->resolver(isolate);
+    v8::Local<v8::Context> realm;
+    if (resolver->GetCreationContext(isolate).ToLocal(&realm)) {
+      const v8::Context::Scope context_scope(realm);
+      Resolve(isolate, resolver, query->listener(), query->state());
+    }
+  }
+}
+
+void Permissions::Resolve(v8::Isolate* isolate,
+                          v8::Local<v8::Promise::Resolver> resolver,
+                          PermissionStatusListener& listener,
+                          std::u16string_view state) {
   // A new PermissionStatus each time, once the browser has answered.
   ResolveFromTaskWith(
       isolate, resolver,
       base::BindOnce(
-          [](const Listener& listener, std::u16string_view state,
+          [](const cppgc::Persistent<Permissions>& self,
+             const cppgc::Persistent<PermissionStatusListener>& listener,
+             std::u16string_view state,
              v8::Isolate* isolate) -> v8::Local<v8::Value> {
-            listener.state->data = state;
-            return PermissionStatus::Create(listener.name, listener.state)
-                ->ToV8(isolate);
+            const Kind kind = static_cast<Kind>(listener->kind());
+            listener->SetStatus(std::u16string(
+                IsRefused(kind, self->refusals_) ? u"denied" : state));
+            PermissionStatus* const status =
+                PermissionStatus::Create(*listener);
+            if (std::ranges::contains(kLocalNetworkKinds, kind)) {
+              listener->AddObserver(*status);
+            }
+            return status->ToV8(isolate);
           },
-          listener, StateOf(descriptor->kind, ExecutionContext::Current())));
-  return resolver->GetPromise();
+          cppgc::Persistent<Permissions>(this),
+          cppgc::Persistent<PermissionStatusListener>(&listener), state));
+}
+
+void Permissions::ContextDestroyed(ExecutionContext& context) {
+  if (LocalNetworkPermissionHost* const host =
+          context.GetLocalNetworkPermissionHost()) {
+    for (const uint64_t id : asked_as_) {
+      host->Forget(id);
+    }
+  }
+  asked_as_.clear();
+  pending_.clear();
+  for (size_t i = 0; i < listeners_.size(); ++i) {
+    listeners_[i]->ContextDestroyed();
+  }
 }
 
 }  // namespace mitto

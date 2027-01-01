@@ -118,6 +118,7 @@
 #include "mitto/page/page_requests.h"
 #include "mitto/page/session_cache_storage.h"
 #include "mitto/page/session_indexed_db.h"
+#include "mitto/page/session_local_network_permissions.h"
 #include "mitto/page/session_storage_buckets.h"
 #include "mitto/page/worker_scheduler.h"
 #include "url/url_constants.h"
@@ -242,6 +243,7 @@ class DedicatedWorkerThread::Scope final : public base::TaskObserver,
   std::unique_ptr<AnimationFrameController> animation_frames_;
   std::unique_ptr<PageRequests> requests_;
   std::unique_ptr<PageFetcher> fetcher_;
+  std::unique_ptr<SessionLocalNetworkPermissions> local_network_permissions_;
   std::unique_ptr<SessionCacheStorage> cache_storage_;
   std::unique_ptr<SessionIndexedDb> indexed_db_;
   std::unique_ptr<SessionStorageBuckets> storage_buckets_;
@@ -365,6 +367,9 @@ void DedicatedWorkerThread::Scope::Start() {
   fetcher_ = std::make_unique<PageFetcher>(*requests_,
                                            PageFetcher::Kind::kWorker, *scope_);
   scope_->SetFetcher(fetcher_.get());
+  local_network_permissions_ = std::make_unique<SessionLocalNetworkPermissions>(
+      params_.sender, scheduler_->TaskRunner(TaskType::kPermission));
+  scope_->SetLocalNetworkPermissionHost(local_network_permissions_.get());
   // The worker's own Cache API, IndexedDB and Storage Buckets, as its
   // creator's frame's storage key reaches them, unless its origin is opaque
   // and may not.
@@ -485,6 +490,7 @@ void DedicatedWorkerThread::Scope::Shutdown() {
     scope_->SetTasks(nullptr);
     scope_->SetFetcher(nullptr);
     scope_->SetWorkerStarter(nullptr);
+    scope_->SetLocalNetworkPermissionHost(nullptr);
     scope_->SetImportedScriptLoader(nullptr);
     scope_->SetCacheStorageHost(nullptr);
     scope_->SetIndexedDbHost(nullptr);
