@@ -56,6 +56,7 @@
 #include "mitto/xml/xml_ffi.rs.h"
 #include "mitto/xml/xml_ffi_callbacks.h"
 #include "third_party/rust/cxx/v1/cxx.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -123,6 +124,7 @@ class XmlTreeBuilder final : public XmlReader, public xml_ffi::XmlCallbacks {
   XmlDomBuilder builder_;
   rust::Box<xml_ffi::XmlReadState> read_state_;
   // The script element whose end tag the last event was.
+  CPPGC_PLUGIN_IGNORE("The references of |builder_| hold it.")
   raw_ptr<Element> ended_script_;
   // An end of the input so far that is still inside the root element, which
   // only the end of the input makes an error (CarryUnbalancedRootElementError).

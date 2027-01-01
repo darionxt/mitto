@@ -16,8 +16,7 @@
 
 #include <stddef.h>
 
-#include "base/memory/raw_ptr.h"
-#include "base/memory/raw_ref.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -25,6 +24,8 @@ class HTMLOptionElement;
 class HTMLSelectElement;
 
 class OptionListIterator final {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   // An iterator at the select's first option, or at the end with
   // `at_end`.
@@ -42,13 +43,15 @@ class OptionListIterator final {
   // Advance(): the next option after `previous`, or the first for null.
   void Advance(const HTMLOptionElement* previous);
 
-  raw_ref<const HTMLSelectElement> select_;
-  raw_ptr<HTMLOptionElement> current_ = nullptr;
+  const HTMLSelectElement* select_;
+  HTMLOptionElement* current_ = nullptr;
 };
 
 class OptionList final {
+  CPPGC_STACK_ALLOCATED();
+
  public:
-  explicit OptionList(const HTMLSelectElement& select) : select_(select) {}
+  explicit OptionList(const HTMLSelectElement& select) : select_(&select) {}
 
   OptionListIterator begin() const {
     return OptionListIterator(*select_, /*at_end=*/false);
@@ -61,7 +64,7 @@ class OptionList final {
   bool Empty() const { return !begin(); }
 
  private:
-  raw_ref<const HTMLSelectElement> select_;
+  const HTMLSelectElement* select_;
 };
 
 }  // namespace mitto

@@ -130,6 +130,7 @@
 #include "mitto/style/style_color.h"
 #include "mitto/style/style_font.h"
 #include "mitto/style/style_initial_data.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -348,6 +349,7 @@ const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
 const ComputedStyle* StyleEngine::UpdateStyleWithAncestors(Element& element) {
   // The element and those around it, whose styles come before its own. The
   // document keeps them.
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> outdated;
   for (Element* ancestor = &element; !ancestor->ComputedStyleOf(version_);) {
     outdated.push_back(ancestor);
@@ -447,6 +449,7 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
   const ComputedStyle* parent = nullptr;
   if (IsHighlightPseudoElement(pseudo_id)) {
     // The highlights that it inherits from, from the outermost inwards.
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
     std::vector<Element*> outdated;
     for (Element* ancestor = ParentOfHighlight(element, pseudo_id, argument);
          ancestor;
@@ -513,6 +516,7 @@ void StyleEngine::UpdateStylesForOutOfFlow(
 void StyleEngine::ClearStylesIn(Element& container) {
   // An element without a style of this version has none in it that has one, as
   // those around an element get theirs first.
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> pending = {&container};
   while (!pending.empty()) {
     Element* const element = pending.back();
@@ -535,6 +539,7 @@ void StyleEngine::ClearStylesIn(Element& container) {
 }
 
 bool StyleEngine::HasOutdatedStylesIn(Element& container, bool counts_cleared) {
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> pending = {&container};
   while (!pending.empty()) {
     Element* const parent = pending.back();
@@ -576,6 +581,7 @@ bool StyleEngine::HasOutdatedStylesIn(Element& container, bool counts_cleared) {
 void StyleEngine::UpdateStylesFrom(Element& root,
                                    BoxTree* box_tree,
                                    const Element* last) {
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> pending = {&root};
   while (!pending.empty()) {
     Element* const element = pending.back();
@@ -593,6 +599,7 @@ void StyleEngine::UpdateStylesFrom(Element& root,
       }
       continue;
     }
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
     std::vector<Node*> children = FlatTreeChildren(*element);
     if (box_tree) {
       box_tree->DidUpdateStyle(*element, *style, children);
@@ -1409,6 +1416,7 @@ void StyleEngine::ApplyAnimationUpdates() {
   // `animation_updates_` keeps them alive until the end. In Blink an animation
   // whose box goes ends as it does, before all others change. The style of its
   // element, which may be read without a box, has yet to lose what it did.
+  CPPGC_PLUGIN_IGNORE("|animation_updates_| holds them.")
   const std::vector<CssAnimations*> updates = animation_updates_.ToStdVector();
   for (CssAnimations* const animations : updates) {
     if (animations->IsCancelledInUpdate()) {
@@ -1480,6 +1488,7 @@ void StyleEngine::CancelCssAnimationsOf(Element& element,
 }
 
 void StyleEngine::CancelCssAnimationsInHiddenContent(Element& element) {
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<const Element*> pending = {&element};
   while (!pending.empty()) {
     const Element* const parent = pending.back();
@@ -1545,6 +1554,7 @@ scoped_refptr<const ComputedStyle> StyleEngine::StyleWithoutAnimationsAround(
     bool with_starting_style,
     const PositioningContext* positioning) {
   // From the element outwards, or from what is around it.
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> around;
   for (Element* ancestor = pseudo_id == kPseudoIdNone
                                ? element.FlatTreeParentElement()

@@ -55,6 +55,7 @@
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_template.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -114,8 +115,7 @@ class DirectionForFormDataScope final {
  private:
   // A scope lives on the stack, inside the one before it.
   RAW_PTR_EXCLUSION DirectionForFormDataScope* const previous_;
-  // The elements are looked up by identity alone, while the entry list,
-  // which runs no script, holds them in their tree.
+  CPPGC_PLUGIN_IGNORE("The form's tree holds them, as no script runs.")
   std::map<const Element*, bool> directions_;
 };
 

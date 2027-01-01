@@ -34,15 +34,15 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <map>
 #include <optional>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/check_op.h"
-#include "base/containers/flat_map.h"
-#include "base/containers/flat_set.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/notreached.h"
@@ -81,6 +81,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/html/html_token.h"
 #include "mitto/html/html_tokenizer.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
@@ -655,6 +656,7 @@ class HtmlTreeBuilder {
 
   // An element on the stack of open elements.
   struct OpenElement {
+    CPPGC_PLUGIN_IGNORE("|references_| holds it.")
     raw_ptr<Element> element;
     // Whether it is a MathML annotation-xml element whose start tag gave it
     // an encoding that makes it an HTML integration point. Blink reads the
@@ -664,7 +666,9 @@ class HtmlTreeBuilder {
     // and the sanitizer puts its children in its place, as Blink's
     // HTMLStackItem::SetReplacedInsertionLocation() keeps it.
     bool replaced_with_children = false;
+    CPPGC_PLUGIN_IGNORE("|references_| holds it.")
     raw_ptr<Node> replaced_parent;
+    CPPGC_PLUGIN_IGNORE("|references_| holds it.")
     raw_ptr<Node> replaced_next_child;
   };
 
@@ -673,6 +677,7 @@ class HtmlTreeBuilder {
   struct FormattingEntry {
     bool IsMarker() const { return !element; }
 
+    CPPGC_PLUGIN_IGNORE("|references_| holds it.")
     raw_ptr<Element> element;
     HtmlToken token;
   };
@@ -683,9 +688,12 @@ class HtmlTreeBuilder {
   // DeclarativeFragment, which would buffer a patch or fetch it, is
   // experimental, so no patch here does.
   struct Patch {
+    CPPGC_PLUGIN_IGNORE("|references_| holds it.")
     raw_ptr<Node> parent;
+    CPPGC_PLUGIN_IGNORE("|references_| holds it.")
     raw_ptr<Node> start_marker;
     // None for a start marker with no end marker.
+    CPPGC_PLUGIN_IGNORE("|references_| holds it.")
     raw_ptr<Node> end_marker;
   };
 
@@ -999,6 +1007,7 @@ class HtmlTreeBuilder {
   // last marker.
   void AppendFormattingElement(const HtmlToken& token) {
     constexpr size_t kNoahsArkCapacity = 3;
+    CPPGC_PLUGIN_IGNORE("|references_| holds them.")
     std::vector<const Element*> candidates;
     for (size_t i = formatting_elements_.size(); i > 0; --i) {
       const FormattingEntry& entry = formatting_elements_[i - 1];
@@ -1351,6 +1360,7 @@ class HtmlTreeBuilder {
     if (references_->size() <= 2 * live + 256) {
       return;
     }
+    CPPGC_PLUGIN_IGNORE("|references_| holds them.")
     std::vector<Node*> nodes;
     nodes.reserve(live);
     for (const OpenElement& entry : open_elements_) {
@@ -3934,17 +3944,20 @@ class HtmlTreeBuilder {
     }
   }
 
-  // What keeps the document and the elements below alive, which the
-  // builder's owner traces.
+  // What keeps the document and the elements below alive.
+  CPPGC_PLUGIN_IGNORE("The builder's owner traces or holds it.")
   const raw_ref<HtmlTreeBuilderReferences> references_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   const raw_ptr<Document> document_;
   const raw_ref<HtmlTokenizer> tokenizer_;
   const bool scripting_flag_;
   const bool include_shadow_roots_;
   // HTMLConstructionSite's custom element registry: the document's, or the
-  // fragment's. What holds the document or the fragment's context holds it.
+  // fragment's, which its context or its target keeps wherever it goes.
+  CPPGC_PLUGIN_IGNORE("|references_| holds the nodes that keep it.")
   const raw_ptr<CustomElementRegistry> registry_;
   const raw_ptr<const StreamingSanitizer> sanitizer_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   const raw_ptr<Element> fragment_context_;
   // Whether the script elements it makes are the parser's, and whether, in a
   // fragment, they have already started.
@@ -3952,27 +3965,35 @@ class HtmlTreeBuilder {
   bool fragment_scripts_already_started_ = true;
   // The context element as the adjusted current node of a fragment takes it.
   const OpenElement context_entry_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Element> root_;
   // The root insertion point of a fragment that a stream parses, if any.
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Node> root_target_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Node> root_ref_;
   Mode mode_ = Mode::kInitial;
   Mode original_mode_ = Mode::kInitial;
   std::vector<Mode> template_modes_;
   std::vector<OpenElement> open_elements_;
   std::vector<FormattingEntry> formatting_elements_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Element> head_element_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Element> form_element_;
   std::u16string pending_table_characters_;
   bool frameset_ok_ = true;
   bool skip_leading_newline_ = false;
   bool redirect_to_foster_parent_ = false;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Element> ended_script_;
   // The patch of each patching template that is still open.
-  base::flat_map<Element*, Patch> patches_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds them.")
+  std::map<Element*, Patch> patches_;
   // The shadow root that each declarative template that is still open
   // attached, where its children go, as Blink's override insertion target.
-  base::flat_map<Element*, ShadowRoot*> shadow_targets_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds them.")
+  std::map<Element*, ShadowRoot*> shadow_targets_;
 };
 
 namespace {
@@ -4000,7 +4021,8 @@ void HtmlTreeBuilderReferences::Keep(Node* node) {
 void HtmlTreeBuilderReferences::KeepOnly(const std::vector<Node*>& nodes) {
   // In place, with nothing allocated on the C++ heap, so that no collection
   // runs while a node that the builder still holds is out of the list.
-  const base::flat_set<const Node*> kept(nodes.begin(), nodes.end());
+  CPPGC_PLUGIN_IGNORE("Nothing is allocated on the C++ heap meanwhile.")
+  const std::unordered_set<const Node*> kept(nodes.begin(), nodes.end());
   nodes_.EraseIf([&kept](Node* node) { return !kept.contains(node); });
 }
 

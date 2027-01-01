@@ -576,7 +576,7 @@ class Document : public Node {
   // element at a point of the viewport, and every element there from the
   // topmost, as this tree sees them (element_from_point.cc).
   Element* ElementFromPoint(double x, double y);
-  std::vector<Element*> ElementsFromPoint(double x, double y);
+  HeapValueVector<cppgc::Member<Element>> ElementsFromPoint(double x, double y);
 
   // The focus, as Blink's Document has it (document_focus.cc).
   //

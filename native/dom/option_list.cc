@@ -30,7 +30,7 @@ Element* NextElement(const Node& node, const Node& root, bool skip_children) {
 
 OptionListIterator::OptionListIterator(const HTMLSelectElement& select,
                                        bool at_end)
-    : select_(select) {
+    : select_(&select) {
   if (!at_end) {
     Advance(nullptr);
   }
