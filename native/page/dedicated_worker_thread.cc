@@ -118,6 +118,7 @@
 #include "mitto/page/page_requests.h"
 #include "mitto/page/session_cache_storage.h"
 #include "mitto/page/session_indexed_db.h"
+#include "mitto/page/session_local_network_permissions.h"
 #include "mitto/page/session_storage_buckets.h"
 #include "mitto/page/worker_scheduler.h"
 #include "url/url_constants.h"
@@ -242,6 +243,7 @@ class DedicatedWorkerThread::Scope final : public base::TaskObserver,
   std::unique_ptr<AnimationFrameController> animation_frames_;
   std::unique_ptr<PageRequests> requests_;
   std::unique_ptr<PageFetcher> fetcher_;
+  std::unique_ptr<SessionLocalNetworkPermissions> local_network_permissions_;
   std::unique_ptr<SessionCacheStorage> cache_storage_;
   std::unique_ptr<SessionIndexedDb> indexed_db_;
   std::unique_ptr<SessionStorageBuckets> storage_buckets_;
@@ -365,6 +367,9 @@ void DedicatedWorkerThread::Scope::Start() {
   fetcher_ = std::make_unique<PageFetcher>(*requests_,
                                            PageFetcher::Kind::kWorker, *scope_);
   scope_->SetFetcher(fetcher_.get());
+  local_network_permissions_ = std::make_unique<SessionLocalNetworkPermissions>(
+      params_.sender, scheduler_->TaskRunner(TaskType::kPermission));
+  scope_->SetLocalNetworkPermissionHost(local_network_permissions_.get());
   // The worker's own Cache API, IndexedDB and Storage Buckets, as its
   // creator's frame's storage key reaches them, unless its origin is opaque
   // and may not.
@@ -411,6 +416,8 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);
   scope_->SetStorageKey(params_.storage_key);
   scope_->SetAllowsHighEntropyValues(params_.allows_high_entropy_values);
+  scope_->SetAllowsLocalNetwork(params_.allows_local_network,
+                                params_.allows_loopback_network);
   scope_->SetImportedScriptLoader(this);
   // The worker's own workers, whose errors that nothing canceled go on to
   // this worker's Worker.
@@ -485,6 +492,7 @@ void DedicatedWorkerThread::Scope::Shutdown() {
     scope_->SetTasks(nullptr);
     scope_->SetFetcher(nullptr);
     scope_->SetWorkerStarter(nullptr);
+    scope_->SetLocalNetworkPermissionHost(nullptr);
     scope_->SetImportedScriptLoader(nullptr);
     scope_->SetCacheStorageHost(nullptr);
     scope_->SetIndexedDbHost(nullptr);
@@ -721,6 +729,9 @@ void DedicatedWorkerThread::Scope::OnResponse(FrameFromSession frame) {
       return;
     case PageMessage::kUploadProgress:
       requests_->OnUploadProgress(frame.upload_progress);
+      return;
+    case PageMessage::kCorsError:
+      requests_->OnCorsError(frame.cors_error);
       return;
     case PageMessage::kRedirect:
       requests_->OnRedirect(frame.redirect);

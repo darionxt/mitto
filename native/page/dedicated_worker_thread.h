@@ -181,6 +181,11 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
     // What its creator's permissions policy passes on to it of
     // ch-ua-high-entropy-values.
     bool allows_high_entropy_values = true;
+    // Whether the permissions policy of the document that it is under lets its
+    // requests ask for the permissions of Local Network Access, which Chrome's
+    // browser asks for in that document's name.
+    bool allows_local_network = true;
+    bool allows_loopback_network = true;
     // Whether it begins frames for requestAnimationFrame(), as a worker that
     // a window starts does, from the frame's compositor.
     bool begin_frames = false;

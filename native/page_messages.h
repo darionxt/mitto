@@ -21,6 +21,7 @@
 #include "base/token.h"
 #include "base/types/expected.h"
 #include "mitto/cache_storage_messages.h"
+#include "mitto/cors_error_status.h"
 #include "mitto/font_messages.h"
 #include "mitto/indexed_db_messages.h"
 #include "mitto/input_messages.h"
@@ -421,6 +422,16 @@ enum class PageMessage : uint32_t {
   // viewport, as Blink's
   // ResourceFetcher::UpdateImagePrioritiesAndSpeculativeDecodes() raises it.
   kRequestPriority = 620,
+  // To the Session: a question of a document or worker for the permissions of
+  // Local Network Access, as PageLocalNetworkQuestion says. The Session answers
+  // one that reads them with a kLocalNetworkPermissions, and tells the context
+  // of each later change.
+  kGetLocalNetworkPermissions = 660,
+  // To the Page: the answer, or a change, as PageLocalNetworkPermissions says.
+  kLocalNetworkPermissions = 661,
+  // To the Page: why Local Network Access ends a request, as PageCorsError
+  // says, just before its kResponseEnded.
+  kCorsError = 662,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -1638,6 +1649,39 @@ struct PageResponseEnded {
   std::string body;
 };
 
+// Why Local Network Access ends a request of the Page's, as the
+// cors_error_status of Chrome's URLLoaderCompletionStatus tells Blink. Its
+// payload is the request's number, a byte for the error, 1 to 3 in the order of
+// network::CorsError, and one for each of the two address spaces, 1 for
+// loopback, 2 for local, 3 for public and 0 for unknown.
+struct PageCorsError {
+  uint64_t number = 0;
+  network::CorsErrorStatus status;
+};
+
+// What a document or worker asks about the permissions of Local Network Access:
+// what they are, for a script's query, under a number that the answer has too,
+// or for one of them, which a request of its needs, as Chrome's browser asks
+// for it in the document's name. The Session denies that one, as headless
+// Chrome does, and remembers it, and answers nothing. The payload after the
+// context's ID is the number, a 64-bit number, which is 0 for the ask alone,
+// and a byte: 0 reads, 1 asks for the local network and 2 for loopback.
+struct PageLocalNetworkQuestion {
+  uint64_t number = 0;
+  // Local or loopback, for the ask.
+  std::optional<network::IPAddressSpace> asked_for;
+};
+
+// The permissions of Local Network Access that the Session holds to be refused
+// for a document or worker. Its payload is the context, the number of the
+// question that it answers, or 0 for a change that comes unasked, each a 64-bit
+// number, and a byte of flags: 1 for the local network, 2 for loopback.
+struct PageLocalNetworkPermissions {
+  uint64_t context = kNoDocument;
+  uint64_t question = 0;
+  network::LocalNetworkRefusals refusals;
+};
+
 // CookieSameSite's values, and none for a cookie whose same-site mode is
 // unspecified.
 enum class PageCookieSameSite : uint8_t {
@@ -1909,6 +1953,8 @@ struct FrameFromPage {
   PageIndexedDbCall indexed_db_call;
   // kStorageBuckets.
   PageStorageBucketCall storage_bucket_call;
+  // kGetLocalNetworkPermissions.
+  PageLocalNetworkQuestion local_network_question;
   // kGetFontTables.
   fonts::FaceFile font_face;
   // kDocumentCommitted.
@@ -1990,6 +2036,10 @@ struct FrameFromSession {
   PageResponseBody body;
   // kResponseEnded.
   PageResponseEnded ended;
+  // kCorsError.
+  PageCorsError cors_error;
+  // kLocalNetworkPermissions.
+  PageLocalNetworkPermissions local_network_permissions;
   // kCookies: the number of the question, and the line.
   uint64_t cookies_answer = 0;
   std::string cookies;
@@ -2116,6 +2166,12 @@ std::string EncodeResponseStarted(const PageResponseStarted& response);
 // `bytes` is at most kBodyWindow bytes.
 std::string EncodeResponseBody(uint64_t number, std::string_view bytes);
 std::string EncodeResponseEnded(const PageResponseEnded& ended);
+std::string EncodeCorsError(const PageCorsError& error);
+std::string EncodeGetLocalNetworkPermissions(
+    uint64_t context,
+    const PageLocalNetworkQuestion& question);
+std::string EncodeLocalNetworkPermissions(
+    const PageLocalNetworkPermissions& permissions);
 // `line` is at most kMaxPayloadSize - 8 bytes.
 std::string EncodeCookies(uint64_t answer, std::string_view line);
 // The name fits in a frame.

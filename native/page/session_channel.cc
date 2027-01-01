@@ -248,6 +248,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kResponseEnded:
       case PageMessage::kRequestBodyCredit:
       case PageMessage::kUploadProgress:
+      case PageMessage::kCorsError:
       case PageMessage::kRedirect:
         if (!started_) {
           Refuse("a response came before the start");
@@ -445,6 +446,18 @@ class SessionLink final : public PageChannel::Delegate
           Refuse(*std::move(why));
         }
         return;
+      case PageMessage::kLocalNetworkPermissions:
+        if (!started_) {
+          Refuse("local network permissions came before the start");
+          return;
+        }
+        // To the queue of the context that asked.
+        if (std::optional<std::string> why =
+                sender_->RouteLocalNetworkPermissions(
+                    frame->local_network_permissions)) {
+          Refuse(*std::move(why));
+        }
+        return;
       case PageMessage::kStorageBucketsAnswer:
         if (!started_) {
           Refuse("a Storage Buckets answer came before the start");
@@ -495,6 +508,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kCacheStorage:
       case PageMessage::kIndexedDb:
       case PageMessage::kStorageBuckets:
+      case PageMessage::kGetLocalNetworkPermissions:
       case PageMessage::kDocumentCommitted:
       case PageMessage::kSameDocumentNavigation:
       case PageMessage::kAboutBlankNavigation:
@@ -666,6 +680,9 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kUploadProgress:
         runner_->OnUploadProgress(frame.upload_progress);
+        return;
+      case PageMessage::kCorsError:
+        runner_->OnCorsError(frame.cors_error);
         return;
       case PageMessage::kRedirect:
         runner_->OnRedirect(std::move(frame.redirect));

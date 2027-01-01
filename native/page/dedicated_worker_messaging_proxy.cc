@@ -60,6 +60,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker.h"
 #include "mitto/dom/worker_global_scope.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/page/page_fetcher.h"
 #include "mitto/url_user_info.h"
 #include "url/origin.h"
@@ -228,6 +229,10 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
           ? static_cast<Window&>(context).GetDocument().IsFeatureEnabled(
                 "ch-ua-high-entropy-values")
           : context.AllowsHighEntropyValues();
+  params_.allows_local_network =
+      context.AllowsLocalNetwork(network::IPAddressSpace::kLocal);
+  params_.allows_loopback_network =
+      context.AllowsLocalNetwork(network::IPAddressSpace::kLoopback);
   params_.begin_frames = context.IsWindow();
   params_.start = context.Start();
   params_.connection = context.Connection();

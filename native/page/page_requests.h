@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A Page's requests to its Session, on the Page program's main thread. It
 // numbers them, hands each response to whoever asked for it, and gives the
 // Session credit for a body only as its reader takes it, so that a reader that
@@ -23,6 +27,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/time/time.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/page/page_reporter.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
@@ -196,12 +201,22 @@ class PageRequests {
     abort_synchronous_requests_ = &abort;
   }
 
+  // URLLoader's constructor: has `context`, which loads `url`, ask for the
+  // permission of Local Network Access that the URL alone says it needs,
+  // whatever comes of the load, which does not wait for it. Nothing for
+  // another URL. Start(), StartSynchronous() and SendDeferred() do it
+  // themselves.
+  // Upstream: services/network/url_loader.cc
+  void AskForLocalNetworkOf(ExecutionContext& context, const GURL& url);
+
   // Asks the Session for `request`, a navigation that document `initiator`
   // starts, whose number this sets, and returns it: of a frame of `window`
   // whose page is in browsing instance `frame_browsing_instance`, or of its
   // top-level frame if none. Its response is a document's, which gets no
   // entry in the Performance Timeline of the window that asked.
+  // `initiator_window` is the document's, if the Page has it still.
   uint64_t StartNavigation(uint64_t initiator,
+                           ExecutionContext* initiator_window,
                            PageRequest request,
                            Client& client,
                            uint64_t window,
@@ -315,6 +330,9 @@ class PageRequests {
   void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnUploadProgress(const PageUploadProgress& progress);
+  // The address that request `error.number` connected to ends it, just before
+  // its end.
+  void OnCorsError(const PageCorsError& error);
   void OnIsolation(const PageIsolation& isolation);
   void OnAgentClusterRequest(const PageAgentClusterRequest& request);
   void OnRestore(uint64_t number);
@@ -385,6 +403,10 @@ class PageRequests {
     ~Open();
 
     raw_ptr<Client> client;
+    // The window or worker that asked, or that started the navigation, for
+    // what Chrome's browser asks for in its name. None for a traversal, a
+    // Known Gap.
+    cppgc::WeakPersistent<ExecutionContext> asker;
     // Bytes the Session has sent that the client has not taken yet, and that
     // it has no credit for: at most kBodyWindow.
     size_t untaken = 0;
@@ -403,6 +425,13 @@ class PageRequests {
     uint64_t body_sent = 0;
     // For a request of the Page's, not the navigation.
     std::optional<Timed> timed;
+    // For one that Blink's ResourceLoader loads: where it started and where it
+    // is after its redirects, and what a CORS error calls what it loads.
+    GURL initial_url;
+    GURL last_url;
+    std::string_view resource_type;
+    // Why the address that it connected to ends it, which its end says next.
+    std::optional<network::CorsErrorStatus> cors_error;
     // A navigation, the Session's or a document's, and whether the Session
     // has said what its final response asks of its agent cluster, whether the
     // Session refuses that response, and whether it has said whether its
@@ -455,6 +484,20 @@ class PageRequests {
   // it once the client takes them.
   void HoldBody(PageResponseBody body);
   void SendCredit(uint64_t number, size_t bytes);
+  // Notes what a CORS error says of `request`, which `open` is, with its entry
+  // of the Performance Timeline.
+  static void SetResource(Open& open, const PageRequest& request);
+  // StoragePartitionImpl::OnLocalNetworkAccessPermissionRequired(): a request
+  // of `context` needs the permission for `space`, local or loopback, which
+  // the Session then refuses its page and remembers, unless the permissions
+  // policy of its document withholds it, which leaves nothing behind. Goes
+  // before whatever the context does next, so that a query of its finds the
+  // refusal.
+  void AskForLocalNetwork(ExecutionContext& context,
+                          network::IPAddressSpace space);
+  // Writes `open`'s CORS error to the console of the context that asked, as
+  // ResourceLoader::HandleError() does before the client hears of the end.
+  static void LogCorsError(const Open& open);
   // Whether `open` is a request of a window that the back/forward cache keeps
   // frozen.
   static bool IsFrozen(const Open& open);

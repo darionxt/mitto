@@ -348,6 +348,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   std::u16string Origin() const override;
   bool IsSecureContextForBindings() const override;
   bool AllowsHighEntropyValues() override;
+  bool AllowsLocalNetwork(network::IPAddressSpace space) override;
   // WindowOrWorkerGlobalScope::crossOriginIsolated().
   bool CrossOriginIsolated() const { return CrossOriginIsolatedCapability(); }
   // Whether its agent cluster is cross-origin isolated, its page's, which its

@@ -23,6 +23,7 @@
 #include <optional>
 
 #include "base/memory/raw_ref.h"
+#include "mitto/cors_error_status.h"
 #include "mitto/ip_address_space.h"
 #include "net/base/ip_endpoint.h"
 
@@ -62,10 +63,10 @@ network::IPAddressSpace ResponseAddressSpace(
 // makes of its results. One request has one, which hears of each connection.
 class LocalNetworkAccessChecker {
  public:
-  // `client_address_space` is that of the document or worker that asks, and
+  // `client_security_state` is that of the document or worker that asks, and
   // nullopt for a request that nothing holds.
   LocalNetworkAccessChecker(
-      std::optional<network::IPAddressSpace> client_address_space,
+      std::optional<network::ClientSecurityState> client_security_state,
       const AddressSpaceOverrides& overrides);
 
   LocalNetworkAccessChecker(const LocalNetworkAccessChecker&) = delete;
@@ -82,15 +83,22 @@ class LocalNetworkAccessChecker {
                   const std::optional<url::Origin>& initiator,
                   const net::TransportInfo& info);
 
+  // Why the last connection ended its request, if it did, as the interceptor
+  // tells URLLoader for its URLLoaderCompletionStatus.
+  const std::optional<network::CorsErrorStatus>& cors_error_status() const {
+    return cors_error_status_;
+  }
+
   // ResetForRedirect() and ResetForRetry(): the next connection is another
   // hop's, or another request's in this one's place.
   void Reset();
 
  private:
-  const std::optional<network::IPAddressSpace> client_address_space_;
+  const std::optional<network::ClientSecurityState> client_security_state_;
   const raw_ref<const AddressSpaceOverrides> overrides_;
   // That of the hop's last connection.
   std::optional<network::IPAddressSpace> response_address_space_;
+  std::optional<network::CorsErrorStatus> cors_error_status_;
 };
 
 }  // namespace mitto

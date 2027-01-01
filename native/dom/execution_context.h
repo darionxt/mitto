@@ -95,6 +95,7 @@
 #include "mitto/dom/agent_cluster_key.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -112,6 +113,7 @@ namespace mitto {
 class CacheStorageHost;
 class ContentSecurityPolicy;
 class IndexedDbHost;
+class LocalNetworkPermissionHost;
 class Modulator;
 class StorageBucketHost;
 class TrustedTypePolicyFactory;
@@ -302,6 +304,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // getHighEntropyValues() give them, which a window's console is told of if
   // not.
   virtual bool AllowsHighEntropyValues() = 0;
+  // Whether its permissions policy, for a worker that of the document that it
+  // is under, lets it ask for the permission of Local Network Access for
+  // `space`, local or loopback.
+  virtual bool AllowsLocalNetwork(network::IPAddressSpace space) = 0;
   // WindowOrWorkerGlobalScope's performance, made the first time.
   virtual mitto::Performance* Performance() = 0;
   // Where the context's Cache API reaches the Session, or null for a context
@@ -481,6 +487,15 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // The tasks of the context, which the Page program keeps, and which go with
   // it: without them, a task posted to the context never runs.
   void SetTasks(WindowTasks* tasks) { tasks_ = tasks; }
+  // Where the context's Permissions API reaches the Session, or null for a
+  // context without one, as the Page program's command line makes, and for one
+  // that has gone.
+  LocalNetworkPermissionHost* GetLocalNetworkPermissionHost() const {
+    return local_network_permission_host_;
+  }
+  void SetLocalNetworkPermissionHost(LocalNetworkPermissionHost* host) {
+    local_network_permission_host_ = host;
+  }
   WindowTasks* GetTasks() const { return tasks_; }
 
   // What the context reads of the browser and the machine, from the Page's
@@ -644,6 +659,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   raw_ptr<DOMTimerCoordinator> timers_ = nullptr;
   raw_ptr<Fetcher> fetcher_ = nullptr;
   raw_ptr<WindowTasks> tasks_ = nullptr;
+  raw_ptr<LocalNetworkPermissionHost> local_network_permission_host_ = nullptr;
   raw_ptr<WorkerStarter> worker_starter_ = nullptr;
   std::map<uint64_t, base::OnceClosure> signal_timers_;
   // In the order they were added.
