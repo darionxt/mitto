@@ -2462,6 +2462,44 @@
      ]
     ]
    },
+   "conversions": {
+    "a length": [
+     "throws TypeError: Failed to execute 'supports' on 'SubtleCrypto': Cannot convert a BigInt value to a number",
+     "throws TypeError: Failed to execute 'supports' on 'SubtleCrypto': Cannot convert a Symbol value to a number",
+     "throws RangeError: mine",
+     true,
+     false,
+     false
+    ],
+    "a length to derive": [
+     "throws RangeError: mine",
+     "throws RangeError: mine",
+     true,
+     true
+    ],
+    "a length to wrap": [
+     "throws RangeError: mine",
+     "throws RangeError: mine"
+    ],
+    "a tag's length": "throws RangeError: mine",
+    "a modulus": "throws RangeError: mine",
+    "iterations": "throws TypeError: Failed to execute 'supports' on 'SubtleCrypto': Cannot convert a BigInt value to a number",
+    "a hash and a length": [
+     "throws RangeError: mine",
+     false
+    ],
+    "a hash's name": false,
+    "a curve": [
+     false,
+     false
+    ],
+    "in generateKey()": [
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Is not a number",
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Is not a number",
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Is not a number"
+    ],
+    "in encrypt()": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: tagLength: Is not a number"
+   },
    "wrapped": {
     "ML-DSA-44": {
      "raw-seed": "[48,\"private false {\\\"name\\\":\\\"ML-DSA-44\\\"} [\\\"sign\\\"]\"]",
@@ -4995,6 +5033,44 @@
       "unwrapper.name"
      ]
     ]
+   },
+   "conversions": {
+    "a length": [
+     "throws TypeError: Failed to execute 'supports' on 'SubtleCrypto': Cannot convert a BigInt value to a number",
+     "throws TypeError: Failed to execute 'supports' on 'SubtleCrypto': Cannot convert a Symbol value to a number",
+     "throws RangeError: mine",
+     true,
+     false,
+     false
+    ],
+    "a length to derive": [
+     "throws RangeError: mine",
+     "throws RangeError: mine",
+     true,
+     true
+    ],
+    "a length to wrap": [
+     "throws RangeError: mine",
+     "throws RangeError: mine"
+    ],
+    "a tag's length": "throws RangeError: mine",
+    "a modulus": "throws RangeError: mine",
+    "iterations": "throws TypeError: Failed to execute 'supports' on 'SubtleCrypto': Cannot convert a BigInt value to a number",
+    "a hash and a length": [
+     "throws RangeError: mine",
+     false
+    ],
+    "a hash's name": false,
+    "a curve": [
+     false,
+     false
+    ],
+    "in generateKey()": [
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Is not a number",
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Is not a number",
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Is not a number"
+    ],
+    "in encrypt()": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: tagLength: Is not a number"
    },
    "wrapped": {
     "ML-DSA-44": {

@@ -59,7 +59,6 @@
 #include "mitto/webcrypto/web_crypto_result.h"
 #include "mitto/webcrypto/webcrypto_impl.h"
 #include "v8/include/v8-array-buffer.h"
-#include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-value.h"
 
@@ -219,14 +218,14 @@ std::optional<webcrypto::WebCryptoOperation> StringToWebCryptoOperation(
   return std::nullopt;
 }
 
-// NormalizeAlgorithm() for a caller that only asks whether it works: what it or
-// a page's getter throws is dropped, as Blink's IGNORE_EXCEPTION drops it.
+// NormalizeAlgorithm() for a caller that only asks whether it works. As with
+// Blink's IGNORE_EXCEPTION, its errors and those of a page's getters are
+// dropped, but what converting a number throws goes to the page.
 bool NormalizesAlgorithm(v8::Isolate* isolate,
                          const bindings::ObjectOrDOMString& raw,
                          webcrypto::WebCryptoOperation op,
                          webcrypto::WebCryptoAlgorithm& algorithm) {
-  const v8::TryCatch try_catch(isolate);
-  bindings::ExceptionState exception_state(isolate);
+  bindings::ExceptionState exception_state(nullptr);
   return NormalizeAlgorithm(isolate, raw, op, algorithm, exception_state);
 }
 

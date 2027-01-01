@@ -393,6 +393,29 @@
         supports("wrapKey", spied("wrapper", gcm), spied("wrapped", { name: "HMAC", hash })),
         supports("unwrapKey", spied("unwrapper", { name: "AES-GCM" })), gets],
     };
+    // What a member throws when it becomes a number or a string, in supports() and in an operation.
+    const fail = () => { throw new RangeError("mine"); };
+    const failing = { valueOf: fail, toString: fail };
+    const failingAfter = (times) => ({ valueOf: () => (times-- > 0 ? 128 : fail()) });
+    const gcmOf = (length) => ({ name: "AES-GCM", length });
+    const ctr = { name: "AES-CTR", counter: bytes(16), length: failing };
+    out.conversions = {
+      "a length": [128n, Symbol("s"), failing, { valueOf: () => 128 }, {}, 2 ** 32].map((length) =>
+        supports("generateKey", gcmOf(length))),
+      "a length to derive": [0, 1, 2, 3].map((times) => supports("deriveKey", hkdf, gcmOf(failingAfter(times)))),
+      "a length to wrap": [supports("wrapKey", ctr, "HMAC"), supports("unwrapKey", ctr, "HMAC")],
+      "a tag's length": supports("encrypt", { ...gcm, tagLength: failing }),
+      "a modulus": supports("generateKey", { ...rsa, modulusLength: failing }),
+      "iterations": supports("deriveBits", { name: "PBKDF2", hash, salt: bytes(1), iterations: 1n }, 8),
+      "a hash and a length": [supports("importKey", { name: "HMAC", hash, length: failing }),
+        supports("importKey", { name: "HMAC", hash: failing, length: failing })],
+      "a hash's name": supports("sign", { name: "ECDSA", hash: { name: failing } }),
+      "a curve": [failing, Symbol("s")].map((namedCurve) =>
+        supports("generateKey", { name: "ECDSA", namedCurve })),
+      "in generateKey()": await Promise.all([128n, Symbol("s"), failing].map((length) =>
+        outcome(() => subtle.generateKey(gcmOf(length), true, ["encrypt"])))),
+      "in encrypt()": await outcome(() => subtle.encrypt({ ...gcm, tagLength: failing }, aes, bytes(1))),
+    };
 
     // Wrapped and cloned keys.
     const wrapper = await subtle.importKey("raw", bytes(16), gcm, true, ["wrapKey", "unwrapKey"]);
