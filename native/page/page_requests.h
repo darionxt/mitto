@@ -487,10 +487,6 @@ class PageRequests {
   // Notes what a CORS error says of `request`, which `open` is, with its entry
   // of the Performance Timeline.
   static void SetResource(Open& open, const PageRequest& request);
-  // AskForLocalNetworkOf() for `request`, which has just gone to the Session.
-  // Upstream: services/network/cors/cors_url_loader.cc
-  void AskForLocalNetworkAsItStarts(ExecutionContext& context,
-                                    const PageRequest& request);
   // StoragePartitionImpl::OnLocalNetworkAccessPermissionRequired(): a request
   // of `context` needs the permission for `space`, local or loopback, which
   // the Session then refuses its page and remembers, unless the permissions

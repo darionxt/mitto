@@ -179,7 +179,7 @@ uint64_t PageRequests::Start(PageRequest request,
   } else {
     open.timed = std::move(timed);
     SetResource(open, request);
-    AskForLocalNetworkAsItStarts(ExecutionContext::Current(), request);
+    AskForLocalNetworkOf(ExecutionContext::Current(), open.initial_url);
   }
   // The favicon that Chrome's renderer fetches for the browser, which a
   // ThreadableLoader loads as a script's request. A fetch() marks its
@@ -226,15 +226,6 @@ void PageRequests::SetResource(Open& open, const PageRequest& request) {
   open.last_url = open.initial_url;
   open.resource_type =
       ResourceTypeToString(request, open.timed->initiator_type);
-}
-
-void PageRequests::AskForLocalNetworkAsItStarts(ExecutionContext& context,
-                                                const PageRequest& request) {
-  // CorsURLLoader::StartRequest() ends one of mode same-origin to another
-  // origin before it makes a URLLoader, and the other one needs no permission.
-  if (request.mode != PageRequestMode::kSameOrigin) {
-    AskForLocalNetworkOf(context, GURL(request.url));
-  }
 }
 
 void PageRequests::AskForLocalNetworkOf(ExecutionContext& context,
@@ -433,7 +424,7 @@ void PageRequests::StartSynchronous(
            base::BindRepeating(&SynchronousResponse::Add, response));
   open_[number].client = &client;
   open_[number].asker = &ExecutionContext::Current();
-  AskForLocalNetworkAsItStarts(ExecutionContext::Current(), request);
+  AskForLocalNetworkOf(ExecutionContext::Current(), GURL(request.url));
   if (timed) {
     open_[number].timed = std::move(timed);
     SetResource(open_[number], request);

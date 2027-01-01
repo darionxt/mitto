@@ -3077,19 +3077,6 @@ def test_a_deferred_request_asks_for_its_permission_once_it_is_sent(session: _Se
     assert session.close() == 0
 
 
-def test_a_request_that_its_mode_holds_to_its_own_origin_asks_for_no_permission(session: _Session) -> None:
-    session.start()
-    _loaded(session, _SECURE_URL)
-    script = b"fetch('https://127.0.0.1/a', {mode: 'same-origin'}).catch((error) => error.message)"
-
-    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
-    assert session.receive()[0] == _REQUEST
-    session.send(_RESPONSE_ENDED, _ended(1, -2))
-
-    assert session.evaluated() == (1, False, '"Failed to fetch"')
-    assert session.close() == 0
-
-
 def test_a_request_to_the_documents_own_origin_or_of_no_secure_context_asks_for_no_permission(
     session: _Session,
 ) -> None:
