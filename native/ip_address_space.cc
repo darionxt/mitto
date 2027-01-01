@@ -25,6 +25,10 @@ namespace mitto::network {
 
 namespace {
 
+// //net's errors, which the Page has no other use of //net for.
+constexpr int kInconsistentIPAddressSpace = -383;
+constexpr int kBlockedByLocalNetworkAccessChecks = -385;
+
 // An address, IPv4 as an IPv4-mapped IPv6 one, which IPAddressMatchesPrefix()
 // compares an IPv4 address and an IPv6 prefix as, or the other way round.
 using Address = std::array<uint8_t, 16>;
@@ -144,6 +148,11 @@ IPAddressSpace IPAddressToIPAddressSpace(base::span<const uint8_t> address) {
 
 bool IsLessPublicAddressSpace(IPAddressSpace lhs, IPAddressSpace rhs) {
   return IsNonPublic(lhs) && !IsNonPublic(rhs);
+}
+
+bool IsLocalNetworkAccessError(int net_error) {
+  return net_error == kInconsistentIPAddressSpace ||
+         net_error == kBlockedByLocalNetworkAccessChecks;
 }
 
 std::optional<IPAddressSpace> GetAddressSpaceFromUrl(const GURL& url) {

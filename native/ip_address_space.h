@@ -42,6 +42,12 @@ IPAddressSpace IPAddressToIPAddressSpace(base::span<const uint8_t> address);
 // count alike, and `rhs` neither.
 bool IsLessPublicAddressSpace(IPAddressSpace lhs, IPAddressSpace rhs);
 
+// Whether `net_error` is one that Local Network Access ends a request with.
+// LocalNetworkAccessUrlLoaderInterceptor gives such a request a CORS error too,
+// so Blink's ResourceError::IsAccessCheck() is true for it.
+// Upstream: services/network/local_network_access_url_loader_interceptor.cc
+bool IsLocalNetworkAccessError(int net_error);
+
 // GetAddressSpaceFromUrl(): local for a host under local, the space of
 // 127.0.0.1 for one under localhost, and that of the address for an IP
 // literal. None for any other host, whose space only its addresses give.

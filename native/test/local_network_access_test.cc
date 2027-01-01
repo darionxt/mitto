@@ -344,6 +344,19 @@ void Requests() {
          redirected.Connect(Direct(LoopbackEndpoint())), int{net::OK});
 }
 
+void Errors() {
+  // What ResourceError::IsAccessCheck() is true for, and a failed connection
+  // that it is not, which an EventSource tries again.
+  Expect("a refusal", int{network::IsLocalNetworkAccessError(kRefusal)}, 1);
+  Expect("an inconsistent address space",
+         int{network::IsLocalNetworkAccessError(
+             net::ERR_INCONSISTENT_IP_ADDRESS_SPACE)},
+         1);
+  Expect("a refused connection",
+         int{network::IsLocalNetworkAccessError(net::ERR_CONNECTION_REFUSED)},
+         0);
+}
+
 void ProxiesAndTheCache() {
   // ProxiedTransportAddressSpaceIsUnknown, and ...CachedFromProxy...: where a
   // request goes that a proxy takes, nobody here knows.
@@ -450,6 +463,7 @@ int RunAll() {
   Overrides();
   LessPublic();
   Requests();
+  Errors();
   ProxiesAndTheCache();
   Responses();
   if (g_failures) {

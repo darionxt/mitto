@@ -62,6 +62,7 @@
 #include "mitto/encoding/content_type.h"
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/header_rules.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/url_user_info.h"
 #include "url/origin.h"
 #include "url/scheme_host_port.h"
@@ -736,10 +737,11 @@ void ModuleScriptLoader::NotifyWorkletFetchFinished(
     map.SetEntryParams(url_, expected_module_type_, *params);
     return;
   }
-  // The Session fails a response that CORS refuses with ERR_FAILED, and one
-  // whose redirect the policies refuse with ERR_BLOCKED_BY_CLIENT, and no
-  // request in mode cors takes a URL of another scheme than its own and those
-  // that the Page answers, as CorsURLLoader's kCorsDisabledScheme says. A
+  // Local Network Access has errors of its own, each an access check of
+  // Blink's. The Session fails a response that CORS refuses with ERR_FAILED,
+  // and one whose redirect the policies refuse with ERR_BLOCKED_BY_CLIENT, and
+  // no request in mode cors takes a URL of another scheme than its own and
+  // those that the Page answers, as CorsURLLoader's kCorsDisabledScheme says. A
   // blob: URL that names nothing for the window fails with ERR_FAILED too, with
   // no check of access.
   constexpr int kNetErrorFailed = -2;
@@ -747,6 +749,7 @@ void ModuleScriptLoader::NotifyWorkletFetchFinished(
       url_.SchemeIsBlob() || url_.SchemeIs(url::kDataScheme);
   const bool is_cors_or_access_check =
       net_error != 0 && (refused_access_ || net_error == kBlockedByClient ||
+                         network::IsLocalNetworkAccessError(net_error) ||
                          (!answered_in_page && (net_error == kNetErrorFailed ||
                                                 !url_.SchemeIsHTTPOrHTTPS())));
   Window& window = global_scope.GetWindow();
