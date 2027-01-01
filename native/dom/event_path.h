@@ -74,8 +74,7 @@
 
 #include <stddef.h>
 
-#include <vector>
-
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -107,7 +106,8 @@ class TreeScopeEventContext final
 
   // What composedPath() gives a listener of this tree: the path's nodes that
   // it may see, then the window, if the path has one.
-  std::vector<EventTarget*> ComposedPath(const EventPath& path) const;
+  HeapValueVector<cppgc::Member<EventTarget>> ComposedPath(
+      const EventPath& path) const;
 
   // Blink's tree of trees: each tree's trees inside it on the path, which
   // number the trees in order, and the innermost closed shadow tree that

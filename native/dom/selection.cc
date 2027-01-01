@@ -32,6 +32,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -671,9 +672,9 @@ std::u16string Selection::ToString() const {
   return PlainText(GetVisibleSelection().ToNormalizedEphemeralRange());
 }
 
-std::vector<StaticRange*> Selection::GetComposedRanges(
+HeapValueVector<cppgc::Member<StaticRange>> Selection::GetComposedRanges(
     const bindings::GetComposedRangesOptions& options) const {
-  std::vector<StaticRange*> ranges;
+  HeapValueVector<cppgc::Member<StaticRange>> ranges;
   FrameSelection* const selection = AvailableSelection();
   // As Blink, the Range that getRangeAt(0) gives is made, and the document
   // keeps it.

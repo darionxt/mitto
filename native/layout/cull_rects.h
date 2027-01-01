@@ -82,10 +82,10 @@ class CullRects {
                   const PaintProperties::State& of_rect,
                   const PhysicalRect& rect) const;
 
-  const raw_ref<const LayoutView> root_;
+  const LayoutView& root_;
   const raw_ref<PaintProperties> paint_properties_;
   const float expansion_ratio_;
-  // Nothing here keeps the boxes, which the document does.
+  CPPGC_PLUGIN_IGNORE("The document holds the boxes.")
   std::unordered_map<const LayoutObject*, Layer> layers_;
 };
 

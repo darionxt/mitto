@@ -104,6 +104,7 @@ class GeometryGatherer {
 
  private:
   InlineContainingBlockMap& containers_;
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   std::map<const LayoutInline*, LineBoxRange> line_boxes_;
   int line_box_ = 0;
   bool is_empty_line_box_ = false;

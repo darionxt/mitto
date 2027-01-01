@@ -17,9 +17,9 @@
 
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/ui_event.h"
 #include "v8/include/cppgc/member.h"
@@ -128,7 +128,7 @@ class InputEvent final : public UIEvent {
   mitto::DataTransfer* DataTransfer() const;
   // Returns a copy of target ranges during event dispatch, and returns an empty
   // vector after dispatch.
-  std::vector<StaticRange*> GetTargetRanges();
+  HeapValueVector<cppgc::Member<StaticRange>> GetTargetRanges();
 
   // Event:
   bool IsInputEvent() const override;
@@ -140,9 +140,6 @@ class InputEvent final : public UIEvent {
   cppgc::Member<mitto::DataTransfer> data_transfer_;
   bool is_composing_;
   HeapVector<Range> ranges_;
-  // What GetTargetRanges() gave last, which the bindings make wrappers of once
-  // it returns, as that can run the collector.
-  HeapVector<StaticRange> given_ranges_;
 };
 
 }  // namespace mitto

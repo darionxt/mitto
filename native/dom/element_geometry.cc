@@ -120,6 +120,7 @@
 #include "mitto/dom/dom_rect_list.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -144,6 +145,7 @@
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -298,7 +300,7 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
                                         : "HTMLElement.prototype.offsetLeft");
 
   TreeScopeRoots roots;
-  const std::vector<const Node*> ancestor_tree_scopes =
+  const HeapValueVector<cppgc::Member<const Node>> ancestor_tree_scopes =
       AncestorTreeScopes(element, roots);
   LayoutUnit offset;
   Element* offset_parent = &element;
@@ -316,8 +318,9 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
       offset += top ? offset_point.top : offset_point.left;
     }
     offset_parent = next_offset_parent;
-  } while (offset_parent && !std::ranges::contains(ancestor_tree_scopes,
-                                                   &roots.Of(*offset_parent)));
+  } while (offset_parent && !std::ranges::contains(
+                                ancestor_tree_scopes, &roots.Of(*offset_parent),
+                                &cppgc::Member<const Node>::Get));
 
   return AdjustedOffsetForZoom(element, offset);
 }

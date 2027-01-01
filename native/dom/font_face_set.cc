@@ -61,6 +61,7 @@
 #include "mitto/fonts/font_selector.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-container.h"
 #include "v8/include/v8-isolate.h"
@@ -348,8 +349,8 @@ bool FontFaceSet::Check(const std::u16string& font,
         UnresolvedFontError(font)->ToV8(v8::Isolate::GetCurrent()));
     return false;
   }
-  // The faces of the families that the Machine does not have itself, which the
-  // cache holds.
+  // The faces of the families that the Machine does not have itself.
+  CPPGC_PLUGIN_IGNORE("The engine's FontFaceCache holds them.")
   std::vector<const CssSegmentedFontFace*> groups;
   for (const fonts::FontFamily& family : description->families) {
     if (family.is_generic ||

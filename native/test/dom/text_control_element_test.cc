@@ -35,6 +35,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -57,6 +58,7 @@
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -427,9 +429,9 @@ constexpr char16_t kControls[] =
     u"</template></div>";
 
 // The nodes of the user agent's tree of `control`.
-std::vector<Node*> NodesInside(TextControlElement& control) {
+HeapValueVector<cppgc::Member<Node>> NodesInside(TextControlElement& control) {
   ShadowRoot* const root = control.UserAgentShadowRoot();
-  std::vector<Node*> nodes;
+  HeapValueVector<cppgc::Member<Node>> nodes;
   for (Node* node = root->FirstChild(); node; node = node->NextInTree(root)) {
     nodes.push_back(node);
   }
@@ -523,7 +525,7 @@ TEST(HiddenTreesTest, EventPaths) {
   const auto expect_control = [&document](TextControlElement& control,
                                           Node& in_document) {
     CHECK(control.EnsureInnerEditorElement());
-    const std::vector<Node*> inside = NodesInside(control);
+    const HeapValueVector<cppgc::Member<Node>> inside = NodesInside(control);
     EXPECT_FALSE(inside.empty());
     for (Node* const node : inside) {
       SCOPED_TRACE(Dump(node));

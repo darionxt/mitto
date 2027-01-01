@@ -66,6 +66,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -190,11 +191,11 @@ int TreeScopeEventContext::CalculateTreeOrderAndSetNearestAncestorClosedTree(
   return order_number + 1;
 }
 
-std::vector<EventTarget*> TreeScopeEventContext::ComposedPath(
+HeapValueVector<cppgc::Member<EventTarget>> TreeScopeEventContext::ComposedPath(
     const EventPath& path) const {
   // Blink's TreeScopeEventContext::EnsureEventPath(): the nodes of the trees
   // that this one may see.
-  std::vector<EventTarget*> targets;
+  HeapValueVector<cppgc::Member<EventTarget>> targets;
   targets.reserve(path.size() + 1);
   for (size_t i = 0; i < path.size(); ++i) {
     const NodeEventContext& context = path.at(i);
@@ -492,7 +493,9 @@ Node& EventPath::Retarget(const Node& context_root, Node& target) {
   }
   // The trees from each up to the document's, compared from the top: the
   // first of the target's that the context's lacks is the one to leave.
+  CPPGC_PLUGIN_IGNORE("Nothing is allocated on the C++ heap meanwhile.")
   std::vector<const Node*> target_roots;
+  CPPGC_PLUGIN_IGNORE("Nothing is allocated on the C++ heap meanwhile.")
   std::vector<const Node*> context_roots;
   for (const Node* root = &target_root; root; root = ParentTreeScopeOf(*root)) {
     target_roots.push_back(root);

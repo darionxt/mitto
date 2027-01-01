@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 #include <algorithm>
-#include <map>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -26,6 +26,7 @@
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/page_messages.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-primitive.h"
 
@@ -167,8 +168,13 @@ void PageReporter::ReportUnhandledRejections(
     return rejection.promise.IsEmpty();
   });
   // Those of a window that the back/forward cache keeps frozen wait for it, as
-  // Blink's task of each context does.
-  std::map<ExecutionContext*, std::vector<Rejection>> held;
+  // Blink's task of each context does. Script that runs meanwhile may let go of
+  // it.
+  struct Held {
+    cppgc::Persistent<ExecutionContext> context;
+    std::vector<Rejection> rejections;
+  };
+  std::vector<Held> held;
   for (Rejection& rejection : rejections) {
     if (rejection.promise.IsEmpty() || rejection.context.IsEmpty()) {
       continue;
@@ -178,7 +184,13 @@ void PageReporter::ReportUnhandledRejections(
       continue;
     }
     if (ExecutionContext* const frozen = FrozenContext(isolate_, context)) {
-      held[frozen].push_back(std::move(rejection));
+      auto found = std::ranges::find(
+          held, frozen, [](const Held& each) { return each.context.Get(); });
+      if (found == held.end()) {
+        held.emplace_back(frozen);
+        found = std::prev(held.end());
+      }
+      found->rejections.push_back(std::move(rejection));
       continue;
     }
     const v8::Context::Scope context_scope(context);

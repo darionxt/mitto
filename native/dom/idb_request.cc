@@ -28,7 +28,6 @@
 
 #include <memory>
 #include <utility>
-#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
@@ -621,7 +620,7 @@ void IDBRequest::ContextDestroyed() {
 DispatchEventResult IDBRequest::DispatchEventInternal(Event* event) {
   event->SetTarget(this);
 
-  std::vector<EventTarget*> targets;
+  HeapValueVector<cppgc::Member<EventTarget>> targets;
   targets.push_back(this);
   if (transaction_ && !prevent_propagation_) {
     // The spec's get the parent: a request's is its transaction, and a

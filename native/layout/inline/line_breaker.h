@@ -460,7 +460,7 @@ class LineBreaker {
   bool has_considered_creating_break_token_ = false;
 #endif
 
-  raw_ptr<const InlineItemsData> items_data_;
+  const InlineItemsData* items_data_;
 
   // `end_item_index_` is usually `Items().size()`.
   // SetInputRange() updates it.
@@ -476,11 +476,11 @@ class LineBreaker {
 
   const raw_ref<const ConstraintSpace> constraint_space_;
   raw_ptr<ExclusionSpace> exclusion_space_;
-  raw_ptr<const InlineBreakToken> break_token_;
+  const InlineBreakToken* break_token_;
   const ColumnSpannerPath* column_spanner_path_;
   // This is set by the constructor, or set after filling a LineInfo.
   // BreakLine consumes it.
-  raw_ptr<const RubyBreakTokenData> ruby_break_token_ = nullptr;
+  const RubyBreakTokenData* ruby_break_token_ = nullptr;
   raw_ptr<const ComputedStyle> current_style_ = nullptr;
 
   text::LazyLineBreakIterator break_iterator_;
@@ -497,7 +497,7 @@ class LineBreaker {
     CPPGC_STACK_ALLOCATED();
 
    public:
-    raw_ptr<InlineItemResults> item_results = nullptr;
+    InlineItemResults* item_results = nullptr;
     uint32_t item_result_index = 0;
     fonts::SharedShapeResult collapsed_shape_result;
     // Ancestors of `item_result`. ancestor_ruby_columns[0] is the parent of

@@ -12,7 +12,6 @@
 #define MITTO_DOM_CSSOM_STYLE_VALUE_FACTORY_H_
 
 #include <string_view>
-#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_parser_context.h"
@@ -52,11 +51,6 @@ bool AppendStyleValuesFromString(const CssPropertyName& name,
                                  std::u16string_view css_text,
                                  const CssParserContext& context,
                                  CSSStyleValueVector& result);
-
-// The values for the bindings to give to script. Their wrappers, which the
-// current scope's handles hold, keep them alive there, as nothing sees the
-// pointers of the result.
-std::vector<CSSStyleValue*> ValuesForScript(const CSSStyleValueVector& values);
 
 }  // namespace mitto
 

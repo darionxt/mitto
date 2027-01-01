@@ -739,7 +739,9 @@ DispatchEventResult IDBTransaction::DispatchEventInternal(Event* event) {
   event->SetTarget(this);
 
   // The spec's get the parent: a transaction's is its connection.
-  const std::vector<EventTarget*> targets = {this, database_.Get()};
+  HeapValueVector<cppgc::Member<EventTarget>> targets;
+  targets.push_back(this);
+  targets.push_back(database_);
 
   // An event that a script dispatches has no side effects.
   if (!event->IsTrusted()) {

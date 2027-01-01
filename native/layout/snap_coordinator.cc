@@ -38,6 +38,7 @@
 #include "mitto/layout/snap_coordinator.h"
 
 #include <cstddef>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -65,6 +66,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 
 namespace mitto::snap_coordinator {
@@ -160,10 +162,9 @@ SnapAreaData CalculateSnapAreaData(Element& element,
           .id = element.SnapAreaId()};
 }
 
-// The areas of each scroll container, in the order of the flat tree. The tree
-// of boxes holds them.
+// The areas of each scroll container, in the order of the flat tree.
 using AreasByContainer =
-    absl::flat_hash_map<const LayoutBox*, std::vector<const LayoutBox*>>;
+    std::unordered_map<const LayoutBox*, std::vector<const LayoutBox*>>;
 
 bool IsSnapArea(const LayoutBox& box) {
   // One without a fragment is not in the layout.
@@ -183,6 +184,7 @@ LayoutObject* NextLaidOut(const LayoutObject& object,
 // FragmentBuilder::PropagateSnapAreas(): the nearest scroll container around an
 // area takes it, whether or not it snaps.
 AreasByContainer FindSnapAreas(LayoutView& view) {
+  CPPGC_PLUGIN_IGNORE("|view| holds the boxes.")
   AreasByContainer areas_by_container;
   for (const LayoutObject* object = &view; object;
        object = NextLaidOut(*object)) {
@@ -354,8 +356,10 @@ void ApplyScrollInitialTarget(LayoutBox& container) {
 }
 
 void UpdateSnapContainers(LayoutView& view) {
+  CPPGC_PLUGIN_IGNORE("|view| holds the boxes.")
   AreasByContainer areas_by_container = FindSnapAreas(view);
   // A container that snaps moves none of the others.
+  CPPGC_PLUGIN_IGNORE("|view| holds the boxes, and each its area.")
   std::vector<ScrollableArea*> areas_to_snap;
   for (LayoutObject* object = &view; object; object = NextLaidOut(*object)) {
     auto* const container = DynamicTo<LayoutBox>(object);

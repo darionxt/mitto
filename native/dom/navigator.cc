@@ -515,8 +515,8 @@ uint16_t Navigator::CpuPerformance() const {
   return 4;
 }
 
-std::vector<bindings::ScriptWrappable*> Navigator::GetGamepads(
-    bindings::ExceptionState& exception_state) const {
+HeapValueVector<cppgc::Member<bindings::ScriptWrappable>>
+Navigator::GetGamepads(bindings::ExceptionState& exception_state) const {
   // NavigatorGamepad::getGamepads(), which asks no policy once its window's
   // frame has gone.
   Window& window = Window::OfReceiver();
@@ -528,7 +528,9 @@ std::vector<bindings::ScriptWrappable*> Navigator::GetGamepads(
   }
   // device::Gamepads::kItemsLengthCap.
   constexpr size_t kItemsLengthCap = 8;
-  return std::vector<bindings::ScriptWrappable*>(kItemsLengthCap, nullptr);
+  HeapValueVector<cppgc::Member<bindings::ScriptWrappable>> gamepads;
+  gamepads.resize(kItemsLengthCap);
+  return gamepads;
 }
 
 bool Navigator::SendBeacon(const std::u16string& url_string,

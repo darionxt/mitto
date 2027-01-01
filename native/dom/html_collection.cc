@@ -68,6 +68,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -149,6 +150,7 @@ void AppendFormControls(Node& root, HeapVector<Element>& elements) {
 }
 
 void AppendJavaAppletObjects(Node& root, HeapVector<Element>& elements) {
+  CPPGC_PLUGIN_IGNORE("The caller holds |root|, and that its tree.")
   std::vector<Element*> objects;
   for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
     if (node->IsElementNode() &&
@@ -516,6 +518,7 @@ Element* HTMLCollection::NamedItem(const std::u16string& name) const {
   if (name.empty()) {
     return nullptr;
   }
+  CPPGC_PLUGIN_IGNORE("The collection holds them.")
   const std::vector<Element*> elements = Elements().ToStdVector();
   for (Element* element : elements) {
     const std::u16string* id = element->FindAttribute(u"id");

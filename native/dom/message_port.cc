@@ -59,6 +59,7 @@
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "v8/include/cppgc/cross-thread-persistent.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
@@ -598,6 +599,7 @@ std::vector<cppgc::Persistent<MessagePort>> MessagePort::EntanglePorts(
 // static
 std::vector<MessagePort*> MessagePort::PortsOf(
     const std::vector<cppgc::Persistent<MessagePort>>& ports) {
+  CPPGC_PLUGIN_IGNORE("|ports| holds them, and outlives the list.")
   std::vector<MessagePort*> raw;
   raw.reserve(ports.size());
   for (const cppgc::Persistent<MessagePort>& port : ports) {

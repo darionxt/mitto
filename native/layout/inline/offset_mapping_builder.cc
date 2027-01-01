@@ -37,7 +37,8 @@ OffsetMappingBuilder::SourceScope::SourceScope(
     OffsetMappingBuilder& builder,
     const LayoutObject* layout_object)
     : builder_(builder),
-      layout_object_(&builder.current_layout_object_, layout_object),
+      previous_layout_object_(
+          std::exchange(builder.current_layout_object_, layout_object)),
       offset_(&builder.current_offset_,
               GetAssociatedStartOffset(layout_object)) {
   builder_.has_open_unit_ = false;
@@ -45,6 +46,7 @@ OffsetMappingBuilder::SourceScope::SourceScope(
 
 OffsetMappingBuilder::SourceScope::~SourceScope() {
   builder_.has_open_unit_ = false;
+  builder_.current_layout_object_ = previous_layout_object_;
 }
 
 OffsetMappingBuilder::OffsetMappingBuilder() = default;

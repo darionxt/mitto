@@ -27,6 +27,7 @@
 #include "mitto/bindings/v8_css_math_value.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -164,6 +165,7 @@ std::shared_ptr<CssMathNode> CSSMathValue::ToMathNode() const {
     // Each lives as long as the calculation that the walk starts from, which
     // holds it, and the walk makes nothing on the heap that holds them.
     RAW_PTR_EXCLUSION const CSSMathValue* value;
+    CPPGC_PLUGIN_IGNORE("The calculation that the walk starts from holds them.")
     std::vector<const CSSNumericValue*> operands;
     std::vector<std::shared_ptr<CssMathNode>> nodes;
   };
@@ -255,6 +257,7 @@ bool CSSMathVariadic::EqualsValue(const CSSNumericValue& other) const {
 }
 
 std::vector<const CSSNumericValue*> CSSMathVariadic::MathOperands() const {
+  CPPGC_PLUGIN_IGNORE("|values_| holds them.")
   std::vector<const CSSNumericValue*> values;
   values.reserve(values_->size());
   for (size_t i = 0; i < values_->size(); ++i) {

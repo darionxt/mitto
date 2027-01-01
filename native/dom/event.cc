@@ -120,7 +120,7 @@ EventTarget* Event::CurrentTarget() const {
   return current_target_.Get();
 }
 
-std::vector<EventTarget*> Event::ComposedPath() const {
+HeapValueVector<cppgc::Member<EventTarget>> Event::ComposedPath() const {
   // Blink's Event::composedPath(): nothing before or after a dispatch.
   if (!current_target_) {
     return {};
@@ -157,7 +157,9 @@ std::vector<EventTarget*> Event::ComposedPath() const {
   if (!return_target) {
     return {};
   }
-  return {current_target_.Get()};
+  HeapValueVector<cppgc::Member<EventTarget>> path;
+  path.push_back(current_target_);
+  return path;
 }
 
 void Event::StopImmediatePropagation() {

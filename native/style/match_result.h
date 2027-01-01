@@ -53,6 +53,7 @@
 #include "mitto/style/cascade_layer.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/rule_set.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -133,7 +134,8 @@ class MatchResult {
 
  private:
   std::vector<MatchedProperties> matched_properties_;
-  // The trees hold the element that this is for, which keeps them alive.
+  // A HeapValueVector would allocate for each style.
+  CPPGC_PLUGIN_IGNORE("The element that this is for holds the trees around it.")
   std::vector<const Node*> tree_roots_;
   size_t rules_hash_ = 0;
   uint16_t current_tree_order_ = 0;

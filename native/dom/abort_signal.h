@@ -41,6 +41,7 @@
 #include "base/time/time.h"
 #include "mitto/dom/event_target.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -206,8 +207,9 @@ class AbortSignal : public EventTarget {
   v8::TracedReference<v8::Value> abort_reason_;
   bool settled_ = false;
   bool running_abort_steps_ = false;
-  // The entries of weakly held algorithms in the list, untraced since the list
-  // holds them, and how many of them had gone at the last collection.
+  // The entries of weakly held algorithms in the list, and how many of them had
+  // gone at the last collection.
+  CPPGC_PLUGIN_IGNORE("The list of the abort algorithms holds them.")
   std::vector<WeakAlgorithmEntry*> weak_entries_;
   size_t gone_weak_entries_ = 0;
   // The abort algorithms, and a source's dependents and a composite signal's

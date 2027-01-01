@@ -137,6 +137,7 @@ class ContentfulPaints {
   // ScopedPaintTimingDetectorBlockPaintHook: the text of one box.
   struct Text {
     // Null for one that wants no text.
+    CPPGC_PLUGIN_IGNORE("The document holds the boxes.")
     raw_ptr<const LayoutBoxModelObject> object = nullptr;
     // Empty until one of its texts is found.
     gfx::Rect rect;
@@ -221,10 +222,11 @@ class ContentfulPaints {
   const raw_ref<PaintProperties> paint_properties_;
   const raw_ref<Client> client_;
   // Those of inline boxes with a layer, which paints all of its lines at once,
-  // and the boxes in the order in which they come. Nothing here keeps the
-  // boxes, which the document does.
+  // and the boxes in the order in which they come.
+  CPPGC_PLUGIN_IGNORE("The document holds the boxes.")
   std::unordered_map<const LayoutObject*, Text> inline_texts_;
-  std::vector<raw_ptr<const LayoutObject>> inline_boxes_;
+  CPPGC_PLUGIN_IGNORE("The document holds the boxes.")
+  std::vector<const LayoutObject*> inline_boxes_;
 };
 
 }  // namespace mitto

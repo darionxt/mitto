@@ -78,12 +78,14 @@ void PointerEvent::Trace(cppgc::Visitor* visitor) const {
   predicted_events_.Trace(visitor);
 }
 
-std::vector<PointerEvent*> PointerEvent::GetCoalescedEvents() const {
-  return coalesced_events_.ToStdVector();
+HeapValueVector<cppgc::Member<PointerEvent>> PointerEvent::GetCoalescedEvents()
+    const {
+  return coalesced_events_.ToVector();
 }
 
-std::vector<PointerEvent*> PointerEvent::GetPredictedEvents() const {
-  return predicted_events_.ToStdVector();
+HeapValueVector<cppgc::Member<PointerEvent>> PointerEvent::GetPredictedEvents()
+    const {
+  return predicted_events_.ToVector();
 }
 
 void PointerEvent::AddCoalescedEvent(PointerEvent& event) {

@@ -187,6 +187,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
@@ -201,6 +202,7 @@
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/transform.h"
 #include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -522,13 +524,15 @@ class TreeScopeRoots {
 
  private:
   // The root of the tree of each node passed so far.
+  CPPGC_PLUGIN_IGNORE("The caller keeps the trees while it walks up them.")
   std::unordered_map<const Node*, const Node*> tree_roots_;
 };
 
 // Element::GetAncestorTreeScopes(): the tree scope of `element`, and that of
 // the host of each shadow tree on the way up.
-std::vector<const Node*> AncestorTreeScopes(const Element& element,
-                                            TreeScopeRoots& roots);
+HeapValueVector<cppgc::Member<const Node>> AncestorTreeScopes(
+    const Element& element,
+    TreeScopeRoots& roots);
 
 // LayoutObject::OffsetParent(): the element that `object`'s offsetLeft and
 // offsetTop count from. With a `base`, it is never in a shadow tree that

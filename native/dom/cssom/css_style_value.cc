@@ -66,13 +66,13 @@ CSSStyleValue* CSSStyleValue::Parse(const std::u16string& property,
 }
 
 // static
-std::vector<CSSStyleValue*> CSSStyleValue::ParseAll(
+HeapValueVector<cppgc::Member<CSSStyleValue>> CSSStyleValue::ParseAll(
     const std::u16string& property,
     const std::u16string& css_text,
     bindings::ExceptionState& exception_state) {
   CSSStyleValueVector values;
   ParseStyleValue(property, css_text, values, exception_state);
-  return ValuesForScript(values);
+  return values.ToVector();
 }
 
 std::u16string CSSStyleValue::ToString() const {

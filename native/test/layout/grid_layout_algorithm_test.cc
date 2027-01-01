@@ -24,6 +24,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
@@ -46,6 +47,7 @@
 #include "mitto/test/layout/geometry_for_test.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -575,7 +577,7 @@ TEST(GridLayoutAlgorithmTest, FixedSizePositioning) {
       tree, &tree.View(),
       "display: grid; width: 200px; height: 200px;"
       "grid-template-columns: 100px 100px; grid-template-rows: 100px 100px");
-  std::vector<LayoutBox*> items;
+  HeapValueVector<cppgc::Member<LayoutBox>> items;
   for (int i = 0; i < 4; ++i) {
     items.push_back(AddBox(tree, grid, "width: 100px; height: 100px"));
   }
@@ -635,7 +637,7 @@ TEST(GridLayoutAlgorithmTest, GridWithGap) {
       "display: grid; width: 200px; height: 200px;"
       "grid-template-columns: 100px 100px; grid-template-rows: 100px 100px;"
       "grid-gap: 10px");
-  std::vector<LayoutBox*> items;
+  HeapValueVector<cppgc::Member<LayoutBox>> items;
   for (int i = 0; i < 4; ++i) {
     items.push_back(AddBox(tree, grid, "width: 100px; height: 100px"));
   }
@@ -654,7 +656,7 @@ TEST(GridLayoutAlgorithmTest, GridWithPercentGap) {
              "display: grid; width: 100px; height: 50px; grid-column-gap: 50%;"
              "grid-row-gap: 75%; grid-template-columns: 100px 200px;"
              "grid-template-rows: 100px 100px");
-  std::vector<LayoutBox*> items;
+  HeapValueVector<cppgc::Member<LayoutBox>> items;
   for (int i = 0; i < 2; ++i) {
     items.push_back(AddBox(tree, grid, "width: 100px; height: 100px"));
     items.push_back(AddBox(tree, grid, "width: 200px; height: 100px"));
@@ -674,7 +676,7 @@ TEST(GridLayoutAlgorithmTest, AutoSizedGridWithGap) {
              "display: grid; width: auto; height: auto; grid-column-gap: 50px;"
              "grid-row-gap: 75px; grid-template-columns: 100px 200px;"
              "grid-template-rows: 100px 100px");
-  std::vector<LayoutBox*> items;
+  HeapValueVector<cppgc::Member<LayoutBox>> items;
   for (int i = 0; i < 2; ++i) {
     items.push_back(AddBox(tree, grid, "width: 100px; height: 100px"));
     items.push_back(AddBox(tree, grid, "width: 200px; height: 100px"));
@@ -695,7 +697,7 @@ TEST(GridLayoutAlgorithmTest, AutoSizedGridWithPercentageGap) {
                                  "display: grid; width: auto; height: auto;"
                                  "grid-template-columns: 100px 100px 100px;"
                                  "grid-template-rows: 100px 100px; gap: 5%");
-  std::vector<LayoutBox*> items;
+  HeapValueVector<cppgc::Member<LayoutBox>> items;
   for (int i = 0; i < 6; ++i) {
     items.push_back(AddBox(tree, grid, ""));
   }
@@ -767,7 +769,7 @@ TEST(GridLayoutAlgorithmTest, PositionedOutOfFlowItems) {
       "grid-row-end: 3");
   LayoutBox* const seventh =
       add_absolute(grid, "grid-column: -5 / 1; grid-row: 3 / -1");
-  std::vector<LayoutBox*> items;
+  HeapValueVector<cppgc::Member<LayoutBox>> items;
   items.push_back(AddBox(tree, grid, ""));
   LayoutBox* const in_item =
       add_absolute(items.back(), "grid-column: 3; grid-row: 3");

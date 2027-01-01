@@ -69,6 +69,7 @@
 
 #include <vector>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/position.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/geometry/physical_rect.h"
@@ -78,6 +79,7 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -91,7 +93,7 @@ class HitTestResult {
 
  public:
   // In the order the nodes were added, each once.
-  using NodeSet = std::vector<Node*>;
+  using NodeSet = HeapValueVector<cppgc::Member<Node>>;
 
   HitTestResult(const HitTestRequest&, const HitTestLocation&);
   HitTestResult(const HitTestResult&);

@@ -85,6 +85,7 @@
 #include "mitto/style/transform_blending.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -673,6 +674,7 @@ const ComputedStyle& CssTransitions::Calculator::BeforeChangeStyle(
 
   // With what the transitions that run do as of now. As in Blink, animations
   // do not count, though the standard has them do so.
+  CPPGC_PLUGIN_IGNORE("|transitions_| holds them.")
   std::vector<const CSSTransition*> running;
   for (const RunningCssTransition* const transition :
        transitions_.running_.ToStdVector()) {

@@ -58,6 +58,7 @@
 
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "base/check.h"
 #include "base/functional/bind.h"
@@ -135,11 +136,10 @@ bool HasName(const PerformanceEntry* entry,
 
 // MergePerformanceEntryVectors(): the two in the timeline's order, the first
 // winning ties, of the second only those named `name` if it has a value.
-std::vector<PerformanceEntry*> Merge(
-    const std::vector<PerformanceEntry*>& first,
-    const std::vector<PerformanceEntry*>& second,
-    const std::optional<std::u16string>& name) {
-  std::vector<PerformanceEntry*> merged;
+Performance::EntryList Merge(const Performance::EntryList& first,
+                             const Performance::EntryList& second,
+                             const std::optional<std::u16string>& name) {
+  Performance::EntryList merged;
   merged.reserve(first.size() + second.size());
   auto first_it = first.begin();
   auto second_it = second.begin();
@@ -150,11 +150,8 @@ std::vector<PerformanceEntry*> Merge(
   };
   skip();
   while (first_it != first.end()) {
-    if (second_it == second.end()) {
-      merged.insert(merged.end(), first_it, first.end());
-      break;
-    }
-    if (PerformanceEntry::StartTimeCompareLessThan(*second_it, *first_it)) {
+    if (second_it != second.end() &&
+        PerformanceEntry::StartTimeCompareLessThan(*second_it, *first_it)) {
       merged.push_back(*second_it++);
       skip();
     } else {
@@ -170,8 +167,8 @@ std::vector<PerformanceEntry*> Merge(
 
 // Performance::InsertEntryIntoSortedBuffer(): at the end, then moved back
 // past those that start later.
-void InsertEntryIntoSortedBuffer(HeapVector<PerformanceEntry>& entries,
-                                 PerformanceEntry& entry) {
+template <typename List>
+void InsertEntryIntoSortedBuffer(List& entries, PerformanceEntry& entry) {
   size_t index = entries.size();
   while (index > 0 && entries[index - 1]->StartTime() > entry.StartTime()) {
     --index;
@@ -179,21 +176,9 @@ void InsertEntryIntoSortedBuffer(HeapVector<PerformanceEntry>& entries,
   entries.insert(index, &entry);
 }
 
-// The same for a list that the caller makes.
-void InsertEntryIntoSortedList(std::vector<PerformanceEntry*>& entries,
-                               PerformanceEntry& entry) {
-  auto at = entries.end();
-  while (at != entries.begin() &&
-         (*(at - 1))->StartTime() > entry.StartTime()) {
-    --at;
-  }
-  entries.insert(at, &entry);
-}
-
-std::vector<PerformanceEntry*> Named(
-    const HeapVector<PerformanceEntry>& list,
-    const std::optional<std::u16string>& name) {
-  std::vector<PerformanceEntry*> entries;
+Performance::EntryList Named(const HeapVector<PerformanceEntry>& list,
+                             const std::optional<std::u16string>& name) {
+  Performance::EntryList entries;
   for (PerformanceEntry* const entry : list.ToVector()) {
     if (HasName(entry, name)) {
       entries.push_back(entry);
@@ -314,16 +299,16 @@ PerformanceNavigationTiming* Performance::NavigationTiming() {
 Performance::EntryList Performance::EntriesOfFrame(
     const std::optional<std::u16string>& name) {
   EntryList entries =
-      Merge(EntryList(), resource_timing_buffer_.ToStdVector(), name);
+      Merge(EntryList(), resource_timing_buffer_.ToVector(), name);
   if (first_input_timing_ && HasName(first_input_timing_.Get(), name)) {
-    InsertEntryIntoSortedList(entries, *first_input_timing_);
+    InsertEntryIntoSortedBuffer(entries, *first_input_timing_);
   }
   if (PerformanceNavigationTiming* const navigation = NavigationTiming();
       navigation && HasName(navigation, name)) {
-    InsertEntryIntoSortedList(entries, *navigation);
+    InsertEntryIntoSortedBuffer(entries, *navigation);
   }
-  entries = Merge(entries, paint_timing_buffer_.ToStdVector(), name);
-  entries = Merge(entries, visibility_state_buffer_.ToStdVector(), name);
+  entries = Merge(entries, paint_timing_buffer_.ToVector(), name);
+  entries = Merge(entries, visibility_state_buffer_.ToVector(), name);
   entries = Merge(entries, Named(marks_, name), std::nullopt);
   entries = Merge(entries, Named(measures_, name), std::nullopt);
   return entries;
@@ -347,7 +332,7 @@ Performance::EntryList Performance::EntriesOfKind(
   EntryList entries;
   switch (kind) {
     case PerformanceEntry::kResource:
-      entries = resource_timing_buffer_.ToStdVector();
+      entries = resource_timing_buffer_.ToVector();
       break;
     case PerformanceEntry::kNavigation:
       if (PerformanceNavigationTiming* const navigation = NavigationTiming()) {
@@ -359,10 +344,10 @@ Performance::EntryList Performance::EntriesOfKind(
     case PerformanceEntry::kMeasure:
       return Named(measures_, name);
     case PerformanceEntry::kVisibilityState:
-      entries = visibility_state_buffer_.ToStdVector();
+      entries = visibility_state_buffer_.ToVector();
       break;
     case PerformanceEntry::kEvent:
-      entries = event_timing_buffer_.ToStdVector();
+      entries = event_timing_buffer_.ToVector();
       break;
     case PerformanceEntry::kFirstInput:
       if (first_input_timing_) {
@@ -370,16 +355,16 @@ Performance::EntryList Performance::EntriesOfKind(
       }
       break;
     case PerformanceEntry::kPaint:
-      entries = paint_timing_buffer_.ToStdVector();
+      entries = paint_timing_buffer_.ToVector();
       break;
     case PerformanceEntry::kLargestContentfulPaint:
-      entries = largest_contentful_paint_buffer_.ToStdVector();
+      entries = largest_contentful_paint_buffer_.ToVector();
       break;
     case PerformanceEntry::kElement:
-      entries = element_timing_buffer_.ToStdVector();
+      entries = element_timing_buffer_.ToVector();
       break;
     case PerformanceEntry::kLayoutShift:
-      entries = layout_shift_buffer_.ToStdVector();
+      entries = layout_shift_buffer_.ToVector();
       break;
     default:
       // The back/forward cache, soft navigations and long animation frames
@@ -398,16 +383,16 @@ Performance::EntryList Performance::EntriesOfKind(
   return named;
 }
 
-std::vector<PerformanceEntry*> Performance::GetEntries() {
+Performance::EntryList Performance::GetEntries() {
   return EntriesOfFrame(std::nullopt);
 }
 
-std::vector<PerformanceEntry*> Performance::GetEntriesByType(
+Performance::EntryList Performance::GetEntriesByType(
     const std::u16string& entry_type) {
   return EntriesOfType(entry_type, std::nullopt);
 }
 
-std::vector<PerformanceEntry*> Performance::GetEntriesByName(
+Performance::EntryList Performance::GetEntriesByName(
     const std::u16string& name,
     const std::optional<std::u16string>& entry_type) {
   if (!entry_type) {
@@ -531,7 +516,7 @@ double Performance::GetTimeOrFindMarkTime(
   }
   // UserTiming::FindExistingMarkStartTime(): the latest mark of the name.
   const std::u16string& mark_name = *mark_or_time.mark;
-  const std::vector<PerformanceEntry*> marks = Named(marks_, mark_name);
+  const EntryList marks = Named(marks_, mark_name);
   if (!marks.empty()) {
     return marks.back()->StartTime();
   }
@@ -930,8 +915,7 @@ uint64_t Performance::GetDroppedEntriesForTypes(uint32_t types) const {
   return dropped;
 }
 
-std::vector<PerformanceEntry*> Performance::GetBufferedEntriesByType(
-    uint32_t kind) {
+Performance::EntryList Performance::GetBufferedEntriesByType(uint32_t kind) {
   return EntriesOfKind(kind, std::nullopt);
 }
 

@@ -49,6 +49,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -94,6 +95,7 @@ class LaidOutDocument {
 
 // The layer of `object` among those of `layers`, or null if it has none.
 PaintLayer* LayerOf(const PaintLayerTree& layers, const LayoutObject& object) {
+  CPPGC_PLUGIN_IGNORE("|layers| holds the layers.")
   std::vector<PaintLayer*> stack = {&layers.RootLayer()};
   while (!stack.empty()) {
     PaintLayer* const layer = stack.back();

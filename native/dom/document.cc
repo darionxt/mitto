@@ -2085,7 +2085,7 @@ DocumentTimeline* Document::Timeline() {
   return &GetDocumentAnimations().Timeline();
 }
 
-std::vector<Animation*> Document::GetAnimations() {
+HeapValueVector<cppgc::Member<Animation>> Document::GetAnimations() {
   return GetDocumentAnimations().GetAnimations(*this);
 }
 

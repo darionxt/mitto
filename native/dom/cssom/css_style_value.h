@@ -14,12 +14,13 @@
 #include <stdint.h>
 
 #include <string>
-#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
+#include "mitto/dom/heap_value_vector.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -69,7 +70,7 @@ class CSSStyleValue : public bindings::ScriptWrappable {
   static CSSStyleValue* Parse(const std::u16string& property,
                               const std::u16string& css_text,
                               bindings::ExceptionState& exception_state);
-  static std::vector<CSSStyleValue*> ParseAll(
+  static HeapValueVector<cppgc::Member<CSSStyleValue>> ParseAll(
       const std::u16string& property,
       const std::u16string& css_text,
       bindings::ExceptionState& exception_state);

@@ -6,6 +6,7 @@
 #include "mitto/dom/animation/animation_timeline.h"
 
 #include <algorithm>
+#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
@@ -16,6 +17,7 @@
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
@@ -119,9 +121,10 @@ void AnimationTimeline::AnimationDetached(Animation& animation) {
   }
 }
 
-std::vector<Animation*> AnimationTimeline::GetAnimations() const {
-  std::vector<Animation*> animations = animations_.ToStdVector();
-  std::erase(animations, nullptr);
+HeapValueVector<cppgc::Member<Animation>> AnimationTimeline::GetAnimations()
+    const {
+  HeapValueVector<cppgc::Member<Animation>> animations = animations_.ToVector();
+  animations.EraseIf([](const Animation* animation) { return !animation; });
   return animations;
 }
 
@@ -159,7 +162,8 @@ bool AnimationTimeline::NeedsAnimationTimingUpdate() {
 
 void AnimationTimeline::ServiceAnimations(TimingUpdateReason reason) {
   last_current_time_ = CurrentTimeDelta();
-  // `animations_needing_update_` keeps them alive until all are up to date.
+  CPPGC_PLUGIN_IGNORE(
+      "|animations_needing_update_| holds them until all are up to date.")
   std::vector<Animation*> animations = animations_needing_update_.ToStdVector();
   std::ranges::sort(animations, &Animation::HasLowerCompositeOrderingByAddress);
   bool is_any_done = false;

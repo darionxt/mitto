@@ -36,10 +36,11 @@
 #define MITTO_DOM_IDB_EVENT_DISPATCHER_H_
 
 #include <string>
-#include <vector>
 
 #include "base/functional/callback.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/heap_value_vector.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -47,9 +48,10 @@ class Event;
 class ExecutionContext;
 
 // Dispatches `event` along `targets`, the target first and each parent after
-// it, which outlive the dispatch.
-DispatchEventResult DispatchIDBEvent(Event& event,
-                                     const std::vector<EventTarget*>& targets);
+// it, which the list holds while listeners run.
+DispatchEventResult DispatchIDBEvent(
+    Event& event,
+    const HeapValueVector<cppgc::Member<EventTarget>>& targets);
 
 // A trusted event of `type`, as Blink's Event::Create(), CreateBubble() and
 // CreateCancelableBubble() make the events that IndexedDB fires.

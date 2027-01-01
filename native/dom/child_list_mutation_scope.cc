@@ -29,7 +29,6 @@
 #include "mitto/dom/child_list_mutation_scope.h"
 
 #include <algorithm>
-#include <utility>
 #include <vector>
 
 #include "base/check.h"
@@ -45,12 +44,12 @@ namespace {
 
 // Blink's accumulator map: one accumulator for a node while any scope of it is
 // on the stack, empty while none is.
-using AccumulatorMap = std::vector<
-    std::pair<const Node*, cppgc::Persistent<ChildListMutationAccumulator>>>;
+using Accumulators =
+    std::vector<cppgc::Persistent<ChildListMutationAccumulator>>;
 
-AccumulatorMap& GetAccumulatorMap() {
-  static base::NoDestructor<AccumulatorMap> map;
-  return *map;
+Accumulators& GetAccumulators() {
+  static base::NoDestructor<Accumulators> accumulators;
+  return *accumulators;
 }
 
 }  // namespace
@@ -58,9 +57,10 @@ AccumulatorMap& GetAccumulatorMap() {
 // static
 ChildListMutationAccumulator* ChildListMutationAccumulator::GetOrCreate(
     Node& target) {
-  AccumulatorMap& map = GetAccumulatorMap();
-  for (const auto& [node, accumulator] : map) {
-    if (node == &target) {
+  Accumulators& accumulators = GetAccumulators();
+  for (const cppgc::Persistent<ChildListMutationAccumulator>& accumulator :
+       accumulators) {
+    if (accumulator->target_.Get() == &target) {
       return accumulator.Get();
     }
   }
@@ -72,7 +72,7 @@ ChildListMutationAccumulator* ChildListMutationAccumulator::GetOrCreate(
   auto* const accumulator =
       bindings::MakeGarbageCollected<ChildListMutationAccumulator>(&target,
                                                                    observers);
-  map.emplace_back(&target, accumulator);
+  accumulators.emplace_back(accumulator);
   return accumulator;
 }
 
@@ -99,9 +99,12 @@ void ChildListMutationAccumulator::LeaveMutationScope() {
   if (!IsEmpty()) {
     EnqueueMutationRecord();
   }
-  AccumulatorMap& map = GetAccumulatorMap();
-  std::erase_if(map,
-                [this](const auto& item) { return item.second.Get() == this; });
+  std::erase_if(
+      GetAccumulators(),
+      [this](
+          const cppgc::Persistent<ChildListMutationAccumulator>& accumulator) {
+        return accumulator.Get() == this;
+      });
 }
 
 bool ChildListMutationAccumulator::IsAddedNodeInOrder(Node& child) const {

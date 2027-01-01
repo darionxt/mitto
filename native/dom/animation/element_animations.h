@@ -119,7 +119,7 @@ class ElementAnimations final
  private:
   // Those of `effects_` on `pseudo_id` that the pending update of
   // `css_animations`, which may be null, leaves as they are, from the lowest
-  // one up.
+  // one up. It is a plain list, as each style of an animated element makes two.
   std::vector<KeyframeEffect*> SortedEffects(
       PseudoId pseudo_id,
       const CssAnimations* css_animations) const;

@@ -80,10 +80,10 @@ MessageEvent* MessageEvent::CreateForMessage(
     SerializedScriptValue data,
     std::optional<std::u16string> origin,
     EventTarget* source,
-    std::vector<MessagePort*> ports,
+    const std::vector<MessagePort*>& ports,
     mitto::UserActivation* user_activation) {
   auto* const event = bindings::MakeGarbageCollected<MessageEvent>(
-      u"message", std::move(data), std::move(origin), source, std::move(ports),
+      u"message", std::move(data), std::move(origin), source, ports,
       user_activation);
   event->SetTrusted(true);
   return event;
@@ -117,7 +117,7 @@ MessageEvent::MessageEvent(const std::u16string& type,
                            std::optional<SerializedScriptValue> data,
                            std::optional<std::u16string> origin,
                            EventTarget* source,
-                           std::vector<MessagePort*> ports,
+                           const std::vector<MessagePort*>& ports,
                            mitto::UserActivation* user_activation)
     : Event(type, NotBubblingNotCancelable()),
       serialized_data_(std::move(data)),

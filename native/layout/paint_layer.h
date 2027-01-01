@@ -430,7 +430,7 @@ class PaintLayer final : public cppgc::GarbageCollected<PaintLayer> {
 
   // The children that `children_to_visit` names, the last to paint first, as
   // PaintLayerPaintOrderReverseIterator gives them.
-  std::vector<PaintLayer*> ChildrenInReversePaintOrder(
+  HeapValueVector<cppgc::Member<PaintLayer>> ChildrenInReversePaintOrder(
       PaintLayerIteration children_to_visit) const;
 
   // `container_fragment` is the fragment of `transform_container` whose space

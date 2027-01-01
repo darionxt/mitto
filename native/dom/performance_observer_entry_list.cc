@@ -15,12 +15,11 @@ namespace {
 // The entries of `entries` for which `keep` is true, sorted by start time with
 // std::sort, as Blink sorts them.
 template <typename Predicate>
-std::vector<PerformanceEntry*> SortedEntries(
+HeapValueVector<cppgc::Member<PerformanceEntry>> SortedEntries(
     const HeapVector<PerformanceEntry>& entries,
     Predicate keep) {
-  std::vector<PerformanceEntry*> kept = entries.ToStdVector();
-  std::erase_if(kept,
-                [&keep](PerformanceEntry* entry) { return !keep(*entry); });
+  HeapValueVector<cppgc::Member<PerformanceEntry>> kept = entries.ToVector();
+  kept.EraseIf([&keep](PerformanceEntry* entry) { return !keep(*entry); });
   std::sort(kept.begin(), kept.end(),
             PerformanceEntry::StartTimeCompareLessThan);
   return kept;
@@ -47,12 +46,13 @@ void PerformanceObserverEntryList::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
 }
 
-std::vector<PerformanceEntry*> PerformanceObserverEntryList::GetEntries()
-    const {
+HeapValueVector<cppgc::Member<PerformanceEntry>>
+PerformanceObserverEntryList::GetEntries() const {
   return SortedEntries(entries_, [](const PerformanceEntry&) { return true; });
 }
 
-std::vector<PerformanceEntry*> PerformanceObserverEntryList::GetEntriesByType(
+HeapValueVector<cppgc::Member<PerformanceEntry>>
+PerformanceObserverEntryList::GetEntriesByType(
     const std::u16string& entry_type) const {
   const PerformanceEntry::Kind kind = PerformanceEntry::ToKind(entry_type);
   if (kind == PerformanceEntry::kInvalid) {
@@ -63,7 +63,8 @@ std::vector<PerformanceEntry*> PerformanceObserverEntryList::GetEntriesByType(
   });
 }
 
-std::vector<PerformanceEntry*> PerformanceObserverEntryList::GetEntriesByName(
+HeapValueVector<cppgc::Member<PerformanceEntry>>
+PerformanceObserverEntryList::GetEntriesByName(
     const std::u16string& name,
     const std::optional<std::u16string>& entry_type) const {
   const PerformanceEntry::Kind kind =

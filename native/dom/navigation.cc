@@ -362,13 +362,12 @@ bool Navigation::CanGoForward() {
          static_cast<size_t>(current_index_) + 1 < entries_.size();
 }
 
-std::vector<NavigationHistoryEntry*> Navigation::Entries() {
+HeapValueVector<cppgc::Member<NavigationHistoryEntry>> Navigation::Entries() {
   MakeEntries();
-  std::vector<NavigationHistoryEntry*> entries;
   if (HasEntriesAndEventsDisabled()) {
-    return entries;
+    return {};
   }
-  return entries_.ToStdVector();
+  return entries_.ToVector();
 }
 
 int64_t Navigation::GetIndexFor(const NavigationHistoryEntry* entry) const {

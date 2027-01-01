@@ -34,7 +34,6 @@
 
 #include "base/check.h"
 #include "base/functional/bind.h"
-#include "base/memory/raw_ref.h"
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -71,6 +70,7 @@
 #include "mitto/layout/svg/layout_svg_image.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "url/url_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -467,14 +467,16 @@ bool ImageLoader::ImageIsPotentiallyAvailable() const {
 
 // Updates the keep-alive once the entry point that made it returns.
 class ImageLoader::ScopedKeepAliveUpdate {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   explicit ScopedKeepAliveUpdate(ImageLoader& loader) : loader_(loader) {}
   ScopedKeepAliveUpdate(const ScopedKeepAliveUpdate&) = delete;
   ScopedKeepAliveUpdate& operator=(const ScopedKeepAliveUpdate&) = delete;
-  ~ScopedKeepAliveUpdate() { loader_->UpdateKeepAlive(); }
+  ~ScopedKeepAliveUpdate() { loader_.UpdateKeepAlive(); }
 
  private:
-  const raw_ref<ImageLoader> loader_;
+  ImageLoader& loader_;
 };
 
 void ImageLoader::UpdateKeepAlive() {
@@ -1161,6 +1163,7 @@ void ImageLoader::DispatchDecodeRequestsIfComplete() {
                       image_content_->Image()->kind == ImageHeader::Kind::kSvg;
   Window* const window = ActiveWindowOf(element_->GetDocument());
   WindowTasks* const tasks = window ? window->GetTasks() : nullptr;
+  CPPGC_PLUGIN_IGNORE("|decode_requests_| holds each until it has finished.")
   std::vector<DecodeRequest*> to_resolve;
   for (size_t i = 0; i < decode_requests_.size(); ++i) {
     DecodeRequest* const request = decode_requests_[i];

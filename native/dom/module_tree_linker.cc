@@ -10,6 +10,7 @@
 #include "base/check_op.h"
 #include "base/functional/bind.h"
 #include "base/notreached.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -233,6 +234,7 @@ void ModuleTreeLinker::Instantiate() {
     }
   } else {
     // Step 6: the first parse error is the error to rethrow.
+    CPPGC_PLUGIN_IGNORE("|result_| and the module map hold them.")
     std::set<const ModuleScript*> discovered_set;
     const v8::Local<v8::Value> parse_error =
         FindFirstParseError(result_.Get(), &discovered_set);

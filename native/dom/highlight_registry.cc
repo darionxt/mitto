@@ -95,6 +95,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -450,6 +451,7 @@ std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
   // update brings up to date: the entries whose Highlights have a marker in
   // the node hit.
   Text& hit_text = static_cast<Text&>(*hit_node);
+  CPPGC_PLUGIN_IGNORE("|entries_| holds them.")
   std::vector<Entry*> entries_at_hit_node;
   for (Entry* entry = entries_.head(); entry; entry = entry->next.Get()) {
     for (AbstractRange* const abstract_range : entry->highlight->GetRanges()) {
@@ -487,6 +489,7 @@ std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
   std::vector<v8::Local<v8::Value>> highlight_hit_results;
   for (const Entry* const entry : entries_at_hit_node) {
     Highlight* const highlight = entry->highlight.Get();
+    CPPGC_PLUGIN_IGNORE("|highlight| holds them.")
     std::vector<AbstractRange*> highlight_ranges_hit;
     for (AbstractRange* const abstract_range : highlight->GetRanges()) {
       // If the range starts and ends in a different tree scope than the hit

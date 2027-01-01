@@ -189,7 +189,7 @@ const CullRects::Layer& CullRects::LayerOf(const LayoutObject& object) {
   // As in PaintProperties::BoxOf(), without a call for each.
   HeapValueVector<cppgc::Member<const LayoutObject>> path;
   const LayoutObject* parent_object = &object;
-  while (parent_object != &*root_ && !layers_.contains(parent_object)) {
+  while (parent_object != &root_ && !layers_.contains(parent_object)) {
     path.push_back(parent_object);
     parent_object = ContainerWithLayer(*parent_object);
     CHECK(parent_object);
@@ -197,8 +197,8 @@ const CullRects::Layer& CullRects::LayerOf(const LayoutObject& object) {
   auto parent = layers_.find(parent_object);
   if (parent == layers_.end()) {
     Layer root;
-    ApplyScroll(*root_, root.contents);
-    parent = layers_.emplace(&*root_, root).first;
+    ApplyScroll(root_, root.contents);
+    parent = layers_.emplace(&root_, root).first;
   }
   for (const cppgc::Member<const LayoutObject>& member :
        std::views::reverse(path)) {
@@ -394,7 +394,7 @@ int CullRects::DistanceToExpand(
   }
   // GeometryMapper::SourceToDestinationApproximateMinimumScale().
   const gfx::RectF unit = paint_properties_->MapRect(
-      *paint_properties_->LocalBorderBox(*root_).transform, transform,
+      *paint_properties_->LocalBorderBox(root_).transform, transform,
       gfx::RectF(0, 0, 1, 1));
   const float scale = std::min(unit.width(), unit.height());
   // A very big scale may be caused by non-invertable near non-invertable

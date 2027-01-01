@@ -31,6 +31,7 @@
 #include "mitto/dom/observable_callback.h"
 #include "mitto/dom/observable_internal_observer.h"
 #include "mitto/dom/script_value_holder.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-container.h"
@@ -115,6 +116,7 @@ OperatorPromise CreateOperatorPromise(v8::Isolate* isolate,
 // given.
 AbortSignal* SignalOfOperator(AbortController* controller,
                               AbortSignal* options_signal) {
+  CPPGC_PLUGIN_IGNORE("The callers hold the controller and the options.")
   std::vector<AbortSignal*> signals = {controller->Signal()};
   if (options_signal) {
     signals.push_back(options_signal);

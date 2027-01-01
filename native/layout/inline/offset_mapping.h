@@ -21,7 +21,6 @@
 #include <optional>
 #include <string>
 
-#include "base/containers/flat_map.h"
 #include "base/containers/span.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -180,15 +179,20 @@ class OffsetMapping final : public cppgc::GarbageCollected<OffsetMapping> {
   std::optional<DOMPosition> GetLastPosition(uint32_t offset) const;
 
  private:
+  // Where the units of a node are.
   struct UnitRange {
-    size_t start = 0;
-    size_t size = 0;
+    CPPGC_DISALLOW_NEW();
+
+    void Trace(cppgc::Visitor* visitor) const;
+
+    cppgc::Member<const Node> node;
+    size_t start;
+    size_t size;
   };
 
   const HeapValueVector<OffsetMappingUnit> units_;
-  // Where the units of each node are. The box of a node keeps it alive, and the
-  // units the box.
-  base::flat_map<const Node*, UnitRange> ranges_;
+  // Sorted by the addresses of the nodes.
+  HeapValueVector<UnitRange> ranges_;
 };
 
 }  // namespace mitto

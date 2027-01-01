@@ -8,7 +8,6 @@
 #include <functional>
 #include <ranges>
 #include <utility>
-#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
@@ -114,7 +113,6 @@ uint32_t OffsetMappingUnit::ConvertTextContentToLastDOMOffset(
 
 OffsetMapping::OffsetMapping(HeapValueVector<OffsetMappingUnit> units)
     : units_(std::move(units)) {
-  std::vector<std::pair<const Node*, UnitRange>> ranges;
   for (size_t start = 0; start < units_.size();) {
     const Node* const node = units_[start].GetNode();
     size_t end = start + 1;
@@ -122,15 +120,16 @@ OffsetMapping::OffsetMapping(HeapValueVector<OffsetMappingUnit> units)
       ++end;
     }
     if (node) {
-      ranges.emplace_back(node, UnitRange{.start = start, .size = end - start});
+      ranges_.push_back({.node = node, .start = start, .size = end - start});
     }
     start = end;
   }
-  const size_t num_nodes = ranges.size();
-  ranges_ = base::flat_map<const Node*, UnitRange>(std::move(ranges));
+  const auto node_of = [](const UnitRange& range) { return range.node.Get(); };
+  std::ranges::sort(ranges_, std::ranges::less(), node_of);
   // Units of the same node should be consecutive in the mapping function,
   // If not, the layout structure should be already broken.
-  DCHECK_EQ(ranges_.size(), num_nodes);
+  DCHECK(std::ranges::adjacent_find(ranges_, std::ranges::equal_to(),
+                                    node_of) == ranges_.end());
 }
 
 OffsetMapping::~OffsetMapping() = default;
@@ -149,15 +148,22 @@ const OffsetMapping* OffsetMapping::GetFor(const LayoutObject* layout_object) {
 
 void OffsetMapping::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(units_);
+  visitor->Trace(ranges_);
+}
+
+void OffsetMapping::UnitRange::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(node);
 }
 
 base::span<const OffsetMappingUnit> OffsetMapping::GetMappingUnitsForNode(
     const Node& node) const {
-  const auto it = ranges_.find(&node);
-  if (it == ranges_.end()) {
+  const auto it = std::ranges::lower_bound(
+      ranges_, &node, std::ranges::less(),
+      [](const UnitRange& range) { return range.node.Get(); });
+  if (it == ranges_.end() || it->node != &node) {
     return {};
   }
-  return GetUnits().subspan(it->second.start, it->second.size);
+  return GetUnits().subspan(it->start, it->size);
 }
 
 const OffsetMappingUnit* OffsetMapping::GetMappingUnitForPosition(

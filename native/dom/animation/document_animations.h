@@ -52,6 +52,7 @@
 #include "base/functional/function_ref.h"
 #include "base/time/time.h"
 #include "mitto/dom/animation/animation_clock.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -122,10 +123,9 @@ class DocumentAnimations final
 
   // The animations of any document of the page that are current or in effect
   // and whose target is in the tree of `tree_scope`, a document or a shadow
-  // root, in composite order, but for those that `is_wanted` refuses. The
-  // caller's handle scope keeps them alive.
+  // root, in composite order, but for those that `is_wanted` refuses.
   // https://drafts.csswg.org/web-animations-1/#dom-documentorshadowroot-getanimations
-  std::vector<Animation*> GetAnimations(
+  HeapValueVector<cppgc::Member<Animation>> GetAnimations(
       const Node& tree_scope,
       base::FunctionRef<bool(const Animation&)> is_wanted =
           [](const Animation& animation) { return true; });
@@ -133,12 +133,12 @@ class DocumentAnimations final
  private:
   AnimationFrameController* GetAnimationFrames() const;
   // Holds them, as nothing else may hold one that a script made, while an
-  // update of its animations may allocate. Allocates nothing on the C++ heap,
-  // so that a caller may meanwhile have animations that nothing holds.
+  // update of its animations may allocate.
   std::vector<cppgc::Persistent<AnimationTimeline>> Timelines() const;
   void UpdateAnimationTiming(TimingUpdateReason reason);
-  void AppendAnimationsTargeting(const Node& tree_scope,
-                                 std::vector<Animation*>& animations) const;
+  void AppendAnimationsTargeting(
+      const Node& tree_scope,
+      HeapValueVector<cppgc::Member<Animation>>& animations) const;
   // https://drafts.csswg.org/web-animations-1/#removing-replaced-animations
   void RemoveReplacedAnimations();
   // PendingAnimations::Update(), in a frame or not.

@@ -13,6 +13,7 @@
 
 #include "mitto/layout/flex/flex_layout_algorithm.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <vector>
@@ -54,13 +55,16 @@ std::string MinMaxOf(LayoutBox* box) {
                        base::NumberToString(sizes.max_size.ToDouble())});
 }
 
-// The nodes in the order that reading-flow gives them.
-std::vector<const Node*> ReadingFlowNodesOf(const LayoutBox* box) {
-  std::vector<const Node*> nodes;
+// Which of `items` the nodes are of, in the order that reading-flow gives them.
+std::vector<int> ReadingFlowOrder(const LayoutBox* box,
+                                  base::span<LayoutBox* const> items) {
+  std::vector<int> order;
   for (const cppgc::Member<Node>& node : box->ReadingFlowNodes()) {
-    nodes.push_back(node.Get());
+    const auto item = std::ranges::find(items, node.Get(), &LayoutBox::GetNode);
+    order.push_back(
+        item == items.end() ? -1 : static_cast<int>(item - items.begin()));
   }
-  return nodes;
+  return order;
 }
 
 TEST(FlexLayoutAlgorithmTest, DevtoolsBasic) {
@@ -658,11 +662,7 @@ TEST(FlexLayoutAlgorithmTest, ReadingFlow) {
     };
     LayOut(flexbox, 800);
     EXPECT_EQ(flexbox->IsReadingFlowContainer(), test_case.is_container);
-    std::vector<const Node*> expected;
-    for (const int index : test_case.order) {
-      expected.push_back(items[index]->GetNode());
-    }
-    EXPECT_EQ(ReadingFlowNodesOf(flexbox), expected);
+    EXPECT_EQ(ReadingFlowOrder(flexbox, items), test_case.order);
   }
 }
 

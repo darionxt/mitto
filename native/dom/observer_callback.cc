@@ -11,6 +11,7 @@
 
 #include <iterator>
 #include <optional>
+#include <vector>
 
 #include "mitto/bindings/v8_conversions.h"
 #include "v8/include/v8-container.h"
@@ -26,7 +27,7 @@ namespace mitto {
 void InvokeObserverCallback(
     const v8::TracedReference<v8::Function>& callback_reference,
     const CallbackRealms& realms,
-    const std::vector<bindings::ScriptWrappable*>& entries,
+    const HeapValueVector<cppgc::Member<bindings::ScriptWrappable>>& entries,
     bindings::ScriptWrappable& observer) {
   if (!realms.IsRunnable()) {
     return;

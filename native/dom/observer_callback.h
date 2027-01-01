@@ -12,10 +12,10 @@
 #ifndef MITTO_DOM_OBSERVER_CALLBACK_H_
 #define MITTO_DOM_OBSERVER_CALLBACK_H_
 
-#include <vector>
-
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/heap_value_vector.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-traced-handle.h"
 
@@ -23,11 +23,11 @@ namespace mitto {
 
 // InvokeAndReportException() of a callback that takes a sequence of entries and
 // its observer, which is its `this` too. It runs script, unless one of `realms`
-// has lost its context. The caller holds the entries until it returns.
+// has lost its context.
 void InvokeObserverCallback(
     const v8::TracedReference<v8::Function>& callback,
     const CallbackRealms& realms,
-    const std::vector<bindings::ScriptWrappable*>& entries,
+    const HeapValueVector<cppgc::Member<bindings::ScriptWrappable>>& entries,
     bindings::ScriptWrappable& observer);
 
 }  // namespace mitto

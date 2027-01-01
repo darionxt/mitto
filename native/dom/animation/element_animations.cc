@@ -44,6 +44,7 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/interpolation/interpolation.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -137,6 +138,7 @@ void ElementAnimations::SetWritingDirection(
 std::vector<KeyframeEffect*> ElementAnimations::SortedEffects(
     PseudoId pseudo_id,
     const CssAnimations* css_animations) const {
+  CPPGC_PLUGIN_IGNORE("|effects_| holds the effects.")
   std::vector<KeyframeEffect*> effects = effects_.ToStdVector();
   std::erase_if(effects, [&](const KeyframeEffect* effect) {
     return effect->TargetPseudoId() != pseudo_id ||

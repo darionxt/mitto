@@ -14,11 +14,11 @@
 #include <stddef.h>
 
 #include <optional>
-#include <vector>
 
 #include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/animation/animation_time_delta.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -74,9 +74,8 @@ class AnimationTimeline : public bindings::ScriptWrappable {
   // An animation of the timeline comes or goes.
   void AnimationAttached(Animation& animation);
   void AnimationDetached(Animation& animation);
-  // Those there are, which neither the timeline nor the list keeps alive: the
-  // caller allocates nothing until something holds them.
-  std::vector<Animation*> GetAnimations() const;
+  // Those there are, which the list keeps alive, as the timeline does not.
+  HeapValueVector<cppgc::Member<Animation>> GetAnimations() const;
 
   // An animation has become outdated, and the next frame brings it up to
   // date, or has been brought up to date.

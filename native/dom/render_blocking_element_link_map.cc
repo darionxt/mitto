@@ -36,7 +36,6 @@
 
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -152,11 +151,20 @@ bool RenderBlockingElementLinkMap::RemoveLinkWithTargetElement(
   return entries_.empty();
 }
 
-std::vector<HTMLLinkElement*> RenderBlockingElementLinkMap::Links() const {
-  std::vector<HTMLLinkElement*> links;
+HeapValueVector<cppgc::Member<HTMLLinkElement>>
+RenderBlockingElementLinkMap::Links() const {
+  // Makes room first, as the collector, which that can run, takes dead links
+  // out of the sets.
+  size_t count = 0;
   for (size_t i = 0; i < entries_.size(); ++i) {
-    links.insert(links.end(), entries_[i]->links().begin(),
-                 entries_[i]->links().end());
+    count += entries_[i]->links().size();
+  }
+  HeapValueVector<cppgc::Member<HTMLLinkElement>> links;
+  links.reserve(count);
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    for (HTMLLinkElement* const link : entries_[i]->links()) {
+      links.push_back(link);
+    }
   }
   return links;
 }

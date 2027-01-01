@@ -65,11 +65,12 @@
 #ifndef MITTO_DOM_MARKUP_SERIALIZER_H_
 #define MITTO_DOM_MARKUP_SERIALIZER_H_
 
+#include <set>
 #include <string>
 #include <string_view>
 
-#include "base/containers/flat_set.h"
 #include "mitto/bindings/dictionaries.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -81,7 +82,8 @@ class ShadowRoot;
 // `any_serializable`.
 struct ShadowRootInclusion {
   bool any_serializable = false;
-  base::flat_set<const ShadowRoot*> shadow_roots;
+  CPPGC_PLUGIN_IGNORE("The options that name them hold them.")
+  std::set<const ShadowRoot*> shadow_roots;
 };
 
 // The markup of `node`'s children, as HTML in an HTML document and as XML in

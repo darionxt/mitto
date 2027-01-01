@@ -13,6 +13,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -40,10 +41,12 @@ void FragmentItems::FinalizeAfterLayout(const LayoutBox& container) {
   // The last item of each object so far. Nothing allocates on the heap while
   // the map lives, and the items do not move.
   struct LastItem {
+    CPPGC_PLUGIN_IGNORE("The fragments of |container| hold the items.")
     raw_ptr<const FragmentItem> item;
     uint32_t fragment_id;
     uint32_t total_item_index;
   };
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   std::map<const LayoutObject*, LastItem> last_items;
 
   uint32_t total_item_index = 0;
