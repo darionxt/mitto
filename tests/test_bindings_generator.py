@@ -1432,7 +1432,7 @@ def test_a_known_gap_keeps_todays_error_where_its_default_would_be_unsafe() -> N
     assert gaps.default_is_safe(IdlType(TypeKind.SEQUENCE, "sequence", members=(interface("Node"),)))
     assert not gaps.default_is_safe(IdlType(TypeKind.PROMISE, "Promise", members=(interface("Attr"),)))
     assert gaps.default_is_safe(IdlType(TypeKind.UNION, "x", members=(interface("Node"), interface("Plain"))))
-    assert gaps.refuses(_interface(name="SubtleCrypto"), _attribute("generateKey"))
+    assert gaps.refuses(_interface(name="SubtleCrypto"), _attribute("getPublicKey"))
     assert not gaps.refuses(_interface(name="Crypto"), _attribute("subtle"))
     assert gaps.refuses(_interface(name="Attr"), None)
     assert not gaps.refuses(_interface(name="AbortSignal"), None)

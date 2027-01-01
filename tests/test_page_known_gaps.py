@@ -183,8 +183,8 @@ def test_a_nullable_union_takes_null(program: Path) -> None:
     ("script", "message"),
     [
         pytest.param(
-            "return crypto.subtle.generateKey({name: 'AES-GCM', length: 128}, true, ['encrypt'])",
-            "Failed to execute 'generateKey' on 'SubtleCrypto'",
+            "return SubtleCrypto.supports('digest', 'SHA-1')",
+            "Failed to execute 'supports' on 'SubtleCrypto'",
             id="subtle crypto",
         ),
         pytest.param(
@@ -195,7 +195,7 @@ def test_a_nullable_union_takes_null(program: Path) -> None:
     ],
 )
 def test_a_refused_known_gap_keeps_todays_error(program: Path, script: str, message: str) -> None:
-    # Its default would be a predictable key, or an object of a class with nothing behind it.
+    # Its default would be a wrong answer about keys, or an object of a class with nothing behind it.
     assert _evaluate(program, script).startswith(f"threw: TypeError: {message}")
     assert _evaluate(program, script).endswith("Not implemented.")
 
