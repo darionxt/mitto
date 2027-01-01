@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- Runs a test of Khronos' WebGL conformance suite as one of testharness.js: shows it in a frame, as the suite's own
+     harness does, and reports each of its checks as a subtest. Its query is the test, by its path in the suite, with the
+     test's own query, such as "?conformance/context/context-creation.html?webglVersion=1". See docs/wpt.md. -->
+<meta charset="utf-8">
+<title>A test of Khronos' WebGL conformance suite</title>
+<style>
+  body { margin: 0 }
+  iframe { border: 0; width: 800px; height: 600px }
+</style>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+"use strict";
+// So that a test which does not stop ends, and its results stay small.
+const MOST_CHECKS = 10000;
+
+setup({ explicit_done: true });
+let checks = 0;
+let ended = false;
+
+// What the suite's js-test-pre.js looks for in the window that holds a test's frame. A check's number is its name, since
+// its message can hold what the test read.
+window.webglTestHarness = {
+  reportResults(path, success, message, skipped) {
+    if (ended) return;
+    checks += 1;
+    if (checks > MOST_CHECKS) {
+      ended = true;
+      reportError(new Error(`${path} makes more than ${MOST_CHECKS} checks`));
+      return;
+    }
+    test(() => {
+      assert_implements_optional(!skipped, message);
+      if (!success) throw new Error(message);
+    }, `check ${checks}`);
+  },
+  notifyFinished() {
+    if (ended) return;
+    ended = true;
+    done();
+  },
+};
+
+const frame = document.createElement("iframe");
+frame.src = `/khronos/${location.search.slice(1)}`;
+document.body.append(frame);
+</script>

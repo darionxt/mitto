@@ -1,4 +1,4 @@
-"""What a test needs that a Page cannot give in M8, found by reading the test and the scripts it includes.
+"""What a test needs that a Page does not give, or did not in M8, found by reading the test and the scripts it includes.
 
 This is darionxt/mitto#260's scan. It reads text, so it finds a need a little too often: a test that only mentions
 `getComputedStyle()` in a branch it never takes counts as needing layout. It only labels the differences that a test
@@ -86,12 +86,11 @@ _SCANNED = {
     "service worker": re.compile(r"serviceWorker\.register|navigator\.serviceWorker|service_worker_unregister"),
     "shared worker": re.compile(r"\bSharedWorker\b"),
     "websocket": re.compile(r"\bnew WebSocket\b|\bWebSocketStream\b|\bWebTransport\b"),
-    "graphics": re.compile(r"getContext\(|OffscreenCanvas|createImageBitmap|WebGL"),
     "media": re.compile(
-        r"createElement\(\s*['\"](?:video|audio)|\bnew Audio\(|MediaSource\b|AudioContext|getUserMedia|"
-        r"RTCPeerConnection|MediaRecorder"
+        r"createElement\(\s*['\"](?:video|audio)|\bnew Audio\(|MediaSource\b|getUserMedia|RTCPeerConnection|MediaRecorder|"
+        r"\bcaptureStream\(|\bcreateMediaStream(?:Source|Destination)\(|\bMediaStreamAudio\w+Node\b|\bsetSinkId\(|"
+        r"\bforEachCanvasSource\("
     ),
-    "webcrypto": re.compile(r"crypto\.subtle"),
 }
 
 _MEDIA_ELEMENT = re.compile(r"<(?:video|audio)\b", re.IGNORECASE)
@@ -113,11 +112,15 @@ _OPENS_DRIVING_PAGES = frozenset(
 )
 """The tests that do not name testdriver.js, but open a page that calls it, itself or in a frame."""
 
+_NOT_READ = ("resources/testharness", "resources/testdriver", "html/canvas/resources/canvas-tests.js")
+"""How the scripts begin that many tests include and that hold more than each of them calls. Of canvas-tests.js, only
+`forEachCanvasSource()` makes a video."""
+
 _SCRIPT_SRC = re.compile(r"<script[^>]*\bsrc\s*=\s*['\"]?([^'\" >]+)", re.IGNORECASE)
 
 
 def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, query: str = "") -> list[str]:
-    """What a test needs that a Page cannot give in M8, in a fixed order.
+    """What a test needs that a Page does not give, or did not in M8, in a fixed order.
 
     Args:
         root: The root of web-platform-tests.
@@ -164,7 +167,7 @@ def _local_script(src: str, source: str) -> str | None:
     if not src.endswith(".js") or src.startswith(("http:", "https:", "//", "data:", "blob:")):
         return None
     local = src.lstrip("/") if src.startswith("/") else str(Path(source).parent / src)
-    if local.startswith(("resources/testharness", "resources/testdriver")):
+    if local.startswith(_NOT_READ):
         return None
     parts: list[str] = []
     for part in Path(local).parts:

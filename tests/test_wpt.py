@@ -49,11 +49,12 @@ from tools.wpt.differences import (
     mismatches,
 )
 from tools.wpt.display import Display, DisplayError, dumps_display, loads_display, machine_with
-from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
+from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, KHRONOS_ROOT, TESTS_FILE, WPT_ROOT
+from tools.wpt.khronos import SUITE_IN_CHECKOUT, copy_suite
 from tools.wpt.needs import TESTDRIVER, needs_of
 from tools.wpt.owners import NO_OWNER, keep_owners, move, owner_of
 from tools.wpt.pages import run_in_pages
-from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, milestone_of, part_of
+from tools.wpt.parts import DIRECTORIES, KHRONOS, PARTS, directory_of, milestone_of, part_of
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.reporter.collect import result_key
 from tools.wpt.results import (
@@ -147,18 +148,45 @@ def test_m9s_parts_take_what_m8_left_by_the_plan_of_720() -> None:
         "worklets/layout-worklet-import.https.html",
         "pointerevents/pointerlock/pointerevent_movementxy_with_pointerlock.html",
         "html/semantics/popovers/popover-hint-loseinterest-show-child.html",
-        "css/compositing/canvas-composite-modes.html",
-        "css/css-color/canvas-srgb-gamut-mapping.html",
         "editing/other/paste_text_with_text_transform.html",
     ):
         assert ticket_of(left_out) is None
 
 
-def test_a_test_is_m8s_in_its_directories_m9s_in_its_parts_and_neither_elsewhere() -> None:
+def test_m10s_parts_take_what_968_chose() -> None:
+    assert ticket_of("WebCryptoAPI/digest/digest.https.any.worker.html") == "#970"
+    assert ticket_of("html/canvas/element/fill-and-stroke-styles/a.html") == "#972"
+    assert ticket_of("css/compositing/canvas-composite-modes.html") == "#972"
+    assert ticket_of("css/css-color/canvas-srgb-gamut-mapping.html") == "#972"
+    # Text and bitmaps have tickets of their own, on an element's canvas and off it.
+    assert ticket_of("html/canvas/element/manual/text/a.html") == "#974"
+    assert ticket_of("html/canvas/offscreen/text/a.worker.html") == "#974"
+    assert ticket_of("html/canvas/element/manual/imagebitmap/a.html") == "#975"
+    assert ticket_of("html/canvas/offscreen/the-canvas-state/a.html") == "#975"
+    # A sound graph that needs no device is #979's, a running one #980's, and one of a stream or a chosen sink no ticket's.
+    assert ticket_of("webaudio/the-audio-api/the-gainnode-interface/a.html") == "#979"
+    assert ticket_of("webaudio/the-audio-api/the-audiocontext-interface/a.html") == "#980"
+    assert ticket_of("webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-a.html") == "out"
+    assert ticket_of("webaudio/the-audio-api/the-mediastreamaudiosourcenode-interface/a.html") == "out"
+    assert ticket_of("webgl/a.html") == "#978"
+    assert ticket_of(f"{KHRONOS}conformance2/context/a.html?webglVersion=2") == "#978"
+    assert directory_of(f"{KHRONOS}conformance2/context/a.html?webglVersion=2") == f"{KHRONOS}conformance2/"
+    for left_out in (
+        "html/canvas/element/manual/draw-element-image/a.html",
+        "html/canvas/offscreen/manual/draw-element-image/a.html",
+        "webaudio/the-audio-api/media-playback-while-not-visible-permission-policy/a.html",
+        "html/canvas/tools/a.html",
+    ):
+        assert ticket_of(left_out) is None
+
+
+def test_a_test_is_m8s_in_its_directories_m9s_or_m10s_in_their_parts_and_neither_elsewhere() -> None:
     assert milestone_of("dom/nodes/Node-textContent.html") == "M8"
     assert milestone_of("html/semantics/scripting-1/the-script-element/css-module/a.html") == "M8"
     assert milestone_of("css/css-grid/grid-items/grid-item-001.html") == "M9"
     assert milestone_of("editing/other/delete.html") == "M9"
+    assert milestone_of("css/css-color/canvas-srgb-gamut-mapping.html") == "M10"
+    assert milestone_of(f"{KHRONOS}conformance/context/a.html?webglVersion=1") == "M10"
     assert milestone_of("editing/run/bold.html") is None
     assert milestone_of("images/green.png") is None
 
@@ -235,6 +263,9 @@ def test_media_is_needed_by_an_element_of_the_pages_markup_or_a_script_that_make
     files = {
         "element.html": "<video src=a.webm></video>",
         "created.html": "<script>document.createElement('audio')</script>",
+        "stream.html": "<script>canvas.captureStream()</script>",
+        "sources.html": "<script>forEachCanvasSource(crossOrigin, sameOrigin, draw)</script>",
+        "sound.html": "<script>new OfflineAudioContext(1, 1, 44100).createGain()</script>",
         "written.html": "<script>editor.innerHTML = '<video></video>'</script>",
         "animation.html": "<script>animation.play()</script>",
         "worker.js": "const markup = '<audio>';",
@@ -245,7 +276,18 @@ def test_media_is_needed_by_an_element_of_the_pages_markup_or_a_script_that_make
     assert [name for name in files if "media" in needs_of(tmp_path, name, [], testdriver=False)] == [
         "element.html",
         "created.html",
+        "stream.html",
+        "sources.html",
     ]
+
+
+def test_a_test_does_not_need_what_only_the_helpers_of_all_canvas_tests_hold(tmp_path: Path) -> None:
+    helpers = "html/canvas/resources/canvas-tests.js"
+    (tmp_path / helpers).parent.mkdir(parents=True)
+    (tmp_path / helpers).write_text("function forEachCanvasSource() { document.createElement('video'); }")
+    (tmp_path / "fill.html").write_text(f"<script src=/{helpers}></script><script>context.fill()</script>")
+
+    assert needs_of(tmp_path, "fill.html", [], testdriver=False) == []
 
 
 # A run's results
@@ -552,6 +594,8 @@ def test_a_test_opens_on_the_scheme_port_and_name_its_flags_ask_for() -> None:
     assert server.url_for("a/b.h2.html") == "https://web-platform.test:9000/a/b.h2.html"
     assert server.url_for("a/b.www.html?x") == "http://www.web-platform.test:8001/a/b.www.html?x"
     assert server.url_for("a/b.html?wpt_flags=https") == "https://web-platform.test:8444/a/b.html?wpt_flags=https"
+    khronos = f"{KHRONOS}conformance/context/a.html?webglVersion=1"
+    assert server.url_for(khronos) == f"http://web-platform.test:8001/{khronos}"
 
 
 def test_a_result_is_found_whether_or_not_its_url_is_percent_encoded() -> None:
@@ -578,8 +622,10 @@ def test_the_copy_holds_each_listed_test() -> None:
 
     assert len(tests) > 8000
     assert all(milestone_of(test.test) is not None for test in tests)
-    missing = sorted({_source(test.test.split("?")[0]) for test in tests} - _files())
-    assert missing == []
+    suite = {test.test.removeprefix(KHRONOS).split("?")[0] for test in tests if test.test.startswith(KHRONOS)}
+    sources = {_source(test.test.split("?")[0]) for test in tests if not test.test.startswith(KHRONOS)}
+    assert sorted(sources - _files()) == []
+    assert [path for path in sorted(suite) if not (KHRONOS_ROOT / path).is_file()] == []
 
 
 _SCRIPT_PAGES = {
@@ -771,6 +817,80 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
     ]
 
 
+def test_the_copy_takes_m10s_tests_one_by_one_too(tmp_path: Path) -> None:
+    files = {
+        "LICENSE.md": "licence",
+        "resources/testharness.js": "",
+        "html/canvas/element/a.html": f'{HARNESS}<img src="/images/green.png">',
+        "html/canvas/element/reftest.html": '<link rel="match" href="reftest-ref.html">',
+        "html/canvas/element/manual/draw-element-image/b.html": HARNESS,
+        "images/green.png": "",
+        "webaudio/resources/audit.js": "",
+        "webaudio/c.html": HARNESS,
+    }
+    destination = tmp_path / "copy"
+
+    tests = copy_tests(make_checkout(tmp_path, files), destination)
+
+    assert [test.test for test in tests] == ["html/canvas/element/a.html", "webaudio/c.html"]
+    assert copied_tests(destination) == {
+        *DRIVER,
+        "LICENSE.md",
+        "resources/testharness.js",
+        "html/canvas/element/a.html",
+        "images/green.png",
+        "webaudio/c.html",
+        "webaudio/resources/audit.js",
+    }
+
+
+def test_the_copy_of_khronos_suite_takes_the_chosen_tests_with_the_version_that_its_lists_say(tmp_path: Path) -> None:
+    files = {
+        "00_test_list.txt": (
+            "// a comment\n\nconformance/00_test_list.txt\ndeqp/a.html\n--min-version 2.0.0 conformance2/00_test_list.txt\n"
+        ),
+        "conformance/00_test_list.txt": "context/00_test_list.txt\nglsl/00_test_list.txt\n",
+        "conformance/context/00_test_list.txt": "a.html\n--min-version 1.0.3 --max-version 1.9.9 --slow b.html\n",
+        "conformance/context/a.html": '<script src="../../js/helper.js"></script>',
+        "conformance/context/b.html": "",
+        "conformance/context/not-listed.html": "",
+        "conformance/glsl/00_test_list.txt": "c.html\n",
+        "conformance/glsl/c.html": "",
+        "conformance2/00_test_list.txt": "--min-version 2.0.1 query/d.html\nquery/e.html\n",
+        "conformance2/query/d.html": "",
+        "conformance2/query/e.html": "",
+        "deqp/a.html": "",
+        "js/helper.js": 'load(getResourcePath() + "shader.vert");',
+        "resources/shader.vert": "",
+        "resources/unused.png": "",
+    }
+    suite = tmp_path / "src" / SUITE_IN_CHECKOUT
+    for name, text in files.items():
+        (suite / name).parent.mkdir(parents=True, exist_ok=True)
+        (suite / name).write_text(text, encoding="utf-8")
+    (suite.parents[1] / "LICENSE.txt").write_text("licence", encoding="utf-8")
+    destination = tmp_path / "khronos"
+    (destination / "old").mkdir(parents=True)
+
+    tests = copy_suite(tmp_path / "src", destination)
+
+    assert tests == [
+        ListedTest(f"{KHRONOS}conformance/context/a.html?webglVersion=1", True, []),
+        ListedTest(f"{KHRONOS}conformance/context/b.html?webglVersion=1", True, []),
+        ListedTest(f"{KHRONOS}conformance2/query/d.html?webglVersion=2", True, []),
+        ListedTest(f"{KHRONOS}conformance2/query/e.html?webglVersion=2", True, []),
+    ]
+    assert {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()} == {
+        "LICENSE.txt",
+        "conformance/context/a.html",
+        "conformance/context/b.html",
+        "conformance2/query/d.html",
+        "conformance2/query/e.html",
+        "js/helper.js",
+        "resources/shader.vert",
+    }
+
+
 # Recording Chrome
 
 
@@ -809,15 +929,24 @@ class ScriptedChrome:
     script: ClassVar[dict[str, list[WindowRun | ChromeError]]]
     runs: ClassVar[list[tuple[str, str]]]
     headless: ClassVar[dict[str, Display | None]]
+    software: ClassVar[set[str]]
     tiles: ClassVar[dict[str, Tile]]
     closes_badly = False
     version = "Chrome/157.0.8103.39"
 
     def __init__(
-        self, executable: Path, user_data_directory: Path, *, port: int, headless_on: Display | None = None
+        self,
+        executable: Path,
+        user_data_directory: Path,
+        *,
+        port: int,
+        headless_on: Display | None = None,
+        software: bool = False,
     ) -> None:
         self._directory = user_data_directory
         self.headless[user_data_directory.name] = headless_on
+        if software:
+            self.software.add(user_data_directory.name)
 
     def __enter__(self) -> "ScriptedChrome":
         assert (self._directory / "Local State").exists()
@@ -854,6 +983,7 @@ def scripted_chrome(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedChrome]:
         script: ClassVar[dict[str, list[WindowRun | ChromeError]]] = {}
         runs: ClassVar[list[tuple[str, str]]] = []
         headless: ClassVar[dict[str, Display | None]] = {}
+        software: ClassVar[set[str]] = set()
         tiles: ClassVar[dict[str, Tile]] = {}
 
     def seeded(executable: Path, directory: Path, headless_on: Display | None = None) -> str:
@@ -1016,6 +1146,87 @@ def test_chromes_without_windows_need_no_room_beside_one_another(
 
     assert set(scripted_chrome.headless) == {"seed", "1", "1-2", "2", "3"}
     assert set(scripted_chrome.tiles.values()) == {Tile(0, 0, 816, 700)}
+
+
+def test_khronos_tests_run_in_chromes_of_their_own_that_draw_with_warp(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_chrome, "driving_tests", lambda: frozenset({"clicks.html"}))
+    loops, other = f"{KHRONOS}conformance/context/loops.html", f"{KHRONOS}conformance/context/other.html"
+    scripted_chrome.script = {loops: [dataclasses.replace(passes(loops), hangs=True)]}
+
+    recording = record(Path("chrome"), tmp_path, [(loops, 1), ("clicks.html", 1), ("b.html", 1), (other, 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "b.html"), ("1-2", loops), ("1-3", other), ("1-4", "clicks.html")]
+    # So does the one that starts after a test left its page hanging.
+    assert scripted_chrome.software == {"1-2", "1-3"}
+    assert scripted_chrome.headless == {"seed": None, "1": None, "1-2": None, "1-3": None, "1-4": DISPLAY}
+    assert len(recording.results) == 4
+
+
+def started_chrome(monkeypatch: pytest.MonkeyPatch, directory: Path, renderer: str | None) -> wpt_chrome.Chrome:
+    """A Chrome of Khronos' tests whose WebGL names a renderer, or has none, with no program behind it."""
+
+    class Process:
+        def kill(self) -> None:
+            pass
+
+        def wait(self, timeout: float | None = None) -> None:
+            pass
+
+    class Browser(ScriptedBrowser):
+        def call(self, method: str, **params: Any) -> dict[str, Any]:
+            if method == "Browser.getVersion":
+                return {"product": "Chrome/157.0.8103.39"}
+            if "UNMASKED_RENDERER_WEBGL" in params.get("expression", ""):
+                return {"result": {"value": renderer}}
+            if method in ("Page.navigate", "Browser.close"):
+                return {}
+            if "initializeClearBrowsingData" in params.get("expression", ""):
+                return {"result": {"value": True}}
+            return super().call(method, **params)
+
+    def start(*_: object, **__: object) -> Process:
+        return Process()
+
+    def no_ports(_: list[int]) -> list[int]:
+        return []
+
+    def socket_of(_: wpt_chrome.Chrome) -> str:
+        return ""
+
+    def connection_of(_: wpt_chrome.Chrome) -> contextlib.AbstractContextManager[Browser]:
+        return contextlib.nullcontext(Browser("first"))
+
+    monkeypatch.setattr(wpt_chrome.subprocess, "Popen", start)
+    monkeypatch.setattr(wpt_chrome, "ports_in_use", no_ports)
+    monkeypatch.setattr(wpt_chrome.Chrome, "_wait_for_socket", socket_of)
+    monkeypatch.setattr(wpt_chrome.Chrome, "_connection", connection_of)
+    return wpt_chrome.Chrome(Path("chrome"), directory, software=True)
+
+
+def test_a_chrome_of_khronos_tests_draws_with_warp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    warp = "ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+
+    with started_chrome(monkeypatch, tmp_path, warp) as chrome:
+        assert chrome.version == "Chrome/157.0.8103.39"
+
+    assert "--use-angle=d3d11-warp" in chrome._flags  # pyright: ignore[reportPrivateUsage]
+    other = wpt_chrome.Chrome(Path("chrome"), tmp_path)
+    assert "--use-angle=d3d11-warp" not in other._flags  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize("renderer", ["ANGLE (A Maker, A Maker's GPU Direct3D11 vs_5_0 ps_5_0, D3D11)", None])
+def test_a_chrome_of_khronos_tests_does_not_start_with_another_renderer_and_names_none(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, renderer: str | None
+) -> None:
+    with (
+        pytest.raises(ChromeError, match="does not draw with WARP") as caught,
+        started_chrome(monkeypatch, tmp_path, renderer),
+    ):
+        pass
+
+    assert "Maker" not in str(caught.value)
 
 
 def test_only_a_chrome_of_tests_takes_input_before_its_page_shows(tmp_path: Path) -> None:
@@ -1816,7 +2027,7 @@ def test_counts_put_later_milestones_and_what_is_left_out_apart_from_the_tickets
     ]
 
 
-# One line for a test of M9
+# One line for a test that fails in bulk
 
 GRID = "css/css-grid/parsing/grid-area-valid.html"
 
@@ -1868,6 +2079,19 @@ def test_a_test_with_few_differences_or_one_has_a_line_for_each() -> None:
     assert written_list(0, 1) == [Difference(GRID, "fails 0", "PASS", "FAIL: no")]
     timeout, _ = list_differences([[RunResult(GRID, "TIMEOUT")]], grid_in_chrome(0, 30), [])
     assert timeout == [Difference(GRID, None, "OK", "TIMEOUT")]
+
+
+def test_a_test_of_khronos_suite_shows_one_check_fewer_and_has_one_line_if_many_fail() -> None:
+    test = f"{KHRONOS}conformance/attribs/a.html?webglVersion=1"
+    recorded = [ChromeResult.of(RunResult(test, "OK", None, passing(*(f"check {n}" for n in range(1, 2905)))))]
+
+    fewer = RunResult(test, "OK", None, passing(*(f"check {n}" for n in range(1, 2904))))
+    assert list_differences([[fewer]], {test: recorded}, [])[0] == [
+        Difference(test, None, "2904 subtests", "2903 subtests")
+    ]
+    failing = tuple(Subtest(f"check {n}", "FAIL" if n % 2 else "PASS", "no") for n in range(1, 2905))
+    (line,) = list_differences([[RunResult(test, "OK", None, failing)]], {test: recorded}, [])[0]
+    assert (line.mitto, line.differing) == ("OK, 1452 of 2904 subtests pass", 1452)
 
 
 def test_a_test_of_m8_has_a_line_for_each_difference_however_many() -> None:
