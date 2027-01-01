@@ -1887,6 +1887,8 @@ def test_a_broadcast_whose_trailer_is_broken_or_names_what_the_page_lacks_is_a_m
     broken = {
         "a CryptoKey": value(names(b"K")),
         "a CryptoKey after a Blob": value(names(b"b", b"K")),
+        "an interface that Chrome does not know": value(names(b"\x00")),
+        "an unknown interface after a Blob": value(names(b"b", b"\x00")),
         "a cut envelope": b"\xff\x15\xfe\x00\x00",
         "a cut version": b"\xff\x95",
         "a version after Chrome 157's": b"\xff\x16" + value()[2:],

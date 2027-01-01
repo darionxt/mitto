@@ -1035,11 +1035,12 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
   }
 }
 
-// V8ScriptValueDeserializerForModules::ExecutionContextExposesInterface(): of
-// the interfaces that the Runtime reads, only CryptoKey is not exposed in every
-// context ([SecureContext]).
+// V8ScriptValueDeserializerForModules::ExecutionContextExposesInterface(), for
+// the interfaces that the Runtime reads, of which only CryptoKey is not exposed
+// in every context ([SecureContext]).
 bool ExposesInterfaceOfTag(const ExecutionContext* context, uint8_t tag) {
-  return tag != kCryptoKeyTag || (context && context->IsSecureContext());
+  return InterfaceOfTag(tag) &&
+         (tag != kCryptoKeyTag || (context && context->IsSecureContext()));
 }
 
 // V8ScriptValueDeserializer.
@@ -1089,8 +1090,8 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
         ExecutionContext::From(isolate_, context);
     for (const uint8_t tag :
          RequiredInterfaces(*data_).value_or(std::vector<uint8_t>())) {
-      const bindings::WrapperTypeInfo* const info = InterfaceOfTag(tag);
-      if (info && ExposesInterfaceOfTag(execution_context, tag)) {
+      if (ExposesInterfaceOfTag(execution_context, tag)) {
+        const bindings::WrapperTypeInfo* const info = InterfaceOfTag(tag);
         std::ignore = bindings::InterfaceObject(context, *info);
         prepared_.push_back(info);
       }
@@ -1285,7 +1286,8 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
 
   // ReadDOMObject(), for the tags that the Runtime writes.
   v8::MaybeLocal<v8::Object> ReadDOMObject(uint8_t tag) {
-    if (!ExposesInterfaceOfTag(
+    if (tag != kObjectWithoutClassTag &&
+        !ExposesInterfaceOfTag(
             ExecutionContext::From(isolate_, isolate_->GetCurrentContext()),
             tag)) {
       return {};
