@@ -1,4 +1,5 @@
-"""web-platform-tests in Pages, against Chrome's results: uv run python -m tools.wpt COMMAND. See docs/wpt.md."""
+"""web-platform-tests in Pages, and tests of Khronos' WebGL conformance suite with them, against Chrome's results: uv run
+python -m tools.wpt COMMAND. See docs/wpt.md."""
 
 import argparse
 import io
@@ -23,7 +24,8 @@ from tools.wpt.differences import (
     loads_differences,
 )
 from tools.wpt.display import Display, DisplayError, dumps_display, loads_display
-from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
+from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, KHRONOS_ROOT, TESTS_FILE, WPT_ROOT
+from tools.wpt.khronos import copy_suite
 from tools.wpt.owners import NO_OWNER, move, owner_of
 from tools.wpt.parts import MILESTONES, Milestone, milestone_of
 from tools.wpt.recording import Recording
@@ -174,17 +176,21 @@ def _run_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _selection_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--milestone", choices=MILESTONES, help="only the tests of M8's directories, or only those of M9's parts"
+        "--milestone",
+        choices=MILESTONES,
+        help="only the tests of M8's directories, or only those of M9's or M10's parts",
     )
     parser.add_argument("tests", nargs="*", metavar="PREFIX", help="only the tests whose address starts so")
 
 
 def _copy(checkout: Path) -> int:
+    suite = copy_suite(checkout, KHRONOS_ROOT)
     tests = copy_tests(checkout, WPT_ROOT)
-    write_tests(TESTS_FILE, tests)
+    write_tests(TESTS_FILE, sorted([*tests, *suite], key=lambda entry: entry.test))
     not_run = sum(not test.runs for test in tests)
     print(
-        f"Copied {len(tests)} tests to {WPT_ROOT}, {not_run} of which ask the browser for what the runner does not do."
+        f"Copied {len(tests)} tests to {WPT_ROOT}, {not_run} of which ask the browser for what the runner does not do, "
+        f"and {len(suite)} of Khronos' suite to {KHRONOS_ROOT}."
     )
     print(f"Wrote {TESTS_FILE}. Name the build in ORIGIN.md beside it, and record Chrome's results again.")
     return 0

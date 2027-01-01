@@ -26,6 +26,7 @@
 #include "mitto/dom/task_signal.h"
 #include "mitto/dom/window_task.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -102,6 +103,8 @@ bool HoldIfFrozen(v8::Isolate* isolate,
 // runs, or its signal aborts it, it no longer does, as Blink's cancelled task
 // is no longer queued.
 class PendingWork {
+  CPPGC_DISALLOW_NEW();
+
  public:
   explicit PendingWork(Scheduler* scheduler) : scheduler_(scheduler) {}
 
@@ -143,7 +146,7 @@ class DOMTask final : public cppgc::GarbageCollected<DOMTask> {
   }
 
   void Trace(cppgc::Visitor* visitor) const {
-    pending_.Trace(visitor);
+    visitor->Trace(pending_);
     visitor->Trace(callback_);
     visitor->Trace(resolver_);
     visitor->Trace(context_);
@@ -292,7 +295,7 @@ class DOMTaskContinuation final
         priority_(priority) {}
 
   void Trace(cppgc::Visitor* visitor) const {
-    pending_.Trace(visitor);
+    visitor->Trace(pending_);
     visitor->Trace(resolver_);
     visitor->Trace(signal_);
   }

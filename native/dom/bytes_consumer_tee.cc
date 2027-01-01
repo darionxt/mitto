@@ -325,7 +325,7 @@ void Destination::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(execution_context_);
   visitor->Trace(tee_);
   visitor->Trace(client_);
-  chunks_.Trace(visitor);
+  visitor->Trace(chunks_);
   visitor->Trace(chunk_in_use_);
   BytesConsumer::Trace(visitor);
 }

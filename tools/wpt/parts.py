@@ -1,8 +1,9 @@
-"""Which web-platform-tests the Runtime is held to, and which of M8's and M9's tickets each one belongs to.
+"""Which web-platform-tests the Runtime is held to, and which of M8's, M9's and M10's tickets each one belongs to.
 
 darionxt/mitto#260 chose M8's: the directories that cover each part of M8, and the rest of that ticket's list, whole.
-darionxt/mitto#720 chose M9's: the testharness.js tests of the places that cover each part of M9, and not the rest of
-their directories, most of which are reftests that the harness never runs.
+darionxt/mitto#720 chose M9's and darionxt/mitto#968 M10's: the testharness.js tests of the places that cover each of
+their parts, and not the rest of their directories, most of which are reftests that the harness never runs. #968 chose
+tests of Khronos' WebGL conformance suite too (tools.wpt.khronos), which belong to a part by their addresses here.
 """
 
 from dataclasses import dataclass
@@ -10,7 +11,9 @@ from typing import Literal
 
 __all__ = [
     "DIRECTORIES",
+    "KHRONOS",
     "M9_PARTS",
+    "M10_PARTS",
     "MILESTONES",
     "PARTS",
     "Milestone",
@@ -20,15 +23,18 @@ __all__ = [
     "part_of",
 ]
 
-type Milestone = Literal["M8", "M9"]
-"""Whose tests a test is: M8's, of its directories, or M9's, of the places of its parts."""
+type Milestone = Literal["M8", "M9", "M10"]
+"""Whose tests a test is: M8's, of its directories, or M9's or M10's, of the places of their parts."""
 
-MILESTONES: tuple[Milestone, ...] = ("M8", "M9")
+MILESTONES: tuple[Milestone, ...] = ("M8", "M9", "M10")
+
+KHRONOS = "mitto/khronos.html?"
+"""How the address of a test of Khronos' suite starts: the page of mitto's that runs it, whose query is the test."""
 
 
 @dataclass(frozen=True, slots=True)
 class Part:
-    """A part of M8 or M9, with the tests that cover it.
+    """A part of M8, M9 or M10, with the tests that cover it.
 
     Attributes:
         ticket: The ticket that makes the part, such as "#267", or "out" for one that stays a Known Gap.
@@ -447,8 +453,72 @@ they hold, with what those need. MathML, canvas, fullscreen, pointer lock, the c
 the permission element, the tentative interest invokers and menus, animation worklets and the CSS layout API are in
 none of them."""
 
-PARTS = (*_M8_PARTS, *M9_PARTS)
-"""The parts of M8 and M9 that web-platform-tests cover. A test belongs to at most one."""
+_ELEMENT, _OFFSCREEN = "html/canvas/element/", "html/canvas/offscreen/"
+_AUDIO = "webaudio/the-audio-api/"
+
+_DRAWN_ELEMENTS = (f"{_ELEMENT}manual/draw-element-image/", f"{_OFFSCREEN}manual/draw-element-image/")
+"""The tests of `drawElementImage()`, which stays a Known Gap."""
+
+_TEXT_ON_A_CANVAS = (
+    f"{_ELEMENT}text/",
+    f"{_ELEMENT}manual/text/",
+    f"{_OFFSCREEN}text/",
+    f"{_OFFSCREEN}manual/text/",
+    f"{_OFFSCREEN}manual/draw-generic-family/",
+)
+
+_BITMAPS = (f"{_ELEMENT}manual/imagebitmap/", "imagebitmap-renderingcontext/")
+
+_PAUSED_AUDIO = (f"{_AUDIO}media-playback-while-not-visible-permission-policy/",)
+"""The tests of a permission policy that pauses the audio of hidden frames, which no ticket brings."""
+
+_AUDIO_OF_DEVICES = (
+    f"{_AUDIO}the-mediaelementaudiosourcenode-interface/",
+    f"{_AUDIO}the-mediastreamaudiosourcenode-interface/",
+    f"{_AUDIO}the-mediastreamaudiodestinationnode-interface/",
+    f"{_AUDIO}the-audiocontext-interface/audiocontext-sinkid-",
+    f"{_AUDIO}the-audiocontext-interface/context-time-monotonic-on-setsinkid",
+)
+
+_RUNNING_AUDIO = (
+    f"{_AUDIO}the-audiocontext-interface/",
+    f"{_AUDIO}the-audioworklet-interface/",
+    f"{_AUDIO}the-scriptprocessornode-interface/",
+    f"{_AUDIO}the-analysernode-interface/",
+    f"{_AUDIO}processing-model/",
+)
+
+M10_PARTS = (
+    Part("#970", "WebCrypto", ("WebCryptoAPI/",)),
+    Part("#971", "Images decoded", ("png/",)),
+    Part(
+        "#972",
+        "Canvas 2D",
+        (
+            _ELEMENT,
+            "html/canvas/canvas-",
+            "html/canvas/color",
+            "html/canvas/historical",
+            "html/semantics/embedded-content/the-canvas-element/",
+            "css/css-color/canvas-",
+            "css/compositing/canvas-",
+        ),
+        (*_DRAWN_ELEMENTS, *_TEXT_ON_A_CANVAS, *_BITMAPS),
+    ),
+    Part("#974", "Text on a canvas", _TEXT_ON_A_CANVAS),
+    Part("#975", "OffscreenCanvas and ImageBitmap", (_OFFSCREEN, *_BITMAPS), (*_DRAWN_ELEMENTS, *_TEXT_ON_A_CANVAS)),
+    Part("#978", "WebGL", ("webgl/", f"{KHRONOS}conformance/", f"{KHRONOS}conformance2/")),
+    # Tests of M10 that CI runs, for behaviour that no ticket brings.
+    Part("out", "Audio of media elements, streams and other devices", _AUDIO_OF_DEVICES),
+    Part("#979", "Web Audio's graph, offline", ("webaudio/",), (*_RUNNING_AUDIO, *_PAUSED_AUDIO, *_AUDIO_OF_DEVICES)),
+    Part("#980", "AudioContext and audio worklets", _RUNNING_AUDIO, _AUDIO_OF_DEVICES),
+    Part("#981", "Codecs", ("media-capabilities/", "html/semantics/embedded-content/media-elements/mime-types/")),
+)
+"""The parts of M10 that tests cover, as #968 gave them, whose tests the copy takes as it takes M9's. Left out are the
+tests of `drawElementImage()` and of the policy that pauses hidden audio, and of Khronos' suite all but #968's choice."""
+
+PARTS = (*_M8_PARTS, *M9_PARTS, *M10_PARTS)
+"""The parts of M8, M9 and M10 that the tests cover. A test belongs to at most one."""
 
 _TICKET_LIST = (
     "html/syntax/parsing/",
@@ -491,24 +561,26 @@ _PLACES = tuple(
 
 
 def part_of(test: str) -> Part | None:
-    """The part of M8 or M9 that a test, by its path from the root of web-platform-tests, belongs to, if any."""
+    """The part of M8, M9 or M10 that a test, by its path from the root of web-platform-tests, belongs to, if any."""
     return next((part for part in PARTS if part.holds(test)), None)
 
 
 def milestone_of(test: str) -> Milestone | None:
     """Whose tests a test is, by its path from the root of web-platform-tests: M8's if it is in one of M8's
-    directories, which hold a few of M9's parts' tests too, M9's if a part of M9 holds it, and None if neither, as for a
-    file of a directory that the copy takes only for what a test names."""
+    directories, which hold a few of M9's parts' tests too, M9's or M10's if a part of that one holds it, and None if
+    neither, as for a file of a directory that the copy takes only for what a test names."""
     if test.startswith(DIRECTORIES):
         return "M8"
     if any(part.holds(test) for part in M9_PARTS):
         return "M9"
+    if any(part.holds(test) for part in M10_PARTS):
+        return "M10"
     return None
 
 
 def directory_of(test: str) -> str:
-    """Where a test is, as the tables of #260 and #720 count it: the longest directory or start of a name that a part
-    or #260's list names and that holds the test, such as "dom/nodes/MutationObserver-" or "fetch/".
+    """Where a test is, as the tables of #260, #720 and #968 count it: the longest directory or start of a name that a
+    part or #260's list names and that holds the test, such as "dom/nodes/MutationObserver-" or "fetch/".
 
     Raises:
         ValueError: No such place holds the test.
