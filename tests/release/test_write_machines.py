@@ -5,13 +5,14 @@ import itertools
 import json
 import urllib.parse
 from collections import Counter, defaultdict
+from collections.abc import Collection, Mapping
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tools.release.gpus import FAMILIES, VENDORS
+from tools.release.gpus import FAMILIES, VENDORS, Gpu
 from tools.release.machines import (
     STATISTICS,
     STATISTICS_PATH,
@@ -39,6 +40,7 @@ SOURCES = (
     STATISTICS.processor_cores,
     STATISTICS.gpu_vendors,
     STATISTICS.gpu_models,
+    STATISTICS.systems,
 )
 
 
@@ -222,12 +224,17 @@ def test_a_number_of_cores_that_is_no_number_is_an_error() -> None:
 # The GPU, whose weights follow from the other groups'
 
 
-def drawn_gpus(data: dict[str, Any]) -> tuple[dict[int, float], float]:
-    """Return how often a whole Machine has each GPU, by its id, worked out from every Machine that the table can draw,
-    and how often it has one by the row that goes with any Machine.
+# The GPUs of Intel's processors of the 3rd to the 7th generation, which Microsoft does not list for Windows 11.
+BEFORE_WINDOWS_11 = {0x0162, 0x0166, 0x0152, 0x0412, 0x0A16, 0x0416, 0x1912, 0x1916, 0x5912, 0x5916}
+
+
+def drawn_gpus(data: dict[str, Any]) -> tuple[dict[tuple[int, int], float], float]:
+    """Return how often a whole Machine has each Windows and GPU, by its id, worked out from every Machine that the table
+    can draw, and how often it has one by the row that goes with any Machine.
     """
     # What a GPU has ranges for, and the group of each.
     groups = {
+        "windows": "platform_version",
         "processors": "processors",
         "memory": "memory",
         "display_width": "display",
@@ -239,7 +246,7 @@ def drawn_gpus(data: dict[str, Any]) -> tuple[dict[int, float], float]:
         for row in rows(data, group):
             weights[row[name]] += row["weight"]
         values.append([(value, weight / weights.total()) for value, weight in weights.items()])
-    drawn: defaultdict[int, float] = defaultdict(float)
+    drawn: defaultdict[tuple[int, int], float] = defaultdict(float)
     by_the_last_row = 0.0
     for machine in itertools.product(*values):
         held = dict(zip(groups, machine, strict=True))
@@ -256,10 +263,15 @@ def drawn_gpus(data: dict[str, Any]) -> tuple[dict[int, float], float]:
             share = row["weight"] / total
             for _, part in machine:
                 share *= part
-            drawn[row["gpu_device_id"]] += share
+            drawn[held["windows"][0], row["gpu_device_id"]] += share
             if not row["fits"]:
                 by_the_last_row += share
     return drawn, by_the_last_row
+
+
+def part_of(drawn: Mapping[tuple[int, int], float], devices: Collection[int], *windows: int) -> float:
+    """Return how often a whole Machine has one of these GPUs, with one of these Windows or, without any, with each."""
+    return sum(share for (held, device), share in drawn.items() if device in devices and held in (windows or (10, 11)))
 
 
 @pytest.mark.parametrize("no_longer_named", [(), ("gen9lp-geminilake",)], ids=["saved", "without-gemini-lake"])
@@ -270,14 +282,14 @@ def test_whole_machines_have_the_shares_of_vendors_and_families(no_longer_named:
     for name in no_longer_named:
         models.pop(name, None)
     of_ours = sum(vendors[vendor] for vendor in VENDORS)
-    drawn, _ = drawn_gpus(table_data(dataclasses.replace(STATISTICS, gpu_models=Source("", "", dict(models)))))
+    data = table_data(dataclasses.replace(STATISTICS, gpu_models=Source("", "", dict(models))))
+    drawn, _ = drawn_gpus(data)
 
     assert sum(drawn.values()) == pytest.approx(1)
     for vendor in VENDORS:
         families = [family for family in FAMILIES if family.vendor == vendor]
-        of_the_vendor = sum(drawn[gpu.device_id] for family in families for gpu in family.gpus)
         named = sum(models[name] for family in families for name in family.models)
-        assert of_the_vendor == pytest.approx(vendors[vendor] / of_ours, abs=0.0001)
+        counted: dict[Gpu, float] = {}
         for family in families:
             if not family.models:
                 share = (vendors[vendor] - named) * family.owner_share / 100
@@ -285,8 +297,54 @@ def test_whole_machines_have_the_shares_of_vendors_and_families(no_longer_named:
                 share = sum(models[name] for name in family.models)
             else:
                 share = vendors[vendor] * sum(models[name] for name in family.models) / named
-            each = [drawn[gpu.device_id] for gpu in family.gpus]
-            assert each == [pytest.approx(share / of_ours / len(each), abs=0.0001)] * len(each), family
+            counted.update((gpu, share / of_ours / len(family.gpus)) for gpu in family.gpus)
+        # Firefox counts more of Windows 10 than the table has, so the GPUs that go with it have less here, and the others
+        # of their vendor what they lose.
+        old = sum(share for gpu, share in counted.items() if gpu.device_id in BEFORE_WINDOWS_11)
+        factor = with_the_windows_of(data)
+        others = (sum(counted.values()) - factor * old) / (sum(counted.values()) - old)
+        assert part_of(drawn, {gpu.device_id for gpu in counted}) == pytest.approx(
+            vendors[vendor] / of_ours, abs=0.0001
+        )
+        for gpu, share in counted.items():
+            share *= factor if gpu.device_id in BEFORE_WINDOWS_11 else others
+            assert part_of(drawn, {gpu.device_id}) == pytest.approx(share, abs=0.0001), gpu
+
+
+def with_the_windows_of(data: dict[str, Any]) -> float:
+    """Return how common the GPUs from before Windows 11 are with the table's Windows, for what Firefox counts with its
+    own, if one in ten is on Windows 11.
+    """
+    weights = {row["windows"]: row["weight"] for row in rows(data, "platform_version")}
+    systems = STATISTICS.systems.shares
+    table = weights[10] / (weights[10] + weights[11])
+    firefox = systems["Windows 10"] / (systems["Windows 10"] + systems["Windows 11"])
+    return 0.9 * table / firefox + 0.1 * (1 - table) / (1 - firefox)
+
+
+def test_few_machines_have_windows_11_and_a_gpu_that_goes_with_windows_10() -> None:
+    drawn, _ = drawn_gpus(table_data())
+
+    assert {gpu.device_id for family in FAMILIES for gpu in family.gpus if gpu.before_windows_11} == BEFORE_WINDOWS_11
+    # It is 5.7% with the statistics of 2026-12-14. 7% is what the table would have if three in ten of these GPUs were on
+    # Windows 11, and not the one in ten that it takes. docs/releasing.md says what to do when a refresh makes this fail.
+    assert part_of(drawn, BEFORE_WINDOWS_11, 11) < 0.07
+
+
+def test_the_gpus_from_before_windows_11_have_a_row_for_each_windows_of_which_one_is_rare() -> None:
+    twins: defaultdict[int, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows(table_data(), "gpu"):
+        if "windows" in row["fits"]:
+            twins[row["gpu_device_id"]].append(row)
+    rare = [row["gpu_device_id"] for row in rows(table_data(), "gpu") if "rare" in row]
+
+    assert set(twins) == BEFORE_WINDOWS_11
+    assert sorted(rare) == sorted(BEFORE_WINDOWS_11)
+    for usual, light in twins.values():
+        assert "rare" not in usual
+        assert (usual["fits"].pop("windows"), light["fits"].pop("windows")) == ([10, 10], [11, 11])
+        assert usual["fits"] == light["fits"]
+        assert light["weight"] == pytest.approx(usual["weight"] * 0.02, abs=1)
 
 
 def test_few_machines_go_with_no_gpu() -> None:
@@ -307,7 +365,7 @@ def test_a_family_that_firefox_no_longer_names_leaves_the_table() -> None:
     data = table_data(dataclasses.replace(STATISTICS, gpu_models=Source("", "", models)))
 
     assert 0x3185 not in {row["gpu_device_id"] for row in rows(data, "gpu")}
-    assert sum(share for device, share in drawn_gpus(data)[0].items() if device < 0x1002) > 0
+    assert sum(drawn_gpus(data)[0].values()) == pytest.approx(1)
 
 
 @pytest.mark.parametrize(
@@ -322,6 +380,11 @@ def test_a_family_that_firefox_no_longer_names_leaves_the_table() -> None:
             {**STATISTICS.gpu_models.shares, "gen12-arl": 12.0},
             r"Intel\(R\) Graphics \(0x7D67\) goes with too few",
         ),
+        (
+            "systems",
+            {"Windows 11": 90.0, "Other": 10.0},
+            "the shares of systems have to name Windows 10 and Windows 11",
+        ),
         ("memory", {"2GB": 100.0}, "no Machine goes with"),
         ("memory", {"2GB": 97.0, "8GB": 2.0, "32GB": 1.0}, "of Machines go with no GPU"),
     ],
@@ -331,6 +394,7 @@ def test_a_family_that_firefox_no_longer_names_leaves_the_table() -> None:
         "families-beyond-amd",
         "no-last-resort",
         "too-few-machines",
+        "no-windows-10",
         "no-machine",
         "no-gpu",
     ],

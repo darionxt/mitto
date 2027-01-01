@@ -254,6 +254,9 @@ _GPU = "gpu"
 # there is none. One row holds none, for the Machines that no other goes with.
 _RANGES = "fits"
 
+# What marks a row of the GPU that few computers are like: one with Windows 11 and a processor that it does not support.
+_RARE = "rare"
+
 # What a display that the table does not have needs, for its work area and window to be worked out: the fields that a
 # Machine of mitto 0.2 held of it.
 _DISPLAY_OF_0_2 = ("display_width", "display_height", "scale", "viewport_width", "viewport_height")
@@ -447,8 +450,9 @@ class Machine:
         group, give all its values, or only values that a row of the table has. A display that the table does not have can
         still be given with its scale and viewport alone, and then gets the work area of a taskbar at its bottom and a
         window around the viewport. A contrast theme sets the Windows and the colour scheme that go with it. The GPU is one
-        that goes with the processors, the memory, the display and its refresh rate, and with a vendor or a name given,
-        those that are not given are drawn to go with such a GPU. All three values of a GPU together are taken as they are.
+        that goes with the Windows, the processors, the memory, the display and its refresh rate, and with a vendor or a
+        name given, those that are not given are drawn to go with such a GPU, so one of a processor that Windows 11 does
+        not support draws Windows 10. All three values of a GPU together are taken as they are.
         The other values are drawn on their own. The same seed and table give the same Machine, on every Host.
 
         Args:
@@ -923,7 +927,8 @@ def draw_values(table: Table, seed: int, fixed: Mapping[str, object]) -> dict[st
 
     Each group is drawn from a number of its own that comes from the seed, so a value fixed in one group leaves the draw of
     another as it was, unless the two have to fit together. A display that no row has, given with its scale and viewport,
-    gets the rest of its group worked out.
+    gets the rest of its group worked out. A GPU asked for in part is drawn with a Machine that is usual for it, so the rare
+    rows of the GPU count only if no other goes with what is fixed.
 
     Raises:
         ValueError: If no row of a group fits what is fixed of it, and not all of it is fixed, or if no GPU with what is
@@ -935,6 +940,10 @@ def draw_values(table: Table, seed: int, fixed: Mapping[str, object]) -> dict[st
     for group in to_draw:
         if not _group_fits(table, group, values, work_out=True):
             raise ValueError(_why_no_row_fits(table, group, values))
+    if _asked_of_the_gpu(values):
+        usual = _without_rare_gpus(table)
+        if all(_group_fits(usual, group, values) for group in to_draw if _group_fits(table, group, values)):
+            table = usual
     for number, group in enumerate(to_draw):
         later = to_draw[number + 1 :]
         fitting = list(_rows_that_fit(table, group, values))
@@ -950,6 +959,12 @@ def draw_values(table: Table, seed: int, fixed: Mapping[str, object]) -> dict[st
         else:
             values.update(_worked_out_window(values))
     return {name: values[name] for names in _GROUPS.values() for name in names}
+
+
+def _without_rare_gpus(table: Table) -> Table:
+    group = table["groups"][_GPU]
+    usual: TableGroup = {**group, "rows": [row for row in group["rows"] if _RARE not in row]}
+    return {**table, "groups": {**table["groups"], _GPU: usual}}
 
 
 def _fix_what_follows(values: dict[str, object]) -> None:

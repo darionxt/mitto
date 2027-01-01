@@ -74,6 +74,7 @@ class Statistics:
         processor_cores: Firefox's shares of each number of physical processor cores.
         gpu_vendors: Firefox's shares of each vendor of GPUs, such as "Intel".
         gpu_models: Firefox's shares of each family of GPUs that it names, such as "Skylake (GT2)", of all GPUs.
+        systems: Firefox's shares of each system, such as "Windows 10", of the computers that it counts the GPUs of.
     """
 
     windows_versions: Source
@@ -83,6 +84,7 @@ class Statistics:
     processor_cores: Source
     gpu_vendors: Source
     gpu_models: Source
+    systems: Source
 
 
 def read_statistics(path: Path = STATISTICS_PATH) -> Statistics:
@@ -212,6 +214,7 @@ def table_data(statistics: Statistics = STATISTICS) -> dict[str, Any]:
         rows = gpu_rows(
             statistics.gpu_vendors.shares,
             statistics.gpu_models.shares,
+            statistics.systems.shares,
             {name: group["rows"] for name, group in groups.items()},
             _PARTS,
         )
@@ -230,6 +233,7 @@ def table_data(statistics: Statistics = STATISTICS) -> dict[str, Any]:
                     statistics.processor_cores,
                     statistics.gpu_vendors,
                     statistics.gpu_models,
+                    statistics.systems,
                 )
             ),
             f"Worked into a table of weighted rows for mitto by its authors, and shared under CC BY-SA 3.0, {_LICENCE_URL}",
@@ -239,7 +243,10 @@ def table_data(statistics: Statistics = STATISTICS) -> dict[str, Any]:
             "gpu": {
                 "source": (
                     f"{statistics.gpu_vendors.credit}, and {statistics.gpu_models.credit}, with the owner's shares of what"
-                    " it leaves without a name. The weights are worked out so that whole Machines have those shares. The"
+                    " it leaves without a name. The GPUs of processors that Windows 11 does not support have the shares"
+                    f" that go with the table's part of Windows 10, by {statistics.systems.credit}, and the owner's"
+                    " assumption that one in ten is on Windows 11. The weights are worked out so that whole Machines have"
+                    " those shares. The"
                     " ids are those of the PCI ID Repository, https://pci-ids.ucw.cz/, 2027.01.01, under the 3-clause BSD"
                     " licence"
                 ),

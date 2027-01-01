@@ -131,5 +131,22 @@
       "gen11-icelake-gt1": 1.294,
       "gen9lp-geminilake": 1.119
     }
+  },
+  "systems": {
+    "credit": "Firefox Public Data Report, Hardware Across the Web, Operating System, week of 2026-12-14",
+    "url": "https://data.firefox.com/dashboard/hardware",
+    "shares": {
+      "Windows 11": 52.056,
+      "Windows 10": 28.486,
+      "Linux-7.x": 4.104,
+      "Windows 7": 3.825,
+      "macOS Other": 2.716,
+      "macOS Tahoe": 2.106,
+      "Linux-6.x": 2.029,
+      "Darwin-27.x": 1.571,
+      "macOS Sequoia": 1.162,
+      "Linux Other": 1.052,
+      "Other": 0.894
+    }
   }
 }

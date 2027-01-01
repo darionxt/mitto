@@ -89,6 +89,12 @@ FIRST_WINDOW_SIDES = {1: 16, 1.25: 14, 1.5: 15, 2: 13}
 
 SEEDS = range(500)
 
+# What a row of the table says of itself, and not of the Machine that is drawn from it.
+NOT_OF_A_MACHINE = {"weight", "windows", "locale", "fits", "rare"}
+
+# The GPUs of Intel's processors of the 3rd to the 7th generation, which Microsoft does not list for Windows 11.
+BEFORE_WINDOWS_11 = {0x0162, 0x0166, 0x0152, 0x0412, 0x0A16, 0x0416, 0x1912, 0x1916, 0x5912, 0x5916}
+
 MITTO_0_1 = {
     "device-memory": "8",
     "sec-ch-device-memory": "8",
@@ -112,7 +118,7 @@ def values_of(machine: Machine) -> dict[str, Any]:
 
 
 def without_weight(row: Mapping[str, Any]) -> dict[str, Any]:
-    return {name: value for name, value in row.items() if name not in {"weight", "windows", "locale", "fits"}}
+    return {name: value for name, value in row.items() if name not in NOT_OF_A_MACHINE}
 
 
 def digest(value: object) -> str:
@@ -121,8 +127,9 @@ def digest(value: object) -> str:
 
 def goes_with(row: Mapping[str, Any], machine: Machine) -> bool:
     """Return whether a Machine's values lie in the ranges of a row of the GPU."""
+    values = {**values_of(machine), "windows": windows_of(machine.platform_version)}
     return all(
-        (least is None or getattr(machine, name) >= least) and (most is None or getattr(machine, name) <= most)
+        (least is None or values[name] >= least) and (most is None or values[name] <= most)
         for name, (least, most) in row["fits"].items()
     )
 
@@ -494,7 +501,9 @@ def test_one_row_of_the_gpu_goes_with_any_machine_and_the_others_have_ranges() -
 
     assert all(row["fits"] for row in ranged)
     assert (last["fits"], last["weight"]) == ({}, 1)
-    assert len({row["gpu_device_id"] for row in ranged}) == len(ranged)
+    rows_of = Counter(row["gpu_device_id"] for row in ranged)
+    assert {device for device, count in rows_of.items() if count > 1} == BEFORE_WINDOWS_11
+    assert sum(rows_of[device] for device in BEFORE_WINDOWS_11) == 2 * len(BEFORE_WINDOWS_11)
     assert last["gpu_device_id"] in {row["gpu_device_id"] for row in ranged}
 
 
@@ -503,8 +512,9 @@ def test_a_drawn_machine_goes_with_its_gpu_or_with_none() -> None:
     for seed in SEEDS:
         machine = Machine.draw(seed=seed)
         gpu = {name: getattr(machine, name) for name in GPU}
-        (row,) = [row for row in ranged if without_weight(row) == gpu]
-        if not goes_with(row, machine):
+        rows = [row for row in ranged if without_weight(row) == gpu]
+        assert rows
+        if not any(goes_with(row, machine) for row in rows):
             assert gpu == without_weight(last)
             # That row's weight is so small that it is drawn for a Machine that other GPUs go with once in many thousands.
             assert not any(goes_with(other, machine) for other in ranged)
@@ -517,6 +527,17 @@ def test_draws_spread_over_the_vendors_of_the_gpu() -> None:
     assert vendors["Intel"] / 2000 == pytest.approx(0.70, abs=0.04)
     assert vendors["AMD"] / 2000 == pytest.approx(0.16, abs=0.04)
     assert vendors["NVIDIA"] / 2000 == pytest.approx(0.14, abs=0.04)
+
+
+def test_few_drawn_machines_have_windows_11_and_a_gpu_that_goes_with_windows_10() -> None:
+    machines = [Machine.draw(seed=seed) for seed in range(4000)]
+    old = Counter(
+        windows_of(machine.platform_version) for machine in machines if machine.gpu_device_id in BEFORE_WINDOWS_11
+    )
+
+    # As above. The table gives 5.7% and 15.4%, and so did 200,000 seeds.
+    assert old[11] / 4000 < 0.07
+    assert old.total() / 4000 == pytest.approx(0.154, abs=0.025)
 
 
 @pytest.mark.parametrize(
@@ -543,13 +564,50 @@ def test_a_gpu_asked_for_is_drawn_with_a_machine_that_goes_with_it(fixed: dict[s
         )
 
 
-@pytest.mark.parametrize("row", GROUPS["gpu"]["rows"][:-1], ids=lambda row: f"{row['gpu_device_id']:04X}")
+@pytest.mark.parametrize(
+    "row",
+    [row for row in GROUPS["gpu"]["rows"][:-1] if "rare" not in row],
+    ids=lambda row: f"{row['gpu_device_id']:04X}",
+)
 def test_each_gpu_of_the_table_can_be_asked_for(row: dict[str, Any]) -> None:
     for seed in range(3):
         machine = Machine.draw(seed=seed, gpu_device_id=row["gpu_device_id"])
 
         assert {name: getattr(machine, name) for name in GPU} == without_weight(row)
         assert goes_with(row, machine)
+
+
+@pytest.mark.parametrize("device", sorted(BEFORE_WINDOWS_11), ids=lambda device: f"{device:04X}")
+def test_a_gpu_from_before_windows_11_draws_windows_10_unless_windows_11_is_fixed(device: int) -> None:
+    drawn = [Machine.draw(seed=seed, gpu_device_id=device) for seed in range(20)]
+    fixed = Machine.draw(seed=3, gpu_device_id=device, platform_version="19.0.0")
+
+    assert {machine.platform_version for machine in drawn} == {"10.0.0"}
+    assert (fixed.gpu_device_id, fixed.platform_version) == (device, "19.0.0")
+
+
+@pytest.mark.parametrize(
+    "fixed",
+    [
+        {"contrast_theme": "dusk"},
+        # The page area of a maximised window on Windows 11.
+        {"display_width": 1920, "display_height": 1080, "scale": 1, "viewport_width": 1920, "viewport_height": 945},
+    ],
+    ids=["a-theme", "a-viewport"],
+)
+def test_what_goes_with_windows_11_alone_fixes_it_for_a_gpu_from_before_it(fixed: dict[str, Any]) -> None:
+    machine = Machine.draw(seed=3, gpu_name="Intel(R) HD Graphics 4600", **fixed)
+
+    assert machine.platform_version == "19.0.0"
+    assert machine.gpu_device_id in BEFORE_WINDOWS_11
+    assert {name: getattr(machine, name) for name in fixed} == fixed
+
+
+def test_a_display_that_the_table_does_not_have_leaves_windows_10_to_a_gpu_from_before_windows_11() -> None:
+    display: dict[str, Any] = dict(zip(DISPLAY_OF_0_2, (1700, 1000, 1.75, 900, 500), strict=True))
+    machines = [Machine.draw(seed=seed, gpu_device_id=0x0412, **display) for seed in range(20)]
+
+    assert {machine.platform_version for machine in machines} == {"10.0.0"}
 
 
 def test_a_whole_gpu_that_the_table_does_not_have_can_be_given() -> None:

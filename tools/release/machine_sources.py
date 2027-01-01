@@ -2,10 +2,9 @@
 
 StatCounter has a month on the second of the next and revises it for 45 days, so a refresh takes its newest month that
 it no longer revises, through the CSV link that its pages use for their download. The Firefox Public Data Report has a
-new week each week, at stable JSON addresses, so a refresh takes its newest week, and of its GPUs the newest that is not
-of the holidays at the end of a year. The time zones that Chrome on Windows
-can give come from the ICU that the Engine Release builds with, through Chromium's Gitiles servers. See
-docs/releasing.md.
+new week each week, at stable JSON addresses, so a refresh takes its newest week, and of its GPUs and the systems of their
+computers the newest that is not of the holidays at the end of a year. The time zones that Chrome on Windows can give come
+from the ICU that the Engine Release builds with, through Chromium's Gitiles servers. See docs/releasing.md.
 """
 
 import base64
@@ -129,7 +128,7 @@ def statcounter_month(today: date) -> date:
 
 def fetch_statistics(today: date, fetch: Fetch = fetch_from_the_network) -> Statistics:
     """Return what the sources say on `today`: StatCounter's newest month that it no longer revises, and Firefox's
-    newest week, which for its GPUs is the newest outside the holidays.
+    newest week, which for its GPUs and the systems of their computers is the newest outside the holidays.
 
     Raises:
         WebError: A source did not answer, or its answer is not what this reads.
@@ -143,6 +142,7 @@ def fetch_statistics(today: date, fetch: Fetch = fetch_from_the_network) -> Stat
         processor_cores=_firefox("cpuCores", "CPU Cores", fetch),
         gpu_vendors=_firefox("gpuVendor", "GPU Vendor", fetch, holidays=False),
         gpu_models=_firefox("gpuModel", "GPU Model", fetch, holidays=False, whole=False),
+        systems=_firefox("osName", "Operating System", fetch, holidays=False),
     )
 
 
@@ -235,6 +235,7 @@ def _sources(statistics: Statistics) -> tuple[Source, ...]:
         statistics.processor_cores,
         statistics.gpu_vendors,
         statistics.gpu_models,
+        statistics.systems,
     )
 
 
