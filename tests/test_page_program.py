@@ -900,6 +900,18 @@ _BROADCAST_RECEIVED = 26
 _UPLOAD_PROGRESS = 221
 _UPLOAD_PROGRESS_TAKEN = 222
 _PERMISSIONS_POLICY = 251
+_GET_LOCAL_NETWORK_PERMISSIONS = 660
+_LOCAL_NETWORK_PERMISSIONS = 661
+_ADDRESS_ERROR = 662
+_SEND_DEFERRED_REQUEST = 220
+# What the first does: it reads the permissions, or asks for one of them for a request.
+_READS = 0
+_ASKS_FOR_LOCAL_NETWORK = 1
+_ASKS_FOR_LOOPBACK_NETWORK = 2
+# The flags of the second.
+_LOCAL_NETWORK_REFUSED = 1
+_LOOPBACK_NETWORK_REFUSED = 2
+_BOTH_REFUSED = 3
 _ISOLATION = 300
 _AGENT_CLUSTER_REQUEST = 301
 _REDIRECT = 320
@@ -1045,6 +1057,7 @@ def _respond(
     sniffed_mime_type: str = "",
     navigation: bool | None = None,
     agent_cluster: int = 0,
+    withheld: bytes = b"",
     protocol: str = "http/1.1",
 ) -> None:
     """Send the start of a response: for the navigation, `connection` is the rtt and downlink of its document, and
@@ -1052,9 +1065,14 @@ def _respond(
     `protocol` what the connection spoke.
 
     A navigation's response, which request 0 is unless `navigation` says otherwise, comes after its agent cluster
-    request, whose byte is `agent_cluster`."""
+    request, whose byte is `agent_cluster`, and after its Permissions-Policy, if that allows no one the feature
+    `withheld`."""
     if number == 0 if navigation is None else navigation:
         _ask_for_agent_cluster(session, number, url, agent_cluster)
+        if withheld:
+            # Nothing of a Feature-Policy, and of this one no message and one entry, whose () the library reads so.
+            entry = _sized(withheld) + struct.pack("<I", 1) + _sized(b"'none'")
+            session.send(_PERMISSIONS_POLICY, struct.pack("<Q4I", number, 0, 0, 0, 1) + entry + b"\x00")
     lines = f"Content-Type: {content_type}\n{headers}".encode()
     session.send(
         _RESPONSE_STARTED,
@@ -2800,6 +2818,30 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
             f"an end of a response with {_BODY_WINDOW + 1} bytes of its body",
             id="end-with-more-than-a-window",
         ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQ", 1, 0),
+            "a report of local network permissions of 16 bytes",
+            id="local-network-permissions-too-short",
+        ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQB", 1, 0, 4),
+            "a report of local network permissions with an unknown flag",
+            id="local-network-permissions-of-an-unknown-flag",
+        ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQB", 0, 0, 1),
+            "a report of local network permissions for no context",
+            id="local-network-permissions-of-no-context",
+        ),
+        pytest.param(
+            _LOCAL_NETWORK_PERMISSIONS,
+            struct.pack("<QQB", 1, 5, 1),
+            "an answer to local network permissions question 5, which no script waits for",
+            id="local-network-permissions-that-nothing-asked-for",
+        ),
     ],
 )
 def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
@@ -2810,6 +2852,253 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
     session.send(message_type, payload)
 
     assert session.refusal() == why
+
+
+def test_permission_queries_settle_in_order_behind_those_that_the_session_answers(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = (
+        b"window.log = []; const ask = (name) =>"
+        b" navigator.permissions.query({name}).then((status) => log.push(name + ' ' + status.state));"
+        b"Promise.all(['loopback-network', 'geolocation', 'local-network-access', 'midi'].map(ask)).then(() => 'all')"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    asked = [session.receive(), session.receive()]
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"log.join()")
+    before = session.evaluated()
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, 0))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 2, _LOOPBACK_NETWORK_REFUSED))
+    settled = session.evaluated()
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"log.join()")
+
+    # Each question has a number of its own, and only the permissions of Local Network Access ask one.
+    assert asked == [
+        (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", number, _READS)) for number in (1, 2)
+    ]
+    assert before == (2, False, '""')
+    assert settled == (1, False, '"all"')
+    call, failed, log = session.evaluated()
+    assert (call, failed) == (3, False)
+    names, states = zip(*(entry.split(" ") for entry in json.loads(log).split(",")), strict=True)
+    assert names == ("loopback-network", "geolocation", "local-network-access", "midi")
+    # Each has the answer to its own question, whatever came behind it.
+    assert states == ("prompt", "prompt", "denied", "prompt")
+    assert session.close() == 0
+
+
+def test_what_a_permission_query_left_runs_before_the_query_behind_it_settles(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = (
+        b"window.log = []; const ask = (name) => navigator.permissions.query({name});"
+        b" Promise.all([ask('loopback-network').then(() => log.push('first')).then(() => log.push('left')),"
+        b" ask('geolocation').then(() => log.push('second'))]).then(() => log.join())"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, _READS))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, 0))
+
+    assert session.evaluated() == (1, False, '"first,left,second"')
+    assert session.close() == 0
+
+
+def test_a_permission_status_hears_a_refusal_right_behind_the_answer_that_made_it(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = (
+        b"navigator.permissions.query({name: 'loopback-network'}).then((status) => {"
+        b" const first = status.state; return new Promise((done) => {"
+        b" status.onchange = () => done(first + ', then ' + status.state); }); })"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, _READS))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, 0))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 0, _LOOPBACK_NETWORK_REFUSED))
+
+    assert session.evaluated() == (1, False, '"prompt, then denied"')
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize("withheld", [False, True])
+def test_a_permission_status_listens_as_the_document_that_its_window_has_once_it_is_made(
+    session: _Session, withheld: bool
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    url = "https://www.example.test/frame"
+    # The frame's initial about:blank gives its window to the document of its origin, and the answer comes after that.
+    script = (
+        f"const frame = document.createElement('iframe'); frame.src = '{url}';"
+        " window.load = new Promise((done) => { frame.onload = done; }); document.body.append(frame);"
+        " const { permissions } = frame.contentWindow.navigator;"
+        " window.heard = permissions.query({name: 'loopback-network'}).then((status) => new Promise((done) => {"
+        " const first = status.state; status.onchange = () => done(first + ', then ' + status.state); }));"
+        " window.keeps = () => frame.contentWindow.navigator.permissions === permissions; 1"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
+    said: dict[int, bytes] = {}
+    while not {_REQUEST, _GET_LOCAL_NETWORK_PERMISSIONS, _EVALUATED} <= said.keys():
+        message_type, payload = session.receive()
+        said[message_type] = payload
+    number = struct.unpack_from("<Q", said[_REQUEST], 8)[0]
+    blank = struct.unpack_from("<Q", said[_GET_LOCAL_NETWORK_PERMISSIONS])[0]
+    _respond(session, number, url, "text/html", navigation=True, withheld=b"loopback-network" if withheld else b"")
+    _body(session, number, b"a frame")
+    _end(session, number)
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"load.then(keeps)")
+    assert _next(session, _EVALUATED) == struct.pack("<QB", 2, 0) + b"true"
+
+    # The document that came asks too, as the other one's observer is none of its own.
+    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", blank, 1, 0))
+    document, question, _ = struct.unpack("<QQB", _next(session, _GET_LOCAL_NETWORK_PERMISSIONS))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", document, question, 0))
+    if not withheld:
+        session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", document, 0, _LOOPBACK_NETWORK_REFUSED))
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"heard")
+
+    assert (document != blank, question) == (True, 2)
+    assert session.evaluated() == (3, False, '"prompt, then denied"')
+    assert session.close() == 0
+
+
+def test_a_permission_question_takes_one_answer_for_its_own_context(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = b"navigator.permissions.query({name: 'loopback-network'}).then((status) => (window.held = status).state)"
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, _READS))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, 0))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, _BOTH_REFUSED))
+    first = session.evaluated()
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"held.state")
+    second = session.evaluated()
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + script)
+    assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 2, _READS))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", 1000, 2, 0))
+
+    assert (first, second) == ((1, False, '"prompt"'), (2, False, '"prompt"'))
+    assert session.refusal() == "an answer to local network permissions question 2, which no script waits for"
+
+
+def test_a_change_of_a_local_network_permission_fires_an_event_at_each_status_once(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = (
+        b"window.log = []; (async () => {"
+        b" for (const name of ['local-network', 'local-network-access', 'loopback-network', 'loopback-network']) {"
+        b" const status = await navigator.permissions.query({name});"
+        b" status.onchange = (e) => log.push([name, e.type, e.isTrusted, e.target === status, status.state].join(' '));"
+        b" } return null; })()"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    for question in range(1, 5):
+        assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", question, _READS))
+        session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", question, 0))
+    assert session.evaluated() == (1, False, "null")
+    # A context that has gone hears nothing, and what a context knows already is no change.
+    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", 1, 0, _LOCAL_NETWORK_REFUSED))
+    for flags in (_LOOPBACK_NETWORK_REFUSED, _LOOPBACK_NETWORK_REFUSED, _BOTH_REFUSED):
+        session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 0, flags))
+
+    # The permission that was refused changes before the one that stands for either.
+    said = json.dumps(
+        ",".join(
+            f"{name} change true true denied"
+            for name in ("loopback-network", "loopback-network", "local-network-access", "local-network")
+        )
+    )
+    session.send(
+        _EVALUATE,
+        struct.pack("<QQ", 2, 0)
+        + b"new Promise((done) => { const wait = () => log.length < 4 ? setTimeout(wait, 5) : done(log.join());"
+        b" wait(); })",
+    )
+    assert session.evaluated() == (2, False, said)
+    assert session.close() == 0
+
+
+def _asks_for(space: int) -> tuple[int, bytes]:
+    return _GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 0, space)
+
+
+@pytest.mark.parametrize(
+    ("url", "name", "space", "address_space", "by_its_url"),
+    [
+        # The URL alone says where it leads, so the document asks as it starts.
+        pytest.param(
+            "https://127.0.0.1/a", "loopback-network", _ASKS_FOR_LOOPBACK_NETWORK, 1, True, id="loopback-address"
+        ),
+        pytest.param("https://printer.local/a", "local-network", _ASKS_FOR_LOCAL_NETWORK, 2, True, id="local-name"),
+        # Only the connection says so.
+        pytest.param("https://a.test/a", "loopback-network", _ASKS_FOR_LOOPBACK_NETWORK, 1, False, id="name"),
+    ],
+)
+def test_a_refused_request_asks_for_its_permission_before_its_page_hears_of_the_failure(
+    session: _Session, url: str, name: str, space: int, address_space: int, by_its_url: bool
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    # The handler asks at once, with no pause.
+    script = (
+        f"fetch({json.dumps(url)}, {{mode: 'no-cors'}}).catch(async (error) =>"
+        f" error.message + ': ' + (await navigator.permissions.query({{name: {json.dumps(name)}}})).state)"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
+    assert session.receive()[0] == _REQUEST
+    if by_its_url:
+        assert session.receive() == _asks_for(space)
+    session.send(_ADDRESS_ERROR, struct.pack("<QBBB", 1, 3, address_space, 0))
+    session.send(_RESPONSE_ENDED, _ended(1, -385))
+
+    assert session.receive() == _asks_for(space)
+    while (message := session.receive())[0] == _CONSOLE:
+        assert b"has been blocked by CORS policy: Permission was denied" in message[1]
+    assert message == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, _READS))
+    flag = _LOCAL_NETWORK_REFUSED if space == _ASKS_FOR_LOCAL_NETWORK else _LOOPBACK_NETWORK_REFUSED
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, flag))
+    assert session.evaluated() == (1, False, '"Failed to fetch: denied"')
+    assert session.close() == 0
+
+
+def test_a_deferred_request_asks_for_its_permission_once_it_is_sent(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetchLater('https://127.0.0.1/a', {activateAfter: 0}); 1")
+    said = [session.receive() for _ in range(4)]
+
+    assert sorted(message_type for message_type, _ in said) == sorted(
+        [_REQUEST, _SEND_DEFERRED_REQUEST, _GET_LOCAL_NETWORK_PERMISSIONS, _EVALUATED]
+    )
+    asked = said.index(_asks_for(_ASKS_FOR_LOOPBACK_NETWORK))
+    assert said[asked - 1][0] == _SEND_DEFERRED_REQUEST
+    assert session.close() == 0
+
+
+def test_a_request_to_the_documents_own_origin_or_of_no_secure_context_asks_for_no_permission(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session, "https://127.0.0.1/page")
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/a').catch(() => {}); fetch('/b').catch(() => {}); 1")
+    first, second = session.receive(), session.receive()
+    # Error 1 is that of a client that is no secure context, which no permission would let through.
+    session.send(_ADDRESS_ERROR, struct.pack("<QBBB", 1, 1, 1, 0))
+    session.send(_RESPONSE_ENDED, _ended(1, -385))
+
+    assert (first[0], second[0]) == (_REQUEST, _REQUEST)
+    assert session.evaluated() == (1, False, "1")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"2")
+    assert session.evaluated() == (2, False, "2")
+    assert session.close() == 0
 
 
 _ISOLATION_OF_NAVIGATION = struct.pack("<QBBBB", 0, 0, 0, 0, 0)

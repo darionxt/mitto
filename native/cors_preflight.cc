@@ -348,7 +348,7 @@ PreflightLoader::PreflightLoader(
     : cache_(cache),
       actual_(actual),
       proxy_credentials_(std::move(proxy_credentials)),
-      local_network_access_checker_(actual.client_address_space,
+      local_network_access_checker_(actual.client_security_state,
                                     address_space_overrides),
       on_connected_(std::move(on_connected)),
       callback_(std::move(callback)) {

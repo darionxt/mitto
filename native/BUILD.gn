@@ -105,6 +105,7 @@ source_set("mime_types") {
 _page_message_sources = [
   "cache_storage_messages.cc",
   "cache_storage_messages.h",
+  "cors_error_status.h",
   "font_messages.cc",
   "font_messages.h",
   "fonts/font_tables.h",
@@ -114,6 +115,7 @@ _page_message_sources = [
   "indexed_db_messages.h",
   "input_messages.cc",
   "input_messages.h",
+  "ip_address_space.h",
   "message_coding.h",
   "page_messages.cc",
   "page_messages.h",
@@ -174,12 +176,14 @@ source_set("us_keyboard") {
 # A Content-Security-Policy as Chrome's network service parses and matches it,
 # which the library holds a frame's response to and the Page its documents,
 # with the sandbox flags that its sandbox directive withholds, whether a URL is
-# potentially trustworthy and the address space that its host names. The Page
-# program links no more of //net.
+# potentially trustworthy and the address space that its host names, with the
+# error that Local Network Access ends a request with. The Page program links no
+# more of //net.
 source_set("content_security_policy") {
   sources = [
     "content_security_policy.cc",
     "content_security_policy.h",
+    "cors_error_status.h",
     "csp_source.cc",
     "csp_source.h",
     "csp_source_list.cc",
@@ -232,11 +236,14 @@ source_set("orb") {
 }
 
 # Local Network Access, as Chrome's network service holds a renderer's requests
-# to it, which the library holds a Page's to.
+# to it, which the library holds a Page's to, and what a Session remembers of
+# its refusals.
 source_set("local_network_access_checker") {
   sources = [
     "local_network_access_checker.cc",
     "local_network_access_checker.h",
+    "local_network_permissions.cc",
+    "local_network_permissions.h",
   ]
   public_deps = [
     ":content_security_policy",
@@ -254,6 +261,7 @@ source_set("page_channel") {
     sources += [ "page_channel_posix.cc" ]
   }
   public_deps = [
+    ":content_security_policy",
     ":header_rules",
     ":policy_allowlist",
     "fonts:font_tables",

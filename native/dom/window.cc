@@ -1348,6 +1348,12 @@ void Window::AwaitFirstLayoutSize() {
           cppgc::WeakPersistent<mitto::Document>(document_.Get())));
 }
 
+bool Window::AllowsLocalNetwork(network::IPAddressSpace space) {
+  return GetDocument().IsFeatureEnabled(space == network::IPAddressSpace::kLocal
+                                            ? "local-network"
+                                            : "loopback-network");
+}
+
 bool Window::AllowsHighEntropyValues() {
   return GetDocument().IsFeatureEnabledOrReport(
       "ch-ua-high-entropy-values",

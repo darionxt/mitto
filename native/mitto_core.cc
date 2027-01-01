@@ -93,7 +93,9 @@
 #include "mitto/fetch_rules.h"
 #include "mitto/ignore_errors_cert_verifier.h"
 #include "mitto/indexed_db/indexed_db_context.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/local_network_access_checker.h"
+#include "mitto/local_network_permissions.h"
 #include "mitto/mitto.h"
 #include "mitto/network_quality.h"
 #include "mitto/network_session_configurator.h"
@@ -219,6 +221,11 @@ struct MittoSession final : public mitto::PageNetwork {
   mitto::IndexedDbContext& indexed_db() override;
   mitto::StorageContext& storage_context() override;
   mitto::PreconnectManager& preconnect_manager() override;
+  mitto::network::LocalNetworkRefusals LocalNetworkRefusalsOf(
+      const url::Origin& origin) override;
+  void RefuseLocalNetwork(const url::Origin& origin,
+                          const mitto::network::ClientSecurityState& asker,
+                          mitto::network::IPAddressSpace space) override;
   mitto::WindowsFonts* windows_fonts() override {
     return windows_fonts_for_pages.get();
   }
@@ -233,6 +240,8 @@ struct MittoSession final : public mitto::PageNetwork {
   // What its Pages' network hints resolve and connect through, in
   // `context`, so it comes after it.
   std::unique_ptr<mitto::PreconnectManager> preconnect_manager_for_pages;
+  // What its Pages' origins were refused of Local Network Access.
+  mitto::LocalNetworkPermissions local_network_permissions;
   // The verifier in `context` holds this, and this makes its requests in
   // `context`, until the destructor shuts it down.
   scoped_refptr<net::CertNetFetcherURLRequest> cert_net_fetcher;
@@ -838,7 +847,7 @@ class RequestJob final : public net::URLRequest::Delegate,
         request_headers_(std::move(headers)),
         options_(std::move(options)),
         body_(std::move(body)),
-        local_network_access_checker_(options_.client_address_space,
+        local_network_access_checker_(options_.client_security_state,
                                       session_->address_space_overrides) {
     if (options_.fetch) {
       fetch_rules_.emplace(*std::move(options_.fetch), url_,
@@ -955,7 +964,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     preflight.destination = fetch_rules_->params().destination;
     preflight.credentials_mode = fetch_rules_->params().credentials_mode;
     preflight.tainted = fetch_rules_->tainted();
-    preflight.client_address_space = options_.client_address_space;
+    preflight.client_security_state = options_.client_security_state;
     return preflight;
   }
 
@@ -996,12 +1005,12 @@ class RequestJob final : public net::URLRequest::Delegate,
   // CorsURLLoader::OnPreflightRequestComplete(). This may delete the job, so
   // nothing may touch it afterwards.
   void ContinueAfterPreflight(int net_error) {
-    preflight_.reset();
     read_timer_.Stop();
     if (net_error != net::OK) {
       Finish(net_error);
       return;
     }
+    preflight_.reset();
     StartConnectTimer();
     if (deferred_redirect_) {
       DeferredRedirect redirect = *std::move(deferred_redirect_);
@@ -1288,12 +1297,18 @@ class RequestJob final : public net::URLRequest::Delegate,
   void Finish(int result) {
     // Before the request goes.
     const RequestTotals totals = Totals();
+    const std::optional<network::CorsErrorStatus> cors_error_status =
+        preflight_ ? preflight_->cors_error_status()
+                   : local_network_access_checker_.cors_error_status();
     CompleteUpload();
     // Deleting the request from its delegate's callback is allowed.
     preflight_.reset();
     request_.reset();
     // A client that abandoned the request has gone.
     if (client_) {
+      if (cors_error_status) {
+        client_->OnCorsError(*cors_error_status);
+      }
       client_->OnTotals(totals);
       client_->OnFinished(result);
     }
@@ -1452,6 +1467,23 @@ mitto::StorageContext& MittoSession::storage_context() {
 
 mitto::PreconnectManager& MittoSession::preconnect_manager() {
   return *preconnect_manager_for_pages;
+}
+
+mitto::network::LocalNetworkRefusals MittoSession::LocalNetworkRefusalsOf(
+    const url::Origin& origin) {
+  return local_network_permissions.RefusalsOf(origin);
+}
+
+void MittoSession::RefuseLocalNetwork(
+    const url::Origin& origin,
+    const mitto::network::ClientSecurityState& asker,
+    mitto::network::IPAddressSpace space) {
+  if (!local_network_permissions.Refuse(origin, asker, space)) {
+    return;
+  }
+  for (const std::unique_ptr<mitto::PageHost>& page : pages) {
+    page->DeliverLocalNetworkPermissions(origin);
+  }
 }
 
 void MittoSession::BroadcastFromPage(const mitto::PageHost& from,

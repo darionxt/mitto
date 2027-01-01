@@ -223,6 +223,15 @@ void StartNavigation(Window& window,
                      const FrameLoadRequest& request,
                      FrameLoadType type);
 
+// Whether NavigationRequest's CheckContentSecurityPolicy() and
+// CheckCredentialedSubresource() let the navigation of `window`'s frame to
+// `request.url`, an HTTP or HTTPS URL, start, which `origin_window` starts, for
+// what the Page does as Chrome's browser starts to load it. The library makes
+// the checks itself, and reports what they find.
+bool AllowsNavigationStart(const Window& window,
+                           const Window& origin_window,
+                           const NavigationRequest& request);
+
 // NavigationRequest::CheckContentSecurityPolicy() at the response of the
 // navigation of `window`'s frame to `request.url`, a data: or blob: URL that
 // the Page answers itself: the parent's frame-src as the navigation started,

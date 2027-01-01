@@ -3,7 +3,8 @@
 // from the Page process, which runs a site's scripts and may be hostile. Each
 // frame goes to the Page's reader of what a Session sends too, which refuses
 // one that only a Page sends, and reads a Cache API answer, the tables of a
-// font, a caller's input and a response's end back as their bytes.
+// font, a caller's input, a response's end and the error of a request's address
+// back as their bytes.
 //
 // The first byte of the input says how the channel cuts up the rest, which is
 // the frames.
@@ -67,6 +68,30 @@ void ReadAsFromSession(uint32_t type, const std::string& payload) {
     CHECK_GT(count, 0u);
     CHECK_LE(count, mitto::kMaxInputSamples);
     CHECK_LE(duration, mitto::kMaxInputDuration);
+  }
+  // The error of an address, in spaces that give it.
+  if (frame->type == mitto::PageMessage::kCorsError) {
+    using mitto::network::CorsError;
+    using mitto::network::IPAddressSpace;
+    const mitto::network::CorsErrorStatus& status = frame->cors_error.status;
+    if (status.cors_error == CorsError::kInvalidLocalNetworkAccess) {
+      CHECK(status.resource_address_space != status.inconsistent_address_space);
+    } else {
+      CHECK(status.resource_address_space == IPAddressSpace::kLoopback ||
+            status.resource_address_space == IPAddressSpace::kLocal);
+      CHECK(status.inconsistent_address_space == IPAddressSpace::kUnknown);
+    }
+    CHECK_EQ(mitto::EncodeCorsError(frame->cors_error)
+                 .substr(mitto::kFrameHeaderSize),
+             payload);
+  }
+  // The permissions of a context, as an answer or unasked.
+  if (frame->type == mitto::PageMessage::kLocalNetworkPermissions) {
+    CHECK_NE(frame->local_network_permissions.context, mitto::kNoDocument);
+    CHECK_EQ(
+        mitto::EncodeLocalNetworkPermissions(frame->local_network_permissions)
+            .substr(mitto::kFrameHeaderSize),
+        payload);
   }
   // An end, with the last bytes of a body that may come in it.
   if (frame->type == mitto::PageMessage::kResponseEnded) {
@@ -408,6 +433,14 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK_EQ(mitto::EncodeStorageBucketCall(frame->storage_bucket_call),
                    std::string_view(payload).substr(8));
           break;
+        case mitto::PageMessage::kGetLocalNetworkPermissions:
+          CHECK_EQ(frame->local_network_question.number == 0,
+                   frame->local_network_question.asked_for.has_value());
+          CHECK_EQ(mitto::EncodeGetLocalNetworkPermissions(
+                       frame->document, frame->local_network_question)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
+          break;
         case mitto::PageMessage::kGetFontTables:
           CHECK_EQ(mitto::EncodeFontQuestion(frame->font_face), payload);
           break;
@@ -601,6 +634,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kStorageBucketsAnswer:
         case mitto::PageMessage::kRequestBodyCredit:
         case mitto::PageMessage::kUploadProgress:
+        case mitto::PageMessage::kLocalNetworkPermissions:
+        case mitto::PageMessage::kCorsError:
         case mitto::PageMessage::kPermissionsPolicy:
         case mitto::PageMessage::kIsolation:
         case mitto::PageMessage::kAgentClusterRequest:

@@ -54,6 +54,7 @@
 #include "base/unguessable_token.h"
 #include "mitto/cross_origin_policies.h"
 #include "mitto/fonts/font_tables.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/navigation_csp.h"
 #include "mitto/network_quality.h"
 #include "mitto/orb.h"
@@ -221,6 +222,17 @@ class PageNetwork {
   // What resolves and connects as its Pages' documents hint, as Chrome's
   // browser has one PreconnectManager for a profile.
   virtual PreconnectManager& preconnect_manager() = 0;
+
+  // What the Session remembers that `origin` was refused of Local Network
+  // Access, and an ask for the permission for `space`, as
+  // LocalNetworkPermissions::Refuse() takes it. It tells each of its Pages that
+  // has a context of `origin`'s that read them before of a new refusal, as
+  // Chrome's browser tells its PermissionStatus observers.
+  virtual network::LocalNetworkRefusals LocalNetworkRefusalsOf(
+      const url::Origin& origin) = 0;
+  virtual void RefuseLocalNetwork(const url::Origin& origin,
+                                  const network::ClientSecurityState& asker,
+                                  network::IPAddressSpace space) = 0;
 
   // The caller's copies of Windows' font files, which the Session's Pages
   // share, or null for a Session without a folder of them.
@@ -427,6 +439,11 @@ class PageHost final : public PageChannel::Delegate {
   void DeliverBroadcast(const StorageKey& storage_key,
                         const PageBroadcast& broadcast);
 
+  // The Session refused `origin` one of the permissions of Local Network
+  // Access: each context of the Page's that asked about them as `origin` hears
+  // what they are now.
+  void DeliverLocalNetworkPermissions(const url::Origin& origin);
+
   base::WeakPtr<PageHost> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
  private:
@@ -493,6 +510,9 @@ class PageHost final : public PageChannel::Delegate {
     // context that started a worker; kNoDocument for the top-level document.
     uint64_t parent = kNoDocument;
     bool is_worker = false;
+    // Whether it asked about the permissions of Local Network Access, so that
+    // it hears when one of them changes.
+    bool asked_local_network_permissions = false;
     // Whether a sandbox makes a document's origin opaque, and with it that of
     // each document under it.
     bool sandboxed_origin = false;
@@ -601,12 +621,12 @@ class PageHost final : public PageChannel::Delegate {
     // keeps its frame's document's container, and a worker has none here.
     scoped_refptr<PolicyContainer> policy_container =
         base::MakeRefCounted<PolicyContainer>();
-    // The address space that Chrome's policy container keeps beside them, of a
+    // The security state that Chrome's policy container keeps beside them, of a
     // worker too: its response's, or that of the document or worker that it
-    // inherits them from. Its requests are held to it. Unknown, which counts as
-    // public, where nothing says more, as for an error page and for a window
-    // with no opener.
-    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
+    // inherits them from. Its requests are held to it. Of an unknown address
+    // space, which counts as public, and no secure context where nothing says
+    // more, as for an error page and for a window with no opener.
+    network::ClientSecurityState security_state;
   };
 
   // What a document's cookie calls are made for, as its frame's
@@ -630,6 +650,16 @@ class PageHost final : public PageChannel::Delegate {
   void OnUploadProgressTaken(uint64_t number);
   void OnGetCookies(uint64_t question, const CookieContext& context);
   void OnSetCookie(const std::string& line, const CookieContext& context);
+  void OnGetLocalNetworkPermissions(const PageLocalNetworkQuestion& question,
+                                    uint64_t context_id);
+  // Tells context `id` what it is refused of Local Network Access, as the
+  // answer to `question`, or unasked for 0.
+  void SendLocalNetworkPermissions(uint64_t id, uint64_t question);
+  // The origin whose permissions of Local Network Access context `id` has, as
+  // PermissionUtil::GetCanonicalOrigin() gives it: that of the top-level
+  // document over a document, or the one that a sandbox made it from, and a
+  // worker's own.
+  url::Origin PermissionOriginOf(uint64_t id);
   void OnCancel(uint64_t number);
   void OnSendDeferredRequest(uint64_t number);
   void OnRequestPriority(const PageRequestPriority& raised);
@@ -745,7 +775,8 @@ class PageHost final : public PageChannel::Delegate {
   // Context `id`, or null after refusing a message of `type` that names a
   // context that is not the Page's. A message of a document that the
   // back/forward cache keeps goes unheard, but for its storage's messages,
-  // which go on only with what it began.
+  // which go on only with what it began, and its question for the permissions
+  // of Local Network Access, whose answer waits in the Page.
   const Context* ContextOf(uint64_t id, uint32_t type);
   // The URL that what a context asks for is judged by: its own, or its
   // origin's for a frame's initial about:blank or a worker of a blob: URL.
@@ -1157,6 +1188,9 @@ class PageHost final : public PageChannel::Delegate {
   void BlockForOrb(Request& request, RequestEvent response, bool finished);
   // This deletes `request`.
   void OnRequestFinished(Request& request, int net_error);
+  // Tells the Page why the address that `request` connected to ended it, if it
+  // did, just before its end.
+  void SendCorsError(const Request& request);
   // Reads more of the body of `request` if the Page has given credit for it.
   void ReadIfCredited(Request& request);
 
@@ -1184,12 +1218,13 @@ class PageHost final : public PageChannel::Delegate {
       const std::optional<base::UnguessableToken>& nonce);
   // Keeps `context`, a document or a worker that the Page has made, as `id`.
   void AddContext(uint64_t id, Context context);
-  // The address space that a traversal of a frame of window `window` is held
+  // The security state that a traversal of a frame of window `window` is held
   // to. Chrome's is that of the document that called history.back(), which the
-  // Page does not tell the library, so it is the most public of the window's
-  // documents, any of which may have, but an error page, which runs no script:
-  // one of the internet takes no frame back to the device or its network.
-  network::IPAddressSpace TraversalAddressSpaceOf(uint64_t window) const;
+  // Page does not tell the library, so it is that of the most public of the
+  // window's documents, the first of several, any of which may have, but an
+  // error page, which runs no script: one of the internet takes no frame back
+  // to the device or its network.
+  network::ClientSecurityState TraversalSecurityStateOf(uint64_t window) const;
   // The top-level document over context `id`, or `id` itself.
   uint64_t TopDocumentOf(uint64_t id) const;
   // IsOpenerSameOriginFrame() of render_frame_host_impl.cc: whether document
@@ -1369,7 +1404,7 @@ class PageHost final : public PageChannel::Delegate {
     // The Content-Security-Policies of its header lines, which its document
     // takes.
     std::vector<network::ContentSecurityPolicy> policies;
-    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
+    network::ClientSecurityState security_state;
     // What the navigation's last hop asked with, and its Referer, which the
     // record of the frame's document keeps for a traversal to repeat.
     FetchParams fetch;
@@ -1426,8 +1461,8 @@ class PageHost final : public PageChannel::Delegate {
     // The initiator's Content-Security-Policies as it started, which the
     // document takes, and a frame's required policy after them.
     std::vector<network::ContentSecurityPolicy> policies;
-    // The initiator's address space, which the document takes.
-    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
+    // The initiator's security state, which the document takes.
+    network::ClientSecurityState security_state;
     // The policy that CSP Embedded Enforcement requires a frame's document to
     // enforce, as it started, which the document keeps.
     std::optional<network::ContentSecurityPolicy> required_csp;
@@ -1445,10 +1480,10 @@ class PageHost final : public PageChannel::Delegate {
     uint64_t creator = kNoDocument;
     GURL url;
     bool redirected = false;
-    // The embedder policy and the address space that the response gives the
+    // The embedder policy and the security state that the response gives the
     // worker.
     CrossOriginEmbedderPolicy coep;
-    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
+    network::ClientSecurityState security_state;
   };
   std::map<uint64_t, WorkerScript> worker_scripts_;
   // The navigations whose responses the Page has and has not made a document
@@ -1480,7 +1515,7 @@ class PageHost final : public PageChannel::Delegate {
     // The Content-Security-Policies of its header lines, which its document
     // takes.
     std::vector<network::ContentSecurityPolicy> policies;
-    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
+    network::ClientSecurityState security_state;
     // The window that it navigates.
     uint64_t window = kOwnWindow;
   };
@@ -1650,7 +1685,7 @@ class PageHost final : public PageChannel::Delegate {
       bool response_sandboxed_origin = false;
       // Those that it took, its required policy last.
       std::vector<network::ContentSecurityPolicy> policies;
-      network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
+      network::ClientSecurityState security_state;
       std::optional<network::ContentSecurityPolicy> required_csp;
     };
     std::optional<LocalDocument> local;

@@ -1,6 +1,7 @@
 // Copyright 2026 The Chromium Authors
 // Copyright 2020 The Chromium Authors
 // Copyright 2025 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -12,6 +13,8 @@
 // (local_network_access_checker.h), and a URL is not held to them.
 //
 // Upstream: services/network/public/cpp/ip_address_space_util.h
+// Upstream: services/network/public/mojom/client_security_state.mojom
+// Upstream: services/network/public/mojom/ip_address_space.mojom
 
 #ifndef MITTO_IP_ADDRESS_SPACE_H_
 #define MITTO_IP_ADDRESS_SPACE_H_
@@ -33,6 +36,26 @@ enum class IPAddressSpace {
   kLocal,
   kPublic,
   kUnknown,
+};
+
+// What of network::mojom::ClientSecurityState decides what a document or worker
+// may reach: its address space, and whether it is a secure context, as Chrome's
+// browser works it out for its requests, which goes by the origin that its
+// response had before any sandbox took it, where Blink's isSecureContext goes
+// by what is left.
+struct ClientSecurityState {
+  IPAddressSpace ip_address_space = IPAddressSpace::kUnknown;
+  bool is_web_secure_context = false;
+};
+
+// Which of the two permissions of Local Network Access, blink::PermissionType's
+// LOCAL_NETWORK and LOOPBACK_NETWORK, an origin has been refused.
+struct LocalNetworkRefusals {
+  bool local_network = false;
+  bool loopback_network = false;
+
+  friend bool operator==(const LocalNetworkRefusals&,
+                         const LocalNetworkRefusals&) = default;
 };
 
 // IPAddressToIPAddressSpace() of an address of 4 or 16 bytes in network order.

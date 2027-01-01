@@ -15,7 +15,9 @@
 // library has what they test: the library's checker answers with //net's error,
 // as the interceptor around Chrome's does, and holds no request to a required
 // address space. Those of what the library adds, the responses of a proxy and
-// of the cache, follow them.
+// of the cache, those of the CORS error that each refusal comes with, and those
+// of what a Session remembers of the refusals
+// (native/local_network_permissions.h), follow them.
 //
 // Upstream: services/network/local_network_access_checker_unittest.cc
 // Upstream: services/network/public/cpp/ip_address_space_util_unittest.cc
@@ -33,7 +35,9 @@
 #include "base/pickle.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/cors_error_status.h"
 #include "mitto/ip_address_space.h"
+#include "mitto/local_network_permissions.h"
 #include "net/base/ip_address.h"
 #include "net/base/ip_endpoint.h"
 #include "net/base/net_errors.h"
@@ -49,7 +53,10 @@
 namespace mitto {
 namespace {
 
+using network::CorsError;
+using network::CorsErrorStatus;
 using network::IPAddressSpace;
+using network::LocalNetworkRefusals;
 
 constexpr int kCachedRefusal =
     net::ERR_CACHED_IP_ADDRESS_SPACE_BLOCKED_BY_LOCAL_NETWORK_ACCESS_POLICY;
@@ -73,6 +80,38 @@ std::string ToString(IPAddressSpace space) {
     case IPAddressSpace::kUnknown:
       return "unknown";
   }
+}
+
+// As the checks below name it: the error, the resource's address space and the
+// one that the request expected.
+std::string ToString(const std::optional<CorsErrorStatus>& status) {
+  if (!status) {
+    return "none";
+  }
+  std::string_view error;
+  switch (status->cors_error) {
+    case CorsError::kInsecureLocalNetwork:
+      error = "insecure";
+      break;
+    case CorsError::kInvalidLocalNetworkAccess:
+      error = "inconsistent";
+      break;
+    case CorsError::kLocalNetworkAccessPermissionDenied:
+      error = "permission denied";
+      break;
+  }
+  return base::StrCat({error, ", ", ToString(status->resource_address_space),
+                       ", ", ToString(status->inconsistent_address_space)});
+}
+
+std::string ToString(const LocalNetworkRefusals& refusals) {
+  return base::StrCat(
+      {refusals.local_network ? "local refused" : "local asks", ", ",
+       refusals.loopback_network ? "loopback refused" : "loopback asks"});
+}
+
+std::string ToString(std::string value) {
+  return value;
 }
 
 template <typename T>
@@ -113,14 +152,15 @@ net::TransportInfo Direct(const net::IPEndPoint& endpoint) {
 }
 
 // A request whose checks the cases make, of a client that is unheld unless they
-// name its address space, and to an http: URL of no client's origin unless they
-// name both.
+// name its address space, and a secure context unless they say not, and to an
+// http: URL of no client's origin unless they name both.
 class Checked {
  public:
   explicit Checked(std::optional<IPAddressSpace> client,
                    std::string_view url = "http://service.test/",
-                   std::string_view initiator = "https://page.test")
-      : checker_(client, overrides_),
+                   std::string_view initiator = "https://page.test",
+                   bool secure = true)
+      : checker_(StateOf(client, secure), overrides_),
         url_(url),
         initiator_(url::Origin::Create(GURL(initiator))) {}
 
@@ -134,8 +174,19 @@ class Checked {
     url_ = GURL(url);
     checker_.Reset();
   }
+  std::string Error() const { return ToString(checker_.cors_error_status()); }
 
  private:
+  static std::optional<network::ClientSecurityState> StateOf(
+      std::optional<IPAddressSpace> client,
+      bool secure) {
+    if (!client) {
+      return std::nullopt;
+    }
+    return network::ClientSecurityState{.ip_address_space = *client,
+                                        .is_web_secure_context = secure};
+  }
+
   const AddressSpaceOverrides overrides_;
   LocalNetworkAccessChecker checker_;
   GURL url_;
@@ -395,6 +446,61 @@ void ProxiesAndTheCache() {
       int{net::OK});
 }
 
+// What URLLoader makes of each refusal for the client to read: kBlock's and
+// kPermissionBlock's, by whether the client is a secure context, and the one of
+// a second connection elsewhere, whatever the client is.
+void CorsErrors() {
+  const auto insecure = [](IPAddressSpace client) {
+    return Checked(client, "http://service.test/", "http://page.test",
+                   /*secure=*/false);
+  };
+  for (const IPAddressSpace client :
+       {IPAddressSpace::kPublic, IPAddressSpace::kUnknown}) {
+    Checked to_loopback(client);
+    Expect("before a connection", to_loopback.Error(), std::string("none"));
+    to_loopback.Connect(Direct(LoopbackEndpoint()));
+    Expect("a secure client's to loopback", to_loopback.Error(),
+           std::string("permission denied, loopback, unknown"));
+    Checked to_local(client);
+    to_local.Connect(Direct(LocalEndpoint()));
+    Expect("a secure client's to local", to_local.Error(),
+           std::string("permission denied, local, unknown"));
+    Checked from_http = insecure(client);
+    from_http.Connect(Direct(LoopbackEndpoint()));
+    Expect("an insecure client's to loopback", from_http.Error(),
+           std::string("insecure, loopback, unknown"));
+    Checked from_http_to_local = insecure(client);
+    from_http_to_local.Connect(Direct(LocalEndpoint()));
+    Expect("an insecure client's to local", from_http_to_local.Error(),
+           std::string("insecure, local, unknown"));
+  }
+
+  // One that goes through has none, and one that a redirect took on leaves
+  // what the hop before it had.
+  Checked through(IPAddressSpace::kPublic);
+  through.Connect(Direct(PublicEndpoint()));
+  Expect("one that goes through", through.Error(), std::string("none"));
+  Checked redirected(IPAddressSpace::kPublic);
+  redirected.Connect(Direct(LocalEndpoint()));
+  redirected.Redirect("http://elsewhere.test/");
+  Expect("after a redirect", redirected.Error(), std::string("none"));
+
+  Checked moves(IPAddressSpace::kLocal);
+  moves.Connect(Direct(PublicEndpoint()));
+  moves.Connect(Direct(LoopbackEndpoint()));
+  Expect("a second connection elsewhere", moves.Error(),
+         std::string("inconsistent, loopback, public"));
+
+  // The client hears nothing of a cached answer that //net asks the network in
+  // place of, and only of the connection that follows.
+  Checked cached(IPAddressSpace::kPublic);
+  cached.Connect(Transport(net::TransportType::kCached, LoopbackEndpoint()));
+  Expect("a cached loopback answer's", cached.Error(), std::string("none"));
+  cached.Connect(Direct(LoopbackEndpoint()));
+  Expect("the network's in its place", cached.Error(),
+         std::string("permission denied, loopback, unknown"));
+}
+
 // `response` as the HTTP cache keeps it on disk and reads it back.
 net::HttpResponseInfo FromCache(net::HttpResponseInfo response) {
   response.headers = net::HttpResponseHeaders::TryToCreate("HTTP/1.1 200 OK");
@@ -458,6 +564,84 @@ void Responses() {
          int{net::OK});
 }
 
+// What a Session remembers of the permissions that it refused.
+void Permissions() {
+  LocalNetworkPermissions permissions;
+  const url::Origin one = url::Origin::Create(GURL("https://one.test/a"));
+  const url::Origin other = url::Origin::Create(GURL("https://one.test:444/"));
+  const auto refusals = [&permissions](const url::Origin& origin) {
+    return ToString(permissions.RefusalsOf(origin));
+  };
+  // What asks: a secure document of the internet.
+  const network::ClientSecurityState asker = {
+      .ip_address_space = IPAddressSpace::kPublic,
+      .is_web_secure_context = true};
+  Expect("before any refusal", refusals(one),
+         std::string("local asks, loopback asks"));
+  // Who has no permission to ask for leaves nothing.
+  for (const IPAddressSpace space :
+       {IPAddressSpace::kLocal, IPAddressSpace::kLoopback}) {
+    Expect("a local document",
+           permissions.Refuse(one,
+                              {.ip_address_space = IPAddressSpace::kLocal,
+                               .is_web_secure_context = true},
+                              space),
+           false);
+    Expect("a loopback document",
+           permissions.Refuse(one,
+                              {.ip_address_space = IPAddressSpace::kLoopback,
+                               .is_web_secure_context = true},
+                              space),
+           false);
+    Expect("a document that is no secure context",
+           permissions.Refuse(one,
+                              {.ip_address_space = IPAddressSpace::kPublic,
+                               .is_web_secure_context = false},
+                              space),
+           false);
+  }
+  Expect("after them", refusals(one), std::string("local asks, loopback asks"));
+  Expect("a document whose address is unknown",
+         LocalNetworkPermissions().Refuse(
+             one,
+             {.ip_address_space = IPAddressSpace::kUnknown,
+              .is_web_secure_context = true},
+             IPAddressSpace::kLocal),
+         true);
+  Expect("a refusal of loopback",
+         permissions.Refuse(one, asker, IPAddressSpace::kLoopback), true);
+  Expect("after it", refusals(one),
+         std::string("local asks, loopback refused"));
+  Expect("the same once more",
+         permissions.Refuse(one, asker, IPAddressSpace::kLoopback), false);
+  Expect("another origin's", refusals(other),
+         std::string("local asks, loopback asks"));
+  Expect("a refusal of the local network",
+         permissions.Refuse(one, asker, IPAddressSpace::kLocal), true);
+  Expect("after both", refusals(one),
+         std::string("local refused, loopback refused"));
+  const url::Origin opaque;
+  Expect("an opaque origin",
+         permissions.Refuse(opaque, asker, IPAddressSpace::kLocal), false);
+  Expect("which keeps none", refusals(opaque),
+         std::string("local asks, loopback asks"));
+  // It keeps the origins that were asked about last.
+  for (size_t i = 1; i < LocalNetworkPermissions::kMaxOrigins; ++i) {
+    permissions.Refuse(
+        url::Origin::Create(GURL(base::StrCat(
+            {"https://", base::NumberToString(i), ".example.test/"}))),
+        asker, IPAddressSpace::kLocal);
+  }
+  Expect("the oldest of as many as it keeps", refusals(one),
+         std::string("local refused, loopback refused"));
+  permissions.Refuse(other, asker, IPAddressSpace::kLocal);
+  Expect("the one asked about longest ago, after one more",
+         refusals(url::Origin::Create(GURL("https://1.example.test/"))),
+         std::string("local asks, loopback asks"));
+  Expect("the one asked about since", refusals(one),
+         std::string("local refused, loopback refused"));
+}
+
 int RunAll() {
   AddressSpaces();
   Overrides();
@@ -465,7 +649,9 @@ int RunAll() {
   Requests();
   Errors();
   ProxiesAndTheCache();
+  CorsErrors();
   Responses();
+  Permissions();
   if (g_failures) {
     printf("%d of %d checks failed\n", g_failures, g_checks);
     return 1;

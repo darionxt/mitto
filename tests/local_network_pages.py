@@ -14,6 +14,7 @@ import http.server
 import json
 import ssl
 import threading
+import time
 import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -28,6 +29,8 @@ PRIVATE_CERTIFICATE_SPKI_HASH = "nVtNMMWlVAx2QAb+AXEK53cS8Fm8sDeKSomcP5jydFk="
 HOST_RESOLVER_RULES = "MAP *.test 127.0.0.1, MAP *.local 127.0.0.1"
 
 _TREATED_AS_PUBLIC = (("Content-Security-Policy", "treat-as-public-address"),)
+# What gives a top-level document an opaque origin.
+_SANDBOXED = (("Content-Security-Policy", "sandbox allow-scripts allow-popups"),)
 # What each page and each worker has: `tried()` logs what `what` came to, as a value or as the error that it threw.
 _TRIED = """
 const within = (promise) => Promise.race([promise, new Promise((r) => setTimeout(r, 20000, 'pending'))]);
@@ -139,8 +142,19 @@ _FRAME_OF_ANOTHER_SITE = (
   await tried('fetch', async () => (await fetch('{OWN}/no-cors?by=frame', {mode: 'no-cors'})).type);
   await states('after'); parent.postMessage(said.join(' | '), '*'); })();</script>"""
 )
+# The same for a worker that such a frame starts, which tells what its own states are.
+_FRAME_WITH_A_WORKER = (
+    "<!doctype html><body><script>const said = []; const log = (text) => said.push(text);"
+    + _TRIED
+    + """(async () => { await states('before');
+  await new Promise((r) => { const worker = new Worker('/worker.js?n=permission');
+    worker.onmessage = ({data}) => { if (data === null) { worker.terminate(); r(); } else { log('worker ' + data); } };
+  });
+  await states('after'); parent.postMessage(said.join(' | '), '*'); })();</script>"""
+)
 _FRAMES: Mapping[str, str] = {
     "another-site": _FRAME_OF_ANOTHER_SITE,
+    "another-site-worker": _FRAME_WITH_A_WORKER,
     # Its document asks by itself, so that one from the cache asks as the one from the server did.
     "asks": "<!doctype html><body><script>const tell = (text) => parent.postMessage(text, '*');"
     "fetch('{OWN}/no-cors?by=asks', {mode: 'no-cors'}).then((r) => tell('asks: ' + r.type),"
@@ -161,6 +175,9 @@ _WORKERS: Mapping[str, str] = {
     " catch (e) { log('import: ' + e.name + ': ' + e.message); }",
     "permission": "await states('before');"
     " await tried('fetch', async () => (await fetch('{OWN}/no-cors', {mode: 'no-cors'})).type); await states('after');",
+    "permission-change": "const status = await navigator.permissions.query({name: 'loopback-network'});"
+    " const changed = new Promise((r) => { status.onchange = r; }); log('holds ' + status.state); await changed;"
+    " log('hears ' + status.state);",
 }
 
 
@@ -408,12 +425,120 @@ def _permission_cases() -> dict[str, PageCase]:
             " allow: 'loopback-network; local-network; local-network-access'}); await states('after');"
         ),
         "permission-worker": "await states('before'); await workers('/worker.js?n=permission'); await states('after');",
+        "permission-workers-of-frames": (
+            "await states('before'); await framed({src: '{OTHERTLS}/frame-of?n=another-site-worker'});"
+            " await states('between'); await framed({src: '{OTHERTLS}/frame-of?n=another-site-worker',"
+            " allow: 'loopback-network; local-network; local-network-access'}); await states('after');"
+        ),
+        # A refusal is that of the page's site, and another site knows nothing of it.
+        "permission-other-site": (
+            f"if (location.hostname === 'page.test') {{ {asks('{OWN}')} location.replace('{{OTHERTLS}}/');"
+            " await pause(60000); } await states('at the other site');"
+        ),
+        # Another document and a worker of the site hear of it too.
+        "permission-changes-elsewhere": """
+  const frame = document.createElement('iframe'); frame.src = '/landing';
+  await new Promise((r) => { frame.onload = r; document.body.append(frame); });
+  const changes = [];
+  for (const name of ['loopback-network', 'local-network', 'local-network-access']) {
+    const status = await frame.contentWindow.navigator.permissions.query({name});
+    status.onchange = () => changes.push(name + ' ' + status.state);
+  }
+  await new Promise((done) => { const worker = new Worker('/worker.js?n=permission-change');
+    worker.onmessage = ({data}) => { if (data === null) { worker.terminate(); done(); return; } log('worker ' + data);
+      if (data === 'holds prompt') fetch('{OWN}/no-cors', {mode: 'no-cors'}).catch(() => {}); }; });
+  await pause(300);
+  log('frame hears: ' + changes.join(', '));
+""",
+        # Its own policy lets the page have no frame, so nothing is asked for.
+        "permission-blocked-frame": (
+            "document.head.append(Object.assign(document.createElement('meta'),"
+            " {httpEquiv: 'Content-Security-Policy', content: \"frame-src 'none'\"}));"
+            " await tried('frame', () => added('iframe', {src: '{OWN}/frame'})); await states('after');"
+        ),
+        # Each ends before a request of it starts, so nothing is asked for.
+        "permission-not-started": (
+            "await tried('same-origin', async () => (await fetch('{OWN}/cors', {mode: 'same-origin'})).status);"
+            " const frame = document.createElement('iframe'); frame.src = '{OWN}/frame'.replace('//', '//user:password@');"
+            " document.body.append(frame); await pause(500); log('credentials: ' + shown(frame)); await states('after');"
+        ),
+        # A deferred request goes once it is sent, whose page hears nothing of its end.
+        "permission-fetch-later": (
+            "await states('before'); const later = fetchLater('{OWN}/no-cors', {activateAfter: 0});"
+            " while (!later.activated) await pause(10); await pause(300); await states('after');"
+        ),
+        # A navigation from a frame's first about:blank keeps its window, but what the window held goes with the
+        # document, and no later query brings its changes back.
+        "permission-kept-window": f"""
+  const frame = document.createElement('iframe'); frame.src = '/landing?late';
+  const loaded = new Promise((r) => {{ frame.onload = () => r('load'); }}); document.body.append(frame);
+  const first = frame.contentWindow.navigator.permissions; frame.contentWindow.mark = 'kept';
+  const changes = []; const held = [];
+  for (const name of ['loopback-network', 'local-network']) {{
+    const status = await first.query({{name}}); status.onchange = () => changes.push(name + ' ' + status.state);
+    held.push(status);
+  }}
+  const said = (when) => log(when + ': ' + held.map((status) => status.state).join(', ') + ', changes: '
+    + changes.join(', '));
+  said('held'); await tried('frame', () => loaded);
+  log('window: ' + frame.contentWindow.mark + ', ' + (frame.contentWindow.navigator.permissions === first));
+  {asks("{OWN}")} await pause(300); said('after loopback');
+  for (const name of ['loopback-network', 'local-network']) log('asked again: ' + (await first.query({{name}})).state);
+  said('after the queries'); {asks("{NEAR}")} await pause(300); said('after local');
+""",
         # Nothing listens there, so nothing is refused, but the URL alone says that the address is loopback's.
         "permission-closed": f"await states('before'); {asks('{CLOSED}')} await states('after');",
         "permission-closed-name": f"await states('before'); {asks('{CLOSEDNAME}')} await states('after');",
         "permission-navigations": ("await states('before'); await frames_('{OWN}'); await states('after the frames');"),
     }
     cases = {name: PageCase("PUBLICTLS", script, permission=True) for name, script in scripts.items()}
+    # A page that sandboxes itself has an opaque origin, and the permissions of the origin that it came from.
+    sandboxed = {
+        "permission-sandboxed": scripts["permission-loopback"],
+        "permission-sandboxed-frames": (
+            "await states('before'); await framed({src: '{OTHERTLS}/frame-of?n=another-site'}); await states('between');"
+            " for (const to of ['', ' *']) { await framed({src: '{OTHERTLS}/frame-of?n=another-site', allow:"
+            " ['loopback-network', 'local-network', 'local-network-access'].map((name) => name + to).join('; ')});"
+            " await states('after'); }"
+        ),
+    }
+    for name, script in sandboxed.items():
+        cases[name] = PageCase("PUBLICTLS", script, _SANDBOXED, permission=True)
+    cases["permission-after-sandboxed"] = PageCase(
+        "PUBLICTLS",
+        "if (location.search === '') { location.replace('?sandboxed'); await pause(60000); }"
+        f" if (location.search === '?sandboxed') {{ {asks('{OWN}')} location.replace('?after'); await pause(60000); }}"
+        " await states('in ' + origin);",
+        permission=True,
+    )
+    cases["permission-sandboxed-after"] = PageCase(
+        "PUBLICTLS",
+        f"if (location.search === '') {{ {asks('{OWN}')} location.replace('?sandboxed'); await pause(60000); }}"
+        " await states('in ' + origin);",
+        permission=True,
+    )
+    # Each of the two hears what the other was refused. Nothing orders what two windows do, so each waits for the other.
+    cases["permission-sandboxed-hears"] = PageCase(
+        "PUBLICTLS",
+        f"""
+  if (location.search === '') {{
+    {_HELD_STATUS}
+    let popup;
+    await told(() => {{ popup = open('?sandboxed'); }});
+    {asks("{OWN}")} await told(() => popup.postMessage('say', '*'));
+    await told(() => popup.postMessage('ask', '*')); while (changes.length < 3) await pause(10);
+    log('page hears: ' + changes.join(', ')); popup.close();
+  }} else {{
+    {_HELD_STATUS}
+    const answered = (text) => new Promise((r) => {{ onmessage = r; opener.postMessage(text, '*'); }});
+    await answered('holds'); while (changes.length < 2) await pause(10);
+    await answered('hears ' + changes.join(', '));
+    {asks("{NEAR}")} while (changes.length < 3) await pause(10);
+    opener.postMessage('hears ' + changes.join(', '), '*');
+  }}
+""",
+        permission=True,
+    )
     cases["permission-http"] = PageCase(
         "PUBLIC", f"await states('before'); {asks('{OWN}')} await states('after');", permission=True
     )
@@ -580,6 +705,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             body = _HEAD.replace("SCRIPT", servers.fill(servers.case.script))
         else:
             servers.reached[self.server.name].requests.append(f"{self.command} {servers.clean(self.path)}")
+        if "sandboxed" in asked:
+            lines += _SANDBOXED
+        if "late" in asked:
+            time.sleep(1)
         if path == "/worker.js" and "n" in asked:
             content_type = "text/javascript"
             source = servers.fill(_WORKERS[asked["n"]])

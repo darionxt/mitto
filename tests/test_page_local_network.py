@@ -9,7 +9,7 @@ the page saw.
 
 import contextlib
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,17 @@ _AS_CHROME = read_cases(Path(__file__).parent / "data" / "local_network_cases.js
 # The servers of the caller's own machine and network.
 _PRIVATE = ("near", "own", "own tls")
 _HELD_KINDS = ("fetches", "streams", "elements", "frames", "worker")
+# Chrome opens a connection for a navigation before it checks it, so the server of a frame that a policy blocks, or whose
+# URL has a user and a password, sees one with no request. docs/runtime.md lists that among the Known Gaps.
+_CONNECTED_BEFORE_ITS_CHECK = {"permission-blocked-frame": "own", "permission-not-started": "own"}
+# What Chrome's console has more than once for one request of a frame, as the page and the frame each told the recorder.
+_TOLD_TWICE = ("permission-frames", "permission-workers-of-frames", "permission-sandboxed-frames")
+# What an error in the console says of a request that the address it reached ended.
+_REFUSALS = (
+    "blocked by CORS policy: Permission was denied for this request to access the `",
+    "blocked by CORS policy: The request client is not a secure context and the resource is in more-private address",
+    "blocked by CORS policy: Request had a target IP address space of `",
+)
 
 
 @pytest.fixture
@@ -95,21 +106,40 @@ def _without_frames_entries(said: list[str]) -> list[str]:
     return lines
 
 
+def _refusals(console: Iterable[str]) -> list[str]:
+    """The errors of `console` that tell of a refusal, in order of their text.
+
+    docs/runtime.md lists the other CORS errors, such as that of a server that lets no other origin read it, among the
+    Known Gaps.
+    """
+    return sorted(line for line in console if any(refusal in line for refusal in _REFUSALS))
+
+
+def _console(page: Any, servers: Servers) -> list[str]:
+    """What the console says, each line after its level, as the recording has it."""
+    return [f"{message.level}: {servers.clean(message.text)}" for message in page.console_messages]
+
+
 def _private(reached: dict[str, list[str]]) -> dict[str, list[str]]:
     return {name: requests for name, requests in reached.items() if name in _PRIVATE}
 
 
 @pytest.mark.usefixtures("page_program")
-@pytest.mark.parametrize("name", [name for name, case in CASES.items() if not case.permission])
+@pytest.mark.parametrize("name", CASES)
 def test_a_page_reaches_what_chrome_lets_it_reach(name: str) -> None:
     expected = _AS_CHROME[name]
     with _page_of(CASES[name]) as (page, servers):
         said = _said(page, servers)
+        console = _console(page, servers)
         requests = servers.requests()
         connected = servers.connected()
+    refusals, expected_refusals = _refusals(console), _refusals(expected["console"])
+    if name in _TOLD_TWICE:
+        refusals, expected_refusals = sorted(set(refusals)), sorted(set(expected_refusals))
     assert said == _without_frames_entries(expected["said"])
+    assert refusals == expected_refusals
     assert requests == expected["requests"]
-    assert connected == expected["connected"]
+    assert connected == [server for server in expected["connected"] if server != _CONNECTED_BEFORE_ITS_CHECK.get(name)]
 
 
 @pytest.mark.parametrize("address_space", ["loopback", "local"])
@@ -130,10 +160,12 @@ def test_a_page_through_a_proxy_on_loopback_counts_as_public(scheme: str) -> Non
         # No setting says anything of the proxy, so its address is loopback's.
         assert f"127.0.0.1:{servers.proxy.server_port}" not in servers.address_space_overrides
         said = _said(page, servers)
+        console = _console(page, servers)
         requests = servers.requests()
         through_proxy = [target.partition(":")[0] for target in servers.proxy.socks_targets]
     assert "page.test" in through_proxy
     assert said == _AS_CHROME[name]["said"]
+    assert _refusals(console) == _refusals(_AS_CHROME[name]["console"])
     assert _private(requests) == {}
 
 
@@ -184,3 +216,77 @@ def test_a_caller_reaches_what_its_page_does_not() -> None:
         for place in ("{OWN}", "{NEAR}"):
             assert session.get(servers.fill(f"{place}/cors")).status == 200
         assert _private(servers.requests()) == {"near": ["GET /cors"], "own": ["GET /cors"]}
+
+
+_STATES = """(async () => {
+  const states = [];
+  for (const name of ['loopback-network', 'local-network', 'local-network-access']) {
+    states.push((await navigator.permissions.query({name})).state);
+  }
+  return states.join(', ');
+})()"""
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_session_keeps_a_refusal_for_its_site_alone() -> None:
+    """As a Chrome profile keeps it, which the cases permission-again and permission-other-site show of one page."""
+    case = CASES["permission-closed"]
+    with _session_of(case) as (session, servers):
+        states: dict[str, str] = {}
+        with session._open_page(servers.url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            _said(page, servers)
+        for place in ("PUBLICTLS", "OTHERTLS"):
+            url = servers.fill(f"{{{place}}}/landing")
+            with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+                states[place] = page.evaluate(_STATES, timeout=_TIMEOUT_SECONDS)
+    with (
+        _session_of(case) as (session, servers),
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
+            servers.fill("{PUBLICTLS}/landing"), timeout=_TIMEOUT_SECONDS
+        ) as page,
+    ):
+        states["another Session"] = page.evaluate(_STATES, timeout=_TIMEOUT_SECONDS)
+    assert states == {
+        "PUBLICTLS": "denied, prompt, denied",
+        "OTHERTLS": "prompt, prompt, prompt",
+        "another Session": "prompt, prompt, prompt",
+    }
+
+
+_HEARS_CHANGES = """(async () => {
+  window.heard = [];
+  for (const name of ['loopback-network', 'local-network', 'local-network-access']) {
+    const status = await navigator.permissions.query({name});
+    status.onchange = () => heard.push(name + ' ' + status.state);
+  }
+  return null;
+})()"""
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_refusal_reaches_the_other_pages_of_its_site() -> None:
+    """As Chrome's browser tells every document and worker of the site, which permission-changes-elsewhere shows."""
+    case = CASES["permission-closed"]
+    with (
+        _session_of(case) as (session, servers),
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
+            servers.fill("{PUBLICTLS}/landing"), timeout=_TIMEOUT_SECONDS
+        ) as same_site,
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
+            servers.fill("{PUBLICTLS}/landing?sandboxed"), timeout=_TIMEOUT_SECONDS
+        ) as sandboxed,
+        session._open_page(  # pyright: ignore[reportPrivateUsage]
+            servers.fill("{OTHERTLS}/landing"), timeout=_TIMEOUT_SECONDS
+        ) as other_site,
+    ):
+        for page in (same_site, sandboxed, other_site):
+            page.evaluate(_HEARS_CHANGES, timeout=_TIMEOUT_SECONDS)
+        with session._open_page(servers.url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            _said(page, servers)
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        for page in (same_site, sandboxed):
+            while page.evaluate("heard.length", timeout=_TIMEOUT_SECONDS) < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+        heard = [page.evaluate("heard", timeout=_TIMEOUT_SECONDS) for page in (same_site, sandboxed, other_site)]
+    of_the_site = ["loopback-network denied", "local-network-access denied"]
+    assert heard == [of_the_site, of_the_site, []]

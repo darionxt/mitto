@@ -225,13 +225,13 @@ struct RequestOptions {
   // sets it.
   bool ignore_limits = false;
 
-  // The address space of the document or worker of a Page's that asks, as the
+  // The security state of the document or worker of a Page's that asks, as the
   // library knows it, which holds what the request may connect to
   // (local_network_access_checker.h). nullopt holds nothing: a caller's own
   // request, which goes where the caller sends it, and a top-level
   // navigation, which Chrome 157 lets go anywhere. No option of the C API's
   // sets it.
-  std::optional<network::IPAddressSpace> client_address_space;
+  std::optional<network::ClientSecurityState> client_security_state;
 
   // A stream body follows, of `stream_body_size` bytes if that is known, as
   // mitto_request_start() describes.
