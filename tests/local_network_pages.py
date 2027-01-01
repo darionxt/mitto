@@ -297,18 +297,31 @@ def _other_cases() -> dict[str, PageCase]:
             " await importing('{OWN}/module.js', more);",
             _TREATED_AS_PUBLIC,
         ),
-        # A refused image names the URL as the page wrote it, and the same one is not asked for again.
+        # A refused image names its URL as the page wrote it. Its picture, which picks the same source again, loads none
+        # whose own address was refused, and one again that a redirect led there.
         "refused-images": PageCase(
-            "OWNNAME",
-            "const image = new Image(); let errors = 0;"
-            " await tried('relative', () => new Promise((r) => { image.onerror = () => r('error'); image.onload = () => r('load');"
-            " image.src = 'image.svg?relative'; }));"
-            " log('current: ' + image.currentSrc);"
-            " await tried('absolute', () => new Promise((r) => { image.onerror = () => r('error'); image.onload = () => r('load');"
-            " image.src = '{OWN}/image.svg?absolute'; }));"
-            " image.onerror = () => { ++errors; }; document.body.append(image); await pause(500);"
-            " log('current: ' + image.currentSrc + ', again: ' + errors);",
-            _TREATED_AS_PUBLIC,
+            "PUBLIC",
+            """
+  const to = (path) => '/redirect?to=' + encodeURIComponent('{OWN}' + path);
+  const image = new Image();
+  const ended = () => new Promise((r) => { image.onerror = () => r('error'); image.onload = () => r('load'); });
+  await tried('relative', () => { image.src = to('/image.svg?relative'); return ended(); });
+  log('current: ' + image.currentSrc);
+  for (const [name, url] of [['own address', '{OWN}/image.svg'], ['redirected', '{PUBLIC}' + to('/image.svg')]]) {
+    const picture = document.createElement('picture');
+    const source = Object.assign(document.createElement('source'), {srcset: url});
+    const picked = document.createElement('img');
+    let errors = 0;
+    picked.onerror = () => { ++errors; };
+    picture.append(source, picked);
+    document.body.append(picture);
+    await pause(500);
+    log(name + ': ' + errors + ', current: ' + picked.currentSrc);
+    source.media = 'all';
+    await pause(500);
+    log(name + ' again: ' + errors + ', current: ' + picked.currentSrc);
+  }
+""",
         ),
         # Frames that show an error page, of a server that is not there and of one of the internet that lets no page
         # frame it, hold no other frame's way back.

@@ -921,14 +921,17 @@ void ImageLoader::NotifyFinished(Resource& resource) {
   if (resource.ErrorOccurred()) {
     CancelPendingLoadEvent();
     // A CORS check that fails is an access check, and so is what blocks a
-    // request, and Local Network Access: the same URL does not load again
-    // until src changes. What blocks a redirect is one too. A body that its
-    // digest contradicts passed any such check, and its URL loads again.
+    // request: the same URL does not load again until src changes. What
+    // blocks a redirect is one too. A body that its digest contradicts
+    // passed any such check, and its URL loads again.
     if (resource.NetError() == kBlockedByClient && !resource.IsBlocked()) {
       redirect_blocked_ = true;
+    } else if (network::IsLocalNetworkAccessError(resource.NetError())) {
+      // So is Local Network Access, which fails the URL that the last redirect
+      // led to: one that redirects there loads again.
+      failed_load_url_ = base::UTF8ToUTF16(resource.RequestedUrl().spec());
     } else if (resource.LoadFailed() && resource.PassedUnencodedDigests() &&
-               (resource.Mode() == FetchMode::kCors || resource.IsBlocked() ||
-                network::IsLocalNetworkAccessError(resource.NetError()))) {
+               (resource.Mode() == FetchMode::kCors || resource.IsBlocked())) {
       failed_load_url_ = base::UTF8ToUTF16(resource.Url().spec());
     }
     QueuePendingErrorEvent();

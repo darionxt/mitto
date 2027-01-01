@@ -864,17 +864,28 @@
   "refused-images": {
    "said": [
     "relative: error",
-    "current: image.svg?relative",
-    "absolute: error",
-    "current: http://127.0.0.1:own/image.svg?absolute, again: 0"
+    "current: /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg%3Frelative",
+    "own address: 1, current: http://127.0.0.1:own/image.svg",
+    "own address again: 1, current: http://127.0.0.1:own/image.svg",
+    "redirected: 1, current: http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+    "redirected again: 2, current: http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg"
    ],
-   "requests": {},
+   "requests": {
+    "public": [
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg",
+     "GET /redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg%3Frelative"
+    ]
+   },
    "connected": [
-    "own"
+    "own",
+    "public"
    ],
    "console": [
-    "error: Access to image at 'http://127.0.0.1:own/image.svg?absolute' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
-    "error: Access to image at 'http://own.test:own/image.svg?relative' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg' from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://127.0.0.1:own/image.svg?relative' (redirected from 'http://page.test:public/redirect?to=http%3A%2F%2F127.0.0.1%3Aown%2Fimage.svg%3Frelative') from origin 'http://page.test:public' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
    ]
   },
   "back-beside-error-pages": {
