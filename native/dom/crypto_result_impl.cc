@@ -255,6 +255,28 @@ void CryptoResultImpl::CompleteWithKey(const webcrypto::WebCryptoKey& key) {
   ClearResolver();
 }
 
+void CryptoResultImpl::CompleteWithKeyPair(
+    const webcrypto::WebCryptoKey& public_key,
+    const webcrypto::WebCryptoKey& private_key) {
+  if (!resolver_) {
+    return;
+  }
+  RunInContext(context_.Get(), [&] {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    // The members come in the order that Blink's dictionary gives them, by
+    // name.
+    V8ObjectBuilder builder(isolate);
+    builder.Add(
+        "privateKey",
+        bindings::MakeGarbageCollected<CryptoKey>(private_key)->ToV8(isolate));
+    builder.Add(
+        "publicKey",
+        bindings::MakeGarbageCollected<CryptoKey>(public_key)->ToV8(isolate));
+    resolver_->Resolve(isolate, builder.Result());
+  });
+  ClearResolver();
+}
+
 void CryptoResultImpl::RunReply(base::OnceClosure reply) {
   if (context_->IsInBackForwardCache()) {
     context_->HoldTask(TaskType::kInternalWebCrypto, std::move(reply));

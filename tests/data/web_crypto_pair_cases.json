@@ -1,0 +1,1506 @@
+{
+ "chrome": "157.0.8103.79",
+ "record": {
+  "page": {
+   "keys": {
+    "RSASSA-PKCS1-v1_5": [
+     "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+     "private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+    ],
+    "RSA-PSS": [
+     "public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+     "private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+    ],
+    "RSA-OAEP": [
+     "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"]",
+     "private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"]"
+    ],
+    "ECDSA": [
+     "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+     "private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]"
+    ],
+    "ECDH": [
+     "public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+     "private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\",\"deriveBits\"]"
+    ],
+    "Ed25519": [
+     "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+     "private true {\"name\":\"Ed25519\"} [\"sign\"]"
+    ],
+    "X25519": [
+     "public true {\"name\":\"X25519\"} []",
+     "private true {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"]"
+    ]
+   },
+   "formats": {
+    "RSASSA-PKCS1-v1_5": {
+     "open": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 30819f300d06092a864886f70d010101050003818d0030818902818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a21370203010001 public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"RS256\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\"} public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 30820275020100300d06092a864886f70d01010105000482025f3082025b02010002818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a2137020301000102818033a5042a90b27d4f5451ca9bbbd0b44771a101af884340aef9885f2a4bbe92e894a724ac3c568c8f97853ad07c0266c8c6a3ca0929f1e8f11231884429fc4d9ae55fee896a10ce707c3ed7e734e44727a39574501a532683109c2abacaba283c31b4bd2f53c3ee37e352cee34f9e503bd80c0622ad79c6dcee883547c6a3b325024100e7e8942720a877517273a356053ea2a1bc0c94aa72d55c6e86296b2dfc967948c0a72cbccca7eacb35706e09a1df55a1535bd9b3cc34160b3b6dcd3eda8e6443024100b69dca1cf7d4d7ec81e75b90fcca874abcde123fd2700180aa90479b6e48de8d67ed24f9f19d85ba275874f542cd20dc723e6963364a1f9425452b269a6799fd024028fa13938655be1f8a159cbaca5a72ea190c30089e19cd274a556f36c4f6e19f554b34c077790427bbdd8dd3ede2448328f385d81b30e8e43b2fffa02786197902401a8b38f398fa712049898d7fb79ee0a77668791299cdfa09efc0e507acb21ed74301ef5bfd48be455eaeb6e1678255827580a8e4e8e14151d1510a82a3f2e729024027156aba4126d24a81f3a528cbfb27f56886f840a9f6e86e17a44b94fe9319584b8e22fdde1e5a2e3bd8aa5ba8d8584194eb2190acf832b847f13a3d24a79f4d private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "jwk": "gives {\"alg\":\"RS256\",\"d\":\"M6UEKpCyfU9UUcqbu9C0R3GhAa-IQ0Cu-YhfKku-kuiUpySsPFaMj5eFOtB8AmbIxqPKCSnx6PESMYhEKfxNmuVf7olqEM5wfD7X5zTkRyejlXRQGlMmgxCcKrrKuig8MbS9L1PD7jfjUs7jT55QO9gMBiKtecbc7og1R8ajsyU\",\"dp\":\"KPoTk4ZVvh-KFZy6ylpy6hkMMAieGc0nSlVvNsT24Z9VSzTAd3kEJ7vdjdPt4kSDKPOF2Bsw6OQ7L_-gJ4YZeQ\",\"dq\":\"Gos485j6cSBJiY1_t57gp3ZoeRKZzfoJ78DlB6yyHtdDAe9b_Ui-RV6utuFnglWCdYCo5OjhQVHRUQqCo_LnKQ\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\",\"p\":\"5-iUJyCod1Fyc6NWBT6iobwMlKpy1VxuhilrLfyWeUjApyy8zKfqyzVwbgmh31WhU1vZs8w0Fgs7bc0-2o5kQw\",\"q\":\"tp3KHPfU1-yB51uQ_MqHSrzeEj_ScAGAqpBHm25I3o1n7ST58Z2FuidYdPVCzSDccj5pYzZKH5QlRSsmmmeZ_Q\",\"qi\":\"JxVqukEm0kqB86Uoy_sn9WiG-ECp9uhuF6RLlP6TGVhLjiL93h5aLjvYqluo2FhBlOshkKz4MrhH8To9JKefTQ\"} private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+     }
+    },
+    "RSA-PSS": {
+     "open": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 30819f300d06092a864886f70d010101050003818d0030818902818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a21370203010001 public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"PS1\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\"} public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 30820275020100300d06092a864886f70d01010105000482025f3082025b02010002818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a2137020301000102818033a5042a90b27d4f5451ca9bbbd0b44771a101af884340aef9885f2a4bbe92e894a724ac3c568c8f97853ad07c0266c8c6a3ca0929f1e8f11231884429fc4d9ae55fee896a10ce707c3ed7e734e44727a39574501a532683109c2abacaba283c31b4bd2f53c3ee37e352cee34f9e503bd80c0622ad79c6dcee883547c6a3b325024100e7e8942720a877517273a356053ea2a1bc0c94aa72d55c6e86296b2dfc967948c0a72cbccca7eacb35706e09a1df55a1535bd9b3cc34160b3b6dcd3eda8e6443024100b69dca1cf7d4d7ec81e75b90fcca874abcde123fd2700180aa90479b6e48de8d67ed24f9f19d85ba275874f542cd20dc723e6963364a1f9425452b269a6799fd024028fa13938655be1f8a159cbaca5a72ea190c30089e19cd274a556f36c4f6e19f554b34c077790427bbdd8dd3ede2448328f385d81b30e8e43b2fffa02786197902401a8b38f398fa712049898d7fb79ee0a77668791299cdfa09efc0e507acb21ed74301ef5bfd48be455eaeb6e1678255827580a8e4e8e14151d1510a82a3f2e729024027156aba4126d24a81f3a528cbfb27f56886f840a9f6e86e17a44b94fe9319584b8e22fdde1e5a2e3bd8aa5ba8d8584194eb2190acf832b847f13a3d24a79f4d private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "jwk": "gives {\"alg\":\"PS1\",\"d\":\"M6UEKpCyfU9UUcqbu9C0R3GhAa-IQ0Cu-YhfKku-kuiUpySsPFaMj5eFOtB8AmbIxqPKCSnx6PESMYhEKfxNmuVf7olqEM5wfD7X5zTkRyejlXRQGlMmgxCcKrrKuig8MbS9L1PD7jfjUs7jT55QO9gMBiKtecbc7og1R8ajsyU\",\"dp\":\"KPoTk4ZVvh-KFZy6ylpy6hkMMAieGc0nSlVvNsT24Z9VSzTAd3kEJ7vdjdPt4kSDKPOF2Bsw6OQ7L_-gJ4YZeQ\",\"dq\":\"Gos485j6cSBJiY1_t57gp3ZoeRKZzfoJ78DlB6yyHtdDAe9b_Ui-RV6utuFnglWCdYCo5OjhQVHRUQqCo_LnKQ\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\",\"p\":\"5-iUJyCod1Fyc6NWBT6iobwMlKpy1VxuhilrLfyWeUjApyy8zKfqyzVwbgmh31WhU1vZs8w0Fgs7bc0-2o5kQw\",\"q\":\"tp3KHPfU1-yB51uQ_MqHSrzeEj_ScAGAqpBHm25I3o1n7ST58Z2FuidYdPVCzSDccj5pYzZKH5QlRSsmmmeZ_Q\",\"qi\":\"JxVqukEm0kqB86Uoy_sn9WiG-ECp9uhuF6RLlP6TGVhLjiL93h5aLjvYqluo2FhBlOshkKz4MrhH8To9JKefTQ\"} private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+     }
+    },
+    "RSA-OAEP": {
+     "open": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 30819f300d06092a864886f70d010101050003818d0030818902818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a21370203010001 public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"RSA-OAEP\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"encrypt\",\"wrapKey\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\"} public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"]"
+     },
+     "secret": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 30820275020100300d06092a864886f70d01010105000482025f3082025b02010002818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a2137020301000102818033a5042a90b27d4f5451ca9bbbd0b44771a101af884340aef9885f2a4bbe92e894a724ac3c568c8f97853ad07c0266c8c6a3ca0929f1e8f11231884429fc4d9ae55fee896a10ce707c3ed7e734e44727a39574501a532683109c2abacaba283c31b4bd2f53c3ee37e352cee34f9e503bd80c0622ad79c6dcee883547c6a3b325024100e7e8942720a877517273a356053ea2a1bc0c94aa72d55c6e86296b2dfc967948c0a72cbccca7eacb35706e09a1df55a1535bd9b3cc34160b3b6dcd3eda8e6443024100b69dca1cf7d4d7ec81e75b90fcca874abcde123fd2700180aa90479b6e48de8d67ed24f9f19d85ba275874f542cd20dc723e6963364a1f9425452b269a6799fd024028fa13938655be1f8a159cbaca5a72ea190c30089e19cd274a556f36c4f6e19f554b34c077790427bbdd8dd3ede2448328f385d81b30e8e43b2fffa02786197902401a8b38f398fa712049898d7fb79ee0a77668791299cdfa09efc0e507acb21ed74301ef5bfd48be455eaeb6e1678255827580a8e4e8e14151d1510a82a3f2e729024027156aba4126d24a81f3a528cbfb27f56886f840a9f6e86e17a44b94fe9319584b8e22fdde1e5a2e3bd8aa5ba8d8584194eb2190acf832b847f13a3d24a79f4d private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"]",
+      "jwk": "gives {\"alg\":\"RSA-OAEP\",\"d\":\"M6UEKpCyfU9UUcqbu9C0R3GhAa-IQ0Cu-YhfKku-kuiUpySsPFaMj5eFOtB8AmbIxqPKCSnx6PESMYhEKfxNmuVf7olqEM5wfD7X5zTkRyejlXRQGlMmgxCcKrrKuig8MbS9L1PD7jfjUs7jT55QO9gMBiKtecbc7og1R8ajsyU\",\"dp\":\"KPoTk4ZVvh-KFZy6ylpy6hkMMAieGc0nSlVvNsT24Z9VSzTAd3kEJ7vdjdPt4kSDKPOF2Bsw6OQ7L_-gJ4YZeQ\",\"dq\":\"Gos485j6cSBJiY1_t57gp3ZoeRKZzfoJ78DlB6yyHtdDAe9b_Ui-RV6utuFnglWCdYCo5OjhQVHRUQqCo_LnKQ\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"decrypt\",\"unwrapKey\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\",\"p\":\"5-iUJyCod1Fyc6NWBT6iobwMlKpy1VxuhilrLfyWeUjApyy8zKfqyzVwbgmh31WhU1vZs8w0Fgs7bc0-2o5kQw\",\"q\":\"tp3KHPfU1-yB51uQ_MqHSrzeEj_ScAGAqpBHm25I3o1n7ST58Z2FuidYdPVCzSDccj5pYzZKH5QlRSsmmmeZ_Q\",\"qi\":\"JxVqukEm0kqB86Uoy_sn9WiG-ECp9uhuF6RLlP6TGVhLjiL93h5aLjvYqluo2FhBlOshkKz4MrhH8To9JKefTQ\"} private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"]"
+     }
+    },
+    "ECDSA": {
+     "open": {
+      "raw": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "raw-public": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 3059301306072a8648ce3d020106082a8648ce3d0301070342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"crv\":\"P-256\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721a1440342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]",
+      "jwk": "gives {\"crv\":\"P-256\",\"d\":\"ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]"
+     }
+    },
+    "ECDH": {
+     "open": {
+      "raw": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "raw-public": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 3059301306072a8648ce3d020106082a8648ce3d0301070342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"crv\":\"P-256\",\"ext\":true,\"key_ops\":[],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721a1440342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\",\"deriveBits\"]",
+      "jwk": "gives {\"crv\":\"P-256\",\"d\":\"ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE\",\"ext\":true,\"key_ops\":[\"deriveKey\",\"deriveBits\"],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\",\"deriveBits\"]"
+     }
+    },
+    "Ed25519": {
+     "open": {
+      "raw": "gives d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "raw-public": "gives d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 302a300506032b6570032100d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"Ed25519\",\"crv\":\"Ed25519\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"OKP\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"} public true {\"name\":\"Ed25519\"} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60 private true {\"name\":\"Ed25519\"} [\"sign\"]",
+      "jwk": "gives {\"alg\":\"Ed25519\",\"crv\":\"Ed25519\",\"d\":\"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"OKP\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"} private true {\"name\":\"Ed25519\"} [\"sign\"]"
+     }
+    },
+    "X25519": {
+     "open": {
+      "raw": "gives 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a public true {\"name\":\"X25519\"} []",
+      "raw-public": "gives 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a public true {\"name\":\"X25519\"} []",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 302a300506032b656e0321008520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a public true {\"name\":\"X25519\"} []",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"crv\":\"X25519\",\"ext\":true,\"key_ops\":[],\"kty\":\"OKP\",\"x\":\"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo\"} public true {\"name\":\"X25519\"} []"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 302e020100300506032b656e0422042077076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a private true {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"]",
+      "jwk": "gives {\"crv\":\"X25519\",\"d\":\"dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo\",\"ext\":true,\"key_ops\":[\"deriveKey\",\"deriveBits\"],\"kty\":\"OKP\",\"x\":\"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo\"} private true {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"]"
+     }
+    }
+   },
+   "imports": {
+    "RSASSA-PKCS1-v1_5": {
+     "raw": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-public": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\""
+    },
+    "RSA-PSS": {
+     "raw": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-public": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\""
+    },
+    "RSA-OAEP": {
+     "raw": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-public": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\""
+    },
+    "ECDSA": {
+     "raw": "DOMException 0 DataError: ",
+     "raw-public": "DOMException 0 DataError: ",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"EC\""
+    },
+    "ECDH": {
+     "raw": "DOMException 0 DataError: ",
+     "raw-public": "DOMException 0 DataError: ",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 0 DataError: ",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"EC\""
+    },
+    "Ed25519": {
+     "raw": "DOMException 0 DataError: Ed25519 key data must be 256 bits",
+     "raw-public": "DOMException 0 DataError: Ed25519 key data must be 256 bits",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"OKP\""
+    },
+    "X25519": {
+     "raw": "DOMException 0 DataError: X25519 key data must be 256 bits",
+     "raw-public": "DOMException 0 DataError: X25519 key data must be 256 bits",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 0 DataError: ",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"OKP\""
+    }
+   },
+   "exponent": "[true,true,[9,0,1],[1,0,1],\"AQAB\",[\"name\",\"hash\",\"modulusLength\",\"publicExponent\"],[\"name\",\"namedCurve\"]]",
+   "usages": {
+    "RSASSA-PKCS1-v1_5": {
+     "open": {
+      "none": "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "RSA-PSS": {
+     "open": {
+      "none": "public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "RSA-OAEP": {
+     "open": {
+      "none": "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} []",
+      "encrypt": "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\"]",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"wrapKey\"]",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\"]",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"unwrapKey\"]",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "ECDSA": {
+     "open": {
+      "none": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "ECDH": {
+     "open": {
+      "none": "public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\"]",
+      "deriveBits": "private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveBits\"]",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "Ed25519": {
+     "open": {
+      "none": "public true {\"name\":\"Ed25519\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"Ed25519\"} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "X25519": {
+     "open": {
+      "none": "public true {\"name\":\"X25519\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "private true {\"name\":\"X25519\"} [\"deriveKey\"]",
+      "deriveBits": "private true {\"name\":\"X25519\"} [\"deriveBits\"]",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    }
+   },
+   "signatures": {
+    "RSASSA-PKCS1-v1_5": "5981eaa1d885a1684f8982b1aee4005f1a024cba650d2a1ffb359b99698306ff84ac98f0efa71718bd0d2818853d8ef1293d92c747534194d544c0a2806c1230ae0ebea78a21c0b074268b69681650c3667bbd7674ca33f9782d9617c48ba210aaf4f92f17d10b6ce1744adb46c41907f99b92df241bdf3b90d3001b6411e30f",
+    "RSA-PSS without a salt": "a401ac8ef7369e307014101bcbe8e52f85533a75ad772386cdfa8968e65cd9899194573152346542a1933ed0c56c329e05f2c015219a9d03025ca4993b1b2af06a83f6eab4795bb3ded948b2838294e86633ecae3ece14a05760445869ec92a56e711684fc3b57ec871b45e37c6a2e6f801e3ab44f23c53f7ae718465f319ce0",
+    "Ed25519": "3c3c92d39e5c1aa14bfeeb43f0c87bc822a01562c86df3225a00879694996f6ca14e75377d413349e782d71580eb1fe377a3a3cb2cd2cd1d85496376ee3cc300",
+    "RSA-PSS with a salt": "[true,128,true,false]",
+    "ECDSA": "[true,64,true]",
+    "a known one of ECDSA": "gives true",
+    "it with another hash": "gives false",
+    "it without its last byte": "gives false",
+    "none at all": {
+     "RSASSA-PKCS1-v1_5": "gives false",
+     "Ed25519": "gives false"
+    },
+    "a private key verifies": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "a public key signs": "DOMException 15 InvalidAccessError: key.usages does not permit this operation"
+   },
+   "parameters": {
+    "RSA-PSS": {
+     "no saltLength": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Missing required property",
+     "null": "gives 128 bytes",
+     "negative": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Outside of numeric range",
+     "the longest": "gives 128 bytes",
+     "longer": "DOMException 0 OperationError: ",
+     "2 ** 31": "DOMException 0 OperationError: ",
+     "2 ** 32": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Outside of numeric range",
+     "a string": "gives 128 bytes",
+     "no number": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Is not a number"
+    },
+    "ECDSA": {
+     "no hash": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': EcdsaParams: hash: Missing or not an AlgorithmIdentifier",
+     "an unknown hash": "DOMException 9 NotSupportedError: Failed to execute 'sign' on 'SubtleCrypto': EcdsaParams: hash: Algorithm: Unrecognized name",
+     "a hash that is none": "DOMException 9 NotSupportedError: Failed to execute 'sign' on 'SubtleCrypto': EcdsaParams: hash: ECDSA: Unsupported operation: digest",
+     "SHA-512": "gives 64 bytes"
+    },
+    "RSA-OAEP": {
+     "no label": "[128,\"73616d706c65\",\"DOMException 0 OperationError: \"]",
+     "an empty one": "[128,\"73616d706c65\",\"DOMException 0 OperationError: \"]",
+     "one": "[128,\"73616d706c65\",\"DOMException 0 OperationError: \"]",
+     "a string": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': RsaOaepParams: label: Not a BufferSource",
+     "null": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': RsaOaepParams: label: Not a BufferSource"
+    },
+    "the longest message of RSA-OAEP": {
+     "0": "gives 128",
+     "86": "gives 128",
+     "87": "DOMException 0 OperationError: "
+    },
+    "no cipher text": "DOMException 0 OperationError: "
+   },
+   "derived": {
+    "ECDH": {
+     "0": "",
+     "8": "23",
+     "12": "2380",
+     "253": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "256": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "257": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 256 bits",
+     "264": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 256 bits",
+     "null": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "undefined": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "a string": "2388"
+    },
+    "X25519": {
+     "0": "",
+     "8": "4a",
+     "12": "4a50",
+     "253": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161740",
+     "256": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+     "257": "DOMException 0 OperationError: The length provided for X25519 is too large.",
+     "264": "DOMException 0 OperationError: The length provided for X25519 is too large.",
+     "null": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+     "undefined": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+     "a string": "4a5d"
+    },
+    "without a length": [
+     "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+    ],
+    "P-521": {
+     "528": "gives 66",
+     "529": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 528 bits",
+     "null": "gives 66"
+    },
+    "a point of a small order": "DOMException 0 OperationError: ",
+    "keys of ECDH": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\"] 2388ee990c93c4bb757203225b7786d6",
+     "AES of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "HMAC": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 256 bits",
+     "HMAC of 19 bits": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":19} [\"sign\"] 2388e0",
+     "HKDF": "gives secret false {\"name\":\"HKDF\"} [\"deriveBits\"] ",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    },
+    "publics of ECDH": {
+     "none": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "a name": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "null": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a string": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a secret key": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key",
+     "of ECDSA": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation must be for ECDH",
+     "of RSA": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key",
+     "of Ed25519": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key",
+     "of P-521": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is for a different named curve",
+     "of the other": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key"
+    },
+    "ECDH from a public key": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "keys of X25519": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\"] 4a5d9d5ba4ce2de1728e3bf480350f25",
+     "AES of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "HMAC": "DOMException 0 OperationError: The length provided for X25519 is too large.",
+     "HMAC of 19 bits": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":19} [\"sign\"] 4a5d80",
+     "HKDF": "gives secret false {\"name\":\"HKDF\"} [\"deriveBits\"] ",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    },
+    "publics of X25519": {
+     "none": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "a name": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "null": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a string": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a secret key": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation is not a public key",
+     "of ECDSA": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of RSA": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of Ed25519": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of P-521": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of the other": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519"
+    },
+    "X25519 from a public key": "DOMException 15 InvalidAccessError: key.usages does not permit this operation"
+   },
+   "jwk": {
+    "RSASSA-PKCS1-v1_5": {
+     "all of it": "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+     "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+     "another kty": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\"",
+     "another use": "DOMException 0 DataError: The JWK \"use\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+     "other key_ops": "DOMException 0 DataError: The JWK \"key_ops\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+     "no n": "DOMException 0 DataError: The required JWK member \"n\" was missing",
+     "an empty e": "DOMException 0 DataError: The JWK \"e\" member was empty.",
+     "e with a leading zero": "DOMException 0 DataError: The JWK \"e\" member contained a leading zero.",
+     "an even e": "DOMException 0 OperationError: ",
+     "e of 1": "DOMException 0 OperationError: ",
+     "n of 8 bits": "DOMException 0 OperationError: ",
+     "no p": "DOMException 0 DataError: The required JWK member \"p\" was missing",
+     "only d": "DOMException 0 DataError: The required JWK member \"p\" was missing",
+     "more primes": "private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+     "p and q changed": "DOMException 0 DataError: ",
+     "another d": "DOMException 0 DataError: The JWK \"d\" member contained a leading zero.",
+     "another qi": "DOMException 0 DataError: "
+    },
+    "ECDSA": {
+     "all of it": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+     "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+     "another curve": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "a curve that is none": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "no y": "DOMException 0 DataError: The required JWK member \"y\" was missing",
+     "a short x": "DOMException 0 DataError: The JWK member \"x\" could not be base64url decoded or contained padding",
+     "no point of the curve": "DOMException 0 DataError: ",
+     "another d": "DOMException 0 DataError: The imported EC key is invalid",
+     "an empty d": "DOMException 0 DataError: The JWK's \"d\" member defines an octet string of length 0 bytes but should be 32"
+    },
+    "Ed25519": {
+     "all of it": "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+     "EdDSA": "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+     "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+     "another curve": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "another kty": "DOMException 0 DataError: The JWK \"kty\" member was not \"OKP\"",
+     "no x": "DOMException 0 DataError: The required JWK member \"x\" was missing",
+     "a short x": "DOMException 0 DataError: The JWK member \"x\" could not be base64url decoded or contained padding",
+     "another d": "DOMException 0 DataError: "
+    },
+    "X25519": {
+     "an alg": "public true {\"name\":\"X25519\"} []",
+     "another curve": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "another d": "DOMException 0 DataError: ",
+     "use sig": "public true {\"name\":\"X25519\"} []"
+    }
+   },
+   "faults": {
+    "another curve's spki": "DOMException 0 DataError: The imported EC key specifies a different curve than requested",
+    "another algorithm's spki": "DOMException 0 DataError: ",
+    "spki with a byte more": "DOMException 0 DataError: ",
+    "a compressed point": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+    "no curve": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: namedCurve: Missing or not a string",
+    "an unknown curve": "DOMException 9 NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: Unrecognized namedCurve",
+    "a curve in lower case": "DOMException 9 NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: Unrecognized namedCurve",
+    "no hash": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': RsaHashedImportParams: hash: Missing or not an AlgorithmIdentifier",
+    "ECDSA by its name": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: namedCurve: Missing or not a string",
+    "usages and data": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "Ed25519 of 31 bytes": "DOMException 0 DataError: Ed25519 key data must be 256 bits",
+    "X25519 of 33 bytes": "DOMException 0 DataError: X25519 key data must be 256 bits",
+    "a hidden key": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "a hidden key as spki": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "another algorithm's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation"
+   },
+   "generated": {
+    "RSASSA-PKCS1-v1_5": "gives privateKey,publicKey true public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"] private false {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "RSA-PSS": "gives privateKey,publicKey true public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-384\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"] private false {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-384\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "RSA-OAEP": "gives privateKey,publicKey true public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"] private false {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "ECDSA": "gives privateKey,publicKey true public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-384\"} [\"verify\"] private false {\"name\":\"ECDSA\",\"namedCurve\":\"P-384\"} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "ECDH": "gives privateKey,publicKey true public true {\"name\":\"ECDH\",\"namedCurve\":\"P-521\"} [] private false {\"name\":\"ECDH\",\"namedCurve\":\"P-521\"} [\"deriveKey\",\"deriveBits\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "Ed25519": "gives privateKey,publicKey true public true {\"name\":\"Ed25519\"} [\"verify\"] private false {\"name\":\"Ed25519\"} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "X25519": "gives privateKey,publicKey true public true {\"name\":\"X25519\"} [] private false {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "only to sign": "gives privateKey,publicKey true public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [] private false {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "only to verify": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "for nothing": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "for another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "an RSA one only to verify": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "an RSA one for another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "no curve": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': EcKeyGenParams: namedCurve: Missing or not a string",
+    "an unknown curve": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': EcKeyGenParams: Unrecognized namedCurve",
+    "no modulusLength": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: modulusLength: Is not a number",
+    "a modulus of 0 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 248 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 1023 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 8200 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 2 ** 32 bits": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: modulusLength: Outside of numeric range",
+    "no publicExponent": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: publicExponent: Missing or not a Uint8Array",
+    "a publicExponent that is a list": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: publicExponent: Missing or not a Uint8Array",
+    "a publicExponent of 16 bits each": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: publicExponent: Missing or not a Uint8Array",
+    "the exponent 3": "gives privateKey,publicKey true public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":3}} [] private false {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":3}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "the exponent 65537 after zeros": "gives privateKey,publicKey true public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [] private false {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "the exponent 17": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "the exponent 0": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "the exponent 1": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "an empty exponent": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "an exponent of 9 bytes": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "no hash": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: hash: Missing or not an AlgorithmIdentifier",
+    "a length before an exponent": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "usages before a length": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192"
+   },
+   "wrapped": {
+    "pairs with AES-GCM": {
+     "RSASSA-PKCS1-v1_5": "[649,\"private false {\\\"name\\\":\\\"RSASSA-PKCS1-v1_5\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-256\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\",908,\"private false {\\\"name\\\":\\\"RSASSA-PKCS1-v1_5\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-256\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\"]",
+     "RSA-PSS": "[649,\"private false {\\\"name\\\":\\\"RSA-PSS\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\",906,\"private false {\\\"name\\\":\\\"RSA-PSS\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\"]",
+     "RSA-OAEP": "[649,\"private false {\\\"name\\\":\\\"RSA-OAEP\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"decrypt\\\",\\\"unwrapKey\\\"]\",926,\"private false {\\\"name\\\":\\\"RSA-OAEP\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"decrypt\\\",\\\"unwrapKey\\\"]\"]",
+     "ECDSA": "[154,\"private false {\\\"name\\\":\\\"ECDSA\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"sign\\\"]\",222,\"private false {\\\"name\\\":\\\"ECDSA\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"sign\\\"]\"]",
+     "ECDH": "[154,\"private false {\\\"name\\\":\\\"ECDH\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\",240,\"private false {\\\"name\\\":\\\"ECDH\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\"]",
+     "Ed25519": "[64,\"private false {\\\"name\\\":\\\"Ed25519\\\"} [\\\"sign\\\"]\",191,\"private false {\\\"name\\\":\\\"Ed25519\\\"} [\\\"sign\\\"]\"]",
+     "X25519": "[64,\"private false {\\\"name\\\":\\\"X25519\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\",192,\"private false {\\\"name\\\":\\\"X25519\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\"]"
+    },
+    "a raw key with RSA-OAEP": "gives 128 000102030405060708090a0b0c0d0e0f",
+    "a key too long for RSA-OAEP": "DOMException 0 OperationError: ",
+    "bytes that are none of RSA-OAEP's": "DOMException 0 OperationError: "
+   },
+   "settling": [
+    "the end of the script",
+    "an RSA pair of no exponent fails",
+    "an EC pair",
+    "an Ed25519 pair",
+    "an RSA signature",
+    "an import",
+    "a microtask",
+    "an RSA pair",
+    "PBKDF2",
+    "an RSA pair of no bits fails",
+    "an RSA pair for nothing fails"
+   ],
+   "clones": {
+    "RSASSA-PKCS1-v1_5": "[true,true,true,true,true,true]",
+    "RSA-PSS": "[true,false,true,true,true,true]",
+    "RSA-OAEP": "[true,true,true,true,true,true]",
+    "ECDSA": "[true,true,true,true,true,true]",
+    "ECDH": "[true,true,true,true,true,true]",
+    "Ed25519": "[true,true,true,true,true,true]",
+    "X25519": "[true,true,true,true,true,true]"
+   }
+  },
+  "worker": {
+   "keys": {
+    "RSASSA-PKCS1-v1_5": [
+     "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+     "private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+    ],
+    "RSA-PSS": [
+     "public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+     "private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+    ],
+    "RSA-OAEP": [
+     "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"]",
+     "private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"]"
+    ],
+    "ECDSA": [
+     "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+     "private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]"
+    ],
+    "ECDH": [
+     "public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+     "private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\",\"deriveBits\"]"
+    ],
+    "Ed25519": [
+     "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+     "private true {\"name\":\"Ed25519\"} [\"sign\"]"
+    ],
+    "X25519": [
+     "public true {\"name\":\"X25519\"} []",
+     "private true {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"]"
+    ]
+   },
+   "formats": {
+    "RSASSA-PKCS1-v1_5": {
+     "open": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 30819f300d06092a864886f70d010101050003818d0030818902818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a21370203010001 public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"RS256\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\"} public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 30820275020100300d06092a864886f70d01010105000482025f3082025b02010002818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a2137020301000102818033a5042a90b27d4f5451ca9bbbd0b44771a101af884340aef9885f2a4bbe92e894a724ac3c568c8f97853ad07c0266c8c6a3ca0929f1e8f11231884429fc4d9ae55fee896a10ce707c3ed7e734e44727a39574501a532683109c2abacaba283c31b4bd2f53c3ee37e352cee34f9e503bd80c0622ad79c6dcee883547c6a3b325024100e7e8942720a877517273a356053ea2a1bc0c94aa72d55c6e86296b2dfc967948c0a72cbccca7eacb35706e09a1df55a1535bd9b3cc34160b3b6dcd3eda8e6443024100b69dca1cf7d4d7ec81e75b90fcca874abcde123fd2700180aa90479b6e48de8d67ed24f9f19d85ba275874f542cd20dc723e6963364a1f9425452b269a6799fd024028fa13938655be1f8a159cbaca5a72ea190c30089e19cd274a556f36c4f6e19f554b34c077790427bbdd8dd3ede2448328f385d81b30e8e43b2fffa02786197902401a8b38f398fa712049898d7fb79ee0a77668791299cdfa09efc0e507acb21ed74301ef5bfd48be455eaeb6e1678255827580a8e4e8e14151d1510a82a3f2e729024027156aba4126d24a81f3a528cbfb27f56886f840a9f6e86e17a44b94fe9319584b8e22fdde1e5a2e3bd8aa5ba8d8584194eb2190acf832b847f13a3d24a79f4d private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "jwk": "gives {\"alg\":\"RS256\",\"d\":\"M6UEKpCyfU9UUcqbu9C0R3GhAa-IQ0Cu-YhfKku-kuiUpySsPFaMj5eFOtB8AmbIxqPKCSnx6PESMYhEKfxNmuVf7olqEM5wfD7X5zTkRyejlXRQGlMmgxCcKrrKuig8MbS9L1PD7jfjUs7jT55QO9gMBiKtecbc7og1R8ajsyU\",\"dp\":\"KPoTk4ZVvh-KFZy6ylpy6hkMMAieGc0nSlVvNsT24Z9VSzTAd3kEJ7vdjdPt4kSDKPOF2Bsw6OQ7L_-gJ4YZeQ\",\"dq\":\"Gos485j6cSBJiY1_t57gp3ZoeRKZzfoJ78DlB6yyHtdDAe9b_Ui-RV6utuFnglWCdYCo5OjhQVHRUQqCo_LnKQ\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\",\"p\":\"5-iUJyCod1Fyc6NWBT6iobwMlKpy1VxuhilrLfyWeUjApyy8zKfqyzVwbgmh31WhU1vZs8w0Fgs7bc0-2o5kQw\",\"q\":\"tp3KHPfU1-yB51uQ_MqHSrzeEj_ScAGAqpBHm25I3o1n7ST58Z2FuidYdPVCzSDccj5pYzZKH5QlRSsmmmeZ_Q\",\"qi\":\"JxVqukEm0kqB86Uoy_sn9WiG-ECp9uhuF6RLlP6TGVhLjiL93h5aLjvYqluo2FhBlOshkKz4MrhH8To9JKefTQ\"} private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+     }
+    },
+    "RSA-PSS": {
+     "open": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 30819f300d06092a864886f70d010101050003818d0030818902818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a21370203010001 public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"PS1\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\"} public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 30820275020100300d06092a864886f70d01010105000482025f3082025b02010002818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a2137020301000102818033a5042a90b27d4f5451ca9bbbd0b44771a101af884340aef9885f2a4bbe92e894a724ac3c568c8f97853ad07c0266c8c6a3ca0929f1e8f11231884429fc4d9ae55fee896a10ce707c3ed7e734e44727a39574501a532683109c2abacaba283c31b4bd2f53c3ee37e352cee34f9e503bd80c0622ad79c6dcee883547c6a3b325024100e7e8942720a877517273a356053ea2a1bc0c94aa72d55c6e86296b2dfc967948c0a72cbccca7eacb35706e09a1df55a1535bd9b3cc34160b3b6dcd3eda8e6443024100b69dca1cf7d4d7ec81e75b90fcca874abcde123fd2700180aa90479b6e48de8d67ed24f9f19d85ba275874f542cd20dc723e6963364a1f9425452b269a6799fd024028fa13938655be1f8a159cbaca5a72ea190c30089e19cd274a556f36c4f6e19f554b34c077790427bbdd8dd3ede2448328f385d81b30e8e43b2fffa02786197902401a8b38f398fa712049898d7fb79ee0a77668791299cdfa09efc0e507acb21ed74301ef5bfd48be455eaeb6e1678255827580a8e4e8e14151d1510a82a3f2e729024027156aba4126d24a81f3a528cbfb27f56886f840a9f6e86e17a44b94fe9319584b8e22fdde1e5a2e3bd8aa5ba8d8584194eb2190acf832b847f13a3d24a79f4d private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "jwk": "gives {\"alg\":\"PS1\",\"d\":\"M6UEKpCyfU9UUcqbu9C0R3GhAa-IQ0Cu-YhfKku-kuiUpySsPFaMj5eFOtB8AmbIxqPKCSnx6PESMYhEKfxNmuVf7olqEM5wfD7X5zTkRyejlXRQGlMmgxCcKrrKuig8MbS9L1PD7jfjUs7jT55QO9gMBiKtecbc7og1R8ajsyU\",\"dp\":\"KPoTk4ZVvh-KFZy6ylpy6hkMMAieGc0nSlVvNsT24Z9VSzTAd3kEJ7vdjdPt4kSDKPOF2Bsw6OQ7L_-gJ4YZeQ\",\"dq\":\"Gos485j6cSBJiY1_t57gp3ZoeRKZzfoJ78DlB6yyHtdDAe9b_Ui-RV6utuFnglWCdYCo5OjhQVHRUQqCo_LnKQ\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\",\"p\":\"5-iUJyCod1Fyc6NWBT6iobwMlKpy1VxuhilrLfyWeUjApyy8zKfqyzVwbgmh31WhU1vZs8w0Fgs7bc0-2o5kQw\",\"q\":\"tp3KHPfU1-yB51uQ_MqHSrzeEj_ScAGAqpBHm25I3o1n7ST58Z2FuidYdPVCzSDccj5pYzZKH5QlRSsmmmeZ_Q\",\"qi\":\"JxVqukEm0kqB86Uoy_sn9WiG-ECp9uhuF6RLlP6TGVhLjiL93h5aLjvYqluo2FhBlOshkKz4MrhH8To9JKefTQ\"} private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]"
+     }
+    },
+    "RSA-OAEP": {
+     "open": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 30819f300d06092a864886f70d010101050003818d0030818902818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a21370203010001 public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"RSA-OAEP\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"encrypt\",\"wrapKey\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\"} public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"]"
+     },
+     "secret": {
+      "raw": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-public": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 30820275020100300d06092a864886f70d01010105000482025f3082025b02010002818100a56e4a0e701017589a5187dc7ea841d156f2ec0e36ad52a44dfeb1e61f7ad991d8c51056ffedb162b4c0f283a12a88a394dff526ab7291cbb307ceabfce0b1dfd5cd9508096d5b2b8b6df5d671ef6377c0921cb23c270a70e2598e6ff89d19f105acc2d3f0cb35f29280e1386b6f64c4ef22e1e1f20d0ce8cffb2249bd9a2137020301000102818033a5042a90b27d4f5451ca9bbbd0b44771a101af884340aef9885f2a4bbe92e894a724ac3c568c8f97853ad07c0266c8c6a3ca0929f1e8f11231884429fc4d9ae55fee896a10ce707c3ed7e734e44727a39574501a532683109c2abacaba283c31b4bd2f53c3ee37e352cee34f9e503bd80c0622ad79c6dcee883547c6a3b325024100e7e8942720a877517273a356053ea2a1bc0c94aa72d55c6e86296b2dfc967948c0a72cbccca7eacb35706e09a1df55a1535bd9b3cc34160b3b6dcd3eda8e6443024100b69dca1cf7d4d7ec81e75b90fcca874abcde123fd2700180aa90479b6e48de8d67ed24f9f19d85ba275874f542cd20dc723e6963364a1f9425452b269a6799fd024028fa13938655be1f8a159cbaca5a72ea190c30089e19cd274a556f36c4f6e19f554b34c077790427bbdd8dd3ede2448328f385d81b30e8e43b2fffa02786197902401a8b38f398fa712049898d7fb79ee0a77668791299cdfa09efc0e507acb21ed74301ef5bfd48be455eaeb6e1678255827580a8e4e8e14151d1510a82a3f2e729024027156aba4126d24a81f3a528cbfb27f56886f840a9f6e86e17a44b94fe9319584b8e22fdde1e5a2e3bd8aa5ba8d8584194eb2190acf832b847f13a3d24a79f4d private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"]",
+      "jwk": "gives {\"alg\":\"RSA-OAEP\",\"d\":\"M6UEKpCyfU9UUcqbu9C0R3GhAa-IQ0Cu-YhfKku-kuiUpySsPFaMj5eFOtB8AmbIxqPKCSnx6PESMYhEKfxNmuVf7olqEM5wfD7X5zTkRyejlXRQGlMmgxCcKrrKuig8MbS9L1PD7jfjUs7jT55QO9gMBiKtecbc7og1R8ajsyU\",\"dp\":\"KPoTk4ZVvh-KFZy6ylpy6hkMMAieGc0nSlVvNsT24Z9VSzTAd3kEJ7vdjdPt4kSDKPOF2Bsw6OQ7L_-gJ4YZeQ\",\"dq\":\"Gos485j6cSBJiY1_t57gp3ZoeRKZzfoJ78DlB6yyHtdDAe9b_Ui-RV6utuFnglWCdYCo5OjhQVHRUQqCo_LnKQ\",\"e\":\"AQAB\",\"ext\":true,\"key_ops\":[\"decrypt\",\"unwrapKey\"],\"kty\":\"RSA\",\"n\":\"pW5KDnAQF1iaUYfcfqhB0Vby7A42rVKkTf6x5h962ZHYxRBW_-2xYrTA8oOhKoijlN_1JqtykcuzB86r_OCx39XNlQgJbVsri2311nHvY3fAkhyyPCcKcOJZjm_4nRnxBazC0_DLNfKSgOE4a29kxO8i4eHyDQzoz_siSb2aITc\",\"p\":\"5-iUJyCod1Fyc6NWBT6iobwMlKpy1VxuhilrLfyWeUjApyy8zKfqyzVwbgmh31WhU1vZs8w0Fgs7bc0-2o5kQw\",\"q\":\"tp3KHPfU1-yB51uQ_MqHSrzeEj_ScAGAqpBHm25I3o1n7ST58Z2FuidYdPVCzSDccj5pYzZKH5QlRSsmmmeZ_Q\",\"qi\":\"JxVqukEm0kqB86Uoy_sn9WiG-ECp9uhuF6RLlP6TGVhLjiL93h5aLjvYqluo2FhBlOshkKz4MrhH8To9JKefTQ\"} private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"]"
+     }
+    },
+    "ECDSA": {
+     "open": {
+      "raw": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "raw-public": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 3059301306072a8648ce3d020106082a8648ce3d0301070342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"crv\":\"P-256\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721a1440342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]",
+      "jwk": "gives {\"crv\":\"P-256\",\"d\":\"ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]"
+     }
+    },
+    "ECDH": {
+     "open": {
+      "raw": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "raw-public": "gives 0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 3059301306072a8648ce3d020106082a8648ce3d0301070342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"crv\":\"P-256\",\"ext\":true,\"key_ops\":[],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721a1440342000460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299 private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\",\"deriveBits\"]",
+      "jwk": "gives {\"crv\":\"P-256\",\"d\":\"ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE\",\"ext\":true,\"key_ops\":[\"deriveKey\",\"deriveBits\"],\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"} private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\",\"deriveBits\"]"
+     }
+    },
+    "Ed25519": {
+     "open": {
+      "raw": "gives d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "raw-public": "gives d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 302a300506032b6570032100d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"alg\":\"Ed25519\",\"crv\":\"Ed25519\",\"ext\":true,\"key_ops\":[\"verify\"],\"kty\":\"OKP\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"} public true {\"name\":\"Ed25519\"} [\"verify\"]"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60 private true {\"name\":\"Ed25519\"} [\"sign\"]",
+      "jwk": "gives {\"alg\":\"Ed25519\",\"crv\":\"Ed25519\",\"d\":\"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A\",\"ext\":true,\"key_ops\":[\"sign\"],\"kty\":\"OKP\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"} private true {\"name\":\"Ed25519\"} [\"sign\"]"
+     }
+    },
+    "X25519": {
+     "open": {
+      "raw": "gives 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a public true {\"name\":\"X25519\"} []",
+      "raw-public": "gives 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a public true {\"name\":\"X25519\"} []",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "gives 302a300506032b656e0321008520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a public true {\"name\":\"X25519\"} []",
+      "pkcs8": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "jwk": "gives {\"crv\":\"X25519\",\"ext\":true,\"key_ops\":[],\"kty\":\"OKP\",\"x\":\"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo\"} public true {\"name\":\"X25519\"} []"
+     },
+     "secret": {
+      "raw": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-public": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "raw-private": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-seed": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "raw-secret": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+      "spki": "DOMException 15 InvalidAccessError: The key is not of the expected type",
+      "pkcs8": "gives 302e020100300506032b656e0422042077076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a private true {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"]",
+      "jwk": "gives {\"crv\":\"X25519\",\"d\":\"dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo\",\"ext\":true,\"key_ops\":[\"deriveKey\",\"deriveBits\"],\"kty\":\"OKP\",\"x\":\"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo\"} private true {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"]"
+     }
+    }
+   },
+   "imports": {
+    "RSASSA-PKCS1-v1_5": {
+     "raw": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-public": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\""
+    },
+    "RSA-PSS": {
+     "raw": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-public": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\""
+    },
+    "RSA-OAEP": {
+     "raw": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-public": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\""
+    },
+    "ECDSA": {
+     "raw": "DOMException 0 DataError: ",
+     "raw-public": "DOMException 0 DataError: ",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"EC\""
+    },
+    "ECDH": {
+     "raw": "DOMException 0 DataError: ",
+     "raw-public": "DOMException 0 DataError: ",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 0 DataError: ",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"EC\""
+    },
+    "Ed25519": {
+     "raw": "DOMException 0 DataError: Ed25519 key data must be 256 bits",
+     "raw-public": "DOMException 0 DataError: Ed25519 key data must be 256 bits",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"OKP\""
+    },
+    "X25519": {
+     "raw": "DOMException 0 DataError: X25519 key data must be 256 bits",
+     "raw-public": "DOMException 0 DataError: X25519 key data must be 256 bits",
+     "raw-private": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-seed": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "raw-secret": "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+     "spki": "DOMException 0 DataError: ",
+     "pkcs8": "DOMException 0 DataError: ",
+     "jwk": "DOMException 0 DataError: The JWK \"kty\" member was not \"OKP\""
+    }
+   },
+   "exponent": "[true,true,[9,0,1],[1,0,1],\"AQAB\",[\"name\",\"hash\",\"modulusLength\",\"publicExponent\"],[\"name\",\"namedCurve\"]]",
+   "usages": {
+    "RSASSA-PKCS1-v1_5": {
+     "open": {
+      "none": "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "RSA-PSS": {
+     "open": {
+      "none": "public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "RSA-OAEP": {
+     "open": {
+      "none": "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} []",
+      "encrypt": "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\"]",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"wrapKey\"]",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\"]",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "private true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-1\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"unwrapKey\"]",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "ECDSA": {
+     "open": {
+      "none": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "ECDH": {
+     "open": {
+      "none": "public true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveKey\"]",
+      "deriveBits": "private true {\"name\":\"ECDH\",\"namedCurve\":\"P-256\"} [\"deriveBits\"]",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "Ed25519": {
+     "open": {
+      "none": "public true {\"name\":\"Ed25519\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "private true {\"name\":\"Ed25519\"} [\"sign\"]",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    },
+    "X25519": {
+     "open": {
+      "none": "public true {\"name\":\"X25519\"} []",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     },
+     "secret": {
+      "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+      "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "deriveKey": "private true {\"name\":\"X25519\"} [\"deriveKey\"]",
+      "deriveBits": "private true {\"name\":\"X25519\"} [\"deriveBits\"]",
+      "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+      "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+     }
+    }
+   },
+   "signatures": {
+    "RSASSA-PKCS1-v1_5": "5981eaa1d885a1684f8982b1aee4005f1a024cba650d2a1ffb359b99698306ff84ac98f0efa71718bd0d2818853d8ef1293d92c747534194d544c0a2806c1230ae0ebea78a21c0b074268b69681650c3667bbd7674ca33f9782d9617c48ba210aaf4f92f17d10b6ce1744adb46c41907f99b92df241bdf3b90d3001b6411e30f",
+    "RSA-PSS without a salt": "a401ac8ef7369e307014101bcbe8e52f85533a75ad772386cdfa8968e65cd9899194573152346542a1933ed0c56c329e05f2c015219a9d03025ca4993b1b2af06a83f6eab4795bb3ded948b2838294e86633ecae3ece14a05760445869ec92a56e711684fc3b57ec871b45e37c6a2e6f801e3ab44f23c53f7ae718465f319ce0",
+    "Ed25519": "3c3c92d39e5c1aa14bfeeb43f0c87bc822a01562c86df3225a00879694996f6ca14e75377d413349e782d71580eb1fe377a3a3cb2cd2cd1d85496376ee3cc300",
+    "RSA-PSS with a salt": "[true,128,true,false]",
+    "ECDSA": "[true,64,true]",
+    "a known one of ECDSA": "gives true",
+    "it with another hash": "gives false",
+    "it without its last byte": "gives false",
+    "none at all": {
+     "RSASSA-PKCS1-v1_5": "gives false",
+     "Ed25519": "gives false"
+    },
+    "a private key verifies": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "a public key signs": "DOMException 15 InvalidAccessError: key.usages does not permit this operation"
+   },
+   "parameters": {
+    "RSA-PSS": {
+     "no saltLength": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Missing required property",
+     "null": "gives 128 bytes",
+     "negative": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Outside of numeric range",
+     "the longest": "gives 128 bytes",
+     "longer": "DOMException 0 OperationError: ",
+     "2 ** 31": "DOMException 0 OperationError: ",
+     "2 ** 32": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Outside of numeric range",
+     "a string": "gives 128 bytes",
+     "no number": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': RsaPssParams: saltLength: Is not a number"
+    },
+    "ECDSA": {
+     "no hash": "TypeError: Failed to execute 'sign' on 'SubtleCrypto': EcdsaParams: hash: Missing or not an AlgorithmIdentifier",
+     "an unknown hash": "DOMException 9 NotSupportedError: Failed to execute 'sign' on 'SubtleCrypto': EcdsaParams: hash: Algorithm: Unrecognized name",
+     "a hash that is none": "DOMException 9 NotSupportedError: Failed to execute 'sign' on 'SubtleCrypto': EcdsaParams: hash: ECDSA: Unsupported operation: digest",
+     "SHA-512": "gives 64 bytes"
+    },
+    "RSA-OAEP": {
+     "no label": "[128,\"73616d706c65\",\"DOMException 0 OperationError: \"]",
+     "an empty one": "[128,\"73616d706c65\",\"DOMException 0 OperationError: \"]",
+     "one": "[128,\"73616d706c65\",\"DOMException 0 OperationError: \"]",
+     "a string": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': RsaOaepParams: label: Not a BufferSource",
+     "null": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': RsaOaepParams: label: Not a BufferSource"
+    },
+    "the longest message of RSA-OAEP": {
+     "0": "gives 128",
+     "86": "gives 128",
+     "87": "DOMException 0 OperationError: "
+    },
+    "no cipher text": "DOMException 0 OperationError: "
+   },
+   "derived": {
+    "ECDH": {
+     "0": "",
+     "8": "23",
+     "12": "2380",
+     "253": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "256": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "257": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 256 bits",
+     "264": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 256 bits",
+     "null": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "undefined": "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "a string": "2388"
+    },
+    "X25519": {
+     "0": "",
+     "8": "4a",
+     "12": "4a50",
+     "253": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161740",
+     "256": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+     "257": "DOMException 0 OperationError: The length provided for X25519 is too large.",
+     "264": "DOMException 0 OperationError: The length provided for X25519 is too large.",
+     "null": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+     "undefined": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+     "a string": "4a5d"
+    },
+    "without a length": [
+     "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8",
+     "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+    ],
+    "P-521": {
+     "528": "gives 66",
+     "529": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 528 bits",
+     "null": "gives 66"
+    },
+    "a point of a small order": "DOMException 0 OperationError: ",
+    "keys of ECDH": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\"] 2388ee990c93c4bb757203225b7786d6",
+     "AES of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "HMAC": "DOMException 0 OperationError: Length specified for ECDH key derivation is too large. Maximum allowed is 256 bits",
+     "HMAC of 19 bits": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":19} [\"sign\"] 2388e0",
+     "HKDF": "gives secret false {\"name\":\"HKDF\"} [\"deriveBits\"] ",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    },
+    "publics of ECDH": {
+     "none": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "a name": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "null": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a string": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a secret key": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key",
+     "of ECDSA": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation must be for ECDH",
+     "of RSA": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key",
+     "of Ed25519": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key",
+     "of P-521": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is for a different named curve",
+     "of the other": "DOMException 15 InvalidAccessError: The public parameter for ECDH key derivation is not a public EC key"
+    },
+    "ECDH from a public key": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "keys of X25519": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\"] 4a5d9d5ba4ce2de1728e3bf480350f25",
+     "AES of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "HMAC": "DOMException 0 OperationError: The length provided for X25519 is too large.",
+     "HMAC of 19 bits": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":19} [\"sign\"] 4a5d80",
+     "HKDF": "gives secret false {\"name\":\"HKDF\"} [\"deriveBits\"] ",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    },
+    "publics of X25519": {
+     "none": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "a name": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Missing required property",
+     "null": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a string": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': EcdhKeyDeriveParams: public: Must be a CryptoKey",
+     "a secret key": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation is not a public key",
+     "of ECDSA": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of RSA": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of Ed25519": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of P-521": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519",
+     "of the other": "DOMException 15 InvalidAccessError: The public parameter for X25519 key derivation must be for X25519"
+    },
+    "X25519 from a public key": "DOMException 15 InvalidAccessError: key.usages does not permit this operation"
+   },
+   "jwk": {
+    "RSASSA-PKCS1-v1_5": {
+     "all of it": "public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"]",
+     "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+     "another kty": "DOMException 0 DataError: The JWK \"kty\" member was not \"RSA\"",
+     "another use": "DOMException 0 DataError: The JWK \"use\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+     "other key_ops": "DOMException 0 DataError: The JWK \"key_ops\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+     "no n": "DOMException 0 DataError: The required JWK member \"n\" was missing",
+     "an empty e": "DOMException 0 DataError: The JWK \"e\" member was empty.",
+     "e with a leading zero": "DOMException 0 DataError: The JWK \"e\" member contained a leading zero.",
+     "an even e": "DOMException 0 OperationError: ",
+     "e of 1": "DOMException 0 OperationError: ",
+     "n of 8 bits": "DOMException 0 OperationError: ",
+     "no p": "DOMException 0 DataError: The required JWK member \"p\" was missing",
+     "only d": "DOMException 0 DataError: The required JWK member \"p\" was missing",
+     "more primes": "private true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"]",
+     "p and q changed": "DOMException 0 DataError: ",
+     "another d": "DOMException 0 DataError: The JWK \"d\" member contained a leading zero.",
+     "another qi": "DOMException 0 DataError: "
+    },
+    "ECDSA": {
+     "all of it": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+     "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+     "another curve": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "a curve that is none": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "no y": "DOMException 0 DataError: The required JWK member \"y\" was missing",
+     "a short x": "DOMException 0 DataError: The JWK member \"x\" could not be base64url decoded or contained padding",
+     "no point of the curve": "DOMException 0 DataError: ",
+     "another d": "DOMException 0 DataError: The imported EC key is invalid",
+     "an empty d": "DOMException 0 DataError: The JWK's \"d\" member defines an octet string of length 0 bytes but should be 32"
+    },
+    "Ed25519": {
+     "all of it": "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+     "EdDSA": "public true {\"name\":\"Ed25519\"} [\"verify\"]",
+     "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+     "another curve": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "another kty": "DOMException 0 DataError: The JWK \"kty\" member was not \"OKP\"",
+     "no x": "DOMException 0 DataError: The required JWK member \"x\" was missing",
+     "a short x": "DOMException 0 DataError: The JWK member \"x\" could not be base64url decoded or contained padding",
+     "another d": "DOMException 0 DataError: "
+    },
+    "X25519": {
+     "an alg": "public true {\"name\":\"X25519\"} []",
+     "another curve": "DOMException 0 DataError: The JWK's \"crv\" member specifies a different curve than requested",
+     "another d": "DOMException 0 DataError: ",
+     "use sig": "public true {\"name\":\"X25519\"} []"
+    }
+   },
+   "faults": {
+    "another curve's spki": "DOMException 0 DataError: The imported EC key specifies a different curve than requested",
+    "another algorithm's spki": "DOMException 0 DataError: ",
+    "spki with a byte more": "DOMException 0 DataError: ",
+    "a compressed point": "public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"verify\"]",
+    "no curve": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: namedCurve: Missing or not a string",
+    "an unknown curve": "DOMException 9 NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: Unrecognized namedCurve",
+    "a curve in lower case": "DOMException 9 NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: Unrecognized namedCurve",
+    "no hash": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': RsaHashedImportParams: hash: Missing or not an AlgorithmIdentifier",
+    "ECDSA by its name": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': EcKeyImportParams: namedCurve: Missing or not a string",
+    "usages and data": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "Ed25519 of 31 bytes": "DOMException 0 DataError: Ed25519 key data must be 256 bits",
+    "X25519 of 33 bytes": "DOMException 0 DataError: X25519 key data must be 256 bits",
+    "a hidden key": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "a hidden key as spki": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "another algorithm's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation"
+   },
+   "generated": {
+    "RSASSA-PKCS1-v1_5": "gives privateKey,publicKey true public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"] private false {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "RSA-PSS": "gives privateKey,publicKey true public true {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-384\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"verify\"] private false {\"name\":\"RSA-PSS\",\"hash\":{\"name\":\"SHA-384\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "RSA-OAEP": "gives privateKey,publicKey true public true {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"encrypt\",\"wrapKey\"] private false {\"name\":\"RSA-OAEP\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"decrypt\",\"unwrapKey\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "ECDSA": "gives privateKey,publicKey true public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-384\"} [\"verify\"] private false {\"name\":\"ECDSA\",\"namedCurve\":\"P-384\"} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "ECDH": "gives privateKey,publicKey true public true {\"name\":\"ECDH\",\"namedCurve\":\"P-521\"} [] private false {\"name\":\"ECDH\",\"namedCurve\":\"P-521\"} [\"deriveKey\",\"deriveBits\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "Ed25519": "gives privateKey,publicKey true public true {\"name\":\"Ed25519\"} [\"verify\"] private false {\"name\":\"Ed25519\"} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "X25519": "gives privateKey,publicKey true public true {\"name\":\"X25519\"} [] private false {\"name\":\"X25519\"} [\"deriveKey\",\"deriveBits\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "only to sign": "gives privateKey,publicKey true public true {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [] private false {\"name\":\"ECDSA\",\"namedCurve\":\"P-256\"} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "only to verify": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "for nothing": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "for another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "an RSA one only to verify": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "an RSA one for another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "no curve": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': EcKeyGenParams: namedCurve: Missing or not a string",
+    "an unknown curve": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': EcKeyGenParams: Unrecognized namedCurve",
+    "no modulusLength": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: modulusLength: Is not a number",
+    "a modulus of 0 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 248 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 1023 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 8200 bits": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "a modulus of 2 ** 32 bits": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: modulusLength: Outside of numeric range",
+    "no publicExponent": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: publicExponent: Missing or not a Uint8Array",
+    "a publicExponent that is a list": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: publicExponent: Missing or not a Uint8Array",
+    "a publicExponent of 16 bits each": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: publicExponent: Missing or not a Uint8Array",
+    "the exponent 3": "gives privateKey,publicKey true public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":3}} [] private false {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":3}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "the exponent 65537 after zeros": "gives privateKey,publicKey true public true {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [] private false {\"name\":\"RSASSA-PKCS1-v1_5\",\"hash\":{\"name\":\"SHA-256\"},\"modulusLength\":1024,\"publicExponent\":{\"0\":1,\"1\":0,\"2\":1}} [\"sign\"] {\"value\":{},\"writable\":true,\"enumerable\":true,\"configurable\":true}",
+    "the exponent 17": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "the exponent 0": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "the exponent 1": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "an empty exponent": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "an exponent of 9 bytes": "DOMException 0 OperationError: The \"publicExponent\" must be either 3 or 65537",
+    "no hash": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': RsaHashedKeyGenParams: hash: Missing or not an AlgorithmIdentifier",
+    "a length before an exponent": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192",
+    "usages before a length": "DOMException 0 OperationError: The modulus length must be a multiple of 8 bits and >= 256 and <= 8192"
+   },
+   "wrapped": {
+    "pairs with AES-GCM": {
+     "RSASSA-PKCS1-v1_5": "[649,\"private false {\\\"name\\\":\\\"RSASSA-PKCS1-v1_5\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-256\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\",908,\"private false {\\\"name\\\":\\\"RSASSA-PKCS1-v1_5\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-256\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\"]",
+     "RSA-PSS": "[649,\"private false {\\\"name\\\":\\\"RSA-PSS\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\",906,\"private false {\\\"name\\\":\\\"RSA-PSS\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"sign\\\"]\"]",
+     "RSA-OAEP": "[649,\"private false {\\\"name\\\":\\\"RSA-OAEP\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"decrypt\\\",\\\"unwrapKey\\\"]\",926,\"private false {\\\"name\\\":\\\"RSA-OAEP\\\",\\\"hash\\\":{\\\"name\\\":\\\"SHA-1\\\"},\\\"modulusLength\\\":1024,\\\"publicExponent\\\":{\\\"0\\\":1,\\\"1\\\":0,\\\"2\\\":1}} [\\\"decrypt\\\",\\\"unwrapKey\\\"]\"]",
+     "ECDSA": "[154,\"private false {\\\"name\\\":\\\"ECDSA\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"sign\\\"]\",222,\"private false {\\\"name\\\":\\\"ECDSA\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"sign\\\"]\"]",
+     "ECDH": "[154,\"private false {\\\"name\\\":\\\"ECDH\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\",240,\"private false {\\\"name\\\":\\\"ECDH\\\",\\\"namedCurve\\\":\\\"P-256\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\"]",
+     "Ed25519": "[64,\"private false {\\\"name\\\":\\\"Ed25519\\\"} [\\\"sign\\\"]\",191,\"private false {\\\"name\\\":\\\"Ed25519\\\"} [\\\"sign\\\"]\"]",
+     "X25519": "[64,\"private false {\\\"name\\\":\\\"X25519\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\",192,\"private false {\\\"name\\\":\\\"X25519\\\"} [\\\"deriveKey\\\",\\\"deriveBits\\\"]\"]"
+    },
+    "a raw key with RSA-OAEP": "gives 128 000102030405060708090a0b0c0d0e0f",
+    "a key too long for RSA-OAEP": "DOMException 0 OperationError: ",
+    "bytes that are none of RSA-OAEP's": "DOMException 0 OperationError: "
+   },
+   "settling": [
+    "the end of the script",
+    "an RSA pair of no exponent fails",
+    "an EC pair",
+    "an Ed25519 pair",
+    "an RSA signature",
+    "an import",
+    "a microtask",
+    "an RSA pair",
+    "PBKDF2",
+    "an RSA pair of no bits fails",
+    "an RSA pair for nothing fails"
+   ],
+   "clones": {
+    "RSASSA-PKCS1-v1_5": "[true,true,true,true,true,true]",
+    "RSA-PSS": "[true,false,true,true,true,true]",
+    "RSA-OAEP": "[true,true,true,true,true,true]",
+    "ECDSA": "[true,true,true,true,true,true]",
+    "ECDH": "[true,true,true,true,true,true]",
+    "Ed25519": "[true,true,true,true,true,true]",
+    "X25519": "[true,true,true,true,true,true]"
+   }
+  },
+  "realms": {
+   "the frame's own": [
+    [
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "frame"
+    ],
+    [
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "neither"
+    ]
+   ],
+   "the page's function on the frame's": [
+    [
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "frame"
+    ],
+    [
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "frame",
+     "neither"
+    ]
+   ],
+   "the frame's function on the page's": [
+    [
+     "page",
+     "page",
+     "page",
+     "page",
+     "page",
+     "page"
+    ],
+    [
+     "page",
+     "page",
+     "page",
+     "page",
+     "page",
+     "neither"
+    ]
+   ]
+  },
+  "gone": "is pending"
+ }
+}

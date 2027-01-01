@@ -112,7 +112,8 @@ Status GenerateKey(const WebCryptoAlgorithm& algorithm,
     return status;
   }
 
-  // The Web Crypto spec says to reject secret keys generated with empty usages:
+  // The Web Crypto spec says to reject secret and private keys generated with
+  // empty usages:
   //
   // https://w3c.github.io/webcrypto/Overview.html#dfn-SubtleCrypto-method-generateKey
   //
@@ -120,9 +121,17 @@ Status GenerateKey(const WebCryptoAlgorithm& algorithm,
   // If result is a CryptoKey object:
   //     If the [[type]] internal slot of result is "secret" or "private"
   //     and usages is empty, then throw a SyntaxError.
+  //
+  // (14.3.6.9)
+  // If result is a CryptoKeyPair object:
+  //     If the [[usages]] internal slot of the privateKey attribute of
+  //     result is the empty sequence, then throw a SyntaxError.
   const WebCryptoKey* key = nullptr;
   if (result->type() == GenerateKeyResult::TYPE_SECRET_KEY) {
     key = &result->secret_key();
+  }
+  if (result->type() == GenerateKeyResult::TYPE_PUBLIC_PRIVATE_KEY_PAIR) {
+    key = &result->private_key();
   }
   if (key == nullptr) {
     return Status::ErrorUnexpected();

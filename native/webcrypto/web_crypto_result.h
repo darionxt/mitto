@@ -89,6 +89,8 @@ class CryptoResult : public cppgc::GarbageCollected<CryptoResult> {
   virtual void CompleteWithJson(std::string_view utf8_data) = 0;
   virtual void CompleteWithBoolean(bool) = 0;
   virtual void CompleteWithKey(const WebCryptoKey&) = 0;
+  virtual void CompleteWithKeyPair(const WebCryptoKey& public_key,
+                                   const WebCryptoKey& private_key) = 0;
 
   // Runs `reply`, which completes this and came from the crypto thread, at
   // once, or once the context runs tasks again.
@@ -119,6 +121,8 @@ class WebCryptoResult {
   void CompleteWithJson(std::string_view utf8_data);
   void CompleteWithBoolean(bool);
   void CompleteWithKey(const WebCryptoKey&);
+  void CompleteWithKeyPair(const WebCryptoKey& public_key,
+                           const WebCryptoKey& private_key);
 
   // Runs `reply`, which completes this, on the origin thread, once the context
   // runs tasks. A cancelled operation needs none.

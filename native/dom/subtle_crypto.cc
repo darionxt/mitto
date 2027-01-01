@@ -452,7 +452,8 @@ v8::Local<v8::Promise> SubtleCrypto::GenerateKey(
   // NOTE: Steps (8) and (9) disallow empty usages on secret and private
   // keys. This normative requirement is enforced by the call below.
   webcrypto::WebCryptoImpl::GenerateKey(normalized_algorithm, extractable,
-                                        key_usages, result->Result());
+                                        key_usages, result->Result(),
+                                        CryptoTaskRunner());
   return resolver->Promise(isolate);
 }
 
