@@ -6,6 +6,7 @@
 // Copyright (c) 2016 The WebRTC project authors. All Rights Reserved.
 // Copyright (c) 2015 The WebRTC project authors. All Rights Reserved.
 // Copyright 2017 The WebRTC Project Authors. All rights reserved.
+// Copyright (c) 2020 The WebRTC project authors. All Rights Reserved.
 // Use of this source code is governed by a BSD-style license that can be found
 // in the file third_party/webrtc/LICENSE of Chromium's source tree. An
 // additional intellectual property rights grant can be found in the file
@@ -30,9 +31,11 @@
 // Upstream: third_party/webrtc/api/video_codecs/video_encoder_factory_template.h
 // Upstream: third_party/webrtc/media/engine/internal_decoder_factory.cc
 // Upstream: third_party/webrtc/media/engine/internal_encoder_factory.cc
+// Upstream: third_party/webrtc/modules/video_coding/codecs/av1/av1_svc_config.cc
 // Upstream: third_party/webrtc/modules/video_coding/codecs/h264/h264.cc
 // Upstream: third_party/webrtc/modules/video_coding/codecs/vp8/vp8_scalability.cc
 // Upstream: third_party/webrtc/modules/video_coding/codecs/vp9/vp9.cc
+// Upstream: third_party/webrtc/modules/video_coding/svc/create_scalability_structure.cc
 // Upstream: third_party/webrtc/modules/video_coding/svc/scalability_mode_util.cc
 // Upstream: third_party/webrtc/rtc_base/string_to_number.cc
 // Upstream: third_party/blink/renderer/platform/peerconnection/rtc_video_decoder_factory.cc

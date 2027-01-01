@@ -4796,6 +4796,7 @@
 "mime_type_registry.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/peerconnection":{
+"audio_codec_factory.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "rtc_video_decoder_factory.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
 "rtc_video_decoder_factory_test.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "video_codec_factory.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
@@ -5059,6 +5060,9 @@
 "internal_encoder_factory.cc":[["8149c9d6","Copyright (c) 2016 The WebRTC project authors. All Rights Reserved."]],
 "internal_encoder_factory_unittest.cc":[["8149c9d6","Copyright (c) 2021 The WebRTC project authors. All Rights Reserved."]]
 },
+"third_party/webrtc/modules/video_coding/codecs/av1":{
+"av1_svc_config.cc":[["8149c9d6","Copyright (c) 2020 The WebRTC project authors. All Rights Reserved."]]
+},
 "third_party/webrtc/modules/video_coding/codecs/h264":{
 "h264.cc":[["8149c9d6","Copyright (c) 2015 The WebRTC project authors. All Rights Reserved."]]
 },
@@ -5069,6 +5073,7 @@
 "vp9.cc":[["8149c9d6","Copyright (c) 2018 The WebRTC project authors. All Rights Reserved."]]
 },
 "third_party/webrtc/modules/video_coding/svc":{
+"create_scalability_structure.cc":[["8149c9d6","Copyright (c) 2020 The WebRTC project authors. All Rights Reserved."]],
 "scalability_mode_util.cc":[["8149c9d6","Copyright (c) 2022 The WebRTC project authors. All Rights Reserved."]]
 },
 "third_party/webrtc/rtc_base":{

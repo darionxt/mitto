@@ -6,6 +6,7 @@
 // Copyright (c) 2016 The WebRTC project authors. All Rights Reserved.
 // Copyright (c) 2015 The WebRTC project authors. All Rights Reserved.
 // Copyright 2017 The WebRTC Project Authors. All rights reserved.
+// Copyright (c) 2020 The WebRTC project authors. All Rights Reserved.
 // Use of this source code is governed by a BSD-style license that can be found
 // in the file third_party/webrtc/LICENSE of Chromium's source tree. An
 // additional intellectual property rights grant can be found in the file

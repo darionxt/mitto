@@ -12,6 +12,7 @@
 // video is encoded in software here.
 //
 // Upstream: third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
+// Upstream: third_party/blink/renderer/platform/peerconnection/audio_codec_factory.cc
 // Upstream: third_party/blink/renderer/platform/peerconnection/webrtc_decoding_info_handler.cc
 // Upstream: third_party/blink/renderer/platform/peerconnection/webrtc_encoding_info_handler.cc
 // Upstream: media/capabilities/webrtc_video_stats_db.h
