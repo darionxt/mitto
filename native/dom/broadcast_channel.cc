@@ -114,7 +114,7 @@ void BroadcastChannel::OnMessage(SerializedScriptValue message,
   // The event's origin is the receiving context's, as the sender's is the
   // same.
   MessageEvent* const event =
-      !locked || same_agent_cluster
+      (!locked || same_agent_cluster) && message.CanDeserializeIn(*context)
           ? MessageEvent::CreateForMessage(
                 std::move(message), context->Origin(),
                 /*source=*/nullptr, std::vector<MessagePort*>(),

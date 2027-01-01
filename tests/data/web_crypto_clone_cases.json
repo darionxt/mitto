@@ -1,0 +1,220 @@
+{
+ "chrome": "157.0.8103.79",
+ "record": {
+  "clones": {
+   "AES-CBC": [
+    true,
+    "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "000102030405060708090a0b0c0d0e0f"
+   ],
+   "AES-CTR of 192 bits": "none",
+   "AES-GCM, hidden": [
+    true,
+    "secret false {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"unwrapKey\"]",
+    ""
+   ],
+   "AES-KW": [
+    true,
+    "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+    "000102030405060708090a0b0c0d0e0f"
+   ],
+   "HMAC": [
+    true,
+    "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-512\"},\"length\":160} [\"sign\",\"verify\"]",
+    "000102030405060708090a0b0c0d0e0f10111213"
+   ],
+   "HMAC of 12 bits": [
+    true,
+    "null",
+    ""
+   ],
+   "HKDF": [
+    true,
+    "secret false {\"name\":\"HKDF\"} [\"deriveBits\"]",
+    ""
+   ],
+   "PBKDF2": [
+    true,
+    "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+    ""
+   ],
+   "PBKDF2 of nothing": [
+    true,
+    "secret false {\"name\":\"PBKDF2\"} [\"deriveBits\"]",
+    ""
+   ],
+   "ChaCha20-Poly1305": [
+    true,
+    "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"decrypt\"]",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+   ]
+  },
+  "values": {
+   "a key that a script changed": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"]",
+   "its own members": "",
+   "a key twice": [
+    true,
+    false,
+    "{a: CryptoKey,b: Array,c: CryptoKey}"
+   ],
+   "in a Map": "CryptoKey",
+   "transferred": "DataCloneError: Failed to execute 'structuredClone' on 'Window': Value at index 0 does not have a transferable type.",
+   "a prototype": "TypeError: Failed to execute 'structuredClone' on 'Window': Illegal invocation",
+   "signs the same": true
+  },
+  "port": [
+   true,
+   "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+   "000102030405060708090a0b0c0d0e0f"
+  ],
+  "worker": [
+   true,
+   true,
+   [
+    true,
+    "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "000102030405060708090a0b0c0d0e0f"
+   ],
+   "000102030405060708090a0b0c0d0e0f"
+  ],
+  "broadcast": "message {key: CryptoKey}",
+  "history": [
+   "{key: CryptoKey}",
+   false,
+   "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]"
+  ],
+  "database": {
+   "put": "complete",
+   "AES-CBC": [
+    true,
+    "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "000102030405060708090a0b0c0d0e0f"
+   ],
+   "AES-CTR of 192 bits": [
+    false,
+    "null",
+    ""
+   ],
+   "AES-GCM, hidden": [
+    true,
+    "secret false {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"unwrapKey\"]",
+    ""
+   ],
+   "AES-KW": [
+    true,
+    "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+    "000102030405060708090a0b0c0d0e0f"
+   ],
+   "HMAC": [
+    true,
+    "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-512\"},\"length\":160} [\"sign\",\"verify\"]",
+    "000102030405060708090a0b0c0d0e0f10111213"
+   ],
+   "HMAC of 12 bits": [
+    true,
+    "null",
+    ""
+   ],
+   "HKDF": [
+    true,
+    "secret false {\"name\":\"HKDF\"} [\"deriveBits\"]",
+    ""
+   ],
+   "PBKDF2": [
+    true,
+    "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+    ""
+   ],
+   "PBKDF2 of nothing": [
+    true,
+    "secret false {\"name\":\"PBKDF2\"} [\"deriveBits\"]",
+    ""
+   ],
+   "ChaCha20-Poly1305": [
+    true,
+    "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"decrypt\"]",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+   ],
+   "a key as the key": "DataError: Failed to execute 'put' on 'IDBObjectStore': The parameter is not a valid key.",
+   "a key as a range": "DataError: Failed to execute 'cmp' on 'IDBFactory': The parameter is not a valid key."
+  },
+  "not secure": {
+   "the contexts": [
+    [
+     false,
+     "undefined",
+     false
+    ],
+    [
+     true,
+     "function",
+     true
+    ]
+   ],
+   "a message to it": [
+    "messageerror null",
+    "messageerror null",
+    "message {a: 1}"
+   ],
+   "a message to one of another origin": [
+    [
+     false,
+     "messageerror",
+     "null"
+    ],
+    [
+     false,
+     "message",
+     "[object Object]"
+    ],
+    [
+     true,
+     "message",
+     "[object CryptoKey]"
+    ]
+   ],
+   "over a port of its own": "messageerror null",
+   "structuredClone()": [
+    "null",
+    "null",
+    "CryptoKey",
+    "null"
+   ],
+   "to its worker": [
+    [
+     false,
+     "messageerror",
+     "null"
+    ],
+    [
+     false,
+     "message",
+     "[object Object]"
+    ]
+   ],
+   "the history's state": "null",
+   "a broadcast of a secure frame of its storage": [
+    "messageerror null",
+    "message {a: 1}"
+   ],
+   "database": {
+    "not secure": {
+     "names": "alone,beside",
+     "alone": "null",
+     "beside": "null",
+     "all": "null,null",
+     "cursor": "null",
+     "put": "complete"
+    },
+    "secure": {
+     "names": "alone,beside,its own",
+     "alone": "CryptoKey",
+     "beside": "{a: 1,key: CryptoKey}",
+     "all": "CryptoKey,{a: 1,key: CryptoKey},{b: 2,key: CryptoKey}",
+     "cursor": "CryptoKey",
+     "put": "complete"
+    }
+   }
+  }
+ }
+}

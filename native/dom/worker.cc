@@ -232,9 +232,13 @@ void Worker::PostMessage(v8::Local<v8::Value> message,
 
 void Worker::DispatchMessage(SerializedScriptValue message,
                              std::vector<MessagePortChannel> channels) {
+  ExecutionContext& context = ExecutionContext::Current();
   const std::vector<cppgc::Persistent<MessagePort>> ports =
-      MessagePort::EntanglePorts(&ExecutionContext::Current(),
-                                 std::move(channels));
+      MessagePort::EntanglePorts(&context, std::move(channels));
+  if (!message.CanDeserializeIn(context)) {
+    DispatchEvent(MessageEvent::CreateError(/*origin=*/std::nullopt));
+    return;
+  }
   // From the worker, of the creator's origin: no origin, no source.
   DispatchEvent(MessageEvent::CreateForMessage(
       std::move(message), /*origin=*/std::nullopt, /*source=*/nullptr,

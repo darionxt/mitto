@@ -49,6 +49,8 @@
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "base/containers/span_reader.h"
+#include "base/containers/to_vector.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
@@ -69,6 +71,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_blob.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_crypto_key.h"
 #include "mitto/bindings/v8_dom_exception.h"
 #include "mitto/bindings/v8_dom_matrix.h"
 #include "mitto/bindings/v8_dom_matrix_read_only.h"
@@ -86,6 +89,8 @@
 #include "mitto/bindings/v8_writable_stream.h"
 #include "mitto/dom/blob.h"
 #include "mitto/dom/blob_data.h"
+#include "mitto/dom/crypto_key.h"
+#include "mitto/dom/crypto_key_serialization.h"
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/dom_matrix.h"
 #include "mitto/dom/dom_matrix_read_only.h"
@@ -102,6 +107,7 @@
 #include "mitto/dom/readable_stream.h"
 #include "mitto/dom/transform_stream.h"
 #include "mitto/dom/writable_stream.h"
+#include "mitto/webcrypto/web_crypto_key.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -118,6 +124,7 @@ constexpr uint8_t kVersionTag = 0xFF;
 constexpr uint8_t kTrailerOffsetTag = 0xFE;
 constexpr uint8_t kTrailerRequiresInterfacesTag = 0xA0;
 constexpr uint8_t kMessagePortTag = 'M';
+constexpr uint8_t kCryptoKeyTag = 'K';
 constexpr uint8_t kBlobTag = 'b';
 constexpr uint8_t kFileTag = 'f';
 constexpr uint8_t kFileListTag = 'l';
@@ -546,6 +553,11 @@ class Serializer final : public v8::ValueSerializer::Delegate {
       WriteFile(static_cast<const File&>(wrappable));
       return true;
     }
+    if (info == &bindings::V8CryptoKey::kWrapperTypeInfo) {
+      WriteAndRequireInterfaceTag(kCryptoKeyTag);
+      return WriteCryptoKey(serializer_,
+                            static_cast<const CryptoKey&>(wrappable).Key());
+    }
     if (info == &bindings::V8FileList::kWrapperTypeInfo) {
       // This does not presently deduplicate a File object and its entry in a
       // FileList, which is non-standard behavior.
@@ -896,28 +908,64 @@ size_t VersionEnvelopeSize(const std::vector<uint8_t>& data) {
   return i < data.size() ? i : 0;
 }
 
-// The tags of the interfaces that the trailer of `data` names, as
-// TrailerReader reads them: those of the objects that the value holds.
-std::vector<uint8_t> RequiredInterfaces(const std::vector<uint8_t>& data) {
-  if (data.size() < kTrailerOffsetPosition + kTrailerOffsetSize) {
-    return {};
+// The tags of the interfaces that the trailer of `data` names, those of the
+// objects that the value holds, or none if it has no trailer. Nothing if the
+// envelope or the trailer is broken: TrailerReader's SkipToTrailer() and
+// Read().
+std::optional<std::vector<uint8_t>> RequiredInterfaces(
+    base::span<const uint8_t> data) {
+  std::vector<uint8_t> tags;
+  base::SpanReader<const uint8_t> reader(data);
+  uint8_t byte = 0;
+  if (!reader.ReadU8BigEndian(byte)) {
+    return std::nullopt;
   }
-  const base::span<const uint8_t> offset_bytes =
-      base::span(data).subspan(kTrailerOffsetPosition, kTrailerOffsetSize);
-  const uint64_t offset = base::U64FromBigEndian(offset_bytes.first<8u>());
-  const uint32_t size = base::U32FromBigEndian(offset_bytes.last<4u>());
-  if (size < 5 || offset > data.size() || size > data.size() - offset) {
-    return {};
+  if (byte != kVersionTag) {
+    return tags;
   }
-  const base::span<const uint8_t> trailer =
-      base::span(data).subspan(static_cast<size_t>(offset), size);
-  const uint32_t count = base::U32FromBigEndian(trailer.subspan<1u, 4u>());
-  if (trailer[0] != kTrailerRequiresInterfacesTag ||
-      count != trailer.size() - 5) {
-    return {};
+  uint32_t version = 0;
+  unsigned version_shift = 0;
+  do {
+    if (!reader.ReadU8BigEndian(byte) || version_shift >= 32) {
+      return std::nullopt;
+    }
+    version |= static_cast<uint32_t>(byte & 0x7F) << version_shift;
+    version_shift += 7;
+  } while (byte & 0x80);
+  // Blink's envelope has had a trailer since this version.
+  if (version < kWireFormatVersion) {
+    return tags;
   }
-  const base::span<const uint8_t> tags = trailer.subspan(5u);
-  return std::vector<uint8_t>(tags.begin(), tags.end());
+  uint64_t trailer_offset = 0;
+  uint32_t trailer_size = 0;
+  if (version > kWireFormatVersion || !reader.ReadU8BigEndian(byte) ||
+      byte != kTrailerOffsetTag || !reader.ReadU64BigEndian(trailer_offset) ||
+      !reader.ReadU32BigEndian(trailer_size)) {
+    return std::nullopt;
+  }
+  if (trailer_offset == 0 && trailer_size == 0) {
+    return tags;
+  }
+  if (trailer_offset < reader.num_read() || trailer_offset > data.size() ||
+      trailer_size > data.size() - trailer_offset) {
+    return std::nullopt;
+  }
+  base::SpanReader<const uint8_t> trailer(
+      data.subspan(static_cast<size_t>(trailer_offset), trailer_size));
+  while (trailer.ReadU8BigEndian(byte)) {
+    uint32_t count = 0;
+    if (byte != kTrailerRequiresInterfacesTag || !tags.empty() ||
+        !trailer.ReadU32BigEndian(count)) {
+      return std::nullopt;
+    }
+    const std::optional<base::span<const uint8_t>> exposed =
+        trailer.Read(count);
+    if (!exposed) {
+      return std::nullopt;
+    }
+    tags = base::ToVector(*exposed);
+  }
+  return tags;
 }
 
 // What a Known Gap makes of the geometry interface `info`, which has a class.
@@ -947,6 +995,8 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
       return &bindings::V8File::kWrapperTypeInfo;
     case kFileListTag:
       return &bindings::V8FileList::kWrapperTypeInfo;
+    case kCryptoKeyTag:
+      return &bindings::V8CryptoKey::kWrapperTypeInfo;
     case kDOMRectTag:
       return &bindings::V8DOMRect::kWrapperTypeInfo;
     case kDOMRectReadOnlyTag:
@@ -983,6 +1033,14 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
       }
       return nullptr;
   }
+}
+
+// V8ScriptValueDeserializerForModules::ExecutionContextExposesInterface(), for
+// the interfaces that the Runtime reads, of which only CryptoKey is not exposed
+// in every context ([SecureContext]).
+bool ExposesInterfaceOfTag(const ExecutionContext* context, uint8_t tag) {
+  return InterfaceOfTag(tag) &&
+         (tag != kCryptoKeyTag || (context && context->IsSecureContext()));
 }
 
 // V8ScriptValueDeserializer.
@@ -1028,8 +1086,12 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     // object, or finding the one the context made, does. So the context makes
     // those of the objects that the trailer names first, and each port gets
     // its wrapper.
-    for (const uint8_t tag : RequiredInterfaces(*data_)) {
-      if (const bindings::WrapperTypeInfo* const info = InterfaceOfTag(tag)) {
+    const ExecutionContext* const execution_context =
+        ExecutionContext::From(isolate_, context);
+    for (const uint8_t tag :
+         RequiredInterfaces(*data_).value_or(std::vector<uint8_t>())) {
+      if (ExposesInterfaceOfTag(execution_context, tag)) {
+        const bindings::WrapperTypeInfo* const info = InterfaceOfTag(tag);
         std::ignore = bindings::InterfaceObject(context, *info);
         prepared_.push_back(info);
       }
@@ -1224,6 +1286,12 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
 
   // ReadDOMObject(), for the tags that the Runtime writes.
   v8::MaybeLocal<v8::Object> ReadDOMObject(uint8_t tag) {
+    if (tag != kObjectWithoutClassTag &&
+        !ExposesInterfaceOfTag(
+            ExecutionContext::From(isolate_, isolate_->GetCurrentContext()),
+            tag)) {
+      return {};
+    }
     switch (tag) {
       case kBlobTag: {
         std::u16string uuid;
@@ -1234,6 +1302,14 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
           return {};
         }
         return NewWrapper(Blob::Create(BlobDataHandleOf(uuid, type)));
+      }
+      case kCryptoKeyTag: {
+        const std::optional<webcrypto::WebCryptoKey> key =
+            ReadCryptoKey(deserializer_);
+        if (!key) {
+          return {};
+        }
+        return NewWrapper(bindings::MakeGarbageCollected<CryptoKey>(*key));
       }
       case kFileTag:
         return ReadFile();
@@ -1599,6 +1675,14 @@ SerializedScriptValue SerializedScriptValue::FromWireData(
   serialized.data_ = std::move(data);
   serialized.blob_data_handles_ = std::move(blob_data_handles);
   return serialized;
+}
+
+bool SerializedScriptValue::CanDeserializeIn(
+    const ExecutionContext& context) const {
+  const std::optional<std::vector<uint8_t>> tags = RequiredInterfaces(data_);
+  return tags && std::ranges::all_of(*tags, [&context](uint8_t tag) {
+           return ExposesInterfaceOfTag(&context, tag);
+         });
 }
 
 SerializedScriptValue SerializedScriptValue::WireDataOnly() && {
