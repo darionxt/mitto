@@ -99,7 +99,7 @@ class SessionState:
         fonts = windows_fonts_directory(windows_fonts)
         directory = storage_directory(storage)
         stored = None if directory is None else read_storage_machine(directory)
-        self.machine = _machine_to_claim(machine, saved, stored, directory)
+        self.machine = _machine_to_claim(machine, saved, None if stored is None else stored.machine, directory)
         self._persona = persona_data.with_machine(self.machine)
         self.typing_style = TypingStyle.draw(self.machine.seed)
         self.hand_style = HandStyle.draw(self.machine.seed)
@@ -247,7 +247,8 @@ class SessionState:
 
     def _claim_storage(self, directory: Path) -> None:
         """Make the storage directory name this Session's Machine, now that the native Session holds it and no other
-        Session can write it. Close the Session if that fails.
+        Session can write it. A file that an older mitto wrote gets the values that it lacks, as a later one could draw
+        others for them. Close the Session if that fails.
 
         Raises:
             OSError: If its file cannot be read or written.
@@ -255,10 +256,10 @@ class SessionState:
         """
         try:
             stored = read_storage_machine(directory)
-            if stored is None:
-                write_storage_machine(directory, self.machine)
-            elif stored != self.machine:
+            if stored is not None and stored.machine != self.machine:
                 raise ValueError(f"{directory} holds the storage of another Machine than this Session claims")
+            if stored is None or not stored.is_whole:
+                write_storage_machine(directory, self.machine)
         except BaseException:
             self.native.close()
             raise
