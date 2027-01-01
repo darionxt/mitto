@@ -14,6 +14,7 @@ from mitto import _native
 from mitto._arguments import require_path, require_type
 from mitto._cookie_file import CookieFile, read_cookie_file, write_cookie_file
 from mitto._cookies import Cookies
+from mitto._gpu import page_gpu
 from mitto._hand import HandStyle
 from mitto._input import TypingStyle
 from mitto._machine import Machine, draw_noise_salts, effective_connection_type
@@ -99,7 +100,7 @@ class SessionState:
         fonts = windows_fonts_directory(windows_fonts)
         directory = storage_directory(storage)
         stored = None if directory is None else read_storage_machine(directory)
-        self.machine = _machine_to_claim(machine, saved, stored, directory)
+        self.machine = _machine_to_claim(machine, saved, None if stored is None else stored.machine, directory)
         self._persona = persona_data.with_machine(self.machine)
         self.typing_style = TypingStyle.draw(self.machine.seed)
         self.hand_style = HandStyle.draw(self.machine.seed)
@@ -203,6 +204,10 @@ class SessionState:
             media_devices=PageMediaDevices(
                 audio_input=machine.audio_input, video_input=machine.video_input, audio_output=machine.audio_output
             ),
+            gpu=page_gpu(machine.gpu_vendor, machine.gpu_device_id, machine.gpu_name),
+            audio_output_sample_rate=machine.audio_output_sample_rate,
+            audio_output_period_frames=machine.audio_output_period_frames,
+            audio_output_channels=machine.audio_output_channels,
             allow_popups=self._allow_popups,
         )
 
@@ -247,7 +252,8 @@ class SessionState:
 
     def _claim_storage(self, directory: Path) -> None:
         """Make the storage directory name this Session's Machine, now that the native Session holds it and no other
-        Session can write it. Close the Session if that fails.
+        Session can write it. A file that an older mitto wrote gets the values that it lacks, as a later one could draw
+        others for them. Close the Session if that fails.
 
         Raises:
             OSError: If its file cannot be read or written.
@@ -255,10 +261,10 @@ class SessionState:
         """
         try:
             stored = read_storage_machine(directory)
-            if stored is None:
-                write_storage_machine(directory, self.machine)
-            elif stored != self.machine:
+            if stored is not None and stored.machine != self.machine:
                 raise ValueError(f"{directory} holds the storage of another Machine than this Session claims")
+            if stored is None or not stored.is_whole:
+                write_storage_machine(directory, self.machine)
         except BaseException:
             self.native.close()
             raise

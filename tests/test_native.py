@@ -1221,6 +1221,16 @@ PAGE_START: dict[str, Any] = {
         "deprecated_unload": {"enabled": False, "allow_list": None, "by_bucket": None},
     },
     "media_devices": {"audio_input": True, "video_input": False, "audio_output": True},
+    "gpu": {
+        "vendor": "Google Inc. (Intel)",
+        "renderer": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "max_vertex_uniform_vectors": 4096,
+        "max_samples": 8,
+        "video_formats": ["h264", "hevc-main", "av1-main"],
+    },
+    "audio_output_sample_rate": 48000,
+    "audio_output_period_frames": 480,
+    "audio_output_channels": 2,
 }
 
 
@@ -1440,6 +1450,17 @@ def _template(headers: Any = (("Accept", "*/*"),), **fetch: Any) -> dict[str, An
         pytest.param(
             blank_page_options(media_devices={"audio_input": True, "video_input": False}), id="two-media-devices"
         ),
+        pytest.param(
+            json.dumps(
+                {
+                    "version": _native.PAGE_OPTIONS_VERSION,
+                    "start": {key: value for key, value in PAGE_START.items() if key != "gpu"},
+                }
+            ).encode(),
+            id="no-gpu",
+        ),
+        pytest.param(blank_page_options(gpu={**PAGE_START["gpu"], "max_samples": 2}), id="two-samples"),
+        pytest.param(blank_page_options(audio_output_sample_rate=2999), id="sample-rate-below-3000"),
         pytest.param(blank_page_options(features=page_features(js_flags=[])), id="unknown-key-in-the-features"),
         pytest.param(
             blank_page_options(

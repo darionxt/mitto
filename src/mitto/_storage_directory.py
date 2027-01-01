@@ -10,13 +10,21 @@ Runtime ships, as the Page API is: Session(_storage=...) takes it.
 import dataclasses
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
 from mitto._machine import Machine, machine_from_saved
 from mitto._private_file import create_private_file
 
-__all__ = ["MACHINE_FILE", "MACHINE_FILE_VERSION", "read_storage_machine", "storage_directory", "write_storage_machine"]
+__all__ = [
+    "MACHINE_FILE",
+    "MACHINE_FILE_VERSION",
+    "StoredMachine",
+    "read_storage_machine",
+    "storage_directory",
+    "write_storage_machine",
+]
 
 MACHINE_FILE = "Machine.json"
 """The file in the directory that names its Machine."""
@@ -25,6 +33,20 @@ MACHINE_FILE_VERSION = 1
 """The version of that file, which write_storage_machine() writes."""
 
 _KEYS = frozenset({"version", "machine"})
+
+
+@dataclass(frozen=True, slots=True)
+class StoredMachine:
+    """The Machine that a storage directory names.
+
+    Attributes:
+        machine: The Machine, with the values that its file lacks drawn.
+        is_whole: Whether the file lacks none. An older mitto did not know each value of a Machine, and a later one can
+            draw others for those that the file still lacks.
+    """
+
+    machine: Machine
+    is_whole: bool
 
 
 def storage_directory(storage: str | os.PathLike[str] | None) -> Path | None:
@@ -42,7 +64,7 @@ def storage_directory(storage: str | os.PathLike[str] | None) -> Path | None:
     return Path(storage).resolve()
 
 
-def read_storage_machine(directory: Path) -> Machine | None:
+def read_storage_machine(directory: Path) -> StoredMachine | None:
     """Return the Machine that `directory` names, or None if it names none yet, as a new directory does.
 
     Raises:
@@ -65,7 +87,8 @@ def read_storage_machine(directory: Path) -> Machine | None:
         saved = held["machine"]
         if not isinstance(saved, dict):
             raise ValueError("the machine is a JSON object")
-        return machine_from_saved(cast(dict[str, Any], saved))
+        machine = machine_from_saved(cast(dict[str, Any], saved))
+        return StoredMachine(machine, is_whole=dataclasses.asdict(machine).keys() == cast(dict[str, Any], saved).keys())
     # JSON nested deeper than Python's stack goes names no Machine either.
     except (TypeError, ValueError, RecursionError) as error:
         raise ValueError(f"{path} does not name a Machine that this Session can claim") from error

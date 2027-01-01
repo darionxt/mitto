@@ -4,6 +4,7 @@
 # Copyright 2012 The Chromium Authors
 # Copyright 2019 The Chromium Authors
 # Copyright 2016 The Chromium Authors
+# Copyright 2011 The Chromium Authors
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file of Chromium's source tree.
 #
@@ -42,7 +43,7 @@ import hashlib
 import json
 import math
 import secrets
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, fields
 from fractions import Fraction
 from pathlib import Path
@@ -55,6 +56,7 @@ __all__ = [
     "MACHINE_HINTS",
     "ColorScheme",
     "ContrastTheme",
+    "GpuVendor",
     "InvertedColors",
     "Machine",
     "NoiseSalts",
@@ -87,6 +89,7 @@ type ContrastTheme = Literal[
     "high-contrast-white",
 ]
 type InvertedColors = Literal["none", "inverted"]
+type GpuVendor = Literal["Intel", "AMD", "NVIDIA"]
 
 MACHINE_HINTS = frozenset(
     {
@@ -139,6 +142,7 @@ _COLOR_SCHEMES = ("light", "dark")
 _REDUCED = ("no-preference", "reduce")
 _WINDOW_STATES = ("maximised", "normal")
 _INVERTED_COLORS = ("none", "inverted")
+_GPU_VENDORS = ("Intel", "AMD", "NVIDIA")
 _NO_CONTRAST_THEME = "none"
 
 # Windows' contrast themes: which Windows offers each, and the colour scheme that Chrome 157 takes from it, by the
@@ -171,6 +175,19 @@ _MOST_TOUCH_POINTS = 256
 # Upstream: ui/gl/vsync_provider_win.cc
 _LEAST_REFRESH_RATE = 24
 _MOST_REFRESH_RATE = 1000
+
+# A PCI device id has 16 bits, and no device has the id 0.
+_LARGEST_DEVICE_ID = 0xFFFF
+
+# Windows keeps what a driver calls its GPU, DXGI_ADAPTER_DESC's Description, in 128 characters with the one that ends it.
+_LONGEST_GPU_NAME = 127
+
+# What Chrome takes for a sound output: the sample rates, the frames of a period, and the channels.
+# Upstream: media/base/limits.h
+_LEAST_SAMPLE_RATE = 3000
+_MOST_SAMPLE_RATE = 768_000
+_MOST_PERIOD_FRAMES = 768_000
+_MOST_CHANNELS = 32
 
 # Chrome holds the throughput as 32 bits of kbps, and nothing larger is a round trip either.
 _LARGEST_ESTIMATE = 2**31 - 1
@@ -221,19 +238,31 @@ _GROUPS: dict[str, tuple[str, ...]] = {
     "audio_input": ("audio_input",),
     "video_input": ("video_input",),
     "audio_output": ("audio_output",),
-    # Last, so that a seed draws every other group as it did before the table had it.
+    # After the others, so that a seed draws every one of them as it did before the table had it. So for each below.
     "refresh_rate": ("refresh_rate",),
+    "audio_output_rate": ("audio_output_sample_rate", "audio_output_period_frames"),
+    "audio_output_channels": ("audio_output_channels",),
+    # Last, because it has to go with what the others gave.
+    "gpu": ("gpu_vendor", "gpu_device_id", "gpu_name"),
 }
 _WINDOWS = "windows"
 _WEIGHT = "weight"
 _DISPLAY = "display"
+_GPU = "gpu"
+
+# What a row of the GPU holds of the Machines it goes with: the least and the most of some of their values, each None where
+# there is none. One row holds none, for the Machines that no other goes with.
+_RANGES = "fits"
+
+# What marks a row of the GPU that few computers are like: one with Windows 11 and a processor that it does not support.
+_RARE = "rare"
 
 # What a display that the table does not have needs, for its work area and window to be worked out: the fields that a
 # Machine of mitto 0.2 held of it.
 _DISPLAY_OF_0_2 = ("display_width", "display_height", "scale", "viewport_width", "viewport_height")
 
 # The fields that mitto 0.2 did not know. A Machine that it saved lacks them, and so does one that a build of mitto saved
-# before it knew the refresh rate.
+# before it knew the refresh rate, or the sound output's values and the GPU.
 _ADDED_AFTER_0_2 = frozenset(
     {
         *_WORK_AREA,
@@ -248,6 +277,12 @@ _ADDED_AFTER_0_2 = frozenset(
         "video_input",
         "audio_output",
         "refresh_rate",
+        "audio_output_sample_rate",
+        "audio_output_period_frames",
+        "audio_output_channels",
+        "gpu_vendor",
+        "gpu_device_id",
+        "gpu_name",
     }
 )
 
@@ -304,6 +339,14 @@ class Machine:
         audio_input: Whether the computer has a microphone, or another device that records sound.
         video_input: Whether it has a camera.
         audio_output: Whether it has speakers, headphones or another device that plays sound.
+        gpu_vendor: Who makes the GPU that Chrome draws with: "Intel", "AMD" or "NVIDIA".
+        gpu_device_id: The GPU's PCI device id, such as 0x3E92.
+        gpu_name: What the GPU's driver calls it, such as "Intel(R) UHD Graphics 630". A page reads it through WebGL, with
+            the vendor and the device id.
+        audio_output_sample_rate: The sample rate of the sound output in hertz. This and the next two say nothing without
+            `audio_output`.
+        audio_output_period_frames: How many frames the sound output takes at a time.
+        audio_output_channels: How many channels the sound output has.
         seed: What draw() drew it from, or None for a Machine that a caller made.
 
     Raises:
@@ -342,6 +385,12 @@ class Machine:
     audio_input: bool
     video_input: bool
     audio_output: bool
+    gpu_vendor: GpuVendor
+    gpu_device_id: int
+    gpu_name: str
+    audio_output_sample_rate: int = 48000
+    audio_output_period_frames: int = 480
+    audio_output_channels: int = 2
     seed: int | None = None
 
     def __post_init__(self) -> None:
@@ -387,15 +436,24 @@ class Machine:
         audio_input: bool | None = None,
         video_input: bool | None = None,
         audio_output: bool | None = None,
+        gpu_vendor: GpuVendor | None = None,
+        gpu_device_id: int | None = None,
+        gpu_name: str | None = None,
+        audio_output_sample_rate: int | None = None,
+        audio_output_period_frames: int | None = None,
+        audio_output_channels: int | None = None,
     ) -> Self:
         """Return a Machine drawn from the table that ships with mitto, with the values given here and the rest to fit them.
 
         The display, its scale, the work area, the window and the viewport are drawn together, and so are the round trip
-        and the throughput. Of such a group, give all its values, or only values that a row of the table has. A display
-        that the table does not have can still be given with its scale and viewport alone, and then gets the work area of
-        a taskbar at its bottom and a window around the viewport. A contrast theme sets the Windows and the colour scheme
-        that go with it. The other values are drawn on their own. The same seed and table give the same Machine, on every
-        Host.
+        and the throughput, the sample rate and the period of the sound output, and the GPU's three values. Of such a
+        group, give all its values, or only values that a row of the table has. A display that the table does not have can
+        still be given with its scale and viewport alone, and then gets the work area of a taskbar at its bottom and a
+        window around the viewport. A contrast theme sets the Windows and the colour scheme that go with it. The GPU is one
+        that goes with the Windows, the processors, the memory, the display and its refresh rate, and with a vendor or a
+        name given, those that are not given are drawn to go with such a GPU, so one of a processor that Windows 11 does
+        not support draws Windows 10. All three values of a GPU together are taken as they are.
+        The other values are drawn on their own. The same seed and table give the same Machine, on every Host.
 
         Args:
             seed: What to draw from. None draws a seed, which the Machine keeps.
@@ -429,11 +487,17 @@ class Machine:
             audio_input: See memory.
             video_input: See memory.
             audio_output: See memory.
+            gpu_vendor: See memory.
+            gpu_device_id: See memory.
+            gpu_name: See memory.
+            audio_output_sample_rate: See memory.
+            audio_output_period_frames: See memory.
+            audio_output_channels: See memory.
 
         Raises:
             TypeError: As Machine does, and if `seed` is not a whole number or None.
             ValueError: As Machine does, and if no row of the table fits the values given of a group whose values are not
-                all given.
+                all given, or no GPU with the vendor, id or name given goes with the other values.
         """
         if seed is not None:
             _require_whole_number("seed", seed)
@@ -468,6 +532,12 @@ class Machine:
             "audio_input": audio_input,
             "video_input": video_input,
             "audio_output": audio_output,
+            "gpu_vendor": gpu_vendor,
+            "gpu_device_id": gpu_device_id,
+            "gpu_name": gpu_name,
+            "audio_output_sample_rate": audio_output_sample_rate,
+            "audio_output_period_frames": audio_output_period_frames,
+            "audio_output_channels": audio_output_channels,
         }
         fixed = {name: value for name, value in given.items() if value is not None}
         for name, value in fixed.items():
@@ -488,8 +558,8 @@ class Machine:
         if name != _MITTO_0_1:
             raise ValueError(f"no Machine is named {name!r}, only {_MITTO_0_1!r}")
         # A 1920 by 1080 display at 100%, a window that fills it on Windows 11 24H2, and a good connection. mitto 0.1 had
-        # no Runtime, so what only a page reads is what the table draws most often, and no camera, which it draws as
-        # often as one.
+        # no Runtime, so what only a page reads is what the table draws most often, which for the GPU is what it draws most
+        # often with these processors, memory and display, and no camera, which it draws as often as one.
         return cls(
             memory=8,
             display_width=1920,
@@ -521,6 +591,9 @@ class Machine:
             audio_input=True,
             video_input=False,
             audio_output=True,
+            gpu_vendor="Intel",
+            gpu_device_id=0x9A49,
+            gpu_name="Intel(R) Iris(R) Xe Graphics",
         )
 
 
@@ -532,7 +605,8 @@ def machine_from_saved(saved: Mapping[str, object]) -> Machine:
 
     A Machine that mitto 0.2 saved lacks the fields that it did not know. They are drawn from its seed to fit what it has,
     or for a Machine with no seed from what it has, so that it is the same Machine in every process and stays the same
-    once it is saved again.
+    once it is saved again. A file does not say that its Machine was a named one, so one with no seed that has nothing but
+    the values of a named Machine is that Machine.
 
     Raises:
         TypeError: As Machine does.
@@ -549,6 +623,9 @@ def machine_from_saved(saved: Mapping[str, object]) -> Machine:
             _require_whole_number("seed", seed)
         for name, value in values.items():
             _CHECKS[name](name, value)
+        named = Machine.named(_MITTO_0_1)
+        if seed is None and all(getattr(named, name) == value for name, value in values.items()):
+            return named
         seed_to_draw = cast(int, seed) if seed is not None else _seed_of(values)
         values = draw_values(load_table(), seed_to_draw, values)
     return Machine(**cast(dict[str, Any], values), seed=cast(int | None, seed))
@@ -735,6 +812,16 @@ def _check_time_zone(name: str, value: object) -> None:
         )
 
 
+def _check_gpu_name(name: str, value: object) -> None:
+    _require_text(name, value)
+    text = cast(str, value)
+    if not 0 < len(text) <= _LONGEST_GPU_NAME or not text.isprintable():
+        raise ValueError(
+            f"{name} has to be what a driver calls its GPU, in 1 to {_LONGEST_GPU_NAME} characters that can be printed,"
+            f" not {value!r}"
+        )
+
+
 _CHECKS: dict[str, Callable[[str, object], None]] = {
     "memory": _check_memory,
     "display_width": _check_whole_number_from(1),
@@ -766,6 +853,12 @@ _CHECKS: dict[str, Callable[[str, object], None]] = {
     "audio_input": _require_true_or_false,
     "video_input": _require_true_or_false,
     "audio_output": _require_true_or_false,
+    "gpu_vendor": _check_one_of(_GPU_VENDORS),
+    "gpu_device_id": _check_whole_number_from(1, _LARGEST_DEVICE_ID),
+    "gpu_name": _check_gpu_name,
+    "audio_output_sample_rate": _check_whole_number_from(_LEAST_SAMPLE_RATE, _MOST_SAMPLE_RATE),
+    "audio_output_period_frames": _check_whole_number_from(1, _MOST_PERIOD_FRAMES),
+    "audio_output_channels": _check_whole_number_from(1, _MOST_CHANNELS),
 }
 
 
@@ -834,27 +927,26 @@ def draw_values(table: Table, seed: int, fixed: Mapping[str, object]) -> dict[st
 
     Each group is drawn from a number of its own that comes from the seed, so a value fixed in one group leaves the draw of
     another as it was, unless the two have to fit together. A display that no row has, given with its scale and viewport,
-    gets the rest of its group worked out.
+    gets the rest of its group worked out. A GPU asked for in part is drawn with a Machine that is usual for it, so the rare
+    rows of the GPU count only if no other goes with what is fixed.
 
     Raises:
-        ValueError: If no row of a group fits what is fixed of it, and not all of it is fixed.
+        ValueError: If no row of a group fits what is fixed of it, and not all of it is fixed, or if no GPU with what is
+            fixed of it goes with the rest that is fixed.
     """
     values = dict(fixed)
     _fix_what_follows(values)
     to_draw = [group for group, names in _GROUPS.items() if not all(name in values for name in names)]
     for group in to_draw:
         if not _group_fits(table, group, values, work_out=True):
-            names = _GROUPS[group]
-            given = [f"{name}={values[name]!r}" for name in names if name in values]
-            if _WINDOWS in values and group == _DISPLAY:
-                given.append(f"on Windows {values[_WINDOWS]}")
-            raise ValueError(
-                f"no row of mitto's table has {', '.join(given)}: give all of {', '.join(names)}, or only values that a"
-                " row has"
-            )
+            raise ValueError(_why_no_row_fits(table, group, values))
+    if _asked_of_the_gpu(values):
+        usual = _without_rare_gpus(table)
+        if all(_group_fits(usual, group, values) for group in to_draw if _group_fits(table, group, values)):
+            table = usual
     for number, group in enumerate(to_draw):
         later = to_draw[number + 1 :]
-        fitting = [row for row in table["groups"][group]["rows"] if _fits(row, values)]
+        fitting = list(_rows_that_fit(table, group, values))
         # A row that leaves no row of a later group to fit could not be drawn with what is fixed there. A display worked
         # out from its viewport fits only once no row of the table does.
         rows = [row for row in fitting if all(_group_fits(table, other, {**values, **row}) for other in later)] or [
@@ -867,6 +959,12 @@ def draw_values(table: Table, seed: int, fixed: Mapping[str, object]) -> dict[st
         else:
             values.update(_worked_out_window(values))
     return {name: values[name] for names in _GROUPS.values() for name in names}
+
+
+def _without_rare_gpus(table: Table) -> Table:
+    group = table["groups"][_GPU]
+    usual: TableGroup = {**group, "rows": [row for row in group["rows"] if _RARE not in row]}
+    return {**table, "groups": {**table["groups"], _GPU: usual}}
 
 
 def _fix_what_follows(values: dict[str, object]) -> None:
@@ -889,9 +987,64 @@ def _fix_what_follows(values: dict[str, object]) -> None:
 
 def _group_fits(table: Table, group: str, values: Mapping[str, object], *, work_out: bool = False) -> bool:
     """Return whether a row of a group fits `values`, or, with `work_out`, whether the display can be worked out."""
-    if _any_fits(table["groups"][group]["rows"], values):
+    if any(True for _ in _rows_that_fit(table, group, values)):
         return True
     return work_out and group == _DISPLAY and all(name in values for name in _DISPLAY_OF_0_2)
+
+
+def _rows_that_fit(table: Table, group: str, values: Mapping[str, object]) -> Iterator[Mapping[str, object]]:
+    """Give each row of a group that fits `values`.
+
+    Once a caller asks for a GPU, the rest has to go with such a one. So the row of the GPU that goes with any Machine does
+    not fit then, and a row of the display does only if a GPU goes with it, since the display can be fixed by a value that
+    no GPU has a range for, such as its viewport.
+    """
+    asks_for_a_gpu = bool(_asked_of_the_gpu(values))
+    for row in table["groups"][group]["rows"]:
+        if not _fits(row, values):
+            continue
+        if asks_for_a_gpu and group == _GPU and not row[_RANGES]:
+            continue
+        if asks_for_a_gpu and group == _DISPLAY and not _group_fits(table, _GPU, {**values, **row}):
+            continue
+        yield row
+
+
+def _asked_of_the_gpu(values: Mapping[str, object]) -> dict[str, object]:
+    """Return what is fixed of the GPU where a row has to be found for it: nothing if all of it is fixed."""
+    asked = {name: values[name] for name in _GROUPS[_GPU] if name in values}
+    return asked if len(asked) < len(_GROUPS[_GPU]) else {}
+
+
+def _why_no_row_fits(table: Table, group: str, values: Mapping[str, object]) -> str:
+    """Return what to tell a caller who fixed `values`, which no row of `group` fits."""
+    asked = _asked_of_the_gpu(values)
+    others = {name: value for name, value in values.items() if name not in asked}
+    if asked and not _group_fits(table, _GPU, values):
+        group = _GPU
+    if asked and _group_fits(table, _GPU, asked) and _group_fits(table, group, others):
+        # Leave out each value without which there is still no GPU, so that the rest are what rules it out.
+        for name in list(others):
+            fewer = {other: value for other, value in others.items() if other != name}
+            if not _group_fits(table, group, {**asked, **fewer}):
+                others = fewer
+        return (
+            f"no GPU of mitto's table with {_listed(asked)} goes with {_listed(others)}: give all of"
+            f" {', '.join(_GROUPS[_GPU])}, or other values"
+        )
+    names = _GROUPS[group]
+    given = {name: values[name] for name in names if name in values}
+    if _WINDOWS in values and group == _DISPLAY:
+        given[_WINDOWS] = values[_WINDOWS]
+    return (
+        f"no row of mitto's table has {_listed(given)}: give all of {', '.join(names)}, or only values that a row has"
+    )
+
+
+def _listed(values: Mapping[str, object]) -> str:
+    return ", ".join(
+        f"on Windows {value}" if name == _WINDOWS else f"{name}={value!r}" for name, value in values.items()
+    )
 
 
 def _worked_out_window(values: Mapping[str, object]) -> dict[str, object]:
@@ -918,13 +1071,21 @@ def _worked_out_window(values: Mapping[str, object]) -> dict[str, object]:
     return {name: value for name, value in worked_out.items() if name not in values}
 
 
-def _fits(row: Mapping[str, object], values: Mapping[str, object]) -> bool:
-    """Return whether a row of the table agrees with each value it has that is set already."""
-    return all(name == _WEIGHT or name not in values or values[name] == value for name, value in row.items())
+def _fits(row: Mapping[str, Any], values: Mapping[str, object]) -> bool:
+    """Return whether a row of the table agrees with each value that is set already, and has those of its ranges in them."""
+    for name, value in row.items():
+        if name == _RANGES:
+            if not all(_within(values[ranged], ends) for ranged, ends in value.items() if ranged in values):
+                return False
+        elif name != _WEIGHT and name in values and values[name] != value:
+            return False
+    return True
 
 
-def _any_fits(rows: Sequence[Mapping[str, object]], values: Mapping[str, object]) -> bool:
-    return any(_fits(row, values) for row in rows)
+def _within(value: object, ends: tuple[int | None, int | None]) -> bool:
+    number = cast(int, value)
+    least, most = ends
+    return (least is None or number >= least) and (most is None or number <= most)
 
 
 def _point(seed: int, group: str) -> int:
@@ -944,6 +1105,6 @@ def _weighted_choice(rows: Sequence[Mapping[str, object]], point: int) -> dict[s
     landing = point % sum(weights)
     for row, weight in zip(rows, weights, strict=True):
         if landing < weight:
-            return {name: value for name, value in row.items() if name != _WEIGHT}
+            return {name: value for name, value in row.items() if name not in {_WEIGHT, _RANGES}}
         landing -= weight
     raise AssertionError("the point lands past the last row")

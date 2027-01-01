@@ -662,6 +662,27 @@ struct PageConnection {
   double downlink = 0;
 };
 
+// What a page reads of the Machine's GPU, which Chrome's GPU process works out
+// from it and its driver. The Page itself draws on none.
+struct PageGpu {
+  PageGpu();
+  PageGpu(const PageGpu&);
+  PageGpu& operator=(const PageGpu&);
+  ~PageGpu();
+
+  // WebGL's UNMASKED_VENDOR_WEBGL and UNMASKED_RENDERER_WEBGL.
+  std::string vendor;
+  std::string renderer;
+  // WebGL's MAX_VERTEX_UNIFORM_VECTORS.
+  int max_vertex_uniform_vectors = 0;
+  // WebGL 2's MAX_SAMPLES, which each format that WebGL draws into takes.
+  int max_samples = 0;
+  // The video formats that the GPU decodes for Chrome, each once, such as
+  // "h264" and "av1-main". It is empty for a GPU whose decoder Chrome does not
+  // use.
+  std::vector<std::string> video_formats;
+};
+
 // The kinds of media device that the Machine has, which
 // navigator.mediaDevices.enumerateDevices() lists one entry of each for.
 struct PageMediaDevices {
@@ -794,6 +815,12 @@ struct PageStart {
   // The window's page area.
   int viewport_width = 0;
   int viewport_height = 0;
+  // The frames per second at which Windows mixes sound for the output, how many
+  // of them the output takes at a time, and its channels. They say nothing
+  // where `media_devices` has no audio output.
+  int audio_output_sample_rate = 0;
+  int audio_output_period_frames = 0;
+  int audio_output_channels = 0;
   // "light" or "dark".
   std::string color_scheme;
   // "no-preference" or "reduce".
@@ -808,6 +835,7 @@ struct PageStart {
   // What the Persona's Chrome Release turns on and off.
   PageFeatures features;
   PageMediaDevices media_devices;
+  PageGpu gpu;
   // Whether the Session lets the Page's pages open windows without the user's
   // activation, as Chrome does where its content setting allows pop-ups.
   bool allow_popups = false;
