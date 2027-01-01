@@ -76,10 +76,13 @@ _RECORDING_FLAGS = (
     f"--host-resolver-rules={HOST_RESOLVER_RULES}",
     "--no-proxy-server",
     "--allow-pre-commit-input",
+    "--mute-audio",
 )
-"""What a start at a test adds: the server's certificate and names, no proxy, and input from the page's start, as
-ChromeDriver starts Chrome. Without the last, Chrome drops clicks, keys and wheel turns until it shows a page's first
-contents, or for half a second if the page has none to show, and tests that send theirs at once wait for them in vain."""
+"""What a start at a test adds: the server's certificate and names, no proxy, input from the page's start, as
+ChromeDriver starts Chrome, and no sound in the room. Without the input's, Chrome drops clicks, keys and wheel turns
+until it shows a page's first contents, or for half a second if the page has none to show, and tests that send theirs at
+once wait for them in vain. The sound's has the audio service hand the device zeros for the page's samples, and leaves
+the stream and its clock as they are."""
 
 _SOFTWARE_FLAG = "--use-angle=d3d11-warp"
 """What has the whole of a Chrome draw with WARP. `d3d11-warp-webgl` would leave the extension of timer queries out, which

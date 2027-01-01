@@ -1254,6 +1254,13 @@ def test_only_a_chrome_of_tests_takes_input_before_its_page_shows(tmp_path: Path
     assert "--allow-pre-commit-input" not in for_the_seed._flags  # pyright: ignore[reportPrivateUsage]
 
 
+@pytest.mark.parametrize("options", [{}, {"software": True}, {"headless_on": DISPLAY}])
+def test_no_test_of_a_recording_can_be_heard(tmp_path: Path, options: dict[str, Any]) -> None:
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path, **options)
+
+    assert "--mute-audio" in chrome._flags  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_chrome_without_windows_has_the_recording_s_screen(tmp_path: Path) -> None:
     chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path, headless_on=DISPLAY)
 
