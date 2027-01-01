@@ -44,10 +44,13 @@ class WebCryptoImpl {
   static void Digest(const WebCryptoAlgorithm& algorithm,
                      const std::vector<uint8_t>& data,
                      WebCryptoResult result);
-  static void GenerateKey(const WebCryptoAlgorithm& algorithm,
-                          bool extractable,
-                          WebCryptoKeyUsageMask usages,
-                          WebCryptoResult result);
+  // `task_runner` takes the result of what runs on the crypto thread.
+  static void GenerateKey(
+      const WebCryptoAlgorithm& algorithm,
+      bool extractable,
+      WebCryptoKeyUsageMask usages,
+      WebCryptoResult result,
+      scoped_refptr<base::SingleThreadTaskRunner> task_runner);
   static void ImportKey(WebCryptoKeyFormat format,
                         const std::vector<uint8_t>& key_data,
                         const WebCryptoAlgorithm& algorithm,

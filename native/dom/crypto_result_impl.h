@@ -86,6 +86,8 @@ class CryptoResultImpl final : public webcrypto::CryptoResult {
   void CompleteWithJson(std::string_view utf8_data) override;
   void CompleteWithBoolean(bool value) override;
   void CompleteWithKey(const webcrypto::WebCryptoKey& key) override;
+  void CompleteWithKeyPair(const webcrypto::WebCryptoKey& public_key,
+                           const webcrypto::WebCryptoKey& private_key) override;
   void RunReply(base::OnceClosure reply) override;
   void Trace(cppgc::Visitor* visitor) const override;
 

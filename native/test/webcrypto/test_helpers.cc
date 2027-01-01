@@ -107,6 +107,36 @@ WebCryptoAlgorithm CreateHmacImportAlgorithm(
                                 length_bits.value_or(0)));
 }
 
+WebCryptoAlgorithm CreateRsaHashedImportAlgorithm(WebCryptoAlgorithmId id,
+                                                  WebCryptoAlgorithmId hash) {
+  return WebCryptoAlgorithm(
+      id,
+      std::make_unique<WebCryptoRsaHashedImportParams>(CreateAlgorithm(hash)));
+}
+
+WebCryptoAlgorithm CreateRsaHashedKeyGenAlgorithm(
+    WebCryptoAlgorithmId id,
+    WebCryptoAlgorithmId hash,
+    unsigned modulus_length_bits,
+    std::string_view public_exponent) {
+  return WebCryptoAlgorithm(id,
+                            std::make_unique<WebCryptoRsaHashedKeyGenParams>(
+                                CreateAlgorithm(hash), modulus_length_bits,
+                                HexStringToBytes(public_exponent)));
+}
+
+WebCryptoAlgorithm CreateEcImportAlgorithm(WebCryptoAlgorithmId id,
+                                           WebCryptoNamedCurve named_curve) {
+  return WebCryptoAlgorithm(
+      id, std::make_unique<WebCryptoEcKeyImportParams>(named_curve));
+}
+
+WebCryptoAlgorithm CreateEcKeyGenAlgorithm(WebCryptoAlgorithmId id,
+                                           WebCryptoNamedCurve named_curve) {
+  return WebCryptoAlgorithm(
+      id, std::make_unique<WebCryptoEcKeyGenParams>(named_curve));
+}
+
 std::string ImportKeyStatus(WebCryptoKeyFormat format,
                             base::span<const uint8_t> key_data,
                             const WebCryptoAlgorithm& algorithm,
@@ -137,6 +167,26 @@ std::string GenerateSecretKeyStatus(const WebCryptoAlgorithm& algorithm,
     EXPECT_TRUE(result.type() == GenerateKeyResult::TYPE_SECRET_KEY);
     if (key) {
       *key = result.secret_key();
+    }
+  }
+  return StatusToString(status);
+}
+
+std::string GenerateKeyPairStatus(const WebCryptoAlgorithm& algorithm,
+                                  bool extractable,
+                                  WebCryptoKeyUsageMask usages,
+                                  WebCryptoKey* public_key,
+                                  WebCryptoKey* private_key) {
+  GenerateKeyResult result;
+  const Status status = GenerateKey(algorithm, extractable, usages, &result);
+  if (status.IsSuccess()) {
+    EXPECT_TRUE(result.type() ==
+                GenerateKeyResult::TYPE_PUBLIC_PRIVATE_KEY_PAIR);
+    if (public_key) {
+      *public_key = result.public_key();
+    }
+    if (private_key) {
+      *private_key = result.private_key();
     }
   }
   return StatusToString(status);
@@ -179,6 +229,31 @@ std::string ExportKeyStatus(WebCryptoKeyFormat format,
                             const WebCryptoKey& key) {
   std::vector<uint8_t> output;
   return StatusToString(ExportKey(format, key, &output));
+}
+
+WebCryptoKey ImportKeyOf(WebCryptoKeyFormat format,
+                         std::string_view data,
+                         const WebCryptoAlgorithm& algorithm,
+                         WebCryptoKeyUsageMask usages) {
+  WebCryptoKey key;
+  EXPECT_EQ(
+      "Success",
+      format == kWebCryptoKeyFormatJwk
+          ? ImportJwkStatus(data, algorithm, /*extractable=*/true, usages, &key)
+          : ImportKeyStatus(format, HexStringToBytes(data), algorithm,
+                            /*extractable=*/true, usages, &key));
+  EXPECT_EQ(algorithm.Id(), key.Algorithm().Id());
+  EXPECT_TRUE(key.Extractable());
+  EXPECT_EQ(usages, key.Usages());
+  return key;
+}
+
+std::string ExportKeyAs(WebCryptoKeyFormat format, const WebCryptoKey& key) {
+  std::vector<uint8_t> output;
+  const Status status = ExportKey(format, key, &output);
+  return status.IsSuccess() && format == kWebCryptoKeyFormatJwk
+             ? std::string(base::as_string_view(output))
+             : OutcomeOf(status, output);
 }
 
 std::string EncryptHex(const WebCryptoAlgorithm& algorithm,
@@ -228,6 +303,18 @@ std::string WrapKeyHex(WebCryptoKeyFormat format,
   const Status status =
       WrapKey(format, key, wrapping_key, wrapping_algorithm, &output);
   return OutcomeOf(status, output);
+}
+
+std::string DeriveKeyStatus(const WebCryptoAlgorithm& algorithm,
+                            const WebCryptoKey& base_key,
+                            const WebCryptoAlgorithm& import_algorithm,
+                            const WebCryptoAlgorithm& key_length_algorithm,
+                            WebCryptoKeyUsageMask usages,
+                            WebCryptoKey* key) {
+  WebCryptoKey unused;
+  return StatusToString(DeriveKey(algorithm, base_key, import_algorithm,
+                                  key_length_algorithm, /*extractable=*/true,
+                                  usages, KeyOr(key, unused)));
 }
 
 std::string DeriveBitsHex(const WebCryptoAlgorithm& algorithm,

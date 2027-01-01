@@ -21,10 +21,13 @@
 #include "base/strings/string_number_conversions.h"
 #include "mitto/test/dom/script_context.h"
 #include "mitto/test/unit_test.h"
+#include "mitto/test/webcrypto/key_pair_test_data.h"
+#include "mitto/test/webcrypto/test_helpers.h"
 #include "mitto/webcrypto/key_handle.h"
 #include "mitto/webcrypto/web_crypto_algorithm.h"
 #include "mitto/webcrypto/web_crypto_key.h"
 #include "mitto/webcrypto/web_crypto_key_algorithm.h"
+#include "mitto/webcrypto/web_crypto_key_algorithm_params.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-value-serializer.h"
 
@@ -57,12 +60,112 @@ std::vector<uint8_t> Bytes(std::string_view hex) {
   return bytes;
 }
 
-// The params and usages of `head` with the 16 or 32 bytes of `data`.
-std::string WithData(std::string_view head, std::string_view data) {
-  return base::StrCat({head, data.size() == 32 ? "10" : "20", data});
+// `value` as a varint.
+std::string Varint(size_t value) {
+  std::vector<uint8_t> bytes;
+  for (; value > 0x7F; value >>= 7) {
+    bytes.push_back(static_cast<uint8_t>(0x80 | (value & 0x7F)));
+  }
+  bytes.push_back(static_cast<uint8_t>(value));
+  return base::HexEncode(bytes);
 }
 
-// The keys above, each with data of its length.
+// The params and usages of `head` with `data`, of which its size says how much
+// there is.
+std::string WithData(std::string_view head, std::string_view data) {
+  return base::StrCat(
+      {head, Varint(data.size() / 2), base::HexEncode(Bytes(data))});
+}
+
+// The heads of a public and of a private key of a pair, whose data is SPKI or
+// PKCS8, all extractable.
+//
+// The sub tag of RSA, RSASSA-PKCS1-v1_5, the type, 1,024 bits, the exponent
+// 65537, SHA-256, verify or sign.
+constexpr std::string_view kRsaPublic = "0403018008030100010611";
+constexpr std::string_view kRsaPrivate = "0403028008030100010609";
+// The sub tag of EC, ECDSA, the type, P-256, verify or sign.
+constexpr std::string_view kEcPublic = "050E010111";
+constexpr std::string_view kEcPrivate = "050E020109";
+// The sub tag of Ed25519, its algorithm, the type, verify or sign.
+constexpr std::string_view kEd25519Public = "07120111";
+constexpr std::string_view kEd25519Private = "07120209";
+// The sub tag of X25519, its algorithm, the type, no usage, or deriveKey and
+// deriveBits.
+constexpr std::string_view kX25519Public = "08130101";
+constexpr std::string_view kX25519Private = "081302A102";
+
+// A key of P-256, in both forms.
+constexpr std::string_view kEcSpki =
+    "3059301306072A8648CE3D020106082A8648CE3D0301070342000460FED4BA255A9D31C961"
+    "EB74C6356D68C049B8923B61FA6CE669622E60F29FB67903FE1008B8BC99A41AE9E95628BC"
+    "64F2F1B20C2D7E9F5177A3C294D4462299";
+constexpr std::string_view kEcPkcs8 =
+    "308187020100301306072A8648CE3D020106082A8648CE3D030107046D306B0201010420C9"
+    "AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721A14403420004"
+    "60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB67903FE1008"
+    "B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299";
+// The keys of the first test of RFC 8032 and of Alice in RFC 7748.
+constexpr std::string_view kEd25519Spki =
+    "302A300506032B6570032100D75A980182B10AB7D54BFED3C964073A0EE172F3DAA62325AF"
+    "021A68F707511A";
+constexpr std::string_view kEd25519Pkcs8 =
+    "302E020100300506032B6570042204209D61B19DEFFD5A60BA844AF492EC2CC44449C5697B"
+    "326919703BAC031CAE7F60";
+constexpr std::string_view kX25519Spki =
+    "302A300506032B656E0321008520F0098930A754748B7DDCB43EF75A0DBF3A0D26381AF4EB"
+    "A4A98EAA9B4E6A";
+constexpr std::string_view kX25519Pkcs8 =
+    "302E020100300506032B656E0422042077076D0A7318A57D3C16C17251B26645DF4C2F87EB"
+    "C0992AB177FBA51DB92C2A";
+
+// What makes each of them, and its bytes.
+struct PairKey {
+  std::string_view head;
+  std::string_view data;
+  webcrypto::WebCryptoAlgorithmId id;
+  webcrypto::WebCryptoKeyType type;
+  webcrypto::WebCryptoKeyUsageMask usages;
+};
+
+constexpr PairKey kPairKeys[] = {
+    {kRsaPublic, webcrypto::kPublicKeySpki,
+     webcrypto::kWebCryptoAlgorithmIdRsaSsaPkcs1v1_5,
+     webcrypto::kWebCryptoKeyTypePublic, webcrypto::kWebCryptoKeyUsageVerify},
+    {kRsaPrivate, webcrypto::kPrivateKeyPkcs8,
+     webcrypto::kWebCryptoAlgorithmIdRsaSsaPkcs1v1_5,
+     webcrypto::kWebCryptoKeyTypePrivate, webcrypto::kWebCryptoKeyUsageSign},
+    {kEcPublic, kEcSpki, webcrypto::kWebCryptoAlgorithmIdEcdsa,
+     webcrypto::kWebCryptoKeyTypePublic, webcrypto::kWebCryptoKeyUsageVerify},
+    {kEcPrivate, kEcPkcs8, webcrypto::kWebCryptoAlgorithmIdEcdsa,
+     webcrypto::kWebCryptoKeyTypePrivate, webcrypto::kWebCryptoKeyUsageSign},
+    {kEd25519Public, kEd25519Spki, webcrypto::kWebCryptoAlgorithmIdEd25519,
+     webcrypto::kWebCryptoKeyTypePublic, webcrypto::kWebCryptoKeyUsageVerify},
+    {kEd25519Private, kEd25519Pkcs8, webcrypto::kWebCryptoAlgorithmIdEd25519,
+     webcrypto::kWebCryptoKeyTypePrivate, webcrypto::kWebCryptoKeyUsageSign},
+    {kX25519Public, kX25519Spki, webcrypto::kWebCryptoAlgorithmIdX25519,
+     webcrypto::kWebCryptoKeyTypePublic, 0},
+    {kX25519Private, kX25519Pkcs8, webcrypto::kWebCryptoAlgorithmIdX25519,
+     webcrypto::kWebCryptoKeyTypePrivate,
+     webcrypto::kWebCryptoKeyUsageDeriveKey |
+         webcrypto::kWebCryptoKeyUsageDeriveBits},
+};
+
+// The algorithm that imports `key`.
+webcrypto::WebCryptoAlgorithm ImportAlgorithmOf(const PairKey& key) {
+  switch (key.id) {
+    case webcrypto::kWebCryptoAlgorithmIdRsaSsaPkcs1v1_5:
+      return webcrypto::CreateRsaHashedImportAlgorithm(
+          key.id, webcrypto::kWebCryptoAlgorithmIdSha256);
+    case webcrypto::kWebCryptoAlgorithmIdEcdsa:
+      return webcrypto::CreateEcImportAlgorithm(
+          key.id, webcrypto::kWebCryptoNamedCurveP256);
+    default:
+      return webcrypto::CreateAlgorithm(key.id);
+  }
+}
+
+// The secret keys above, each with data of its length.
 std::vector<std::string> KeysOfEachKind() {
   return {WithData(kAesGcm, kData16), WithData(kHmac, kData32),
           WithData(kHkdf, kData16), WithData(kPbkdf2, kData16),
@@ -145,6 +248,28 @@ TEST(CryptoKeySerializationTest, WritesBlinksBytes) {
                           kData32)));
 }
 
+TEST(CryptoKeySerializationTest, WritesAndReadsTheKeysOfPairs) {
+  const ScriptContext context;
+  for (const PairKey& pair_key : kPairKeys) {
+    SCOPED_TRACE(pair_key.head);
+    const std::string hex = WithData(pair_key.head, pair_key.data);
+    EXPECT_EQ(
+        hex, Write(webcrypto::ImportKeyOf(
+                 pair_key.type == webcrypto::kWebCryptoKeyTypePublic
+                     ? webcrypto::kWebCryptoKeyFormatSpki
+                     : webcrypto::kWebCryptoKeyFormatPkcs8,
+                 pair_key.data, ImportAlgorithmOf(pair_key), pair_key.usages)));
+
+    const std::optional<webcrypto::WebCryptoKey> key = Read(Bytes(hex));
+    ASSERT_TRUE(key.has_value());
+    EXPECT_EQ(hex, Write(*key));
+    EXPECT_EQ(pair_key.id, key->Algorithm().Id());
+    EXPECT_EQ(pair_key.type, key->GetType());
+    EXPECT_EQ(pair_key.usages, key->Usages());
+    EXPECT_TRUE(key->Extractable());
+  }
+}
+
 TEST(CryptoKeySerializationTest, ReadsWhatItWrites) {
   const ScriptContext context;
   for (const std::string& hex : KeysOfEachKind()) {
@@ -191,7 +316,11 @@ TEST(CryptoKeySerializationTest, ReadsAKeyWithoutUsages) {
 
 TEST(CryptoKeySerializationTest, RefusesTruncatedBytes) {
   const ScriptContext context;
-  for (const std::string& hex : KeysOfEachKind()) {
+  std::vector<std::string> keys = KeysOfEachKind();
+  for (const PairKey& pair_key : kPairKeys) {
+    keys.push_back(WithData(pair_key.head, pair_key.data));
+  }
+  for (const std::string& hex : keys) {
     const std::vector<uint8_t> bytes = Bytes(hex);
     for (size_t size = 0; size < bytes.size(); ++size) {
       SCOPED_TRACE(base::StrCat({hex, " cut to ", base::NumberToString(size)}));
@@ -254,20 +383,108 @@ TEST(CryptoKeySerializationTest, RefusesAlteredBytes) {
   }
 }
 
+// The params say once more what the data of a key of a pair says, and both have
+// to agree.
+TEST(CryptoKeySerializationTest, RefusesAlteredKeysOfPairs) {
+  const ScriptContext context;
+  const std::string_view rsa_spki = webcrypto::kPublicKeySpki;
+  const std::string_view rsa_pkcs8 = webcrypto::kPrivateKeyPkcs8;
+  struct Case {
+    std::string_view what;
+    std::string_view head;
+    std::string_view data;
+  };
+  const Case cases[] = {
+      {"an RSA key of 2,048 bits", "0403018010030100010611", rsa_spki},
+      {"an RSA key with the exponent 3", "040301800801030611", rsa_spki},
+      {"an RSA key without an exponent", "0403018008000611", rsa_spki},
+      {"an exponent of more bytes than follow", "0403018008FFFFFFFF0F01",
+       rsa_spki},
+      {"an RSA key with AES-GCM for its hash", "0403018008030100010911",
+       rsa_spki},
+      {"ECDSA under RSA's sub tag", "040E018008030100010611", rsa_spki},
+      {"a secret RSA key", "0403038008030100010611", rsa_spki},
+      {"a public RSA key of a private one's data", "0403018008030100010611",
+       rsa_pkcs8},
+      {"a private RSA key of a public one's data", "0403028008030100010609",
+       rsa_spki},
+      {"a public RSA key that signs", "0403018008030100010609", rsa_spki},
+      {"a private RSA key that verifies", "0403028008030100010611", rsa_pkcs8},
+      {"an RSA key with the data of an EC one", kRsaPublic, kEcSpki},
+      {"an RSA key with 16 bytes of data", kRsaPublic, kData16},
+
+      {"an EC key of P-384", "050E010211", kEcSpki},
+      {"the curve 0", "050E010011", kEcSpki},
+      {"a curve after the last", "050E010411", kEcSpki},
+      {"RSA under EC's sub tag", "0503010111", kEcSpki},
+      {"a secret EC key", "050E030111", kEcSpki},
+      {"a public EC key of a private one's data", kEcPublic, kEcPkcs8},
+      {"a private EC key of a public one's data", kEcPrivate, kEcSpki},
+      {"a public EC key that signs", "050E010109", kEcSpki},
+      {"a private EC key that verifies", "050E020111", kEcPkcs8},
+      {"a public ECDH key that derives", "050F010121", kEcSpki},
+      {"an EC key with the data of an RSA one", kEcPublic, rsa_spki},
+      {"an EC key with 16 bytes of data", kEcPrivate, kData16},
+
+      {"a secret Ed25519 key", "07120311", kEd25519Spki},
+      {"a public Ed25519 key of a private one's data", kEd25519Public,
+       kEd25519Pkcs8},
+      {"a private Ed25519 key of a public one's data", kEd25519Private,
+       kEd25519Spki},
+      {"a public Ed25519 key that signs", "07120109", kEd25519Spki},
+      {"an Ed25519 key with the data of an X25519 one", kEd25519Public,
+       kX25519Spki},
+      {"an Ed25519 key with 32 bytes of data", kEd25519Public, kData32},
+
+      {"a secret X25519 key", "08130301", kX25519Spki},
+      {"a public X25519 key of a private one's data", kX25519Public,
+       kX25519Pkcs8},
+      {"a private X25519 key of a public one's data", kX25519Private,
+       kX25519Spki},
+      {"a public X25519 key that derives", "08130121", kX25519Spki},
+      {"an X25519 key with the data of an Ed25519 one", kX25519Public,
+       kEd25519Spki},
+      {"an X25519 key with 32 bytes of data", kX25519Private, kData32},
+  };
+  for (const Case& test_case : cases) {
+    SCOPED_TRACE(test_case.what);
+    EXPECT_FALSE(Reads(WithData(test_case.head, test_case.data)));
+  }
+}
+
+// Each byte of each key of a pair with a bit turned, and as 0 and 255. Their
+// data is too long for each value, as the numbers of each are checked.
+TEST(CryptoKeySerializationTest, ReadsAWholeKeyOfAPairOrNoneFromAnyByte) {
+  const ScriptContext context;
+  for (const PairKey& pair_key : kPairKeys) {
+    const std::vector<uint8_t> bytes =
+        Bytes(WithData(pair_key.head, pair_key.data));
+    for (size_t position = 0; position < bytes.size(); ++position) {
+      const auto turned =
+          static_cast<uint8_t>(bytes[position] ^ (1 << (position % 8)));
+      for (const uint8_t value : {turned, uint8_t{0}, uint8_t{0xFF}}) {
+        std::vector<uint8_t> altered = bytes;
+        altered[position] = value;
+        const std::optional<webcrypto::WebCryptoKey> key = Read(altered);
+        if (!key) {
+          continue;
+        }
+        const std::string written = Write(*key);
+        const std::optional<webcrypto::WebCryptoKey> again =
+            Read(Bytes(written));
+        SCOPED_TRACE(base::HexEncode(altered));
+        ASSERT_TRUE(again.has_value());
+        EXPECT_EQ(written, Write(*again));
+      }
+    }
+  }
+}
+
 // Whole keys of the algorithms that the Runtime does not have yet read as none,
 // not as keys that nothing can use.
 TEST(CryptoKeySerializationTest, RefusesKeysOfOtherAlgorithms) {
   const ScriptContext context;
   const std::string data = base::StrCat({"10", kData16});
-  // RSASSA-PKCS1-v1_5, public, 2048 bits, 65537, SHA-256, verify.
-  EXPECT_FALSE(Reads(
-      base::StrCat({"04", "03", "01", "8010", "03010001", "06", "10", data})));
-  // ECDSA, private, P-256, sign.
-  EXPECT_FALSE(Reads(base::StrCat({"05", "0E", "02", "01", "08", data})));
-  // Ed25519, private, sign.
-  EXPECT_FALSE(Reads(base::StrCat({"07", "12", "02", "08", data})));
-  // X25519, private, deriveBits.
-  EXPECT_FALSE(Reads(base::StrCat({"08", "13", "02", "8002", data})));
   // ML-DSA-44, private, sign.
   EXPECT_FALSE(Reads(base::StrCat({"09", "15", "02", "08", data})));
   // ML-KEM-768, private, decapsulateBits.
