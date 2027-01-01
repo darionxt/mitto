@@ -6,8 +6,10 @@ on the same kind of page, headless on macOS (157.0.8103.51), which tests/data/in
 those of tests/indexed_db_blob_cases.js (157.0.8103.79), which gave the same in a page and in a dedicated worker.
 """
 
+import contextlib
 import http.server
 import json
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -25,6 +27,8 @@ _TIMEOUT_SECONDS = 120
 _BLANK = b"<!doctype html><title>i</title><body>"
 _TESTS = Path(__file__).parent
 _SAVED_STORAGE_CLIENT = _TESTS / "saved_storage_client.py"
+# The entries of a storage key with a value of each kind, as the Runtime before clones of a CryptoKey wrote them.
+_STORED_ENTRIES = json.loads((_TESTS / "data" / "indexed_db_stored_entries.json").read_text())["entries"]
 # The blob cases, whose value is a promise, and a worker that posts what they settle with.
 _BLOB_CASES = (_TESTS / "indexed_db_blob_cases.js").read_text(encoding="utf-8").strip().removesuffix(";")
 _BLOB_WORKER_PATH = "/blob-cases.js"
@@ -619,3 +623,84 @@ def test_an_aborted_transaction_leaves_nothing_in_the_storage_directory(server_o
         )
 
     assert outcome == ["kept"]
+
+
+# A value of each kind that a store could keep before a CryptoKey, with a store that keeps each under its name, and what
+# one is, as text.
+_KINDS = """
+  const files = new DataTransfer();
+  files.items.add(new File(['in a list'], 'l.txt', {lastModified: 7}));
+  const kinds = {
+    'primitives': [1, -0, 1.5, 2n ** 70n, 'é', '日本', true, null, undefined],
+    'objects': {date: new Date(5), pattern: /a/gi, boxed: [Object(1), Object('s'), Object(false)], hole: [1, , 2]},
+    'collections': [new Map([['a', new Set([1, 'b'])]]), new Set([new Map()])],
+    'bytes': [Uint8Array.of(1, 2, 3), Uint16Array.of(4, 5).buffer, new DataView(Uint8Array.of(6, 7, 8).buffer, 1)],
+    'error': new RangeError('r'),
+    'Blob': new Blob(['of é'], {type: 'a/b'}),
+    'File': new File(['f'], 'f.txt', {type: 'c/d', lastModified: 9}),
+    'FileList': files.files,
+    'DOMRect': [new DOMRect(1, 2, 3, 4), new DOMRectReadOnly(5, 6, 7, 8)],
+    'DOMPoint': [new DOMPoint(1, 2, 3, 4), new DOMPointReadOnly(5, 6, 7, 8)],
+    'DOMQuad': new DOMQuad({x: 1}, {y: 2}, {z: 3}, {w: 4}),
+    'DOMMatrix': [new DOMMatrix([1, 2, 3, 4, 5, 6]), new DOMMatrixReadOnly([1, 2, 3, 4, 5, 6]),
+      new DOMMatrix([...Array(16).keys()]), new DOMMatrixReadOnly([...Array(16).keys()])],
+    'DOMException': [new DOMException('m', 'AbortError'), new QuotaExceededError('q', {quota: 2, requested: 3})],
+  };
+  const open = () => new Promise((resolve, reject) => {
+    const request = indexedDB.open('kinds', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('kinds');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const text = async (value) => {
+    if (typeof value !== 'object' || value === null) return Object.is(value, -0) ? '-0' : `${typeof value} ${value}`;
+    const name = value.constructor.name;
+    if ([Number, String, Boolean].some((boxed) => value instanceof boxed)) return `${name} ${value}`;
+    const all = async (values) => `${name} [${(await Promise.all([...values].map(text))).join()}]`;
+    if (value instanceof Blob) return [name, value.name, value.type, value.lastModified, await value.text()].join();
+    if (value instanceof ArrayBuffer) return `${name} ${new Uint8Array(value)}`;
+    if (value instanceof DataView) return `${name} ${value.byteOffset} ${await text(value.buffer)}`;
+    if (value instanceof Error) return [name, value.name, value.message, value.code, value.quota, value.requested].join();
+    if (value instanceof RegExp || value instanceof Date) return `${name} ${Number(value)} ${value.source} ${value.flags}`;
+    if (value.toJSON) return `${name} ${JSON.stringify(value)}`;
+    return value[Symbol.iterator] ? all(value) : `${name} ${Object.keys(value)} ${await all(Object.values(value))}`;
+  };
+"""
+_READ_KINDS = f"""
+(async () => {{{_KINDS}
+  const store = (await open()).transaction('kinds').objectStore('kinds');
+  const requests = Object.keys(kinds).map((name) => [name, store.get(name)]);
+  await new Promise((resolve) => store.transaction.oncomplete = resolve);
+  return Promise.all(requests.map(async ([name, request]) => [name, await text(request.result), await text(kinds[name])]));
+}})()
+"""
+
+
+@pytest.mark.usefixtures("page_program")
+def test_values_that_an_earlier_build_stored_still_read(server_origin: str, tmp_path: Path) -> None:
+    storage = tmp_path / "storage"
+    with (
+        mitto.Session(_storage=storage) as session,
+        session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        # A database of this origin, whose storage key the earlier build's entries take.
+        page.evaluate(
+            "new Promise((resolve) => { const r = indexedDB.open('first', 1); r.onsuccess = () => resolve(); })",
+            timeout=_TIMEOUT_SECONDS,
+        )
+    with contextlib.closing(sqlite3.connect(storage / "IndexedDB")) as database, database:
+        [(storage_key,)] = database.execute("SELECT DISTINCT storage_key FROM entries").fetchall()
+        database.execute("DELETE FROM entries")
+        database.executemany(
+            "INSERT INTO entries(storage_key, key, value) VALUES(?, ?, ?)",
+            [(storage_key, bytes.fromhex(key), bytes.fromhex(value)) for key, value in _STORED_ENTRIES],
+        )
+    with (
+        mitto.Session(_storage=storage) as session,
+        session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        outcome = page.evaluate(_READ_KINDS, timeout=_TIMEOUT_SECONDS)
+
+    assert len(outcome) == 13
+    for name, read, expected in outcome:
+        assert read == expected, name
