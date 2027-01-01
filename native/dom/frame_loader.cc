@@ -94,6 +94,7 @@
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
 #include "mitto/navigation_csp.h"
+#include "mitto/url_user_info.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
@@ -1088,6 +1089,13 @@ bool AllowsNavigationStart(const Window& window,
                            const Window& origin_window,
                            const NavigationRequest& request) {
   const Window* const parent = ParentWindowOf(window);
+  if (parent) {
+    const GURL parent_url(parent->GetDocument().UrlForBinding());
+    if (IsBlockedCredentialedSubresource(request.url, UserInfoOf(parent_url),
+                                         url::Origin::Create(parent_url))) {
+      return false;
+    }
+  }
   const NavigationCsp csp =
       NavigationCspOf(window, origin_window, request.form_submission,
                       parent ? parent->GetDocument()

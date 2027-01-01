@@ -88,17 +88,20 @@ class Permissions final : public bindings::ScriptWrappable {
   // Asks the Session about Local Network Access for `context`, and returns the
   // question's number, or 0 for a context that has no Session.
   uint64_t AskSession(ExecutionContext& context);
-  // What the Session says: the answer to `question`, or a change for 0.
+  // What the Session tells `context` as it had the ID `asked_as`: the answer to
+  // `question`, or a change for 0.
   void OnLocalNetworkPermissions(ExecutionContext& context,
+                                 uint64_t asked_as,
                                  uint64_t question,
                                  network::LocalNetworkRefusals refusals);
-  // Resolves `resolver` from a task of its own with a PermissionStatus of
-  // `listener`, whose state is `state`, unless Local Network Access has refused
-  // it by then.
-  void Resolve(v8::Isolate* isolate,
-               v8::Local<v8::Promise::Resolver> resolver,
-               PermissionStatusListener& listener,
-               std::u16string_view state);
+  // A new PermissionStatus of `listener`, whose state is now `state`, unless
+  // Local Network Access has refused it, and which hears each change from here
+  // on that `listener` does, which starts to listen with the first one, as the
+  // document that `context` has by then.
+  v8::Local<v8::Value> NewStatus(v8::Isolate* isolate,
+                                 ExecutionContext& context,
+                                 PermissionStatusListener& listener,
+                                 std::u16string_view state);
   void ContextDestroyed(ExecutionContext& context);
 
   // One for each kind of permission that was asked about, as Blink keeps them.

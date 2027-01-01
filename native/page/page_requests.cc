@@ -174,10 +174,12 @@ uint64_t PageRequests::Start(PageRequest request,
   // fetchLater()'s request goes around the document's ResourceFetcher, so the
   // Performance Timeline has no entry of it, as in Chrome, and it loads
   // nothing until it is sent.
-  if (!deferred) {
+  if (deferred) {
+    open.initial_url = GURL(request.url);
+  } else {
     open.timed = std::move(timed);
     SetResource(open, request);
-    AskForLocalNetworkOf(ExecutionContext::Current(), open.initial_url);
+    AskForLocalNetworkAsItStarts(ExecutionContext::Current(), request);
   }
   // The favicon that Chrome's renderer fetches for the browser, which a
   // ThreadableLoader loads as a script's request. A fetch() marks its
@@ -226,6 +228,15 @@ void PageRequests::SetResource(Open& open, const PageRequest& request) {
       ResourceTypeToString(request, open.timed->initiator_type);
 }
 
+void PageRequests::AskForLocalNetworkAsItStarts(ExecutionContext& context,
+                                                const PageRequest& request) {
+  // CorsURLLoader::StartRequest() ends one of mode same-origin to another
+  // origin before it makes a URLLoader, and the other one needs no permission.
+  if (request.mode != PageRequestMode::kSameOrigin) {
+    AskForLocalNetworkOf(context, GURL(request.url));
+  }
+}
+
 void PageRequests::AskForLocalNetworkOf(ExecutionContext& context,
                                         const GURL& url) {
   const std::optional<network::IPAddressSpace> space =
@@ -233,7 +244,7 @@ void PageRequests::AskForLocalNetworkOf(ExecutionContext& context,
   // LocalNetworkAccessChecker::CheckAddressSpace() lets a context reach its
   // own origin where that is trustworthy, as that of every context whose ask
   // the Session keeps is.
-  if (space && network::IsUrlLocalNetworkRequest(url) &&
+  if (space && network::IsUrlLocalNetworkRequest(url) && context.HasContext() &&
       !context.GetSecurityOrigin().IsSameOriginWith(url)) {
     AskForLocalNetwork(context, *space);
   }
@@ -422,7 +433,7 @@ void PageRequests::StartSynchronous(
            base::BindRepeating(&SynchronousResponse::Add, response));
   open_[number].client = &client;
   open_[number].asker = &ExecutionContext::Current();
-  AskForLocalNetworkOf(ExecutionContext::Current(), GURL(request.url));
+  AskForLocalNetworkAsItStarts(ExecutionContext::Current(), request);
   if (timed) {
     open_[number].timed = std::move(timed);
     SetResource(open_[number], request);
@@ -580,8 +591,17 @@ void PageRequests::LetGo(uint64_t number) {
 }
 
 void PageRequests::SendDeferred(uint64_t number) {
-  if (open_.erase(number)) {
-    sender_->SendForRequest(number, EncodeSendDeferredRequest(number));
+  const auto node = open_.extract(number);
+  if (node.empty()) {
+    return;
+  }
+  sender_->SendForRequest(number, EncodeSendDeferredRequest(number));
+  // The browser's FetchLaterLoader makes its URLLoader only now. The Session
+  // tells nothing of its end, and so nothing of an address that only its
+  // connection shows.
+  const Open& open = node.mapped();
+  if (open.asker) {
+    AskForLocalNetworkOf(*open.asker, open.initial_url);
   }
 }
 

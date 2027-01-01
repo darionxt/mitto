@@ -1,6 +1,7 @@
 // Copyright 2026 The Chromium Authors
 // Copyright 2020 The Chromium Authors
 // Copyright 2025 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -12,6 +13,8 @@
 // (local_network_access_checker.h), and a URL is not held to them.
 //
 // Upstream: services/network/public/cpp/ip_address_space_util.h
+// Upstream: services/network/public/mojom/client_security_state.mojom
+// Upstream: services/network/public/mojom/ip_address_space.mojom
 
 #ifndef MITTO_IP_ADDRESS_SPACE_H_
 #define MITTO_IP_ADDRESS_SPACE_H_

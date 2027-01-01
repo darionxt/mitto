@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -682,7 +683,19 @@ v8::Local<v8::Promise> Permissions::Query(
           ? AskSession(context)
           : 0;
   if (question == 0 && pending_.empty()) {
-    Resolve(isolate, resolver, listener, state);
+    // Once the browser has answered, which takes a task.
+    ResolveFromTaskWith(
+        isolate, resolver,
+        base::BindOnce(
+            [](const cppgc::Persistent<Permissions>& self,
+               const cppgc::Persistent<ExecutionContext>& context,
+               const cppgc::Persistent<PermissionStatusListener>& listener,
+               std::u16string_view state, v8::Isolate* isolate) {
+              return self->NewStatus(isolate, *context, *listener, state);
+            },
+            cppgc::Persistent<Permissions>(this),
+            cppgc::Persistent<ExecutionContext>(&context),
+            cppgc::Persistent<PermissionStatusListener>(&listener), state));
   } else {
     pending_.push_back(cppgc::MakeGarbageCollected<PendingQuery>(
         isolate->GetCppHeap()->GetAllocationHandle(), isolate, resolver,
@@ -721,23 +734,26 @@ uint64_t Permissions::AskSession(ExecutionContext& context) {
         cppgc::WeakPersistent<Permissions>(this),
         cppgc::WeakPersistent<ExecutionContext>(&context)));
   }
-  asked_as_.insert(context.ContextId());
+  const uint64_t id = context.ContextId();
+  asked_as_.insert(id);
   return host->Ask(
-      context.ContextId(),
-      base::BindRepeating(
-          [](const cppgc::WeakPersistent<Permissions>& self,
-             const cppgc::WeakPersistent<ExecutionContext>& context,
-             uint64_t question, network::LocalNetworkRefusals refusals) {
-            if (self && context) {
-              self->OnLocalNetworkPermissions(*context, question, refusals);
-            }
-          },
-          cppgc::WeakPersistent<Permissions>(this),
-          cppgc::WeakPersistent<ExecutionContext>(&context)));
+      id, base::BindRepeating(
+              [](const cppgc::WeakPersistent<Permissions>& self,
+                 const cppgc::WeakPersistent<ExecutionContext>& context,
+                 uint64_t asked_as, uint64_t question,
+                 network::LocalNetworkRefusals refusals) {
+                if (self && context) {
+                  self->OnLocalNetworkPermissions(*context, asked_as, question,
+                                                  refusals);
+                }
+              },
+              cppgc::WeakPersistent<Permissions>(this),
+              cppgc::WeakPersistent<ExecutionContext>(&context), id));
 }
 
 void Permissions::OnLocalNetworkPermissions(
     ExecutionContext& context,
+    uint64_t asked_as,
     uint64_t question,
     network::LocalNetworkRefusals refusals) {
   if (!context.HasContext()) {
@@ -750,14 +766,16 @@ void Permissions::OnLocalNetworkPermissions(
         base::BindOnce(
             [](const cppgc::WeakPersistent<Permissions>& self,
                const cppgc::WeakPersistent<ExecutionContext>& context,
-               uint64_t question, network::LocalNetworkRefusals refusals) {
+               uint64_t asked_as, uint64_t question,
+               network::LocalNetworkRefusals refusals) {
               if (self && context) {
-                self->OnLocalNetworkPermissions(*context, question, refusals);
+                self->OnLocalNetworkPermissions(*context, asked_as, question,
+                                                refusals);
               }
             },
             cppgc::WeakPersistent<Permissions>(this),
-            cppgc::WeakPersistent<ExecutionContext>(&context), question,
-            refusals));
+            cppgc::WeakPersistent<ExecutionContext>(&context), asked_as,
+            question, refusals));
     return;
   }
   // The Session only ever adds to them, but for an origin that it no longer
@@ -769,7 +787,9 @@ void Permissions::OnLocalNetworkPermissions(
     }
     for (size_t i = 0; i < listeners_.size(); ++i) {
       if (listeners_[i]->kind() == static_cast<int>(kind)) {
-        listeners_[i]->OnPermissionStatusChange(u"denied");
+        if (listeners_[i]->listens_as() == asked_as) {
+          listeners_[i]->OnPermissionStatusChange(u"denied");
+        }
         break;
       }
     }
@@ -783,6 +803,8 @@ void Permissions::OnLocalNetworkPermissions(
       break;
     }
   }
+  // TaskComplete(): the answer's own task resolves the promise, so that the
+  // page hears a change that comes right behind the answer as one.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   while (!pending_.empty() && pending_[0]->question() == 0) {
@@ -792,35 +814,35 @@ void Permissions::OnLocalNetworkPermissions(
     v8::Local<v8::Context> realm;
     if (resolver->GetCreationContext(isolate).ToLocal(&realm)) {
       const v8::Context::Scope context_scope(realm);
-      Resolve(isolate, resolver, query->listener(), query->state());
+      std::ignore = resolver->Resolve(
+          realm,
+          NewStatus(isolate, context, query->listener(), query->state()));
     }
   }
 }
 
-void Permissions::Resolve(v8::Isolate* isolate,
-                          v8::Local<v8::Promise::Resolver> resolver,
-                          PermissionStatusListener& listener,
-                          std::u16string_view state) {
-  // A new PermissionStatus each time, once the browser has answered.
-  ResolveFromTaskWith(
-      isolate, resolver,
-      base::BindOnce(
-          [](const cppgc::Persistent<Permissions>& self,
-             const cppgc::Persistent<PermissionStatusListener>& listener,
-             std::u16string_view state,
-             v8::Isolate* isolate) -> v8::Local<v8::Value> {
-            const Kind kind = static_cast<Kind>(listener->kind());
-            listener->SetStatus(std::u16string(
-                IsRefused(kind, self->refusals_) ? u"denied" : state));
-            PermissionStatus* const status =
-                PermissionStatus::Create(*listener);
-            if (std::ranges::contains(kLocalNetworkKinds, kind)) {
-              listener->AddObserver(*status);
-            }
-            return status->ToV8(isolate);
-          },
-          cppgc::Persistent<Permissions>(this),
-          cppgc::Persistent<PermissionStatusListener>(&listener), state));
+v8::Local<v8::Value> Permissions::NewStatus(v8::Isolate* isolate,
+                                            ExecutionContext& context,
+                                            PermissionStatusListener& listener,
+                                            std::u16string_view state) {
+  const Kind kind = static_cast<Kind>(listener.kind());
+  listener.SetStatus(
+      std::u16string(IsRefused(kind, refusals_) ? u"denied" : state));
+  PermissionStatus* const status = PermissionStatus::Create(listener);
+  if (std::ranges::contains(kLocalNetworkKinds, kind)) {
+    if (listener.listens_as() == 0) {
+      listener.StartListening(context.ContextId());
+      // AddPermissionObserver(), which tells of a change since the answer. The
+      // Session tells only a document that has asked, and this one may have
+      // come since the query did.
+      if (listener.state() == u"prompt" &&
+          !asked_as_.contains(context.ContextId())) {
+        AskSession(context);
+      }
+    }
+    listener.AddObserver(*status);
+  }
+  return status->ToV8(isolate);
 }
 
 void Permissions::ContextDestroyed(ExecutionContext& context) {

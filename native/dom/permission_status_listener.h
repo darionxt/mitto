@@ -49,12 +49,19 @@ class PermissionStatusListener final
   // `observer` hears of each change, and stays until the context goes, as
   // Blink's PermissionStatus::HasPendingActivity() keeps it while it listens.
   void AddObserver(PermissionStatus& observer);
+  // StartListening(), once, as the document or worker whose ID is `context`:
+  // the browser's PermissionServiceContext goes with the document that made
+  // it, so a window that keeps its listeners for another document hears no
+  // change of theirs again. 0 until then.
+  void StartListening(uint64_t context) { listens_as_ = context; }
+  uint64_t listens_as() const { return listens_as_; }
   void ContextDestroyed();
 
  private:
   const int kind_;
   const std::u16string name_;
   std::u16string state_;
+  uint64_t listens_as_ = 0;
   // In the order that they were made.
   HeapVector<PermissionStatus> observers_;
 };

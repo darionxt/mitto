@@ -204,7 +204,8 @@ class PageRequests {
   // URLLoader's constructor: has `context`, which loads `url`, ask for the
   // permission of Local Network Access that the URL alone says it needs,
   // whatever comes of the load, which does not wait for it. Nothing for
-  // another URL. Start() and StartSynchronous() do it themselves.
+  // another URL. Start(), StartSynchronous() and SendDeferred() do it
+  // themselves.
   // Upstream: services/network/url_loader.cc
   void AskForLocalNetworkOf(ExecutionContext& context, const GURL& url);
 
@@ -486,6 +487,9 @@ class PageRequests {
   // Notes what a CORS error says of `request`, which `open` is, with its entry
   // of the Performance Timeline.
   static void SetResource(Open& open, const PageRequest& request);
+  // AskForLocalNetworkOf() for `request`, which has just gone to the Session.
+  void AskForLocalNetworkAsItStarts(ExecutionContext& context,
+                                    const PageRequest& request);
   // StoragePartitionImpl::OnLocalNetworkAccessPermissionRequired(): a request
   // of `context` needs the permission for `space`, local or loopback, which
   // the Session then refuses its page and remembers, unless the permissions

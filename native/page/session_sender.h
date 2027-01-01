@@ -311,6 +311,8 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   std::map<uint64_t, LocalNetworkPermissionRoute>
       local_network_permission_routes_ GUARDED_BY(lock_);
   uint64_t last_local_network_question_ GUARDED_BY(lock_) = 0;
+  // The context of each question that waits for its answer.
+  std::map<uint64_t, uint64_t> local_network_questions_ GUARDED_BY(lock_);
 };
 
 }  // namespace mitto

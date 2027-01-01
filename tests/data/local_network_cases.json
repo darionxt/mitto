@@ -1456,6 +1456,63 @@
     "error: Framing 'http://127.0.0.1:own/' violates the following Content Security Policy directive: \"frame-src 'none'\". The request has been blocked.\n"
    ]
   },
+  "permission-not-started": {
+   "said": [
+    "same-origin: TypeError: Failed to fetch",
+    "credentials: about:blank",
+    "states after: prompt, prompt, prompt"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Fetch API cannot load http://127.0.0.1:own/cors. Request mode is \"same-origin\" but the URL's origin is not same as the request origin https://page.test:public-tls.",
+    "warning: Subresource requests whose URLs contain embedded credentials (e.g. `https://user:pass@host/`) are blocked. See https://www.chromestatus.com/feature/5669008342777856 for more details."
+   ]
+  },
+  "permission-fetch-later": {
+   "said": [
+    "states before: prompt, prompt, prompt",
+    "states after: denied, prompt, denied"
+   ],
+   "requests": {},
+   "connected": [
+    "own",
+    "public tls"
+   ],
+   "console": []
+  },
+  "permission-kept-window": {
+   "said": [
+    "held: prompt, prompt, changes: ",
+    "frame: load",
+    "window: kept, true",
+    "fetch: TypeError: Failed to fetch",
+    "after loopback: prompt, prompt, changes: ",
+    "asked again: denied",
+    "asked again: prompt",
+    "after the queries: denied, prompt, changes: ",
+    "fetch: TypeError: Failed to fetch",
+    "after local: denied, prompt, changes: "
+   ],
+   "requests": {
+    "public tls": [
+     "GET /landing?late"
+    ]
+   },
+   "connected": [
+    "near",
+    "own",
+    "public tls"
+   ],
+   "console": [
+    "error: Access to fetch at 'http://127.0.0.1:own/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to fetch at 'http://near.local:near/no-cors' from origin 'https://page.test:public-tls' has been blocked by CORS policy: Permission was denied for this request to access the `local` address space.",
+    "warning: Mixed Content: The page at 'https://page.test:public-tls/' was loaded over HTTPS, but requested an insecure resource 'http://near.local:near/no-cors'. This content should also be served over HTTPS."
+   ]
+  },
   "permission-closed": {
    "said": [
     "states before: prompt, prompt, prompt",

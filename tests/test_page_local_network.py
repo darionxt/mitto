@@ -32,9 +32,9 @@ _AS_CHROME = read_cases(Path(__file__).parent / "data" / "local_network_cases.js
 # The servers of the caller's own machine and network.
 _PRIVATE = ("near", "own", "own tls")
 _HELD_KINDS = ("fetches", "streams", "elements", "frames", "worker")
-# Chrome opens a connection for a navigation before it checks it, so the server of a frame that a policy blocks sees one
-# with no request. docs/runtime.md lists that among the Known Gaps.
-_CONNECTED_BEFORE_ITS_CHECK = {"permission-blocked-frame": "own"}
+# Chrome opens a connection for a navigation before it checks it, so the server of a frame that a policy blocks, or whose
+# URL has a user and a password, sees one with no request. docs/runtime.md lists that among the Known Gaps.
+_CONNECTED_BEFORE_ITS_CHECK = {"permission-blocked-frame": "own", "permission-not-started": "own"}
 # What Chrome's console has more than once for one request of a frame, as the page and the frame each told the recorder.
 _TOLD_TWICE = ("permission-frames", "permission-workers-of-frames")
 # What an error in the console says of a request that the address it reached ended.

@@ -539,6 +539,7 @@ uint64_t SessionSender::SendGetLocalNetworkPermissions(
   const uint64_t question = ++last_local_network_question_;
   local_network_permission_routes_.insert_or_assign(context, std::move(route));
   if (!forgotten_.contains(context)) {
+    local_network_questions_.emplace(question, context);
     send_.Run(EncodeGetLocalNetworkPermissions(context, {.number = question}));
   }
   return question;
@@ -547,6 +548,9 @@ uint64_t SessionSender::SendGetLocalNetworkPermissions(
 void SessionSender::RemoveLocalNetworkPermissionRoute(uint64_t context) {
   const base::AutoLock lock(lock_);
   local_network_permission_routes_.erase(context);
+  std::erase_if(local_network_questions_, [context](const auto& entry) {
+    return entry.second == context;
+  });
 }
 
 std::optional<std::string> SessionSender::RouteLocalNetworkPermissions(
@@ -554,10 +558,20 @@ std::optional<std::string> SessionSender::RouteLocalNetworkPermissions(
   LocalNetworkPermissionRoute route;
   {
     const base::AutoLock lock(lock_);
-    if (permissions.question > last_local_network_question_) {
-      return base::StrCat({"an answer to local network permissions question ",
-                           base::NumberToString(permissions.question),
-                           ", which no script waits for"});
+    if (permissions.question != 0) {
+      const auto asked = local_network_questions_.find(permissions.question);
+      const bool waits = asked != local_network_questions_.end();
+      if (waits ? asked->second != permissions.context
+                : permissions.question > last_local_network_question_) {
+        return base::StrCat({"an answer to local network permissions question ",
+                             base::NumberToString(permissions.question),
+                             ", which no script waits for"});
+      }
+      if (!waits) {
+        // A question of a context that has gone.
+        return std::nullopt;
+      }
+      local_network_questions_.erase(asked);
     }
     const LocalNetworkPermissionRoute* const found =
         base::FindOrNull(local_network_permission_routes_, permissions.context);

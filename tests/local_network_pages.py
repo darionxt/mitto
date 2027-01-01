@@ -14,6 +14,7 @@ import http.server
 import json
 import ssl
 import threading
+import time
 import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -453,6 +454,36 @@ def _permission_cases() -> dict[str, PageCase]:
             " {httpEquiv: 'Content-Security-Policy', content: \"frame-src 'none'\"}));"
             " await tried('frame', () => added('iframe', {src: '{OWN}/frame'})); await states('after');"
         ),
+        # Each ends before a request of it starts, so nothing is asked for.
+        "permission-not-started": (
+            "await tried('same-origin', async () => (await fetch('{OWN}/cors', {mode: 'same-origin'})).status);"
+            " const frame = document.createElement('iframe'); frame.src = '{OWN}/frame'.replace('//', '//user:password@');"
+            " document.body.append(frame); await pause(500); log('credentials: ' + shown(frame)); await states('after');"
+        ),
+        # A deferred request goes once it is sent, whose page hears nothing of its end.
+        "permission-fetch-later": (
+            "await states('before'); const later = fetchLater('{OWN}/no-cors', {activateAfter: 0});"
+            " while (!later.activated) await pause(10); await pause(300); await states('after');"
+        ),
+        # A navigation from a frame's first about:blank keeps its window, but what the window held goes with the
+        # document, and no later query brings its changes back.
+        "permission-kept-window": f"""
+  const frame = document.createElement('iframe'); frame.src = '/landing?late';
+  const loaded = new Promise((r) => {{ frame.onload = () => r('load'); }}); document.body.append(frame);
+  const first = frame.contentWindow.navigator.permissions; frame.contentWindow.mark = 'kept';
+  const changes = []; const held = [];
+  for (const name of ['loopback-network', 'local-network']) {{
+    const status = await first.query({{name}}); status.onchange = () => changes.push(name + ' ' + status.state);
+    held.push(status);
+  }}
+  const said = (when) => log(when + ': ' + held.map((status) => status.state).join(', ') + ', changes: '
+    + changes.join(', '));
+  said('held'); await tried('frame', () => loaded);
+  log('window: ' + frame.contentWindow.mark + ', ' + (frame.contentWindow.navigator.permissions === first));
+  {asks("{OWN}")} await pause(300); said('after loopback');
+  for (const name of ['loopback-network', 'local-network']) log('asked again: ' + (await first.query({{name}})).state);
+  said('after the queries'); {asks("{NEAR}")} await pause(300); said('after local');
+""",
         # Nothing listens there, so nothing is refused, but the URL alone says that the address is loopback's.
         "permission-closed": f"await states('before'); {asks('{CLOSED}')} await states('after');",
         "permission-closed-name": f"await states('before'); {asks('{CLOSEDNAME}')} await states('after');",
@@ -625,6 +656,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             body = _HEAD.replace("SCRIPT", servers.fill(servers.case.script))
         else:
             servers.reached[self.server.name].requests.append(f"{self.command} {servers.clean(self.path)}")
+        if "late" in asked:
+            time.sleep(1)
         if path == "/worker.js" and "n" in asked:
             content_type = "text/javascript"
             source = servers.fill(_WORKERS[asked["n"]])
