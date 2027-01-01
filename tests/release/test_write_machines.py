@@ -268,7 +268,7 @@ def test_whole_machines_have_the_shares_of_vendors_and_families(no_longer_named:
     # Firefox may stop naming a family, as docs/releasing.md says, and its GPUs then have no share.
     models = defaultdict(float, STATISTICS.gpu_models.shares)
     for name in no_longer_named:
-        del models[name]
+        models.pop(name, None)
     of_ours = sum(vendors[vendor] for vendor in VENDORS)
     drawn, _ = drawn_gpus(table_data(dataclasses.replace(STATISTICS, gpu_models=Source("", "", dict(models)))))
 
