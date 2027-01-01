@@ -49,6 +49,8 @@
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "base/containers/span_reader.h"
+#include "base/containers/to_vector.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
@@ -906,28 +908,64 @@ size_t VersionEnvelopeSize(const std::vector<uint8_t>& data) {
   return i < data.size() ? i : 0;
 }
 
-// The tags of the interfaces that the trailer of `data` names, as
-// TrailerReader reads them: those of the objects that the value holds.
-std::vector<uint8_t> RequiredInterfaces(const std::vector<uint8_t>& data) {
-  if (data.size() < kTrailerOffsetPosition + kTrailerOffsetSize) {
-    return {};
+// The tags of the interfaces that the trailer of `data` names, those of the
+// objects that the value holds, or none if it has no trailer. Nothing if the
+// envelope or the trailer is broken: TrailerReader's SkipToTrailer() and
+// Read().
+std::optional<std::vector<uint8_t>> RequiredInterfaces(
+    base::span<const uint8_t> data) {
+  std::vector<uint8_t> tags;
+  base::SpanReader<const uint8_t> reader(data);
+  uint8_t byte = 0;
+  if (!reader.ReadU8BigEndian(byte)) {
+    return std::nullopt;
   }
-  const base::span<const uint8_t> offset_bytes =
-      base::span(data).subspan(kTrailerOffsetPosition, kTrailerOffsetSize);
-  const uint64_t offset = base::U64FromBigEndian(offset_bytes.first<8u>());
-  const uint32_t size = base::U32FromBigEndian(offset_bytes.last<4u>());
-  if (size < 5 || offset > data.size() || size > data.size() - offset) {
-    return {};
+  if (byte != kVersionTag) {
+    return tags;
   }
-  const base::span<const uint8_t> trailer =
-      base::span(data).subspan(static_cast<size_t>(offset), size);
-  const uint32_t count = base::U32FromBigEndian(trailer.subspan<1u, 4u>());
-  if (trailer[0] != kTrailerRequiresInterfacesTag ||
-      count != trailer.size() - 5) {
-    return {};
+  uint32_t version = 0;
+  unsigned version_shift = 0;
+  do {
+    if (!reader.ReadU8BigEndian(byte) || version_shift >= 32) {
+      return std::nullopt;
+    }
+    version |= static_cast<uint32_t>(byte & 0x7F) << version_shift;
+    version_shift += 7;
+  } while (byte & 0x80);
+  // Blink's envelope has had a trailer since this version.
+  if (version < kWireFormatVersion) {
+    return tags;
   }
-  const base::span<const uint8_t> tags = trailer.subspan(5u);
-  return std::vector<uint8_t>(tags.begin(), tags.end());
+  uint64_t trailer_offset = 0;
+  uint32_t trailer_size = 0;
+  if (version > kWireFormatVersion || !reader.ReadU8BigEndian(byte) ||
+      byte != kTrailerOffsetTag || !reader.ReadU64BigEndian(trailer_offset) ||
+      !reader.ReadU32BigEndian(trailer_size)) {
+    return std::nullopt;
+  }
+  if (trailer_offset == 0 && trailer_size == 0) {
+    return tags;
+  }
+  if (trailer_offset < reader.num_read() || trailer_offset > data.size() ||
+      trailer_size > data.size() - trailer_offset) {
+    return std::nullopt;
+  }
+  base::SpanReader<const uint8_t> trailer(
+      data.subspan(static_cast<size_t>(trailer_offset), trailer_size));
+  while (trailer.ReadU8BigEndian(byte)) {
+    uint32_t count = 0;
+    if (byte != kTrailerRequiresInterfacesTag || !tags.empty() ||
+        !trailer.ReadU32BigEndian(count)) {
+      return std::nullopt;
+    }
+    const std::optional<base::span<const uint8_t>> exposed =
+        trailer.Read(count);
+    if (!exposed) {
+      return std::nullopt;
+    }
+    tags = base::ToVector(*exposed);
+  }
+  return tags;
 }
 
 // What a Known Gap makes of the geometry interface `info`, which has a class.
@@ -1049,7 +1087,8 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     // its wrapper.
     const ExecutionContext* const execution_context =
         ExecutionContext::From(isolate_, context);
-    for (const uint8_t tag : RequiredInterfaces(*data_)) {
+    for (const uint8_t tag :
+         RequiredInterfaces(*data_).value_or(std::vector<uint8_t>())) {
       const bindings::WrapperTypeInfo* const info = InterfaceOfTag(tag);
       if (info && ExposesInterfaceOfTag(execution_context, tag)) {
         std::ignore = bindings::InterfaceObject(context, *info);
@@ -1246,6 +1285,11 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
 
   // ReadDOMObject(), for the tags that the Runtime writes.
   v8::MaybeLocal<v8::Object> ReadDOMObject(uint8_t tag) {
+    if (!ExposesInterfaceOfTag(
+            ExecutionContext::From(isolate_, isolate_->GetCurrentContext()),
+            tag)) {
+      return {};
+    }
     switch (tag) {
       case kBlobTag: {
         std::u16string uuid;
@@ -1633,9 +1677,10 @@ SerializedScriptValue SerializedScriptValue::FromWireData(
 
 bool SerializedScriptValue::CanDeserializeIn(
     const ExecutionContext& context) const {
-  return std::ranges::all_of(
-      RequiredInterfaces(data_),
-      [&context](uint8_t tag) { return ExposesInterfaceOfTag(&context, tag); });
+  const std::optional<std::vector<uint8_t>> tags = RequiredInterfaces(data_);
+  return tags && std::ranges::all_of(*tags, [&context](uint8_t tag) {
+           return ExposesInterfaceOfTag(&context, tag);
+         });
 }
 
 SerializedScriptValue SerializedScriptValue::WireDataOnly() && {

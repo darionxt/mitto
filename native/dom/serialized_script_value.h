@@ -52,6 +52,7 @@
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/serialized_script_value.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/v8_script_value_serializer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/v8_script_value_deserializer.cc
+// Upstream: third_party/blink/renderer/bindings/core/v8/serialization/trailer_reader.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/trailer_writer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/serialization_tag.h
 // Upstream: third_party/blink/renderer/bindings/modules/v8/serialization/v8_script_value_serializer_for_modules.cc

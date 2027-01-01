@@ -1867,6 +1867,56 @@ def test_a_broadcast_from_another_page_reaches_only_the_channels_of_its_storage_
     assert session.close() == 0
 
 
+def test_a_broadcast_whose_trailer_is_broken_or_names_what_the_page_lacks_is_a_messageerror(session: _Session) -> None:
+    # Blink's envelope of a value says where a trailer lies that names the interfaces of the objects in it. The page is
+    # not a secure context, and so has no CryptoKey.
+    def value(trailer: bytes = b"", *, offset: int | None = None, size: int | None = None) -> bytes:
+        one = b"\xff\x0fI\x02"
+        after = len(b"\xff\x15\xfe") + 12 + len(one) if trailer else 0
+        place = struct.pack(">QI", after if offset is None else offset, len(trailer) if size is None else size)
+        return b"\xff\x15\xfe" + place + one + trailer
+
+    def names(*tags: bytes) -> bytes:
+        return b"\xa0" + struct.pack(">I", len(tags)) + b"".join(tags)
+
+    readable = {
+        "no trailer": value(),
+        "a trailer that names a Blob": value(names(b"b")),
+        "a trailer that names nothing": value(names()),
+    }
+    broken = {
+        "a CryptoKey": value(names(b"K")),
+        "a CryptoKey after a Blob": value(names(b"b", b"K")),
+        "a cut envelope": b"\xff\x15\xfe\x00\x00",
+        "a cut version": b"\xff\x95",
+        "a version after Chrome 157's": b"\xff\x16" + value()[2:],
+        "no place of a trailer": b"\xff\x15\xff\x0fI\x02",
+        "a trailer within the envelope": value(names(b"b"), offset=3),
+        "a trailer after the end": value(names(b"b"), offset=1 << 40),
+        "a trailer that is too long": value(names(b"b"), size=7),
+        "an unknown trailer": value(b"\xa1" + names(b"b")[1:]),
+        "fewer names than the trailer says": value(b"\xa0" + struct.pack(">I", 2) + b"b"),
+        "a cut count": value(b"\xa0\x00\x00"),
+        "two lists of names": value(names(b"b") + names(b"b")),
+    }
+    session.start()
+    _loaded(session)
+    assert session.evaluate(
+        "window.heard = []; const channel = new BroadcastChannel('news');"
+        " channel.onmessage = channel.onmessageerror = (e) => heard.push([e.type, e.data]); 'listening'"
+    ) == (False, '"listening"')
+    for data in (*readable.values(), *broken.values()):
+        session.send(_BROADCAST_RECEIVED, _sized(b"http://www.example.test/") + _sized(b"news") + b"\x00" + data)
+
+    failed, heard = session.evaluate("new Promise((resolve) => setTimeout(() => resolve(heard), 50))", call=2)
+    assert not failed
+    assert dict(zip((*readable, *broken), json.loads(heard), strict=True)) == {
+        **{name: ["message", 1] for name in readable},
+        **{name: ["messageerror", None] for name in broken},
+    }
+    assert session.close() == 0
+
+
 def test_a_no_store_fetchs_body_gets_credit_only_once_a_script_reads_it(session: _Session) -> None:
     session.start()
     _loaded(session)
