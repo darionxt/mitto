@@ -37,6 +37,7 @@
 #include <variant>
 #include <vector>
 
+#include "base/check.h"
 #include "base/containers/span.h"
 #include "base/containers/to_vector.h"
 #include "base/memory/scoped_refptr.h"
@@ -58,6 +59,7 @@
 #include "mitto/webcrypto/web_crypto_result.h"
 #include "mitto/webcrypto/webcrypto_impl.h"
 #include "v8/include/v8-array-buffer.h"
+#include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-value.h"
 
@@ -168,6 +170,130 @@ std::vector<uint8_t> JsonOfWebKey(const bindings::JsonWebKey& key) {
   add_string("priv", key.priv);
   json.push_back('}');
   return base::ToVector(base::as_byte_span(json));
+}
+
+std::optional<webcrypto::WebCryptoOperation> StringToWebCryptoOperation(
+    std::u16string_view op) {
+  if (op == u"encrypt") {
+    return webcrypto::kWebCryptoOperationEncrypt;
+  }
+  if (op == u"decrypt") {
+    return webcrypto::kWebCryptoOperationDecrypt;
+  }
+  if (op == u"sign") {
+    return webcrypto::kWebCryptoOperationSign;
+  }
+  if (op == u"verify") {
+    return webcrypto::kWebCryptoOperationVerify;
+  }
+  if (op == u"digest") {
+    return webcrypto::kWebCryptoOperationDigest;
+  }
+  if (op == u"generateKey") {
+    return webcrypto::kWebCryptoOperationGenerateKey;
+  }
+  if (op == u"importKey") {
+    return webcrypto::kWebCryptoOperationImportKey;
+  }
+  if (op == u"deriveKey" || op == u"deriveBits") {
+    return webcrypto::kWebCryptoOperationDeriveBits;
+  }
+  if (op == u"exportKey") {
+    return webcrypto::kWebCryptoOperationExportKey;
+  }
+  if (op == u"wrapKey") {
+    return webcrypto::kWebCryptoOperationWrapKey;
+  }
+  if (op == u"unwrapKey") {
+    return webcrypto::kWebCryptoOperationUnwrapKey;
+  }
+  if (op == u"encapsulateKey" || op == u"encapsulateBits") {
+    return webcrypto::kWebCryptoOperationEncapsulate;
+  }
+  if (op == u"decapsulateKey" || op == u"decapsulateBits") {
+    return webcrypto::kWebCryptoOperationDecapsulate;
+  }
+  if (op == u"getPublicKey") {
+    return webcrypto::kWebCryptoOperationGetPublicKey;
+  }
+  return std::nullopt;
+}
+
+// NormalizeAlgorithm() for a caller that only asks whether it works: what it or
+// a page's getter throws is dropped, as Blink's IGNORE_EXCEPTION drops it.
+bool NormalizesAlgorithm(v8::Isolate* isolate,
+                         const bindings::ObjectOrDOMString& raw,
+                         webcrypto::WebCryptoOperation op,
+                         webcrypto::WebCryptoAlgorithm& algorithm) {
+  const v8::TryCatch try_catch(isolate);
+  bindings::ExceptionState exception_state(isolate);
+  return NormalizeAlgorithm(isolate, raw, op, algorithm, exception_state);
+}
+
+// Implements
+// https://wicg.github.io/webcrypto-modern-algos/#partial-subtlecrypto-interface-checking-support-for-algorithm,
+// though for many of the operations we will just return true without calling
+// into the algorithm implementation if we do not need to.
+bool SupportsInternal(v8::Isolate* isolate,
+                      webcrypto::WebCryptoOperation op,
+                      const bindings::ObjectOrDOMString& algorithm,
+                      std::optional<uint32_t> length_bits) {
+  webcrypto::WebCryptoAlgorithm normalized_algorithm;
+  // 3.3.4.4  Let normalizedAlgorithm be the result of normalizing an algorithm,
+  //          with alg set to alg and op set to op.
+  if (!NormalizesAlgorithm(isolate, algorithm, op, normalized_algorithm)) {
+    // 3.3.4.5  If an error occurred:
+    //
+    //          If op is "wrapKey", return the result of checking support for an
+    //          algorithm with op set to "encrypt" and alg set to alg.
+    //
+    //          If op is "unwrapKey", return the result of checking support for
+    //          an algorithm with op set to "decrypt" and alg set to alg.
+    //
+    //           Otherwise, return false.
+    if (op == webcrypto::kWebCryptoOperationWrapKey) {
+      return SupportsInternal(isolate, webcrypto::kWebCryptoOperationEncrypt,
+                              algorithm, length_bits);
+    }
+    if (op == webcrypto::kWebCryptoOperationUnwrapKey) {
+      return SupportsInternal(isolate, webcrypto::kWebCryptoOperationDecrypt,
+                              algorithm, length_bits);
+    }
+    return false;
+  }
+
+  // NormalizeAlgorithm already ensures that
+  //    (a) we support the algorithm
+  //    (b) we support the op on that specific algorithm
+  //
+  // so we only need to do additional checks there are parameters as part of the
+  // algorithm for that operation, or if we have to check the length_bits
+  // parameter for deriveBits/deriveKey.
+  switch (op) {
+    case webcrypto::kWebCryptoOperationEncrypt:
+    case webcrypto::kWebCryptoOperationDecrypt:
+    case webcrypto::kWebCryptoOperationSign:
+    case webcrypto::kWebCryptoOperationVerify:
+    case webcrypto::kWebCryptoOperationDigest:
+    case webcrypto::kWebCryptoOperationImportKey:
+    case webcrypto::kWebCryptoOperationGetKeyLength:
+    case webcrypto::kWebCryptoOperationWrapKey:
+    case webcrypto::kWebCryptoOperationUnwrapKey:
+    case webcrypto::kWebCryptoOperationEncapsulate:
+    case webcrypto::kWebCryptoOperationDecapsulate:
+    case webcrypto::kWebCryptoOperationGenerateKey:
+    case webcrypto::kWebCryptoOperationGetPublicKey:
+    case webcrypto::kWebCryptoOperationExportKey:
+      if (normalized_algorithm.ParamsType() ==
+          webcrypto::kWebCryptoAlgorithmParamsTypeNone) {
+        return true;
+      }
+      break;
+    case webcrypto::kWebCryptoOperationDeriveBits:
+      break;
+  }
+  return webcrypto::WebCryptoImpl::Supports(op, normalized_algorithm,
+                                            length_bits);
 }
 
 // Where the crypto thread's reply runs.
@@ -867,6 +993,352 @@ v8::Local<v8::Promise> SubtleCrypto::DeriveKey(
       key_length_algorithm, extractable, key_usages, result->Result(),
       CryptoTaskRunner());
   return resolver->Promise(isolate);
+}
+
+v8::Local<v8::Promise> SubtleCrypto::EncapsulateKey(
+    const bindings::ObjectOrDOMString& raw_encapsulation_algorithm,
+    CryptoKey* encapsulation_key,
+    const bindings::ObjectOrDOMString& raw_shared_key_algorithm,
+    bool extractable,
+    const std::vector<std::u16string>& raw_key_usages,
+    bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Method described by:
+  // https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-encapsulateKey
+
+  webcrypto::WebCryptoKeyUsageMask key_usages;
+  if (!CryptoKey::ParseUsageMask(raw_key_usages, key_usages, exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  // 3.2.1.2: Let normalizedEncapsulationAlgorithm be the result of normalizing
+  //          an algorithm, with alg set to algorithm and op set to
+  //          "encapsulate".
+  webcrypto::WebCryptoAlgorithm normalized_encapsulation_algorithm;
+  if (!NormalizeAlgorithm(isolate, raw_encapsulation_algorithm,
+                          webcrypto::kWebCryptoOperationEncapsulate,
+                          normalized_encapsulation_algorithm,
+                          exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  // 3.2.1.4: Let normalizedSharedKeyAlgorithm be the result of normalizing an
+  //          algorithm, with alg set to sharedKeyAlgorithm and op set to
+  //          "importKey".
+  webcrypto::WebCryptoAlgorithm normalized_shared_key_algorithm;
+  if (!NormalizeAlgorithm(isolate, raw_shared_key_algorithm,
+                          webcrypto::kWebCryptoOperationImportKey,
+                          normalized_shared_key_algorithm, exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  auto* const resolver =
+      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
+  auto* const result = bindings::MakeGarbageCollected<CryptoResultImpl>(
+      ExecutionContext::OfReceiver(), resolver);
+
+  // 3.2.1.10: If the name member of normalizedEncapsulationAlgorithm is not
+  //           equal to the name attribute of the algorithm internal slot of
+  //           encapsulationKey then throw an InvalidAccessError.
+  //
+  // 3.2.1.11: If the usages internal slot of encapsulationKey does not contain
+  //           an entry that is "encapsulateKey", then throw an
+  //           InvalidAccessError.
+  if (!encapsulation_key->CanBeUsedForAlgorithm(
+          normalized_encapsulation_algorithm,
+          webcrypto::kWebCryptoKeyUsageEncapsulateKey, result)) {
+    return resolver->Promise(isolate);
+  }
+
+  webcrypto::WebCryptoImpl::EncapsulateKey(
+      normalized_encapsulation_algorithm, encapsulation_key->Key(),
+      normalized_shared_key_algorithm, extractable, key_usages,
+      result->Result());
+  return resolver->Promise(isolate);
+}
+
+v8::Local<v8::Promise> SubtleCrypto::EncapsulateBits(
+    const bindings::ObjectOrDOMString& raw_encapsulation_algorithm,
+    CryptoKey* encapsulation_key,
+    bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Method described by:
+  // https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-encapsulateBits
+
+  // 3.2.2.2: Let normalizedEncapsulationAlgorithm be the result of normalizing
+  //          an algorithm, with alg set to encapsulationAlgorithm and op set to
+  //          "encapsulate".
+  webcrypto::WebCryptoAlgorithm normalized_encapsulation_algorithm;
+  if (!NormalizeAlgorithm(isolate, raw_encapsulation_algorithm,
+                          webcrypto::kWebCryptoOperationEncapsulate,
+                          normalized_encapsulation_algorithm,
+                          exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  auto* const resolver =
+      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
+  auto* const result = bindings::MakeGarbageCollected<CryptoResultImpl>(
+      ExecutionContext::OfReceiver(), resolver);
+
+  // 3.2.2.8: If the name member of normalizedEncapsulationAlgorithm is not
+  //          equal to the name attribute of the algorithm internal slot of
+  //          encapsulationKey then throw an InvalidAccessError.
+  //
+  // 3.2.2.9: If the usages internal slot of encapsulationKey does not contain
+  //          an entry that is "encapsulateBits", then throw an
+  //          InvalidAccessError.
+  if (!encapsulation_key->CanBeUsedForAlgorithm(
+          normalized_encapsulation_algorithm,
+          webcrypto::kWebCryptoKeyUsageEncapsulateBits, result)) {
+    return resolver->Promise(isolate);
+  }
+
+  webcrypto::WebCryptoImpl::EncapsulateBits(normalized_encapsulation_algorithm,
+                                            encapsulation_key->Key(),
+                                            result->Result());
+  return resolver->Promise(isolate);
+}
+
+v8::Local<v8::Promise> SubtleCrypto::DecapsulateKey(
+    const bindings::ObjectOrDOMString& raw_decapsulation_algorithm,
+    CryptoKey* decapsulation_key,
+    base::span<const uint8_t> raw_ciphertext,
+    const bindings::ObjectOrDOMString& raw_shared_key_algorithm,
+    bool extractable,
+    const std::vector<std::u16string>& raw_key_usages,
+    bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Method described by:
+  // https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-decapsulateKey
+
+  webcrypto::WebCryptoKeyUsageMask key_usages;
+  if (!CryptoKey::ParseUsageMask(raw_key_usages, key_usages, exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  // 3.2.3.2: Let ciphertext be the result of getting a copy of the bytes held
+  //          by the ciphertext parameter passed to the decapsulateKey() method.
+  std::vector<uint8_t> ciphertext = base::ToVector(raw_ciphertext);
+
+  // 3.2.3.3: Let normalizedAlgorithm be the result of normalizing an
+  //          algorithm, with alg set to algorithm and op set to
+  //          "decapsulate".
+  webcrypto::WebCryptoAlgorithm normalized_decapsulation_algorithm;
+  if (!NormalizeAlgorithm(isolate, raw_decapsulation_algorithm,
+                          webcrypto::kWebCryptoOperationDecapsulate,
+                          normalized_decapsulation_algorithm,
+                          exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  // 3.2.3.5: Let normalizedSharedKeyAlgorithm be the result of normalizing an
+  //          algorithm, with alg set to sharedKeyAlgorithm and op set to
+  //          "importKey".
+  webcrypto::WebCryptoAlgorithm normalized_shared_key_algorithm;
+  if (!NormalizeAlgorithm(isolate, raw_shared_key_algorithm,
+                          webcrypto::kWebCryptoOperationImportKey,
+                          normalized_shared_key_algorithm, exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  auto* const resolver =
+      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
+  auto* const result = bindings::MakeGarbageCollected<CryptoResultImpl>(
+      ExecutionContext::OfReceiver(), resolver);
+
+  // 3.2.3.11: If the name member of normalizedDecapsulationAlgorithm is not
+  //           equal to the name attribute of the algorithm internal slot of
+  //           decapsulationKey then throw an InvalidAccessError.
+  //
+  // 3.2.3.12: If the usages internal slot of decapsulationKey does not contain
+  //           an entry that is "decapsulateKey", then throw an
+  //           InvalidAccessError.
+  if (!decapsulation_key->CanBeUsedForAlgorithm(
+          normalized_decapsulation_algorithm,
+          webcrypto::kWebCryptoKeyUsageDecapsulateKey, result)) {
+    return resolver->Promise(isolate);
+  }
+
+  webcrypto::WebCryptoImpl::DecapsulateKey(
+      normalized_decapsulation_algorithm, decapsulation_key->Key(), ciphertext,
+      normalized_shared_key_algorithm, extractable, key_usages,
+      result->Result());
+  return resolver->Promise(isolate);
+}
+
+v8::Local<v8::Promise> SubtleCrypto::DecapsulateBits(
+    const bindings::ObjectOrDOMString& raw_decapsulation_algorithm,
+    CryptoKey* decapsulation_key,
+    base::span<const uint8_t> raw_ciphertext,
+    bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Method described by:
+  // https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-decapsulateBits
+
+  // 3.2.4.2: Let ciphertext be the result of getting a copy of the bytes held
+  //          by the ciphertext parameter passed to the decapsulateBits()
+  //          method.
+  std::vector<uint8_t> ciphertext = base::ToVector(raw_ciphertext);
+
+  // 3.2.4.3: Let normalizedDecapsulationAlgorithm be the result of normalizing
+  //          an algorithm, with alg set to decapsulationAlgorithm and op set to
+  //          "decapsulate".
+  webcrypto::WebCryptoAlgorithm normalized_decapsulation_algorithm;
+  if (!NormalizeAlgorithm(isolate, raw_decapsulation_algorithm,
+                          webcrypto::kWebCryptoOperationDecapsulate,
+                          normalized_decapsulation_algorithm,
+                          exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  auto* const resolver =
+      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
+  auto* const result = bindings::MakeGarbageCollected<CryptoResultImpl>(
+      ExecutionContext::OfReceiver(), resolver);
+
+  // 3.2.4.9:  If the name member of normalizedDecapsulationAlgorithm is not
+  //           equal to the name attribute of the [[algorithm]] internal slot of
+  //           decapsulationKey then throw an InvalidAccessError.
+  //
+  // 3.2.4.10: If the usages internal slot of decapsulationKey does not
+  //           contain an entry that is "decapsulateBits", then throw an
+  //           InvalidAccessError.
+  if (!decapsulation_key->CanBeUsedForAlgorithm(
+          normalized_decapsulation_algorithm,
+          webcrypto::kWebCryptoKeyUsageDecapsulateBits, result)) {
+    return resolver->Promise(isolate);
+  }
+
+  webcrypto::WebCryptoImpl::DecapsulateBits(normalized_decapsulation_algorithm,
+                                            decapsulation_key->Key(),
+                                            ciphertext, result->Result());
+  return resolver->Promise(isolate);
+}
+
+v8::Local<v8::Promise> SubtleCrypto::GetPublicKey(
+    CryptoKey* key,
+    const std::vector<std::u16string>& raw_key_usages,
+    bindings::ExceptionState& exception_state) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Method described by:
+  // https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-getPublicKey
+
+  if (!webcrypto::WebCryptoAlgorithm::IsAsymmetric(
+          key->Key().Algorithm().Id())) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError",
+        "getPublicKey can only be called with keys from an asymmetric "
+        "algorithm");
+    return v8::Local<v8::Promise>();
+  }
+
+  if (key->Key().GetType() != webcrypto::kWebCryptoKeyTypePrivate) {
+    exception_state.ThrowDOMException(
+        "InvalidAccessError",
+        "getPublicKey can only be called with a private key");
+    return v8::Local<v8::Promise>();
+  }
+
+  webcrypto::WebCryptoKeyUsageMask key_usages;
+  if (!CryptoKey::ParseUsageMask(raw_key_usages, key_usages, exception_state)) {
+    return v8::Local<v8::Promise>();
+  }
+
+  auto* const resolver =
+      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
+  auto* const result = bindings::MakeGarbageCollected<CryptoResultImpl>(
+      ExecutionContext::OfReceiver(), resolver);
+
+  webcrypto::WebCryptoImpl::GetPublicKey(key->Key(), key_usages,
+                                         result->Result());
+  return resolver->Promise(isolate);
+}
+
+// Defined by
+// https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-supports,
+// 3.2.6 and for the supports(operation, algorithm, length) section.
+//
+// static
+bool SubtleCrypto::Supports(const std::u16string& operation,
+                            const bindings::ObjectOrDOMString& algorithm,
+                            std::optional<uint32_t> length) {
+  const std::optional<webcrypto::WebCryptoOperation> op =
+      StringToWebCryptoOperation(operation);
+  return op &&
+         SupportsInternal(v8::Isolate::GetCurrent(), *op, algorithm, length);
+}
+
+// Defined by
+// https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-supports,
+// 3.2.6 and for the supports(operation, algorithm, additionalAlgorithm)
+// section.
+//
+// static
+bool SubtleCrypto::Supports(
+    const std::u16string& operation,
+    const bindings::ObjectOrDOMString& algorithm,
+    const bindings::ObjectOrDOMString& additional_algorithm) {
+  const std::optional<webcrypto::WebCryptoOperation> op =
+      StringToWebCryptoOperation(operation);
+  if (!op) {
+    return false;
+  }
+
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  std::optional<uint32_t> length_bits;
+
+  // 3.2.6.2  If operation is "deriveKey", "unwrapKey", "encapsulateKey" or
+  //          "decapsulateKey": If the result of checking support for an
+  //          algorithm with op set to "importKey" and alg set to
+  //          additionalAlgorithm is false, return false.
+  //
+  // If operation is "wrapKey": If the result of checking support for
+  //           an algorithm with op set to "exportKey" and alg set to
+  //           additionalAlgorithm is false, return false.
+  //
+  // importKey is always supported, so that check is skipped.
+  if (operation == u"wrapKey") {
+    if (!SupportsInternal(isolate, webcrypto::kWebCryptoOperationExportKey,
+                          additional_algorithm, length_bits)) {
+      return false;
+    }
+  }
+
+  if (operation == u"deriveKey") {
+    // 3.2.6.4.1 If the result of checking support for an algorithm with op set
+    //           to "get key length" and alg set to additionalAlgorithm is
+    //           false, return false.
+    if (!SupportsInternal(isolate, webcrypto::kWebCryptoOperationGetKeyLength,
+                          additional_algorithm, length_bits)) {
+      return false;
+    }
+
+    // 3.2.6.4.2 Let normalizedAdditionalAlgorithm be the result of normalizing
+    //           an algorithm, with alg set to additionalAlgorithm and op set to
+    //           "get key length".
+    webcrypto::WebCryptoAlgorithm normalized_additional_algorithm;
+    if (!NormalizesAlgorithm(isolate, additional_algorithm,
+                             webcrypto::kWebCryptoOperationGetKeyLength,
+                             normalized_additional_algorithm)) {
+      return false;
+    }
+
+    // 3.2.6.4.3 Let length be the result of performing the get key length
+    //           algorithm specified by additionalAlgorithm using
+    //           normalizedAdditionalAlgorithm.
+    if (!webcrypto::WebCryptoImpl::GetKeyLength(normalized_additional_algorithm,
+                                                &length_bits)) {
+      return false;
+    }
+
+    // 3.2.6.4.4 Set operation to "deriveBits".
+    //
+    // op should already be deriveBits
+    CHECK(op == webcrypto::kWebCryptoOperationDeriveBits);
+  }
+
+  return SupportsInternal(isolate, *op, algorithm, length_bits);
 }
 
 }  // namespace mitto

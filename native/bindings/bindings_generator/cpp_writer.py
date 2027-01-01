@@ -1339,7 +1339,8 @@ class _InterfaceWriter:
         has, or an interface, as FormData's append() has, in the other, or a sequence in one and a dictionary in the
         other, as MessagePort's postMessage() has, or an interface in one and a dictionary in the other, as
         setHTMLUnsafe() has, or two interfaces, as URL's createObjectURL() has, or a callback function in one and a
-        dictionary in the other, as startViewTransition() has: the
+        dictionary in the other, as startViewTransition() has, or a nullable number in one and a union of an object and
+        a string in the other, as SubtleCrypto's supports() has: the
         statements before the test of Web IDL's overload resolution that chooses the other overload for the value given
         there, the test, the statements after the overload it chooses, and the two overloads, the one that the test
         chooses first. With `count`, only the first `count` arguments of each are compared, for a call given that
@@ -1457,6 +1458,20 @@ class _InterfaceWriter:
                 "}",
             ]
             return before, test, after, first, second
+        elif kinds == {TypeKind.INTEGER, TypeKind.UNION}:
+            # undefined, null and a number choose the number, as bind_gen's dispatcher tests them, and anything else the
+            # union, which every other value converts to.
+            number, union = sorted(
+                (self.types.reduce(overload.arguments[index].idl_type) for overload in overloads),
+                key=lambda idl_type: idl_type.kind is TypeKind.UNION,
+            )
+            if (
+                not number.nullable
+                or union.nullable
+                or {member.kind for member in union.members} != {TypeKind.OBJECT, TypeKind.STRING}
+            ):
+                return None
+            chosen_kind, test = TypeKind.INTEGER, f"info[{index}]->IsNullOrUndefined() || info[{index}]->IsNumber()"
         else:
             return None
         if self.types.reduce(first.arguments[index].idl_type).kind is chosen_kind:

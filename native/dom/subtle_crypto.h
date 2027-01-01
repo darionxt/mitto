@@ -43,6 +43,7 @@
 #include <string>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -128,6 +129,40 @@ class SubtleCrypto final : public bindings::ScriptWrappable {
       bool extractable,
       const std::vector<std::u16string>& raw_key_usages,
       bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> EncapsulateKey(
+      const bindings::ObjectOrDOMString& raw_encapsulation_algorithm,
+      CryptoKey* encapsulation_key,
+      const bindings::ObjectOrDOMString& raw_shared_key_algorithm,
+      bool extractable,
+      const std::vector<std::u16string>& raw_key_usages,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> EncapsulateBits(
+      const bindings::ObjectOrDOMString& raw_encapsulation_algorithm,
+      CryptoKey* encapsulation_key,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> DecapsulateKey(
+      const bindings::ObjectOrDOMString& raw_decapsulation_algorithm,
+      CryptoKey* decapsulation_key,
+      base::span<const uint8_t> raw_ciphertext,
+      const bindings::ObjectOrDOMString& raw_shared_key_algorithm,
+      bool extractable,
+      const std::vector<std::u16string>& raw_key_usages,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> DecapsulateBits(
+      const bindings::ObjectOrDOMString& raw_decapsulation_algorithm,
+      CryptoKey* decapsulation_key,
+      base::span<const uint8_t> raw_ciphertext,
+      bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> GetPublicKey(
+      CryptoKey* key,
+      const std::vector<std::u16string>& raw_key_usages,
+      bindings::ExceptionState& exception_state);
+  static bool Supports(const std::u16string& operation,
+                       const bindings::ObjectOrDOMString& algorithm,
+                       std::optional<uint32_t> length);
+  static bool Supports(const std::u16string& operation,
+                       const bindings::ObjectOrDOMString& algorithm,
+                       const bindings::ObjectOrDOMString& additional_algorithm);
 };
 
 }  // namespace mitto
