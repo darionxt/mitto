@@ -223,6 +223,7 @@
 #include "mitto/style/style_cascade.h"
 #include "mitto/style/style_font.h"
 #include "mitto/style/style_resolver_state.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -660,6 +661,7 @@ class RuleMatcher {
   // the slot that takes that slot, and so on, the last of them first. It is the
   // element, or the host that a part of the user agent's is in.
   void MatchSlottedRules(const Element& element) {
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
     std::vector<HTMLSlotElement*> slots;
     for (HTMLSlotElement* slot = slot_assignment::FindSlot(element); slot;
          slot = slot_assignment::FindSlot(*slot)) {

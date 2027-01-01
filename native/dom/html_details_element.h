@@ -31,8 +31,8 @@
 #include <stdint.h>
 
 #include <string>
-#include <vector>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/qualified_name.h"
@@ -94,7 +94,7 @@ class HTMLDetailsElement final : public HTMLElement {
   void MaybeCloseForExclusivity();
   // The other details elements of its name in its tree, in tree order, none
   // for no name.
-  std::vector<HTMLDetailsElement*> OtherElementsInNameGroup();
+  HeapValueVector<cppgc::Member<HTMLDetailsElement>> OtherElementsInNameGroup();
   std::u16string Name() const;
   // Has the parts of its shadow tree look as it is open or closed.
   void UpdateStylesOfParts();

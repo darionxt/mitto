@@ -29,10 +29,12 @@
 #include "mitto/bindings/v8_html_form_controls_collection.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/node_list.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -113,9 +115,9 @@ void HTMLFormControlsCollection::UpdateIdNameCache() const {
   index_version_ = DomTreeVersion();
 }
 
-std::vector<Element*> HTMLFormControlsCollection::NamedItems(
+HeapValueVector<cppgc::Member<Element>> HTMLFormControlsCollection::NamedItems(
     const std::u16string& name) const {
-  std::vector<Element*> named_items;
+  HeapValueVector<cppgc::Member<Element>> named_items;
   if (name.empty()) {
     return named_items;
   }
@@ -132,12 +134,13 @@ std::vector<Element*> HTMLFormControlsCollection::NamedItems(
 
 bindings::ScriptWrappable* HTMLFormControlsCollection::NamedGetter(
     const std::u16string& name) const {
-  const std::vector<Element*> named_items = NamedItems(name);
+  const HeapValueVector<cppgc::Member<Element>> named_items = NamedItems(name);
   if (named_items.empty()) {
     return nullptr;
   }
   if (named_items.size() == 1) {
-    return named_items[0]->HasHTMLTagName(u"img") ? nullptr : named_items[0];
+    return named_items[0]->HasHTMLTagName(u"img") ? nullptr
+                                                  : named_items[0].Get();
   }
   // Never one of images, as the form's own named getter may give.
   return form().GetRadioNodeList(name, /*only_match_images=*/false);

@@ -38,8 +38,10 @@
 #include <string>
 #include <vector>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -63,7 +65,8 @@ class HTMLFormControlsCollection final : public HTMLCollection {
   // HTMLCollection::NamedItems() of its id and name cache: the listed
   // elements, then the form's images of an ID or name that no listed element
   // has, those of the ID first, then those of the name whose ID differs.
-  std::vector<Element*> NamedItems(const std::u16string& name) const;
+  HeapValueVector<cppgc::Member<Element>> NamedItems(
+      const std::u16string& name) const;
 
   void Trace(cppgc::Visitor* visitor) const override;
 

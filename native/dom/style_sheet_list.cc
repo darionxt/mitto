@@ -54,18 +54,19 @@
 
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "mitto/bindings/v8_style_sheet_list.h"
 #include "mitto/dom/css_style_sheet.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_style_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_element.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -110,13 +111,14 @@ bool StyleSheetList::NamedPropertyQuery(const std::u16string& name) const {
   return AnonymousNamedGetter(name) != nullptr;
 }
 
-std::vector<CSSStyleSheet*> StyleSheetList::ActiveStyleSheets() {
+HeapValueVector<cppgc::Member<CSSStyleSheet>>
+StyleSheetList::ActiveStyleSheets() {
   const std::u16string_view preferred_name =
       tree_root_->IsDocumentNode()
           ? tree_root_->GetDocument().PreferredStyleSheetSetName()
           : std::u16string_view();
-  std::vector<CSSStyleSheet*> sheets = CollectStyleSheets();
-  std::erase_if(sheets, [preferred_name](const CSSStyleSheet* sheet) {
+  HeapValueVector<cppgc::Member<CSSStyleSheet>> sheets = CollectStyleSheets();
+  sheets.EraseIf([preferred_name](const CSSStyleSheet* sheet) {
     return !sheet->CanBeActivated(preferred_name);
   });
   // https://drafts.csswg.org/cssom/#documentorshadowroot-final-css-style-sheets
@@ -154,8 +156,9 @@ void StyleSheetList::UpdateCandidates() {
   }
 }
 
-std::vector<CSSStyleSheet*> StyleSheetList::CollectStyleSheets() {
-  std::vector<CSSStyleSheet*> sheets;
+HeapValueVector<cppgc::Member<CSSStyleSheet>>
+StyleSheetList::CollectStyleSheets() {
+  HeapValueVector<cppgc::Member<CSSStyleSheet>> sheets;
   if (!tree_root_->IsConnected()) {
     return sheets;
   }

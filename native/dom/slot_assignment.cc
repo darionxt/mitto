@@ -72,10 +72,12 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_invalidation.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -378,6 +380,7 @@ void DidAddSlots(Node& child) {
     return;
   }
   const std::vector<cppgc::Persistent<HTMLSlotElement>> added = SlotsIn(child);
+  CPPGC_PLUGIN_IGNORE("|added| holds them.")
   std::set<const HTMLSlotElement*> not_added_yet;
   for (const cppgc::Persistent<HTMLSlotElement>& slot : added) {
     not_added_yet.insert(slot.Get());
@@ -435,6 +438,7 @@ HTMLSlotElement* AssignedSlotForBinding(const Node& node) {
 }
 
 std::vector<Node*> FindSlottables(const HTMLSlotElement& slot) {
+  CPPGC_PLUGIN_IGNORE("The host holds its children.")
   std::vector<Node*> slottables;
   ShadowRoot* const shadow_root = slot.ContainingShadowRoot();
   if (!shadow_root) {
@@ -449,8 +453,10 @@ std::vector<Node*> FindSlottables(const HTMLSlotElement& slot) {
     return slottables;
   }
   if (shadow_root->GetSlotAssignmentMode() == SlotAssignmentMode::kManual) {
-    for (Node* const node : slot.ManuallyAssignedNodes()) {
-      if (node->ParentNode() == host) {
+    const WeakHeapVector<Node>& nodes = slot.ManuallyAssignedNodes();
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Node* const node = nodes[i];
+      if (node && node->ParentNode() == host) {
         slottables.push_back(node);
       }
     }
@@ -477,6 +483,7 @@ Node* FirstSlottable(const HTMLSlotElement& slot) {
     return SkipToUserAgentSlottable(shadow_root->Host()->FirstChild(), slot);
   }
   if (IsManual(*shadow_root)) {
+    CPPGC_PLUGIN_IGNORE("The host holds its children.")
     const std::vector<Node*> slottables = FindSlottables(slot);
     return slottables.empty() ? nullptr : slottables.front();
   }
@@ -495,6 +502,7 @@ Node* LastSlottable(const HTMLSlotElement& slot) {
     return SkipBackToUserAgentSlottable(shadow_root->Host()->LastChild(), slot);
   }
   if (IsManual(*shadow_root)) {
+    CPPGC_PLUGIN_IGNORE("The host holds its children.")
     const std::vector<Node*> slottables = FindSlottables(slot);
     return slottables.empty() ? nullptr : slottables.back();
   }
@@ -513,6 +521,7 @@ Node* NextSlottable(const Node& node) {
     return SkipToUserAgentSlottable(node.NextSibling(), *slot);
   }
   if (IsManual(*slot->ContainingShadowRoot())) {
+    CPPGC_PLUGIN_IGNORE("The host holds its children.")
     const std::vector<Node*> slottables = FindSlottables(*slot);
     auto next = std::ranges::find(slottables, &node);
     return next == slottables.end() || ++next == slottables.end() ? nullptr
@@ -530,6 +539,7 @@ Node* PreviousSlottable(const Node& node) {
     return SkipBackToUserAgentSlottable(node.PreviousSibling(), *slot);
   }
   if (IsManual(*slot->ContainingShadowRoot())) {
+    CPPGC_PLUGIN_IGNORE("The host holds its children.")
     const std::vector<Node*> slottables = FindSlottables(*slot);
     const auto it = std::ranges::find(slottables, &node);
     return it == slottables.end() || it == slottables.begin() ? nullptr
@@ -614,7 +624,7 @@ void SlotRemoval::DidRemove() {
   for (const RemovedSlot& removed : slots_) {
     HTMLSlotElement& slot = *removed.slot;
     if (manual) {
-      if (!slot.ManuallyAssignedNodes().empty()) {
+      if (slot.HasManuallyAssignedNodes()) {
         slot.EnqueueSlotChangeEvent();
       }
       continue;

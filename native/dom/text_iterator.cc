@@ -492,6 +492,7 @@ TextIterator<Strategy>::TextIterator(
   }
 
   // Push the state of each node starting with the earliest ancestor.
+  CPPGC_PLUGIN_IGNORE("|node_| holds its ancestors.")
   std::vector<const Node*> ancestry;
   for (const Node* node = node_; node;
        node = ParentCrossingShadowBoundaries<Strategy>(*node)) {

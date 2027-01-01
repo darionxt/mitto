@@ -228,6 +228,7 @@
 #include "mitto/style/style_color.h"
 #include "mitto/style/style_tree_id.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -581,6 +582,7 @@ bool BoxTree::OpenHiddenContentAround(const Node& node,
   if (!has_hidden_content_) {
     return false;
   }
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> around;
   for (Element* element =
            includes_self && node.IsElementNode()
@@ -1449,12 +1451,14 @@ bool IsInOpenContentOfHidden(const Node& node) {
 
 void BoxTree::UpdateStylesInHiddenContent(Element& element) {
   const uint64_t version = style_engine_->UpdateVersion();
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> path;
   for (Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
     path.push_back(ancestor);
   }
   // Those that hide it, from the outermost in. Nothing in there has a box.
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<const Element*> hiding;
   Element* outermost = nullptr;
   for (size_t i = path.size() - 1; i > 0; --i) {
@@ -1477,6 +1481,7 @@ void BoxTree::UpdateStylesInHiddenContent(Element& element) {
   hidden_styles_version_ = version;
   innermost_hiding_element_ = hiding.back();
 
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> pending = {outermost};
   while (!pending.empty()) {
     Element& current = *pending.back();
@@ -1495,6 +1500,7 @@ void BoxTree::UpdateStylesInHiddenContent(Element& element) {
           .EnsureCssAnimations(current, kPseudoIdNone)
           .SetStyleWithoutBox(base::WrapRefCounted(style));
     }
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
     std::vector<Node*> children = FlatTreeChildren(current);
     // What another one in there hides stays as it is.
     if (KeepsContentShut(current, *style) &&
@@ -1532,6 +1538,7 @@ void BoxTree::DetachFormerChildren(Element& element,
     // their order, Blink keeps the boxes of as many as it can, and this none.
     const absl::flat_hash_set<const Node*> current(children.begin(),
                                                    children.end());
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
     std::vector<Node*> kept;
     for (Node* const node : list.ToVector()) {
       if (node->BoxState().parent.Get() != &element) {

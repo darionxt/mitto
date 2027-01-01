@@ -85,7 +85,8 @@ const Node* ReadingFlowContainerOrDisplayContents(
 // for an element in `display: contents` or a slot: the items in layout's order,
 // each at the place of the first item in it, then what is no item, sorted by
 // `reading-order`. Empty if there is no such container. Blink's has the texts
-// and the pseudo-elements too, which its callers pass over.
+// and the pseudo-elements too, which its callers pass over. Only the tree holds
+// them, so the list is good until the tree changes.
 std::vector<Element*> ReadingFlowChildren(const Element& element);
 
 }  // namespace mitto

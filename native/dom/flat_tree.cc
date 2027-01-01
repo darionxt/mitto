@@ -37,6 +37,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/user_agent_part.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -103,10 +104,12 @@ bool IsChildOfShadowHost(const Node& node) {
 }  // namespace
 
 std::vector<Node*> FlatTreeChildren(const Element& element) {
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Node*> nodes = AssignedNodesOf(element);
   if (!nodes.empty()) {
     return nodes;
   }
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Node*> children;
   const Node* const shadow_root = element.GetShadowRoot();
   const Node& parent = shadow_root ? *shadow_root : element;
@@ -171,6 +174,7 @@ Node* FlatTreeTraversal::PreviousSibling(const Node& node) {
 
 // static
 Node* FlatTreeTraversal::ChildAt(const Node& parent, uint32_t index) {
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   const std::vector<Node*> assigned_nodes = AssignedNodesOf(parent);
   if (!assigned_nodes.empty()) {
     return index < assigned_nodes.size() ? assigned_nodes[index] : nullptr;
@@ -184,6 +188,7 @@ Node* FlatTreeTraversal::ChildAt(const Node& parent, uint32_t index) {
 
 // static
 uint32_t FlatTreeTraversal::CountChildren(const Node& parent) {
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   const std::vector<Node*> assigned_nodes = AssignedNodesOf(parent);
   if (!assigned_nodes.empty()) {
     return static_cast<uint32_t>(assigned_nodes.size());
@@ -203,6 +208,7 @@ uint32_t FlatTreeTraversal::Index(const Node& node) {
     if (!slot) {
       return 0;
     }
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
     const std::vector<Node*> siblings = slot->AssignedNodes();
     return static_cast<uint32_t>(
         std::distance(siblings.begin(), std::ranges::find(siblings, &node)));
@@ -305,6 +311,7 @@ std::vector<Node*> FlatChildren(const Node& node) {
   if (node.IsElementNode()) {
     return FlatTreeChildren(static_cast<const Element&>(node));
   }
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Node*> children;
   for (Node* child = node.FirstChild(); child; child = child->NextSibling()) {
     children.push_back(child);
@@ -326,6 +333,7 @@ Node* FlatSibling(const Node& node, bool next) {
     }
     return sibling;
   }
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   const std::vector<Node*> children = FlatChildren(*parent);
   const auto it = std::find(children.begin(), children.end(), &node);
   if (it == children.end()) {
@@ -340,8 +348,9 @@ Node* FlatSibling(const Node& node, bool next) {
 }  // namespace
 
 Node* FlatTreeNext(const Node& node, const Node* stay_within) {
-  if (const std::vector<Node*> children = FlatChildren(node);
-      !children.empty()) {
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
+  const std::vector<Node*> children = FlatChildren(node);
+  if (!children.empty()) {
     return children.front();
   }
   return FlatTreeNextSkippingChildren(node, stay_within);
@@ -359,9 +368,11 @@ Node* FlatTreeNextSkippingChildren(const Node& node, const Node* stay_within) {
 
 Node* FlatTreePrevious(const Node& node) {
   if (Node* previous = FlatSibling(node, /*next=*/false)) {
-    for (std::vector<Node*> children = FlatChildren(*previous);
-         !children.empty(); children = FlatChildren(*previous)) {
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
+    std::vector<Node*> children = FlatChildren(*previous);
+    while (!children.empty()) {
       previous = children.back();
+      children = FlatChildren(*previous);
     }
     return previous;
   }

@@ -176,7 +176,8 @@ HTMLSlotElement* FindSlot(const Node& node);
 // The same, but null in a closed shadow tree: assignedSlot.
 HTMLSlotElement* AssignedSlotForBinding(const Node& node);
 
-// What `slot` takes of its shadow tree's host's children, in order.
+// What `slot` takes of its shadow tree's host's children, in order. Only the
+// host holds them, so the list is good until the tree changes.
 std::vector<Node*> FindSlottables(const HTMLSlotElement& slot);
 
 // One of these at a time, so that a walk over them does not list them all at

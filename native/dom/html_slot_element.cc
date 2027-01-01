@@ -40,11 +40,14 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/text.h"
+#include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -64,8 +67,9 @@ HTMLSlotElement* SlotThatTakes(Node& node) {
 }
 
 // Blink's CollectFlattenedAssignedNodes().
-void CollectFlattenedAssignedNodes(const HTMLSlotElement& slot,
-                                   std::vector<Node*>& nodes) {
+void CollectFlattenedAssignedNodes(
+    const HTMLSlotElement& slot,
+    HeapValueVector<cppgc::Member<Node>>& nodes) {
   // A copy, which the collector finds in the persistent handles.
   std::vector<cppgc::Persistent<Node>> assigned;
   for (Node* const node : slot.AssignedNodes()) {
@@ -109,14 +113,22 @@ void HTMLSlotElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
 }
 
-std::vector<Node*> HTMLSlotElement::AssignedNodesForBinding(
+HeapValueVector<cppgc::Member<Node>> HTMLSlotElement::AssignedNodesForBinding(
     const bindings::AssignedNodesOptions& options) const {
-  return options.flatten ? FlattenedAssignedNodes() : AssignedNodes();
+  if (options.flatten) {
+    return FlattenedAssignedNodes();
+  }
+  HeapValueVector<cppgc::Member<Node>> nodes;
+  for (Node* const node : AssignedNodes()) {
+    nodes.push_back(node);
+  }
+  return nodes;
 }
 
-std::vector<Element*> HTMLSlotElement::AssignedElementsForBinding(
+HeapValueVector<cppgc::Member<Element>>
+HTMLSlotElement::AssignedElementsForBinding(
     const bindings::AssignedNodesOptions& options) const {
-  std::vector<Element*> elements;
+  HeapValueVector<cppgc::Member<Element>> elements;
   for (Node* const node : AssignedNodesForBinding(options)) {
     if (node->IsElementNode()) {
       elements.push_back(static_cast<Element*>(node));
@@ -130,6 +142,7 @@ void HTMLSlotElement::Assign(const std::vector<bindings::ElementOrText>& nodes,
   // Blink's Assign(): the nodes in order, each once, which a set of them
   // checks, as Blink's ordered set does.
   std::vector<cppgc::Persistent<Node>> added;
+  CPPGC_PLUGIN_IGNORE("|added| holds them.")
   std::set<const Node*> added_set;
   for (const bindings::ElementOrText& item : nodes) {
     Node* const node =
@@ -138,7 +151,9 @@ void HTMLSlotElement::Assign(const std::vector<bindings::ElementOrText>& nodes,
       added.emplace_back(node);
     }
   }
-  const std::vector<Node*> current = ManuallyAssignedNodes();
+  HeapValueVector<cppgc::Member<Node>> current =
+      manually_assigned_nodes_.ToVector();
+  current.EraseIf([](const Node* node) { return !node; });
   if (added.empty() && current.empty()) {
     return;
   }
@@ -146,6 +161,7 @@ void HTMLSlotElement::Assign(const std::vector<bindings::ElementOrText>& nodes,
   // slottables, and which takes them all out at once.
   bool updated = false;
   std::vector<cppgc::Persistent<HTMLSlotElement>> changed;
+  CPPGC_PLUGIN_IGNORE("|changed| holds them.")
   std::set<const Node*> changed_set;
   const auto add_changed = [&changed, &changed_set](HTMLSlotElement* slot) {
     if (changed_set.insert(slot).second) {
@@ -181,7 +197,7 @@ void HTMLSlotElement::Assign(const std::vector<bindings::ElementOrText>& nodes,
   }
   updated |= added.size() != current.size();
   for (size_t i = 0; !updated && i < added.size(); ++i) {
-    updated = added[i].Get() != current[i];
+    updated = added[i].Get() != current[i].Get();
   }
   ShadowRoot* const shadow_root = ContainingShadowRoot();
   if (updated) {
@@ -233,18 +249,22 @@ std::vector<Node*> HTMLSlotElement::AssignedNodes() const {
   return slot_assignment::FindSlottables(*this);
 }
 
-std::vector<Node*> HTMLSlotElement::FlattenedAssignedNodes() const {
-  std::vector<Node*> nodes;
+HeapValueVector<cppgc::Member<Node>> HTMLSlotElement::FlattenedAssignedNodes()
+    const {
+  HeapValueVector<cppgc::Member<Node>> nodes;
   if (SupportsAssignment()) {
     CollectFlattenedAssignedNodes(*this, nodes);
   }
   return nodes;
 }
 
-std::vector<Node*> HTMLSlotElement::ManuallyAssignedNodes() const {
-  std::vector<Node*> nodes = manually_assigned_nodes_.ToStdVector();
-  std::erase(nodes, nullptr);
-  return nodes;
+bool HTMLSlotElement::HasManuallyAssignedNodes() const {
+  for (size_t i = 0; i < manually_assigned_nodes_.size(); ++i) {
+    if (manually_assigned_nodes_[i]) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void HTMLSlotElement::RemoveManuallyAssignedNodes(

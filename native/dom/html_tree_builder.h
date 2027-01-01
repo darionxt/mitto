@@ -63,6 +63,7 @@
 #include "mitto/dom/markup_position.h"
 #include "mitto/dom/node.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -97,7 +98,8 @@ struct HtmlParserOptions {
   // definitions up in and keep, unless what they go in has another, as
   // Blink's FragmentParserConfig gives HTMLConstructionSite one: the
   // context's (FragmentParserOptions()), or that of the shadow root whose
-  // children it parses. What holds the context holds it.
+  // children it parses.
+  CPPGC_PLUGIN_IGNORE("The fragment's context or its target holds it.")
   raw_ptr<CustomElementRegistry> fragment_registry = nullptr;
   // The sanitizer of setHTML() and of the HTML-setting methods' options that
   // name one, which the builder asks about each node as it inserts it, as

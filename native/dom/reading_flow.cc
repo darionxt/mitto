@@ -62,6 +62,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 
 namespace mitto {
@@ -112,11 +113,13 @@ std::vector<Element*> ReadingFlowChildren(const Element& element) {
       traversal::HasDisplayContentsStyle(element) || is_non_container_slot
           ? traversal::LayoutParent(element)
           : &element;
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them.")
   std::vector<Element*> children;
   if (!container || !IsReadingFlowContainer(*container)) {
     return children;
   }
 
+  CPPGC_PLUGIN_IGNORE("The tree holds them, with their pseudo-elements.")
   std::unordered_set<const Node*> visited;
   const auto add = [&visited, &children](Node* child) {
     if (visited.insert(child).second && child->IsElementNode() &&

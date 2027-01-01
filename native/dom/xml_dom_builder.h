@@ -46,6 +46,7 @@
 #include "base/memory/raw_ref.h"
 #include "mitto/dom/markup_position.h"
 #include "mitto/dom/xml_errors.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -201,17 +202,22 @@ class XmlDomBuilder {
   // XMLDocumentParser::CheckIfBlockingStyleSheetAdded().
   void CheckIfBlockingStyleSheetAdded();
 
+  CPPGC_PLUGIN_IGNORE("The builder's owner traces or holds it.")
   const raw_ref<HtmlTreeBuilderReferences> references_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   const raw_ptr<Node> fragment_;
   const Reader reader_;
   const bool scripts_already_started_;
   XmlErrors errors_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Node> current_node_;
   std::vector<raw_ptr<Node>> current_node_stack_;
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Text> leaf_text_node_;
   std::u16string buffered_text_;
   // In a fragment, the element below which a default namespace declaration
   // was undone, and the namespaces that the context had in scope.
+  CPPGC_PLUGIN_IGNORE("|references_| holds it.")
   raw_ptr<Node> ancestor_resetting_namespace_;
   std::optional<std::u16string> default_namespace_uri_;
   std::map<std::u16string, std::u16string> prefix_to_namespace_;
