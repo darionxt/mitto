@@ -26,6 +26,7 @@
 #include "base/json/json_writer.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "base/values.h"
 #include "mitto/test/unit_test.h"
 #include "mitto/test/webcrypto/key_pair_test_data.h"
@@ -895,13 +896,13 @@ TEST(WebCryptoRsaOaepTest, EncryptsAndDecrypts) {
         ImportKeyOf(kWebCryptoKeyFormatPkcs8, test_case.privkey,
                     ImportOaep(test_case.hash), kDecrypt);
     const WebCryptoAlgorithm algorithm = Oaep(test_case.label);
-    EXPECT_EQ(test_case.plaintext,
-              DecryptHex(algorithm, private_key, test_case.ciphertext));
-    const std::string encrypted =
-        EncryptHex(algorithm, public_key, test_case.plaintext);
-    EXPECT_NE(test_case.ciphertext, encrypted);
-    EXPECT_EQ(test_case.plaintext,
-              DecryptHex(algorithm, private_key, encrypted));
+    // The answers are in upper case, and the helpers write lower case.
+    const std::string plaintext = base::ToLowerASCII(test_case.plaintext);
+    const std::string ciphertext = base::ToLowerASCII(test_case.ciphertext);
+    EXPECT_EQ(plaintext, DecryptHex(algorithm, private_key, ciphertext));
+    const std::string encrypted = EncryptHex(algorithm, public_key, plaintext);
+    EXPECT_NE(ciphertext, encrypted);
+    EXPECT_EQ(plaintext, DecryptHex(algorithm, private_key, encrypted));
     // Another label.
     EXPECT_EQ("OperationError", DecryptHex(Oaep("00"), private_key, encrypted));
   }
