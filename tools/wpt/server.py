@@ -1,4 +1,5 @@
-"""`wpt serve` from the copy of web-platform-tests, on Chromium's ports, with mitto's report of each test's results."""
+"""`wpt serve` from the copy of web-platform-tests, on Chromium's ports, with mitto's report of each test's results, and
+with the copy of Khronos' WebGL conformance suite beside it."""
 
 import json
 import os
@@ -15,7 +16,7 @@ from typing import Any, Self
 from urllib.parse import parse_qs, urlsplit
 
 from mitto._native import PrivateSettings
-from tools.wpt.files import WPT_ROOT
+from tools.wpt.files import KHRONOS_ROOT, WPT_ROOT
 from tools.wpt.reporter.collect import RESULTS_ENV_VAR, result_key
 
 __all__ = ["BROWSER_HOST", "HOST_RESOLVER_RULES", "PORTS", "SPKI", "ServerError", "WptServer", "ports_in_use"]
@@ -88,7 +89,13 @@ class WptServer:
         results: Where the posted results go, one file per test, with the server's log.
     """
 
-    def __init__(self, results: Path | None = None, root: Path = WPT_ROOT, log_level: str = "warning") -> None:
+    def __init__(
+        self,
+        results: Path | None = None,
+        root: Path = WPT_ROOT,
+        log_level: str = "warning",
+        khronos: Path = KHRONOS_ROOT,
+    ) -> None:
         """Make the server.
 
         Args:
@@ -96,9 +103,11 @@ class WptServer:
             root: The root of web-platform-tests to serve.
             log_level: What the server logs: "warning" logs what a handler raised, such as a file it could not open,
                 and "debug" also logs each response, with its status.
+            khronos: Khronos' suite, which the page that runs its tests finds at /khronos/.
         """
         self._log_level = log_level
         self._root = root.resolve()
+        self._khronos = khronos.resolve()
         self._temporary: tempfile.TemporaryDirectory[str] | None = None
         if results is None:
             # On Windows, a process of the server can hold its log a moment after it stopped.
@@ -218,6 +227,7 @@ class WptServer:
                 {"url-path": "/resources/testharnessreport.js", "local-dir": str(_REPORTER)},
                 {"url-path": "/resources/testdriver.js", "local-dir": str(self.results.resolve())},
                 {"url-path": "/mitto/", "local-dir": str(_REPORTER)},
+                {"url-path": "/khronos/", "local-dir": str(self._khronos)},
             ],
             "logging": {"level": self._log_level, "suppress_handler_traceback": False},
         }

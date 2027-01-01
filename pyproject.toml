@@ -69,8 +69,8 @@ path = "tools/wheel.py"
 
 [tool.ruff]
 line-length = 120
-# The copy of web-platform-tests, which is upstream's code as Chromium imported it.
-extend-exclude = ["tests/wpt/wpt"]
+# The copies of web-platform-tests and of Khronos' suite, which are upstream's code as Chromium imported it.
+extend-exclude = ["tests/wpt/wpt", "tests/wpt/khronos"]
 
 [tool.ruff.lint]
 select = [
@@ -106,8 +106,9 @@ include = [
 # The bindings and style generators are packages in native/bindings and native/css, which GN runs from there. Naming
 # any path drops pyright's implicit src, so it is named too.
 extraPaths = ["src", "native/bindings", "native/css"]
-# The copy of web-platform-tests, which is upstream's code, and what pyright leaves out by default.
-exclude = ["tests/wpt/wpt", "**/node_modules", "**/__pycache__", "**/.*"]
+# The copies of web-platform-tests and of Khronos' suite, which are upstream's code, and what pyright leaves out by
+# default.
+exclude = ["tests/wpt/wpt", "tests/wpt/khronos", "**/node_modules", "**/__pycache__", "**/.*"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 

@@ -12,6 +12,7 @@
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -47,6 +48,8 @@ class Object final : public cppgc::GarbageCollected<Object> {
 
 // An object with a place, as a fragment has an offset.
 struct Item {
+  CPPGC_DISALLOW_NEW();
+
   void Trace(cppgc::Visitor* visitor) const { visitor->Trace(object); }
 
   cppgc::Member<Object> object;
@@ -62,14 +65,14 @@ class Holder final : public cppgc::GarbageCollected<Holder> {
 
 class WeakHolder final : public cppgc::GarbageCollected<WeakHolder> {
  public:
-  void Trace(cppgc::Visitor* visitor) const { items.Trace(visitor); }
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(items); }
 
   WeakHeapVector<Object> items;
 };
 
 class SetHolder final : public cppgc::GarbageCollected<SetHolder> {
  public:
-  void Trace(cppgc::Visitor* visitor) const { items.Trace(visitor); }
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(items); }
 
   WeakHeapSet<Object> items;
 };

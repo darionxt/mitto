@@ -1,4 +1,4 @@
-"""The list of tests in the copy of web-platform-tests, which the copy tool writes."""
+"""The list of tests in the copies of web-platform-tests and of Khronos' suite, which the copy tool writes."""
 
 import functools
 import json
@@ -18,13 +18,14 @@ class ListedTestsError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class ListedTest:
-    """One testharness.js test of the copy.
+    """One testharness.js test of the copies.
 
     Attributes:
         test: Its address from the root of web-platform-tests, with its query, such as
-            "encoding/textdecoder-labels.any.worker.html" or "dom/nodes/Element-matches.html?xyz".
+            "encoding/textdecoder-labels.any.worker.html" or "dom/nodes/Element-matches.html?xyz", or for one of Khronos'
+            suite, "mitto/khronos.html?conformance/context/context-creation.html?webglVersion=1".
         long: Whether it has the long timeout, 60 seconds rather than 10.
-        needs: What it needs that a Page cannot give in M8, by #260's scan, such as "layout".
+        needs: What it needs that a Page does not give, or did not in M8, by #260's scan, such as "layout".
     """
 
     test: str

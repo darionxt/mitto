@@ -86,6 +86,8 @@ class InterfaceObjects final : public v8::Object::Wrappable {
 
   // An entry of the table, open addressing with linear probing.
   struct Entry {
+    void Trace(cppgc::Visitor* visitor) const { visitor->Trace(reference); }
+
     Reference reference;
     uint16_t index = kNoIndex;
   };
@@ -132,7 +134,7 @@ class InterfaceObjects final : public v8::Object::Wrappable {
   void Trace(cppgc::Visitor* visitor) const override {
     v8::Object::Wrappable::Trace(visitor);
     for (size_t i = 0; i < capacity_; ++i) {
-      visitor->Trace(entry(i).reference);
+      visitor->Trace(entry(i));
     }
   }
 

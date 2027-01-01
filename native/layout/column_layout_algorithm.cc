@@ -299,6 +299,8 @@ class ContentRuns final {
 };
 
 struct ResultWithOffset {
+  CPPGC_DISALLOW_NEW();
+
   const PhysicalBoxFragment& Fragment() const {
     return To<PhysicalBoxFragment>(result->GetPhysicalFragment());
   }

@@ -339,6 +339,38 @@ It prints each check that fails, with what it expected and what it got, and fail
 out/runtime/layout_test
 ```
 
+### The check of V8's C++ heap
+
+V8's collector frees an object of its C++ heap once nothing that it can see holds it ([runtime.md](runtime.md#what-the-bindings-run-on)). It does not look into the buffer of a `std::vector`, so a list of plain pointers there holds nothing, although it reads like any other. Such code compiles, and its tests pass unless a collection happens at just the wrong moment. So the bindings, every target that builds on them and [`native/webcrypto`](../native/webcrypto) compile with `blink-gc-plugin`, the check that Blink and V8 are built with, which the workspace's Clang brings on every Host. [`native/bindings/BUILD.gn`](../native/bindings/BUILD.gn) turns it on, and a finding stops the build:
+
+```text
+error: [blink-gc] Disallowed collection 'vector<mitto::Node *>' found; 'Node' is a garbage-collected type. Use heap collections to hold garbage-collected objects.
+```
+
+It reports each field, variable and parameter taken by value that is a `std::vector`, a map or a set of collected objects, of pointers to them or of `cppgc::Member`s, a `raw_ptr` or `raw_ref` to one, and, unless its class is for the stack alone, a field that is a `std::array` of pointers to them or a `std::optional` or `std::variant` with one or with a struct that has a `Trace()`. In their place:
+
+| For | Write |
+| --- | --- |
+| A list that a function returns or a parameter takes by value | A `HeapValueVector` of `cppgc::Member`s, or of structs with a `Trace()` ([`heap_value_vector.h`](../native/dom/heap_value_vector.h)) |
+| A list that an object on the heap keeps | The same, or a `HeapVector` or `HeapDeque`, which cannot be copied, or a `WeakHeapVector` or `WeakHeapSet`, which hold their items weakly ([`heap_vector.h`](../native/dom/heap_vector.h), [`heap_deque.h`](../native/dom/heap_deque.h)). The object's `Trace()` names it |
+| A list that an object outside the heap keeps, or a callback | A `std::vector` of `cppgc::Persistent`, or of `cppgc::WeakPersistent` |
+| A parameter that only reads a list | A reference to it |
+| A `raw_ptr` or `raw_ref` | A `cppgc::Member` in an object on the heap, a `cppgc::Persistent` or `cppgc::WeakPersistent` in one outside it, and a plain pointer in a class that is for the stack alone, which `CPPGC_STACK_ALLOCATED()` marks |
+| A `std::optional` of a pointer | A pointer that may be null |
+
+New code starts with these. A plain list, map or set is fine inside one function where something else in sight holds its objects, such as the tree that a walk goes through, and where speed or a lookup by address asks for it. Then it gets an exception, whose reason names what holds them, or says that nothing is allocated on the heap meanwhile:
+
+```cpp
+CPPGC_PLUGIN_IGNORE("|node| holds the nodes above it.")
+std::vector<const Node*> passed;
+```
+
+Only a review checks the reason, and "It is safe" is none. A tree no longer holds what a script took out of it, so a reason that names a tree needs that no script runs meanwhile. An exception stands before a variable, a field or a class, where it covers every field, and not before an expression. None reaches the containers of `//base` and Abseil that keep a standard one inside, such as `base::flat_map`, whose finding is in Chromium's header: use a `std::map` or `std::unordered_map` with an exception there.
+
+The check also looks at the classes in an anonymous namespace. It wants each field that holds something named in `Trace()`, and recognises `visitor->Trace(items_)` but not `items_.Trace(visitor)`, so write the first everywhere. A struct with a `cppgc::Member` that is neither on the heap nor for the stack alone says `CPPGC_DISALLOW_NEW()`, and a collected class with a `cppgc::Persistent` needs an exception that says when it lets go.
+
+It does not see V8's own handles in a standard container, a `std::deque`, most of the containers of `//base` and Abseil, or a list that is used without being declared, such as one that a loop takes straight from a function. So it does not replace the [sanitizer builds](#sanitizer-builds-and-the-fuzz-target). It adds about 6 % to the CPU time of compiling these files, as measured in CI on Linux.
+
 ### V8's settings
 
 V8 builds with the settings that Chrome's releases build it with on 64-bit desktops ([ADR-0008](adr/0008-v8-and-bindings-from-web-idl.md)). Chrome's releases come from official builds, and Chromium's tree keeps the GN arguments of its official builder for each OS in `infra/config/generated/builders/ci/<os>-official/gn-args.json`. For Chromium 157 they are `is_official_build = true`, the OS and the CPU, and a few that only say how the build runs on Google's machines. Everything else that V8 builds with follows from those, by V8's own defaults in `v8/gni/v8.gni` and `v8/BUILD.gn`, so the Runtime's build takes the same defaults for the same CPU and OS. Where V8 decides by `is_official_build`, which the library's build leaves off, `runtime_args.gn` sets what an official build would.
