@@ -29,6 +29,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/command_line.h"
 #include "base/pickle.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -462,6 +463,8 @@ int RunAll() {
 }  // namespace
 }  // namespace mitto
 
-int main() {
+int main(int argc, char* argv[]) {
+  // IsUrlPotentiallyTrustworthy() looks for a list of origins there.
+  base::CommandLine::Init(argc, argv);
   return mitto::RunAll();
 }
