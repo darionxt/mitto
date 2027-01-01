@@ -223,11 +223,13 @@ void InitializeWorkerIsolate(v8::Isolate* isolate) {
   isolate->SetAllowWasmCodeGenerationCallback(&WasmCodeGenerationCheck);
   InitializeWasmResponseExtensions(isolate);
   // InitializeWorker(): kWorkerMaxStackSize below the stack's current
-  // position.
+  // position. That is the frame's address, as in Blink, and not a local
+  // variable's: AddressSanitizer keeps those off the thread's stack, so a limit
+  // taken from one stops every script of a worker, or none.
   constexpr uintptr_t kWorkerMaxStackSize = 500 * 1024;
-  uintptr_t here = 0;
-  const uintptr_t position = reinterpret_cast<uintptr_t>(&here);
-  isolate->SetStackLimit(position - kWorkerMaxStackSize);
+  isolate->SetStackLimit(
+      reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) -
+      kWorkerMaxStackSize);
 }
 
 void InitializePageIsolate(v8::Isolate* isolate) {
