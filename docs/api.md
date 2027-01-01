@@ -329,7 +329,7 @@ Sizes and places on the desktop are in device-independent pixels, which are the 
 | `audio_output` | `bool` | Whether it has speakers, headphones or another device that plays sound, which `enumerateDevices()` lists as one `audiooutput` |
 | `gpu_vendor` | `GpuVendor` | Who made the GPU: `"Intel"`, `"AMD"` or `"NVIDIA"` |
 | `gpu_device_id` | `int` | The GPU's PCI device ID, from 1 to 0xFFFF, such as 0x9A49 |
-| `gpu_name` | `str` | The name that the GPU's driver gives it, such as `"Intel(R) Iris(R) Xe Graphics"`: 1 to 127 characters, with no control character |
+| `gpu_name` | `str` | The name that the GPU's driver gives it, such as `"Intel(R) Iris(R) Xe Graphics"`: 1 to 127 printable characters |
 | `audio_output_sample_rate` | `int` | The sample rate of the sound output in hertz, from 3000 to 768000. This and the next two say nothing without `audio_output` |
 | `audio_output_period_frames` | `int` | How many frames the sound output takes at a time, from 1 to 768000 |
 | `audio_output_channels` | `int` | How many channels the sound output has, from 1 to 32 |
