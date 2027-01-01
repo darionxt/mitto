@@ -118,6 +118,10 @@ Status MlDsaImplementation::GenerateKey(const WebCryptoAlgorithm& algorithm,
 
   WebCryptoKey public_key;
   bssl::UniquePtr<EVP_PKEY> pkey_public(EVP_PKEY_copy_public(pkey.get()));
+  // Upstream checks this copy for ML-KEM, but not here.
+  if (!pkey_public) {
+    return Status::OperationError();
+  }
   // Note that extractable is unconditionally set to true. This is because per
   // the WebCrypto spec generated public keys are always extractable.
   status = CreateWebCryptoPublicKey(std::move(pkey_public), key_algorithm,
