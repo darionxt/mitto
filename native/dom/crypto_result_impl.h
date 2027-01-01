@@ -90,7 +90,8 @@ class CryptoResultImpl final : public webcrypto::CryptoResult {
   void Cancel();
   void ClearResolver();
 
-  const cppgc::Member<ExecutionContext> context_;
+  // Null once this is cancelled.
+  cppgc::Member<ExecutionContext> context_;
   cppgc::Member<bindings::ScriptPromiseResolver> resolver_;
   const scoped_refptr<webcrypto::CryptoResultCancel> cancel_;
   uint64_t context_destroyed_callback_ = 0;

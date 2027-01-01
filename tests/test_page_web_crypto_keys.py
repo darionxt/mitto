@@ -155,6 +155,31 @@ def test_a_page_runs_and_ends_while_its_bits_are_derived(session: mitto.Session,
     assert process_is_gone(page.process_id)
 
 
+@pytest.mark.usefixtures("exposed_gc")
+def test_a_derivation_keeps_no_removed_frame(session: mitto.Session, server: RecordingServer) -> None:
+    # The first frame derives nothing. The second leaves a derivation that runs for minutes, and one that waits for it.
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const algorithm = {name: 'PBKDF2', hash: 'SHA-512', salt: new Uint8Array(8), iterations: 0xffffffff};
+        const removed = async (derivations) => {
+          const frame = document.body.appendChild(document.createElement('iframe'));
+          const {crypto: {subtle}, document: inner} = frame.contentWindow;
+          const key = await subtle.importKey('raw', new Uint8Array(8), 'PBKDF2', false, ['deriveBits']);
+          for (let i = 0; i < derivations; i++) subtle.deriveBits(algorithm, key, 512);
+          await wait(10);
+          frame.remove();
+          return new WeakRef(inner);
+        };
+        const refs = [await removed(0), await removed(2)];
+        for (let i = 0; i < 5; i++) { await wait(50); gc(); }
+        return refs.map((ref) => ref.deref() === undefined);
+      })()
+    """
+    with _open_page(session, server.page("/", "<title>c</title>")) as page:
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [True, True]
+
+
 def test_a_worker_that_ends_drops_its_derivations(session: mitto.Session, server: RecordingServer) -> None:
     # The page's own derivation comes after the worker's on the one thread, whose results then have no worker to go to.
     # The worker says so in the task that asks for them, so before any result could come to it.

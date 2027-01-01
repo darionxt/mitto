@@ -268,6 +268,9 @@ webcrypto::WebCryptoResult CryptoResultImpl::Result() {
 void CryptoResultImpl::Cancel() {
   cancel_->Cancel();
   ClearResolver();
+  // The crypto thread keeps this until it comes to the operation or ends it,
+  // which can take minutes, and the window does not wait for that.
+  context_ = nullptr;
 }
 
 void CryptoResultImpl::ClearResolver() {
