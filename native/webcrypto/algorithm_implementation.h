@@ -15,13 +15,13 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "mitto/webcrypto/web_crypto_algorithm.h"
 #include "mitto/webcrypto/web_crypto_key.h"
 
 namespace mitto::webcrypto {
 
 class GenerateKeyResult;
 class Status;
-class WebCryptoAlgorithm;
 class WebCryptoKeyAlgorithm;
 
 // AlgorithmImplementation is a base class for *executing* the operations of an
@@ -137,6 +137,30 @@ class AlgorithmImplementation {
   virtual Status ExportKey(WebCryptoKeyFormat format,
                            const WebCryptoKey& key,
                            std::vector<uint8_t>* buffer) const;
+
+  virtual Status Encapsulate(const WebCryptoAlgorithm& algorithm,
+                             const WebCryptoKey& encapsulation_key,
+                             std::vector<uint8_t>* out_shared_secret,
+                             std::vector<uint8_t>* out_ciphertext) const;
+
+  virtual Status Decapsulate(const WebCryptoAlgorithm& algorithm,
+                             const WebCryptoKey& decapsulation_key,
+                             base::span<const uint8_t> ciphertext,
+                             std::vector<uint8_t>* out_shared_secret) const;
+
+  virtual Status GetPublicKey(const WebCryptoKey& key,
+                              WebCryptoKeyUsageMask usages,
+                              WebCryptoKey* public_key) const;
+
+  // Returns true if the operation and algorithm are supported.
+  //
+  // This function need only check for the specific operations where parameters
+  // applied to the algorithm may impact whether the operation is supported or
+  // not, or if deriveKey/deriveBits is supported and the length_bits needs to
+  // be validated.
+  virtual bool Supports(WebCryptoOperation op,
+                        const WebCryptoAlgorithm& algorithm,
+                        std::optional<unsigned int> length_bits) const;
 
   // -----------------------------------------------
   // Structured clone

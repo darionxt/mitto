@@ -127,6 +127,18 @@ class EcdhImplementation : public EcAlgorithm {
     TruncateToBitLength(actual_length_bits, derived_bytes);
     return Status::Success();
   }
+
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override {
+    if (op == kWebCryptoOperationDeriveBits) {
+      // Length here would be checked against the private key, which we don't
+      // have to check against, so always return true.
+      return true;
+    } else {
+      return EcAlgorithm::Supports(op, algorithm, length_bits);
+    }
+  }
 };
 
 }  // namespace

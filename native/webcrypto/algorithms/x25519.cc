@@ -175,6 +175,23 @@ Status X25519Implementation::ExportKey(WebCryptoKeyFormat format,
   }
 }
 
+Status X25519Implementation::GetPublicKey(const WebCryptoKey& key,
+                                          WebCryptoKeyUsageMask usages,
+                                          WebCryptoKey* public_key) const {
+  Status status = CheckKeyCreationUsages(all_public_key_usages_, usages);
+  if (status.IsError()) {
+    return status;
+  }
+
+  bssl::UniquePtr<EVP_PKEY> pub_pkey(EVP_PKEY_copy_public(GetEVP_PKEY(key)));
+  if (!pub_pkey) {
+    return Status::OperationError();
+  }
+
+  return CreateWebCryptoPublicKey(std::move(pub_pkey), key.Algorithm(), true,
+                                  usages, public_key);
+}
+
 Status X25519Implementation::DeriveBits(
     const WebCryptoAlgorithm& algorithm,
     const WebCryptoKey& base_key,
@@ -472,6 +489,21 @@ Status X25519Implementation::ExportKeyJwk(const WebCryptoKey& key,
 
   jwk.ToJson(buffer);
   return Status::Success();
+}
+
+bool X25519Implementation::Supports(
+    WebCryptoOperation op,
+    const WebCryptoAlgorithm& algorithm,
+    std::optional<unsigned int> length_bits) const {
+  if (op == kWebCryptoOperationDeriveBits) {
+    if (length_bits) {
+      // Max of 32 bytes.
+      return *length_bits <= (32 * 8);
+    } else {
+      return true;
+    }
+  }
+  return true;
 }
 
 Status X25519Implementation::DeserializeKeyForClone(

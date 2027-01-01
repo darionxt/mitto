@@ -1905,6 +1905,49 @@ def test_overloads_of_two_interfaces_choose_by_the_object_and_fail_for_anything_
     assert body.index("V8Blob::ToWrappable") < body.index("Overload resolution failed.") < body.index("mitto::Source*")
 
 
+def _supports_overloads(length: IdlType) -> OperationGroup:
+    """SubtleCrypto's supports(DOMString operation, AlgorithmIdentifier algorithm, optional unsigned long? length = null)
+    and supports(DOMString operation, AlgorithmIdentifier algorithm, AlgorithmIdentifier additionalAlgorithm), both of
+    which are static, with `length` as the type of the first one's last argument."""
+    identifier = IdlType(TypeKind.UNION, "(object or DOMString)", members=(IdlType(TypeKind.OBJECT, "object"), STRING))
+    both = (Argument("operation", STRING, False, False, None), Argument("algorithm", identifier, False, False, None))
+    overloads = tuple(
+        Operation("supports", (*both, last), BOOLEAN, True, ExtendedAttributes(), ALWAYS)
+        for last in (
+            Argument("length", length, True, False, "null"),
+            Argument("additionalAlgorithm", identifier, False, False, None),
+        )
+    )
+    return OperationGroup("supports", overloads, True, 2, ExtendedAttributes(), ALWAYS)
+
+
+def test_overloads_of_a_nullable_number_and_a_union_choose_the_number_for_numbers_and_nothing() -> None:
+    group = _supports_overloads(IdlType(TypeKind.INTEGER, "unsigned long", nullable=True))
+
+    source = _bindings_of(
+        _interface(operation_groups=(group,)),
+        ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("supports",)),
+    )
+
+    body = source[source.index("void SupportsStaticOperationCallback") :]
+    # bind_gen's dispatcher: undefined, as a call of two arguments has, null and a number take the first, and anything
+    # else, a boolean among it, the second, whose union makes a string of it.
+    count = body.index("if (info.Length() < 2) {")
+    test = body.index("if (info[2]->IsNullOrUndefined() || info[2]->IsNumber()) {")
+    assert count < test < body.index("arg3_length") < body.index("arg3_additional_algorithm")
+    assert body.count("bool result = mitto::Thing::Supports(arg1_operation, arg2_algorithm, arg3_") == 2
+
+
+def test_overloads_of_a_number_that_is_not_nullable_and_a_union_are_not_handled() -> None:
+    group = _supports_overloads(IdlType(TypeKind.INTEGER, "unsigned long"))
+
+    with pytest.raises(UnhandledError, match="does not handle these overloads"):
+        _bindings_of(
+            _interface(operation_groups=(group,)),
+            ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("supports",)),
+        )
+
+
 def test_overloads_of_an_interface_and_a_string_choose_the_interface_for_its_objects() -> None:
     # FormData's append(USVString name, USVString value) and append(USVString name, Blob value, optional USVString
     # filename): a Blob takes the second, anything else, null among it, the first, and three arguments the second.

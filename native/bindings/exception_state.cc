@@ -44,6 +44,9 @@ ExceptionState::~ExceptionState() = default;
 void ExceptionState::ThrowTypeError(std::string_view message) {
   CHECK(!had_exception_);
   had_exception_ = true;
+  if (!isolate_) {
+    return;
+  }
   isolate_->ThrowException(
       v8::Exception::TypeError(ToV8StringFromUtf8(isolate_, message)));
 }
@@ -51,6 +54,9 @@ void ExceptionState::ThrowTypeError(std::string_view message) {
 void ExceptionState::ThrowRangeError(std::string_view message) {
   CHECK(!had_exception_);
   had_exception_ = true;
+  if (!isolate_) {
+    return;
+  }
   isolate_->ThrowException(
       v8::Exception::RangeError(ToV8StringFromUtf8(isolate_, message)));
 }
@@ -59,6 +65,9 @@ void ExceptionState::ThrowDOMException(std::string_view name,
                                        std::string_view message) {
   CHECK(!had_exception_);
   had_exception_ = true;
+  if (!isolate_) {
+    return;
+  }
   const PerIsolateData::DOMExceptionHooks& hooks =
       PerIsolateData::From(isolate_)->dom_exception_hooks();
   CHECK(hooks.create);
@@ -71,6 +80,9 @@ void ExceptionState::ThrowDOMException(std::string_view name,
 void ExceptionState::ThrowDOMException(v8::Local<v8::Value> exception) {
   CHECK(!had_exception_);
   had_exception_ = true;
+  if (!isolate_) {
+    return;
+  }
   isolate_->ThrowException(exception);
 }
 
@@ -78,7 +90,9 @@ void ExceptionState::RethrowV8Exception(v8::TryCatch& try_catch) {
   // What a scope inside another rethrows may be what this state threw, which
   // the outer scope then rethrows again, as Blink's nested scopes do.
   had_exception_ = true;
-  try_catch.ReThrow();
+  if (isolate_) {
+    try_catch.ReThrow();
+  }
 }
 
 TryRethrowScope::TryRethrowScope(v8::Isolate* isolate,

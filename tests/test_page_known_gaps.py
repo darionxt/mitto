@@ -183,11 +183,6 @@ def test_a_nullable_union_takes_null(program: Path) -> None:
     ("script", "message"),
     [
         pytest.param(
-            "return SubtleCrypto.supports('digest', 'SHA-1')",
-            "Failed to execute 'supports' on 'SubtleCrypto'",
-            id="subtle crypto",
-        ),
-        pytest.param(
             "return document.createElementNS('http://www.w3.org/2000/svg', 'svg').getElementById('x')",
             "Failed to execute 'getElementById' on 'SVGSVGElement'",
             id="an object of a class",
@@ -195,7 +190,7 @@ def test_a_nullable_union_takes_null(program: Path) -> None:
     ],
 )
 def test_a_refused_known_gap_keeps_todays_error(program: Path, script: str, message: str) -> None:
-    # Its default would be a wrong answer about keys, or an object of a class with nothing behind it.
+    # Its default would be an object of a class with nothing behind it.
     assert _evaluate(program, script).startswith(f"threw: TypeError: {message}")
     assert _evaluate(program, script).endswith("Not implemented.")
 

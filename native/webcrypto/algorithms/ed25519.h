@@ -34,6 +34,10 @@ class Ed25519Implementation : public AlgorithmImplementation {
                    const WebCryptoKey& key,
                    std::vector<uint8_t>* buffer) const override;
 
+  Status GetPublicKey(const WebCryptoKey& key,
+                      WebCryptoKeyUsageMask usages,
+                      WebCryptoKey* public_key) const override;
+
   Status Sign(const WebCryptoAlgorithm& algorithm,
               const WebCryptoKey& key,
               base::span<const uint8_t> data,

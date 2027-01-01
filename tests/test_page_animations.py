@@ -573,6 +573,11 @@ def test_an_animation_of_the_compositor_starts_at_the_uncoarsened_time_of_its_fr
         """
         const box = addDiv();
         box.textContent = 'box';
+        // While a callback waits for the next frame, the timeline moves with the frames alone. Otherwise it also goes
+        // on by itself, and the callbacks of a frame that comes late get that later time, and not the frame's.
+        let waiting = requestAnimationFrame(function wait() {
+          waiting = requestAnimationFrame(wait);
+        });
         await nextFrame();
         const start = (keyframes) => new Promise((resolve) => {
           requestAnimationFrame(async (now) => {
@@ -596,7 +601,13 @@ def test_an_animation_of_the_compositor_starts_at_the_uncoarsened_time_of_its_fr
         };
         const fade = {opacity: [0, 1]};
         const grow = {width: ['1px', '2px']};
-        return {fade: await sum(fade), both: await sum(grow, fade), grow: await sum(grow, {height: ['1px', '2px']})};
+        const sums = {
+          fade: await sum(fade),
+          both: await sum(grow, fade),
+          grow: await sum(grow, {height: ['1px', '2px']}),
+        };
+        cancelAnimationFrame(waiting);
+        return sums;
         """,
     )
 

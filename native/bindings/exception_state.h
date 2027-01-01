@@ -50,6 +50,8 @@ namespace mitto::bindings {
 
 class ExceptionState {
  public:
+  // Without an isolate, a state only remembers that something threw through it,
+  // as Blink's IGNORE_EXCEPTION does. What V8 throws without it stays.
   explicit ExceptionState(v8::Isolate* isolate);
   ExceptionState(const ExceptionState&) = delete;
   ExceptionState& operator=(const ExceptionState&) = delete;

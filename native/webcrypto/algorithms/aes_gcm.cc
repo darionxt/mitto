@@ -81,6 +81,21 @@ class AesGcmImplementation : public AesAlgorithm {
                  std::vector<uint8_t>* buffer) const override {
     return AesGcmEncryptDecrypt(DECRYPT, algorithm, key, data, buffer);
   }
+
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override {
+    if (op == kWebCryptoOperationEncrypt || op == kWebCryptoOperationDecrypt) {
+      const WebCryptoAeadParams* params = algorithm.AeadParams();
+      unsigned int tag_length_bits = 128;
+      if (params->HasTagLengthBits()) {
+        tag_length_bits = params->OptionalTagLengthBits();
+      }
+      return TagLengthValid(tag_length_bits);
+    } else {
+      return AesAlgorithm::Supports(op, algorithm, length_bits);
+    }
+  }
 };
 
 }  // namespace

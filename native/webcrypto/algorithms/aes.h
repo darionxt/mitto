@@ -51,6 +51,10 @@ class AesAlgorithm : public AlgorithmImplementation {
                    const WebCryptoKey& key,
                    std::vector<uint8_t>* buffer) const override;
 
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override;
+
   Status DeserializeKeyForClone(const WebCryptoKeyAlgorithm& algorithm,
                                 WebCryptoKeyType type,
                                 bool extractable,

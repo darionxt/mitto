@@ -22,6 +22,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/threading/thread.h"
 #include "mitto/webcrypto/algorithm_dispatch.h"
+#include "mitto/webcrypto/encapsulate_result.h"
 #include "mitto/webcrypto/generate_key_result.h"
 #include "mitto/webcrypto/status.h"
 #include "mitto/webcrypto/web_crypto_algorithm.h"
@@ -538,6 +539,112 @@ void WebCryptoImpl::DeriveKey(
       algorithm, base_key, import_algorithm, key_length_algorithm, extractable,
       usages, &derived_key);
   CompleteWithKeyOrError(status, derived_key, &result);
+}
+
+// static
+void WebCryptoImpl::EncapsulateKey(
+    const WebCryptoAlgorithm& encapsulation_algorithm,
+    const WebCryptoKey& encapsulation_key,
+    const WebCryptoAlgorithm& shared_key_algorithm,
+    bool extractable,
+    WebCryptoKeyUsageMask usages,
+    WebCryptoResult result) {
+  if (result.Cancelled()) {
+    return;
+  }
+
+  EncapsulateKeyResult encapsulate_key_result;
+  const Status status = webcrypto::EncapsulateKey(
+      encapsulation_algorithm, encapsulation_key, shared_key_algorithm,
+      extractable, usages, &encapsulate_key_result);
+  if (status.IsError()) {
+    CompleteWithError(status, &result);
+  } else {
+    encapsulate_key_result.Complete(&result);
+  }
+}
+
+// static
+void WebCryptoImpl::EncapsulateBits(
+    const WebCryptoAlgorithm& encapsulation_algorithm,
+    const WebCryptoKey& encapsulation_key,
+    WebCryptoResult result) {
+  if (result.Cancelled()) {
+    return;
+  }
+
+  EncapsulateBitsResult encapsulate_bits_result;
+  const Status status = webcrypto::EncapsulateBits(
+      encapsulation_algorithm, encapsulation_key, &encapsulate_bits_result);
+  if (status.IsError()) {
+    CompleteWithError(status, &result);
+  } else {
+    encapsulate_bits_result.Complete(&result);
+  }
+}
+
+// static
+void WebCryptoImpl::DecapsulateKey(
+    const WebCryptoAlgorithm& decapsulation_algorithm,
+    const WebCryptoKey& decapsulation_key,
+    const std::vector<uint8_t>& ciphertext,
+    const WebCryptoAlgorithm& shared_key_algorithm,
+    bool extractable,
+    WebCryptoKeyUsageMask usages,
+    WebCryptoResult result) {
+  if (result.Cancelled()) {
+    return;
+  }
+
+  WebCryptoKey shared_key;
+  const Status status = webcrypto::DecapsulateKey(
+      decapsulation_algorithm, decapsulation_key, ciphertext,
+      shared_key_algorithm, extractable, usages, &shared_key);
+  CompleteWithKeyOrError(status, shared_key, &result);
+}
+
+// static
+void WebCryptoImpl::DecapsulateBits(
+    const WebCryptoAlgorithm& decapsulation_algorithm,
+    const WebCryptoKey& decapsulation_key,
+    const std::vector<uint8_t>& ciphertext,
+    WebCryptoResult result) {
+  if (result.Cancelled()) {
+    return;
+  }
+
+  std::vector<uint8_t> shared_bits;
+  const Status status = webcrypto::DecapsulateBits(
+      decapsulation_algorithm, decapsulation_key, ciphertext, &shared_bits);
+  CompleteWithBufferOrError(status, shared_bits, &result);
+}
+
+// static
+void WebCryptoImpl::GetPublicKey(const WebCryptoKey& key,
+                                 WebCryptoKeyUsageMask usages,
+                                 WebCryptoResult result) {
+  if (result.Cancelled()) {
+    return;
+  }
+
+  WebCryptoKey public_key;
+  const Status status = webcrypto::GetPublicKey(key, usages, &public_key);
+  CompleteWithKeyOrError(status, public_key, &result);
+}
+
+// static
+bool WebCryptoImpl::Supports(WebCryptoOperation op,
+                             const WebCryptoAlgorithm& algorithm,
+                             std::optional<unsigned int> length_bits) {
+  return webcrypto::Supports(op, algorithm, length_bits);
+}
+
+// static
+bool WebCryptoImpl::GetKeyLength(const WebCryptoAlgorithm& key_length_algorithm,
+                                 std::optional<unsigned int>* length_bits) {
+  const Status status =
+      webcrypto::GetKeyLength(key_length_algorithm, length_bits);
+  return !status.IsError();
 }
 
 // static

@@ -6,8 +6,11 @@
 
 #include "mitto/webcrypto/algorithm_dispatch.h"
 
+#include <utility>
+
 #include "mitto/webcrypto/algorithm_implementation.h"
 #include "mitto/webcrypto/algorithm_registry.h"
+#include "mitto/webcrypto/encapsulate_result.h"
 #include "mitto/webcrypto/generate_key_result.h"
 #include "mitto/webcrypto/status.h"
 #include "mitto/webcrypto/web_crypto_algorithm.h"
@@ -352,6 +355,169 @@ Status DeriveKey(const WebCryptoAlgorithm& algorithm,
                    import_algorithm, extractable, usages, derived_key);
 }
 
+Status EncapsulateKey(const WebCryptoAlgorithm& algorithm,
+                      const WebCryptoKey& encapsulation_key,
+                      const WebCryptoAlgorithm& shared_key_algorithm,
+                      bool extractable,
+                      WebCryptoKeyUsageMask usages,
+                      EncapsulateKeyResult* result) {
+  if (algorithm.Id() != encapsulation_key.Algorithm().Id()) {
+    return Status::ErrorUnexpected();
+  }
+
+  // Method described by:
+  // https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-encapsulateKey
+  if (!encapsulation_key.KeyUsageAllows(kWebCryptoKeyUsageEncapsulateKey)) {
+    return Status::ErrorUnexpected();
+  }
+
+  const AlgorithmImplementation* impl = nullptr;
+  Status status = GetAlgorithmImplementation(algorithm.Id(), &impl);
+  if (status.IsError()) {
+    return status;
+  }
+
+  // 3.2.1.12: Let encapsulatedBits be the result of performing the encapsulate
+  //           operation specified by the algorithm internal slot of
+  //           encapsulationKey using encapsulationKey.
+  //
+  // (encapsulatedBits = shared secret + ciphertext
+  std::vector<uint8_t> shared_secret;
+  std::vector<uint8_t> ciphertext;
+  status = impl->Encapsulate(algorithm, encapsulation_key, &shared_secret,
+                             &ciphertext);
+  if (status.IsError()) {
+    return status;
+  }
+
+  // 3.2.1.13: Let sharedKey be the result of performing the import key
+  //           operation specified by normalizedSharedKeyAlgorithm using
+  //           "raw-secret" as format, the sharedKey field of encapsulatedBits
+  //           as keyData, sharedKeyAlgorithm as algorithm and using extractable
+  //           and usages.
+  //
+  // 3.2.1.14: Set the extractable internal slot of sharedKey to extractable.
+  //
+  // 3.2.1.15: Set the usages internal slot of sharedKey to the normalized value
+  // of usages.
+  WebCryptoKey shared_key;
+  status = ImportKey(kWebCryptoKeyFormatRawSecret, shared_secret,
+                     shared_key_algorithm, extractable, usages, &shared_key);
+  if (status.IsError()) {
+    return status;
+  }
+
+  result->Assign(shared_key, std::move(ciphertext));
+  return Status::Success();
+}
+
+Status EncapsulateBits(const WebCryptoAlgorithm& algorithm,
+                       const WebCryptoKey& encapsulation_key,
+                       EncapsulateBitsResult* result) {
+  if (algorithm.Id() != encapsulation_key.Algorithm().Id()) {
+    return Status::ErrorUnexpected();
+  }
+  if (!encapsulation_key.KeyUsageAllows(kWebCryptoKeyUsageEncapsulateBits)) {
+    return Status::ErrorUnexpected();
+  }
+
+  const AlgorithmImplementation* impl = nullptr;
+  Status status = GetAlgorithmImplementation(algorithm.Id(), &impl);
+  if (status.IsError()) {
+    return status;
+  }
+
+  std::vector<uint8_t> shared_secret;
+  std::vector<uint8_t> ciphertext;
+  status = impl->Encapsulate(algorithm, encapsulation_key, &shared_secret,
+                             &ciphertext);
+  if (status.IsError()) {
+    return status;
+  }
+
+  result->Assign(std::move(shared_secret), std::move(ciphertext));
+  return Status::Success();
+}
+
+Status DecapsulateKey(const WebCryptoAlgorithm& algorithm,
+                      const WebCryptoKey& decapsulation_key,
+                      base::span<const uint8_t> ciphertext,
+                      const WebCryptoAlgorithm& shared_key_algorithm,
+                      bool extractable,
+                      WebCryptoKeyUsageMask usages,
+                      WebCryptoKey* shared_key) {
+  if (algorithm.Id() != decapsulation_key.Algorithm().Id()) {
+    return Status::ErrorUnexpected();
+  }
+  // Method described by:
+  // https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-decapsulateKey
+
+  if (!decapsulation_key.KeyUsageAllows(kWebCryptoKeyUsageDecapsulateKey)) {
+    return Status::ErrorUnexpected();
+  }
+
+  const AlgorithmImplementation* impl = nullptr;
+  Status status = GetAlgorithmImplementation(algorithm.Id(), &impl);
+  if (status.IsError()) {
+    return status;
+  }
+
+  // 3.2.3.13: Let decapsulatedBits be the result of performing the decapsulate
+  //           operation specified by the algorithm internal slot of
+  //           decapsulationKey using decapsulationKey and ciphertext.
+  std::vector<uint8_t> shared_secret;
+  status = impl->Decapsulate(algorithm, decapsulation_key, ciphertext,
+                             &shared_secret);
+  if (status.IsError()) {
+    return status;
+  }
+
+  // 3.2.3.14: Let sharedKey be the result of performing the import key
+  //           operation specified by normalizedSharedKeyAlgorithm using
+  //           "raw-secret" as format, the decapsulatedBits as keyData,
+  //           sharedKeyAlgorithm as algorithm and using extractable and usages.
+  //
+  // 3.2.3.15: Set the extractable internal slot of sharedKey to extractable.
+  //
+  // 3.2.3.16: Set the usages internal slot of sharedKey to the normalized value
+  //           of usages.
+  return ImportKey(kWebCryptoKeyFormatRawSecret, shared_secret,
+                   shared_key_algorithm, extractable, usages, shared_key);
+}
+
+Status DecapsulateBits(const WebCryptoAlgorithm& algorithm,
+                       const WebCryptoKey& decapsulation_key,
+                       base::span<const uint8_t> ciphertext,
+                       std::vector<uint8_t>* shared_bits) {
+  if (algorithm.Id() != decapsulation_key.Algorithm().Id()) {
+    return Status::ErrorUnexpected();
+  }
+  if (!decapsulation_key.KeyUsageAllows(kWebCryptoKeyUsageDecapsulateBits)) {
+    return Status::ErrorUnexpected();
+  }
+
+  const AlgorithmImplementation* impl = nullptr;
+  Status status = GetAlgorithmImplementation(algorithm.Id(), &impl);
+  if (status.IsError()) {
+    return status;
+  }
+
+  return impl->Decapsulate(algorithm, decapsulation_key, ciphertext,
+                           shared_bits);
+}
+
+Status GetPublicKey(const WebCryptoKey& key,
+                    WebCryptoKeyUsageMask usages,
+                    WebCryptoKey* public_key) {
+  const AlgorithmImplementation* impl = nullptr;
+  Status status = GetAlgorithmImplementation(key.Algorithm().Id(), &impl);
+  if (status.IsError()) {
+    return status;
+  }
+
+  return impl->GetPublicKey(key, usages, public_key);
+}
+
 bool SerializeKeyForClone(const WebCryptoKey& key,
                           std::vector<uint8_t>* key_data) {
   const AlgorithmImplementation* impl = nullptr;
@@ -379,6 +545,18 @@ bool DeserializeKeyForClone(const WebCryptoKeyAlgorithm& algorithm,
   status = impl->DeserializeKeyForClone(algorithm, type, extractable, usages,
                                         key_data, key);
   return status.IsSuccess();
+}
+
+bool Supports(WebCryptoOperation op,
+              const WebCryptoAlgorithm& algorithm,
+              std::optional<unsigned int> length_bits) {
+  const AlgorithmImplementation* impl = nullptr;
+  Status status = GetAlgorithmImplementation(algorithm.Id(), &impl);
+  if (status.IsError()) {
+    return false;
+  }
+
+  return impl->Supports(op, algorithm, length_bits);
 }
 
 Status GetKeyLength(const WebCryptoAlgorithm& key_length_algorithm,

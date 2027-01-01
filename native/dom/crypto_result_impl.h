@@ -88,6 +88,12 @@ class CryptoResultImpl final : public webcrypto::CryptoResult {
   void CompleteWithKey(const webcrypto::WebCryptoKey& key) override;
   void CompleteWithKeyPair(const webcrypto::WebCryptoKey& public_key,
                            const webcrypto::WebCryptoKey& private_key) override;
+  void CompleteWithEncapsulatedKey(
+      const webcrypto::WebCryptoKey& shared_key,
+      base::span<const uint8_t> ciphertext) override;
+  void CompleteWithEncapsulatedBits(
+      base::span<const uint8_t> shared_key,
+      base::span<const uint8_t> ciphertext) override;
   void RunReply(base::OnceClosure reply) override;
   void Trace(cppgc::Visitor* visitor) const override;
 

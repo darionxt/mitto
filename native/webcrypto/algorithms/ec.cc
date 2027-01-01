@@ -349,6 +349,23 @@ Status EcAlgorithm::ExportKey(WebCryptoKeyFormat format,
   }
 }
 
+Status EcAlgorithm::GetPublicKey(const WebCryptoKey& key,
+                                 WebCryptoKeyUsageMask usages,
+                                 WebCryptoKey* public_key) const {
+  Status status = CheckKeyCreationUsages(all_public_key_usages_, usages);
+  if (status.IsError()) {
+    return status;
+  }
+
+  bssl::UniquePtr<EVP_PKEY> pub_pkey(EVP_PKEY_copy_public(GetEVP_PKEY(key)));
+  if (!pub_pkey) {
+    return Status::OperationError();
+  }
+
+  return CreateWebCryptoPublicKey(std::move(pub_pkey), key.Algorithm(), true,
+                                  usages, public_key);
+}
+
 Status EcAlgorithm::ImportKeyRaw(base::span<const uint8_t> key_data,
                                  const WebCryptoAlgorithm& algorithm,
                                  bool extractable,
@@ -684,6 +701,14 @@ Status EcAlgorithm::ExportKeyJwk(const WebCryptoKey& key,
 
   jwk.ToJson(buffer);
   return Status::Success();
+}
+
+bool EcAlgorithm::Supports(WebCryptoOperation op,
+                           const WebCryptoAlgorithm& algorithm,
+                           std::optional<unsigned int> length_bits) const {
+  // For all operations with parameters, only parameter to check is the
+  // namedCurve and that is checked at algorithm parse time.
+  return true;
 }
 
 // TODO(eroman): Defer import to the crypto thread. http://crbug.com/430763
