@@ -86,9 +86,9 @@ DocumentAnimations::~DocumentAnimations() = default;
 void DocumentAnimations::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(timeline_);
-  timelines_of_scripts_.Trace(visitor);
-  pending_.Trace(visitor);
-  kept_alive_.Trace(visitor);
+  visitor->Trace(timelines_of_scripts_);
+  visitor->Trace(pending_);
+  visitor->Trace(kept_alive_);
 }
 
 DocumentTimeline& DocumentAnimations::Timeline() {

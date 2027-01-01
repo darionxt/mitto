@@ -96,7 +96,7 @@ void SVGElement::AccessKeyAction() {
 
 void SVGElement::Trace(cppgc::Visitor* visitor) const {
   Element::Trace(visitor);
-  animated_values_.Trace(visitor);
+  visitor->Trace(animated_values_);
   visitor->Trace(svg_rare_data_);
 }
 

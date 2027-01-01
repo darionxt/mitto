@@ -154,7 +154,7 @@ void TreeScopeEventContext::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(target_);
   visitor->Trace(related_target_);
   visitor->Trace(containing_closed_shadow_tree_);
-  children_.Trace(visitor);
+  visitor->Trace(children_);
 }
 
 bool TreeScopeEventContext::IsUnclosedTreeOf(
@@ -294,8 +294,8 @@ EventPath::EventPath(Node& node, Event* event) : node_(&node), event_(event) {
 void EventPath::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(node_);
   visitor->Trace(event_);
-  node_event_contexts_.Trace(visitor);
-  tree_scope_event_contexts_.Trace(visitor);
+  visitor->Trace(node_event_contexts_);
+  visitor->Trace(tree_scope_event_contexts_);
   visitor->Trace(window_event_context_);
 }
 

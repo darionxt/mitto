@@ -162,8 +162,7 @@ std::shared_ptr<CssMathNode> CSSMathValue::ToMathNode() const {
   // keeps calculations nested as deep as a page likes, such as those of a loop
   // of `new CSSMathSum(sum, CSS.deg(1))`, from running out of the thread's.
   struct Pending {
-    // Each lives as long as the calculation that the walk starts from, which
-    // holds it, and the walk makes nothing on the heap that holds them.
+    CPPGC_PLUGIN_IGNORE("The calculation that the walk starts from holds it.")
     RAW_PTR_EXCLUSION const CSSMathValue* value;
     CPPGC_PLUGIN_IGNORE("The calculation that the walk starts from holds them.")
     std::vector<const CSSNumericValue*> operands;

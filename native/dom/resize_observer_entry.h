@@ -12,6 +12,7 @@
 #define MITTO_DOM_RESIZE_OBSERVER_ENTRY_H_
 
 #include "mitto/bindings/script_wrappable.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-local-handle.h"
@@ -46,6 +47,9 @@ class ResizeObserverEntry final : public bindings::ScriptWrappable {
  private:
   // One FrozenArray<ResizeObserverSize>, which its first read makes.
   struct SizeArray {
+    CPPGC_DISALLOW_NEW();
+
+   public:
     void Trace(cppgc::Visitor* visitor) const;
     v8::Local<v8::Value> ToV8();
 

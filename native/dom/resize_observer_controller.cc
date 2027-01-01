@@ -43,7 +43,7 @@ ResizeObserverController::ResizeObserverController() = default;
 ResizeObserverController::~ResizeObserverController() = default;
 
 void ResizeObserverController::Trace(cppgc::Visitor* visitor) const {
-  observers_.Trace(visitor);
+  visitor->Trace(observers_);
 }
 
 void ResizeObserverController::AddObserver(ResizeObserver& observer) {

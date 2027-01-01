@@ -465,7 +465,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
   visitor->Trace(fetcher_);
-  current_script_stack_.Trace(visitor);
+  visitor->Trace(current_script_stack_);
   visitor->Trace(template_document_);
   visitor->Trace(template_document_host_);
   visitor->Trace(implementation_);
@@ -488,26 +488,26 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
-  top_layer_elements_.Trace(visitor);
-  dialogs_leaving_top_layer_.Trace(visitor);
-  popovers_leaving_top_layer_.Trace(visitor);
-  all_open_dialogs_.Trace(visitor);
-  popover_auto_stack_.Trace(visitor);
-  popover_hint_stack_.Trace(visitor);
+  visitor->Trace(top_layer_elements_);
+  visitor->Trace(dialogs_leaving_top_layer_);
+  visitor->Trace(popovers_leaving_top_layer_);
+  visitor->Trace(all_open_dialogs_);
+  visitor->Trace(popover_auto_stack_);
+  visitor->Trace(popover_hint_stack_);
   visitor->Trace(popover_hint_stack_parent_);
-  invoked_popovers_.Trace(visitor);
+  visitor->Trace(invoked_popovers_);
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
   visitor->Trace(hover_element_);
   visitor->Trace(active_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
-  autofocus_candidates_.Trace(visitor);
-  last_focused_radio_buttons_.Trace(visitor);
-  post_layout_snapshot_clients_.Trace(visitor);
-  dirty_shadow_roots_.Trace(visitor);
-  inputs_waiting_for_shadow_trees_.Trace(visitor);
-  elements_with_outdated_shadow_trees_.Trace(visitor);
-  uses_waiting_for_shadow_trees_.Trace(visitor);
+  visitor->Trace(autofocus_candidates_);
+  visitor->Trace(last_focused_radio_buttons_);
+  visitor->Trace(post_layout_snapshot_clients_);
+  visitor->Trace(dirty_shadow_roots_);
+  visitor->Trace(inputs_waiting_for_shadow_trees_);
+  visitor->Trace(elements_with_outdated_shadow_trees_);
+  visitor->Trace(uses_waiting_for_shadow_trees_);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {

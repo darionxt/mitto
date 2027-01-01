@@ -773,7 +773,7 @@ CssTransitions::~CssTransitions() = default;
 
 void CssTransitions::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element_);
-  running_.Trace(visitor);
+  visitor->Trace(running_);
 }
 
 void CssTransitions::CalculateUpdate(const StyleChange& change) {

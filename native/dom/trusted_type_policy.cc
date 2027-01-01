@@ -118,10 +118,10 @@ const bindings::WrapperTypeInfo* TrustedTypePolicy::GetWrapperTypeInfo() const {
 }
 
 void TrustedTypePolicy::Trace(cppgc::Visitor* visitor) const {
-  visitor->Trace(create_html_.function);
-  visitor->Trace(create_script_.function);
-  visitor->Trace(create_script_url_.function);
-  visitor->Trace(create_parser_options_.function);
+  visitor->Trace(create_html_);
+  visitor->Trace(create_script_);
+  visitor->Trace(create_script_url_);
+  visitor->Trace(create_parser_options_);
   bindings::ScriptWrappable::Trace(visitor);
 }
 

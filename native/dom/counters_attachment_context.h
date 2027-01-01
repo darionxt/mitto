@@ -41,6 +41,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/stack_allocated.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -77,8 +78,8 @@ class CountersAttachmentContext {
 
  private:
   struct CounterEntry {
-    // The one that created it, or null for a boundary of style containment. The
-    // tree that the walk goes through holds it.
+    // The one that created it, or null for a boundary of style containment.
+    CPPGC_PLUGIN_IGNORE("The tree that the walk goes through holds it.")
     RAW_PTR_EXCLUSION const Element* element = nullptr;
     int value = 0;
   };

@@ -54,6 +54,7 @@
 #include "mitto/dom/idb_metadata.h"
 #include "mitto/indexed_db_key.h"
 #include "mitto/indexed_db_messages.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -292,6 +293,8 @@ class IDBTransaction final : public EventTarget {
   WeakHeapVector<IDBCursor> cursors_;
   // HasPendingActivity(): the transaction stays until its complete or abort
   // event has fired, or its context goes.
+  CPPGC_PLUGIN_IGNORE(
+      "Finished() clears it, or ContextDestroyed() at the latest.")
   cppgc::Persistent<IDBTransaction> keep_alive_;
 };
 

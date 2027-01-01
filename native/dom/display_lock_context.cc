@@ -153,7 +153,7 @@ DisplayLockContext::~DisplayLockContext() = default;
 
 void DisplayLockContext::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element_);
-  placed_by_anchors_.Trace(visitor);
+  visitor->Trace(placed_by_anchors_);
 }
 
 Document& DisplayLockContext::GetDocument() const {

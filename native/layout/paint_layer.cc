@@ -687,8 +687,8 @@ void PaintLayer::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(last_);
   visitor->Trace(next_);
   visitor->Trace(previous_);
-  pos_z_order_list_.Trace(visitor);
-  neg_z_order_list_.Trace(visitor);
+  visitor->Trace(pos_z_order_list_);
+  visitor->Trace(neg_z_order_list_);
 }
 
 const LayoutBox* PaintLayer::GetLayoutBox() const {
@@ -1821,7 +1821,7 @@ PaintLayerTree::~PaintLayerTree() = default;
 void PaintLayerTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(fragments_by_column_);
   visitor->Trace(root_layer_);
-  foreign_object_layers_.Trace(visitor);
+  visitor->Trace(foreign_object_layers_);
 }
 
 PaintLayer& PaintLayerTree::LayerOf(

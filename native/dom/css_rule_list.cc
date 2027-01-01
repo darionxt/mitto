@@ -37,7 +37,7 @@ const bindings::WrapperTypeInfo* CSSRuleList::GetWrapperTypeInfo() const {
 void CSSRuleList::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(owner_);
-  rules_.Trace(visitor);
+  visitor->Trace(rules_);
 }
 
 uint32_t CSSRuleList::Length() const {

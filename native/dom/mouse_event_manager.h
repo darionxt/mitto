@@ -43,6 +43,7 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -63,6 +64,8 @@ class Window;
 // document, the nearest one that is left of those that held it, as Blink's
 // managers keep it for BoundaryEventDispatchTracksNodeRemoval.
 class ElementUnderPointer {
+  CPPGC_DISALLOW_NEW();
+
  public:
   ElementUnderPointer();
   ElementUnderPointer(const ElementUnderPointer&) = delete;

@@ -601,6 +601,12 @@ class PageHost final : public PageChannel::Delegate {
     // keeps its frame's document's container, and a worker has none here.
     scoped_refptr<PolicyContainer> policy_container =
         base::MakeRefCounted<PolicyContainer>();
+    // The address space that Chrome's policy container keeps beside them, of a
+    // worker too: its response's, or that of the document or worker that it
+    // inherits them from. Its requests are held to it. Unknown, which counts as
+    // public, where nothing says more, as for an error page and for a window
+    // with no opener.
+    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
   };
 
   // What a document's cookie calls are made for, as its frame's
@@ -1178,6 +1184,12 @@ class PageHost final : public PageChannel::Delegate {
       const std::optional<base::UnguessableToken>& nonce);
   // Keeps `context`, a document or a worker that the Page has made, as `id`.
   void AddContext(uint64_t id, Context context);
+  // The address space that a traversal of a frame of window `window` is held
+  // to. Chrome's is that of the document that called history.back(), which the
+  // Page does not tell the library, so it is the most public of the window's
+  // documents, any of which may have, but an error page, which runs no script:
+  // one of the internet takes no frame back to the device or its network.
+  network::IPAddressSpace TraversalAddressSpaceOf(uint64_t window) const;
   // The top-level document over context `id`, or `id` itself.
   uint64_t TopDocumentOf(uint64_t id) const;
   // IsOpenerSameOriginFrame() of render_frame_host_impl.cc: whether document
@@ -1357,6 +1369,7 @@ class PageHost final : public PageChannel::Delegate {
     // The Content-Security-Policies of its header lines, which its document
     // takes.
     std::vector<network::ContentSecurityPolicy> policies;
+    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
     // What the navigation's last hop asked with, and its Referer, which the
     // record of the frame's document keeps for a traversal to repeat.
     FetchParams fetch;
@@ -1413,6 +1426,8 @@ class PageHost final : public PageChannel::Delegate {
     // The initiator's Content-Security-Policies as it started, which the
     // document takes, and a frame's required policy after them.
     std::vector<network::ContentSecurityPolicy> policies;
+    // The initiator's address space, which the document takes.
+    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
     // The policy that CSP Embedded Enforcement requires a frame's document to
     // enforce, as it started, which the document keeps.
     std::optional<network::ContentSecurityPolicy> required_csp;
@@ -1430,8 +1445,10 @@ class PageHost final : public PageChannel::Delegate {
     uint64_t creator = kNoDocument;
     GURL url;
     bool redirected = false;
-    // The embedder policy that the response gives the worker.
+    // The embedder policy and the address space that the response gives the
+    // worker.
     CrossOriginEmbedderPolicy coep;
+    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
   };
   std::map<uint64_t, WorkerScript> worker_scripts_;
   // The navigations whose responses the Page has and has not made a document
@@ -1463,6 +1480,7 @@ class PageHost final : public PageChannel::Delegate {
     // The Content-Security-Policies of its header lines, which its document
     // takes.
     std::vector<network::ContentSecurityPolicy> policies;
+    network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
     // The window that it navigates.
     uint64_t window = kOwnWindow;
   };
@@ -1632,6 +1650,7 @@ class PageHost final : public PageChannel::Delegate {
       bool response_sandboxed_origin = false;
       // Those that it took, its required policy last.
       std::vector<network::ContentSecurityPolicy> policies;
+      network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
       std::optional<network::ContentSecurityPolicy> required_csp;
     };
     std::optional<LocalDocument> local;

@@ -75,9 +75,9 @@ void EventTimingQueue::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(window_);
   visitor->Trace(performance_);
   visitor->Trace(event_counts_);
-  metrics_.Trace(visitor);
-  entries_.Trace(visitor);
-  active_entries_.Trace(visitor);
+  visitor->Trace(metrics_);
+  visitor->Trace(entries_);
+  visitor->Trace(active_entries_);
   visitor->Trace(current_event_);
 }
 

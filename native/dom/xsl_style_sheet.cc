@@ -112,7 +112,7 @@ void XSLStyleSheet::SetDisabled(bool disabled) {
 void XSLStyleSheet::Trace(cppgc::Visitor* visitor) const {
   StyleSheet::Trace(visitor);
   visitor->Trace(owner_node_);
-  children_.Trace(visitor);
+  visitor->Trace(children_);
   visitor->Trace(parent_style_sheet_);
   visitor->Trace(owner_document_);
 }

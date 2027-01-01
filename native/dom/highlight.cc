@@ -83,7 +83,7 @@ const bindings::WrapperTypeInfo* Highlight::GetWrapperTypeInfo() const {
 
 void Highlight::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
 }
 
 bool Highlight::Has(AbstractRange* range) const {

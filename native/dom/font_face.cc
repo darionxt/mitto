@@ -307,7 +307,7 @@ void FontFace::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(context_);
   visitor->Trace(css_font_face_);
   visitor->Trace(error_);
-  callbacks_.Trace(visitor);
+  visitor->Trace(callbacks_);
   visitor->Trace(loaded_);
 }
 

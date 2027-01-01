@@ -35,6 +35,8 @@ namespace mitto {
 
 template <typename T, typename Item = cppgc::Member<T>>
 class HeapVector {
+  CPPGC_DISALLOW_NEW();
+
  public:
   HeapVector() = default;
   HeapVector(const HeapVector&) = delete;
@@ -213,13 +215,15 @@ using WeakHeapVector = HeapVector<T, cppgc::WeakMember<T>>;
 // was taken out or that the collector took reads as null.
 template <typename T>
 class WeakHeapSet {
+  CPPGC_DISALLOW_NEW();
+
  public:
   WeakHeapSet() = default;
   WeakHeapSet(const WeakHeapSet&) = delete;
   WeakHeapSet& operator=(const WeakHeapSet&) = delete;
   ~WeakHeapSet() = default;
 
-  void Trace(cppgc::Visitor* visitor) const { items_.Trace(visitor); }
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(items_); }
 
   // The number of places. With none there is no item, but not the other way.
   size_t size() const { return items_.size(); }

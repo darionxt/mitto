@@ -58,6 +58,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/event_target.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
@@ -101,6 +102,7 @@ class Notification final : public EventTarget {
  private:
   // HasPendingActivity(): one that a page made is never closed, since it never
   // shows, so it stays until its context goes.
+  CPPGC_PLUGIN_IGNORE("It is cleared once the context goes.")
   cppgc::Persistent<Notification> keep_alive_;
 };
 

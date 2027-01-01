@@ -40,6 +40,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/xpath_expression_node.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 class Element;
@@ -96,7 +97,7 @@ class IdIndex {
     // The first element of each ID before `next`.
     absl::flat_hash_map<std::u16string, Element*> elements;
     // The node the walk goes on from, null once it has passed the last.
-    // RAW_PTR_EXCLUSION: in a tree that the evaluation holds, as above.
+    CPPGC_PLUGIN_IGNORE("It is in a tree that the evaluation holds.")
     RAW_PTR_EXCLUSION Node* next = nullptr;
   };
 

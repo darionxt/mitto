@@ -46,6 +46,8 @@ constexpr std::string_view kEveryOrigin = "*";
 constexpr std::string_view kDnsNameserverKey = "dns_nameserver";
 constexpr std::string_view kHostResolverRulesKey = "host_resolver_rules";
 constexpr std::string_view kAcceptCHViaALPSKey = "accept_ch_via_alps";
+constexpr std::string_view kAddressSpaceOverridesKey =
+    "address_space_overrides";
 constexpr std::string_view kRefusedConnectsKey = "refused_connects";
 constexpr std::string_view kFailedCachePutsKey = "failed_cache_puts";
 constexpr std::string_view kHttpCacheKey = "http_cache";
@@ -143,12 +145,9 @@ bool ReadOriginsToForceQuicOn(const base::Value& value,
   return true;
 }
 
-std::optional<net::IPEndPoint> ReadDnsNameserver(const base::Value& value) {
-  if (!value.is_string()) {
-    return std::nullopt;
-  }
-  const net::HostPortPair host_port =
-      net::HostPortPair::FromString(value.GetString());
+// Reads "<address>:<port>", an IPv6 address in brackets.
+std::optional<net::IPEndPoint> ReadEndPoint(std::string_view text) {
+  const net::HostPortPair host_port = net::HostPortPair::FromString(text);
   const std::optional<net::IPAddress> address =
       net::IPAddress::FromIPLiteral(host_port.host());
   // Nothing listens on port 0, which is also what an entry without a valid port
@@ -191,6 +190,33 @@ bool ReadAcceptCHViaALPS(const base::Value& value, SessionSettings& settings) {
       return false;
     }
     settings.accept_ch_via_alps[url::Origin::Create(url)] = frame.GetString();
+  }
+  return true;
+}
+
+// Reads what Chrome's --ip-address-space-overrides takes for an endpoint, whose
+// ParseIPAddressSpace() knows these three spaces.
+bool ReadAddressSpaceOverrides(const base::Value& value,
+                               SessionSettings& settings) {
+  if (!value.is_dict()) {
+    return false;
+  }
+  for (const auto [endpoint, space] : value.GetDict()) {
+    const std::optional<net::IPEndPoint> read = ReadEndPoint(endpoint);
+    if (!read || !space.is_string()) {
+      return false;
+    }
+    if (space.GetString() == "public") {
+      settings.address_space_overrides[*read] =
+          network::IPAddressSpace::kPublic;
+    } else if (space.GetString() == "local") {
+      settings.address_space_overrides[*read] = network::IPAddressSpace::kLocal;
+    } else if (space.GetString() == "loopback") {
+      settings.address_space_overrides[*read] =
+          network::IPAddressSpace::kLoopback;
+    } else {
+      return false;
+    }
   }
   return true;
 }
@@ -393,7 +419,9 @@ std::optional<SessionSettings> ParseSessionSettings(std::string_view json) {
       continue;
     }
     if (key == kDnsNameserverKey) {
-      settings.dns_nameserver = ReadDnsNameserver(value);
+      if (value.is_string()) {
+        settings.dns_nameserver = ReadEndPoint(value.GetString());
+      }
       if (!settings.dns_nameserver) {
         return std::nullopt;
       }
@@ -407,6 +435,12 @@ std::optional<SessionSettings> ParseSessionSettings(std::string_view json) {
     }
     if (key == kAcceptCHViaALPSKey) {
       if (!ReadAcceptCHViaALPS(value, settings)) {
+        return std::nullopt;
+      }
+      continue;
+    }
+    if (key == kAddressSpaceOverridesKey) {
+      if (!ReadAddressSpaceOverrides(value, settings)) {
         return std::nullopt;
       }
       continue;

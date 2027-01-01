@@ -225,6 +225,8 @@ class AbortSignal : public EventTarget {
   std::unique_ptr<base::DeadlineTimer> timeout_timer_;
   bool timeout_is_delayed_ = false;
   v8::Global<v8::Context> timeout_context_;
+  CPPGC_PLUGIN_IGNORE(
+      "The timer clears it, or CancelTimeout() once the context goes.")
   cppgc::Persistent<AbortSignal> kept_by_timeout_;
   // The ID of the window's callback that cancels the timer.
   uint64_t timeout_cancel_id_ = 0;

@@ -71,7 +71,7 @@ ResponsivenessMetrics::ResponsivenessMetrics()
 ResponsivenessMetrics::~ResponsivenessMetrics() = default;
 
 void ResponsivenessMetrics::Trace(cppgc::Visitor* visitor) const {
-  pending_pointerdown_entries_.Trace(visitor);
+  visitor->Trace(pending_pointerdown_entries_);
 }
 
 void ResponsivenessMetrics::TryAssignInteractionId(

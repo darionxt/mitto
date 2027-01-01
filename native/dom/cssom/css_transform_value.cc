@@ -63,7 +63,7 @@ const bindings::WrapperTypeInfo* CSSTransformValue::GetWrapperTypeInfo() const {
 
 void CSSTransformValue::Trace(cppgc::Visitor* visitor) const {
   CSSStyleValue::Trace(visitor);
-  components_.Trace(visitor);
+  visitor->Trace(components_);
 }
 
 scoped_refptr<const CssValue> CSSTransformValue::ToCssValue() const {

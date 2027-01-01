@@ -60,7 +60,7 @@ HTMLFormElement& HTMLFormControlsCollection::form() const {
 
 void HTMLFormControlsCollection::Trace(cppgc::Visitor* visitor) const {
   HTMLCollection::Trace(visitor);
-  indexed_.Trace(visitor);
+  visitor->Trace(indexed_);
 }
 
 void HTMLFormControlsCollection::InvalidateFormControls() const {

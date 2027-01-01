@@ -24,6 +24,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -37,6 +38,8 @@ class HTMLLinkElement;
 
 // It lives in an object on the heap, which traces it, as a HeapVector does.
 class RenderBlockingElementLinkMap final {
+  CPPGC_DISALLOW_NEW();
+
  public:
   RenderBlockingElementLinkMap();
   RenderBlockingElementLinkMap(const RenderBlockingElementLinkMap&) = delete;

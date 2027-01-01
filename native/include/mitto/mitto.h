@@ -354,6 +354,7 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //     "host_resolver_rules": "MAP <host> <address>",
 //     "proxy": "http://<username>:<password>@<host>:<port>",
 //     "accept_ch_via_alps": {"https://<host>:<port>": "<hints>"},
+//     "address_space_overrides": {"<IP address>:<port>": "public"},
 //     "refused_connects": 2,
 //     "failed_cache_puts": ["https://<host>/<path>"],
 //     "http_cache": "<absolute path of a directory>",
@@ -413,6 +414,12 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 // - "accept_ch_via_alps" says what each origin counts as having said in the
 //   ACCEPT_CH frame in ALPS, for tests, in place of what //net read. The
 //   default holds nothing, so what //net read counts.
+// - "address_space_overrides" says which address space each endpoint counts as
+//   being in, "public", "local" or "loopback", for tests, in place of its
+//   address's own, with the meaning of Chrome's --ip-address-space-overrides
+//   for an endpoint. An IPv6 address is written in brackets. A Page's document
+//   of a public address reaches neither of the other two. The default holds
+//   nothing, so each address counts as what it is.
 // - "refused_connects" fails this many of the first connect attempts of each of
 //   the Session's TCP and UDP sockets with ERR_NO_BUFFER_SPACE before they
 //   reach the system, as Windows refuses one now and then, for tests. A Session
@@ -980,7 +987,15 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 //                                              "bucket": null}}},
 //               "media_devices": {"audio_input": true,
 //                                 "video_input": false,
-//                                 "audio_output": true}},
+//                                 "audio_output": true},
+//               "gpu": {"vendor": "Google Inc. (Intel)",
+//                       "renderer": "ANGLE (Intel, ..., D3D11)",
+//                       "max_vertex_uniform_vectors": 4096,
+//                       "max_samples": 8,
+//                       "video_formats": ["h264", "hevc-main"]},
+//               "audio_output_sample_rate": 48000,
+//               "audio_output_period_frames": 480,
+//               "audio_output_channels": 2},
 //     "url": "https://example.com/",
 //     "requests": {
 //       "navigation": {"headers": [["sec-ch-ua", "..."], ...],
@@ -1012,6 +1027,20 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 //     computer has a microphone, a camera and something that plays sound,
 //     which navigator.mediaDevices.enumerateDevices() lists one entry of each
 //     for.
+//   - "gpu" is what a page reads of the computer's GPU, an object with these
+//     keys and no other. "vendor" and "renderer" are WebGL's
+//     UNMASKED_VENDOR_WEBGL and UNMASKED_RENDERER_WEBGL, each from 1 to 1024
+//     bytes of UTF-8, "max_vertex_uniform_vectors" its
+//     MAX_VERTEX_UNIFORM_VECTORS, from 256 to 4096, and "max_samples" WebGL 2's
+//     MAX_SAMPLES, from 4 to 32, which each format that WebGL draws into takes.
+//     "video_formats" names the video formats that the GPU decodes for Chrome,
+//     each at most once, and may be empty: "h264", "hevc-main", "hevc-main-10",
+//     "hevc-rext", "vp9-profile-0", "vp9-profile-2" and "av1-main".
+//   - "audio_output_sample_rate" is how many frames per second Windows mixes
+//     for the sound output, from 3000 to 768000, "audio_output_period_frames"
+//     how many the output takes at a time, from 1 to 768000, and
+//     "audio_output_channels" its channels, from 1 to 32. All three are
+//     required, and say nothing where "media_devices" has no audio output.
 //   - "work_area_x", "work_area_y", "work_area_width" and "work_area_height"
 //   are
 //     the display less the taskbar. Its place is at least 0 and its size at

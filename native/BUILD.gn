@@ -231,6 +231,21 @@ source_set("orb") {
   public_deps = [ "//url" ]
 }
 
+# Local Network Access, as Chrome's network service holds a renderer's requests
+# to it, which the library holds a Page's to.
+source_set("local_network_access_checker") {
+  sources = [
+    "local_network_access_checker.cc",
+    "local_network_access_checker.h",
+  ]
+  public_deps = [
+    ":content_security_policy",
+    "//base",
+    "//net",
+    "//url",
+  ]
+}
+
 source_set("page_channel") {
   sources = _page_message_sources + [ "page_channel.h" ]
   if (is_win) {
@@ -391,6 +406,7 @@ shared_library("mitto_core") {
   deps = [
     ":content_security_policy",
     ":icu_data",
+    ":local_network_access_checker",
     ":mime_types",
     ":navigation_csp",
     ":orb",
@@ -475,6 +491,20 @@ executable("orb_test") {
   deps = [
     ":icu_data",
     ":orb",
+    "//base",
+    "//net",
+    "//url",
+  ]
+}
+
+# Runs the cases of the network service's Local Network Access tests against
+# the library's.
+executable("local_network_access_test") {
+  sources = [ "test/local_network_access_test.cc" ]
+  deps = [
+    ":content_security_policy",
+    ":icu_data",
+    ":local_network_access_checker",
     "//base",
     "//net",
     "//url",
@@ -586,6 +616,7 @@ if (use_libfuzzer) {
     ]
     additional_configs = [ ":public_api" ]
     deps = [
+      ":content_security_policy",
       ":icu_data",
       "//base",
       "//net",
@@ -610,6 +641,7 @@ if (use_libfuzzer) {
     additional_configs = [ ":public_api" ]
     deps = [
       ":icu_data",
+      ":local_network_access_checker",
       ":string_hasher",
       "//base",
       "//crypto",
@@ -638,6 +670,7 @@ group("mitto") {
   testonly = use_libfuzzer
   deps = [
     ":content_security_policy_test",
+    ":local_network_access_test",
     ":mitto_core",
     ":mitto_core_test",
     ":orb_test",

@@ -74,7 +74,7 @@
 
 #include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
-#include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/stack_allocated.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-local-handle.h"
@@ -91,8 +91,10 @@ namespace xpath {
 class Expression;
 class ParseArena;
 
-// Lives on the stack for one expression.
+// Of one expression.
 class Parser {
+  STACK_ALLOCATED();
+
  public:
   explicit Parser(v8::Isolate* isolate);
   Parser(const Parser&) = delete;
@@ -187,8 +189,8 @@ class Parser {
   std::optional<bool> resolver_reachable_;
   bool got_namespace_error_ = false;
   cppgc::Persistent<ParseArena> arena_;
-  // RAW_PTR_EXCLUSION: on the stack, and held by the arena.
-  RAW_PTR_EXCLUSION Expression* top_expr_ = nullptr;
+  // The arena holds it.
+  Expression* top_expr_ = nullptr;
 };
 
 }  // namespace xpath

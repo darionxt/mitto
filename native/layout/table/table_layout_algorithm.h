@@ -30,6 +30,7 @@
 #include "mitto/layout/table/table_column_location.h"
 #include "mitto/layout/table/table_layout_algorithm_types.h"
 #include "mitto/layout/table/table_node.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -42,6 +43,9 @@ class TableBorders;
 // TableLayoutAlgorithm, where HeapValueVector would ask for its default value
 // before its member initializers are known.
 struct TableCaptionResult {
+  CPPGC_DISALLOW_NEW();
+
+ public:
   void Trace(cppgc::Visitor* visitor) const {
     visitor->Trace(node);
     visitor->Trace(layout_result);

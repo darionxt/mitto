@@ -61,6 +61,7 @@ __all__ = [
     "PageEvaluated",
     "PageEventType",
     "PageFeatures",
+    "PageGpu",
     "PageInputOutcome",
     "PageInputPlayed",
     "PageLoaded",
@@ -1375,6 +1376,36 @@ class PageFeatures:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PageGpu:
+    """What a Page reads of the GPU: the "gpu" of the "start" option of mitto_page_open().
+
+    Attributes:
+        vendor: WebGL's UNMASKED_VENDOR_WEBGL, such as "Google Inc. (Intel)".
+        renderer: WebGL's UNMASKED_RENDERER_WEBGL, which names the GPU and Direct3D 11.
+        max_vertex_uniform_vectors: WebGL's MAX_VERTEX_UNIFORM_VECTORS, from 256 to 4096.
+        max_samples: WebGL 2's MAX_SAMPLES, from 4 to 32, which each format that WebGL draws into takes.
+        video_formats: The video formats that the GPU decodes for Chrome, each at most once, of "h264", "hevc-main",
+            "hevc-main-10", "hevc-rext", "vp9-profile-0", "vp9-profile-2" and "av1-main".
+    """
+
+    vendor: str
+    renderer: str
+    max_vertex_uniform_vectors: int
+    max_samples: int
+    video_formats: tuple[str, ...]
+
+    def to_option(self) -> dict[str, object]:
+        """Return the "gpu" of the "start" option of mitto_page_open()."""
+        return {
+            "vendor": self.vendor,
+            "renderer": self.renderer,
+            "max_vertex_uniform_vectors": self.max_vertex_uniform_vectors,
+            "max_samples": self.max_samples,
+            "video_formats": list(self.video_formats),
+        }
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PageMediaDevices:
     """The kinds of media device that the computer has, which navigator.mediaDevices.enumerateDevices() lists: the
     "media_devices" of the "start" option of mitto_page_open().
@@ -1433,6 +1464,11 @@ class PageStart:
         navigator: What the browser tells the Page of itself.
         features: What the Persona's Chrome Release turns on and off.
         media_devices: The kinds of media device that the computer has.
+        gpu: What the Page reads of the computer's GPU.
+        audio_output_sample_rate: The frames per second at which Windows mixes sound for the output, from 3000 to
+            768000. It and the next two say nothing of a computer that plays no sound.
+        audio_output_period_frames: How many frames the output takes at a time, from 1 to 768000.
+        audio_output_channels: The channels of the output, from 1 to 32.
         allow_popups: Whether the Page's pages may open windows without the user's activation, as Chrome lets them where
             its content setting allows pop-ups, rather than its pop-up blocker blocking each.
     """
@@ -1466,6 +1502,10 @@ class PageStart:
     navigator: PageNavigator
     features: PageFeatures
     media_devices: PageMediaDevices
+    gpu: PageGpu
+    audio_output_sample_rate: int
+    audio_output_period_frames: int
+    audio_output_channels: int
     allow_popups: bool = False
 
     def to_option(self) -> dict[str, object]:
@@ -1474,6 +1514,7 @@ class PageStart:
         option["navigator"] = self.navigator.to_option()
         option["features"] = self.features.to_option()
         option["media_devices"] = self.media_devices.to_option()
+        option["gpu"] = self.gpu.to_option()
         if not self.allow_popups:
             del option["allow_popups"]
         return option
@@ -1551,6 +1592,7 @@ class PrivateSettings(TypedDict, total=False):
     dns_nameserver: str | None
     host_resolver_rules: str
     accept_ch_via_alps: Mapping[str, str]
+    address_space_overrides: Mapping[str, str]
     refused_connects: int
     failed_cache_puts: Sequence[str]
 
@@ -1574,6 +1616,7 @@ class Session:
         host_resolver_rules: str = "",
         proxy: str | None = None,
         accept_ch_via_alps: Mapping[str, str] | None = None,
+        address_space_overrides: Mapping[str, str] | None = None,
         refused_connects: int = 0,
         failed_cache_puts: Sequence[str] = (),
         http_cache: str | None = None,
@@ -1609,6 +1652,10 @@ class Session:
             accept_ch_via_alps: What each origin counts as having said in the ACCEPT_CH frame in ALPS, by the URL of its
                 origin. No server in the tests can say anything there, so this stands for what //net would read. It is for
                 tests, so the public API does not offer it.
+            address_space_overrides: The address space that each endpoint, written "address:port" with an IPv6 address in
+                brackets, counts as being in: "public", "local" or "loopback", with the meaning of Chrome's
+                --ip-address-space-overrides. A page from a public address reaches neither of the other two. It is for
+                tests, whose servers all listen on loopback, so the public API does not offer it.
             refused_connects: Fail this many of the first connect attempts of each of this Session's TCP and UDP sockets
                 with ERR_NO_BUFFER_SPACE before they reach the system, as Windows refuses one now and then. The Session tries a
                 refused connect again, with a new socket, up to 2 more times: on Windows always, and on another Host only
@@ -1652,6 +1699,8 @@ class Session:
         }
         if dns_nameserver is not None:
             settings_dict["dns_nameserver"] = dns_nameserver
+        if address_space_overrides:
+            settings_dict["address_space_overrides"] = dict(address_space_overrides)
         if refused_connects:
             settings_dict["refused_connects"] = refused_connects
         if failed_cache_puts:

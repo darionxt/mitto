@@ -96,7 +96,7 @@ void QueueWithSizes::ResetQueue() {
 }
 
 void QueueWithSizes::Trace(cppgc::Visitor* visitor) const {
-  queue_.Trace(visitor);
+  visitor->Trace(queue_);
 }
 
 }  // namespace mitto

@@ -856,7 +856,7 @@ void WritableStream::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(stored_error_);
   visitor->Trace(writable_stream_controller_);
   visitor->Trace(writer_);
-  write_requests_.Trace(visitor);
+  visitor->Trace(write_requests_);
   bindings::ScriptWrappable::Trace(visitor);
 }
 

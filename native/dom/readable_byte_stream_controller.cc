@@ -1739,9 +1739,9 @@ void ReadableByteStreamController::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(byob_request_);
   visitor->Trace(cancel_algorithm_);
   visitor->Trace(controlled_readable_stream_);
-  pending_pull_intos_.Trace(visitor);
+  visitor->Trace(pending_pull_intos_);
   visitor->Trace(pull_algorithm_);
-  queue_.Trace(visitor);
+  visitor->Trace(queue_);
   ReadableStreamController::Trace(visitor);
 }
 

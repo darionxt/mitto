@@ -78,7 +78,7 @@ const bindings::WrapperTypeInfo* FontFaceSetLoadEvent::GetWrapperTypeInfo()
 
 void FontFaceSetLoadEvent::Trace(cppgc::Visitor* visitor) const {
   Event::Trace(visitor);
-  font_faces_.Trace(visitor);
+  visitor->Trace(font_faces_);
 }
 
 v8::Local<v8::Value> FontFaceSetLoadEvent::Fontfaces() const {

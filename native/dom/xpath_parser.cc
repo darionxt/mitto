@@ -85,6 +85,7 @@
 #include "mitto/dom/xpath_variable_reference.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -126,12 +127,12 @@ class ParseArena final : public cppgc::GarbageCollected<ParseArena> {
   HeapVector<ArgumentList> argument_lists;
 };
 
-struct Parser::SemanticValue {
+struct CPPGC_PLUGIN_IGNORE(
+    "The parser's arena holds them.") Parser::SemanticValue {
   // A token's.
   std::u16string string;
   int value = 0;
-  // What a rule made, which the arena holds.
-  // RAW_PTR_EXCLUSION: on the parser's stack only, held by the arena.
+  // What a rule made.
   RAW_PTR_EXCLUSION ParseNode* node = nullptr;
   RAW_PTR_EXCLUSION Step::NodeTest* node_test = nullptr;
   RAW_PTR_EXCLUSION PredicateList* predicates = nullptr;

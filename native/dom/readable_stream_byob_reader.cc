@@ -155,7 +155,7 @@ const bindings::WrapperTypeInfo* ReadableStreamBYOBReader::GetWrapperTypeInfo()
 }
 
 void ReadableStreamBYOBReader::Trace(cppgc::Visitor* visitor) const {
-  read_into_requests_.Trace(visitor);
+  visitor->Trace(read_into_requests_);
   ReadableStreamGenericReader::Trace(visitor);
 }
 

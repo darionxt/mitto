@@ -21,7 +21,7 @@ class WorkletModuleResponsesMap::Entry final
  public:
   enum class State { kFetching, kFetched, kFailed };
 
-  void Trace(cppgc::Visitor* visitor) const { clients_.Trace(visitor); }
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(clients_); }
 
   State GetState() const { return state_; }
   const WorkletModuleError& GetError() const { return error_; }
@@ -102,7 +102,7 @@ WorkletModuleResponsesMap::WorkletModuleResponsesMap() = default;
 WorkletModuleResponsesMap::~WorkletModuleResponsesMap() = default;
 
 void WorkletModuleResponsesMap::Trace(cppgc::Visitor* visitor) const {
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
 }
 
 WorkletModuleResponsesMap::Entry* WorkletModuleResponsesMap::Find(

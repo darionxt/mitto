@@ -12,6 +12,7 @@
 
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/layout/geometry/logical_offset.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -22,6 +23,9 @@ class PhysicalFragment;
 // Similar to |PhysicalFragmentLink| but with |LogicalOffset| instead of
 // |PhysicalOffset|.
 struct LogicalFragmentLink {
+  CPPGC_DISALLOW_NEW();
+
+ public:
   LogicalFragmentLink() = default;
   LogicalFragmentLink(const PhysicalFragment& fragment, LogicalOffset offset)
       : fragment(&fragment), offset(offset) {}

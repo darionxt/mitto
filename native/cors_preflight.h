@@ -33,6 +33,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
 #include "base/time/time.h"
+#include "mitto/local_network_access_checker.h"
 #include "mitto/request_options.h"
 #include "net/base/auth.h"
 #include "net/base/isolation_info.h"
@@ -160,6 +161,9 @@ struct PreflightRequest {
   CredentialsMode credentials_mode = CredentialsMode::kSameOrigin;
   // Whether a redirect has made the request's origin "null".
   bool tainted = false;
+  // The request's RequestOptions::client_address_space, which holds the
+  // preflight as it holds the request.
+  std::optional<network::IPAddressSpace> client_address_space;
 };
 
 // Whether `cache` holds a result that lets `request` go without a preflight.
@@ -178,11 +182,13 @@ class PreflightLoader final : public net::URLRequest::Delegate {
   // for its answer, so that the request's timers can follow it. A proxy that
   // asks for credentials gets `proxy_credentials` once, as the request's own
   // hops do, and the preflight still sends no credentials of its own.
+  // `address_space_overrides` are the Session's, which outlives the loader.
   PreflightLoader(net::URLRequestContext& context,
                   const net::NetworkTrafficAnnotationTag& traffic_annotation,
                   const PreflightRequest& actual,
                   PreflightCache& cache,
                   std::optional<net::AuthCredentials> proxy_credentials,
+                  const AddressSpaceOverrides& address_space_overrides,
                   base::RepeatingClosure on_connected,
                   Callback callback);
 
@@ -220,6 +226,7 @@ class PreflightLoader final : public net::URLRequest::Delegate {
   const raw_ref<PreflightCache> cache_;
   const PreflightRequest actual_;
   const std::optional<net::AuthCredentials> proxy_credentials_;
+  LocalNetworkAccessChecker local_network_access_checker_;
   bool proxy_auth_answered_ = false;
   const base::RepeatingClosure on_connected_;
   std::unique_ptr<net::URLRequest> request_;

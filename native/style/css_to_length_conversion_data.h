@@ -41,7 +41,7 @@
 #include <optional>
 
 #include "base/memory/raw_ptr.h"
-#include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/font_size_style.h"
@@ -57,6 +57,8 @@ class ComputedStyleGetters;
 class Node;
 
 class CssToLengthConversionData final : public CssLengthResolver {
+  STACK_ALLOCATED();
+
  public:
   // What the conversions depended on, so that only the styles that have it are
   // made again when it changes.
@@ -232,9 +234,7 @@ class CssToLengthConversionData final : public CssLengthResolver {
   raw_ptr<Flags> flags_;
   raw_ptr<const ElementContext> element_;
   std::optional<AnchorData> anchor_data_;
-  // RAW_PTR_EXCLUSION: cppgc's, which the element that the values are for keeps
-  // alive.
-  RAW_PTR_EXCLUSION const Node* value_tree_ = nullptr;
+  const Node* value_tree_ = nullptr;
 };
 
 }  // namespace mitto

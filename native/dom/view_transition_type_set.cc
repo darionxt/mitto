@@ -78,7 +78,7 @@ const bindings::WrapperTypeInfo* ViewTransitionTypeSet::GetWrapperTypeInfo()
 void ViewTransitionTypeSet::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(run_);
-  iterators_.Trace(visitor);
+  visitor->Trace(iterators_);
 }
 
 void ViewTransitionTypeSet::Add(const std::u16string& value,

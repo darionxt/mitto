@@ -214,7 +214,7 @@ MouseEventManager::~MouseEventManager() = default;
 
 void MouseEventManager::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  element_under_mouse_.Trace(visitor);
+  visitor->Trace(element_under_mouse_);
   visitor->Trace(mousedown_element_);
   visitor->Trace(mouse_press_node_);
 }

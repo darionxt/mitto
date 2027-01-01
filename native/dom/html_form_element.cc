@@ -157,10 +157,10 @@ Element::NamedItemType HTMLFormElement::GetNamedItemType() const {
 void HTMLFormElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
   visitor->Trace(elements_);
-  listed_elements_.Trace(visitor);
-  image_elements_.Trace(visitor);
-  past_name_elements_.Trace(visitor);
-  radio_buttons_.Trace(visitor);
+  visitor->Trace(listed_elements_);
+  visitor->Trace(image_elements_);
+  visitor->Trace(past_name_elements_);
+  visitor->Trace(radio_buttons_);
   visitor->Trace(last_submission_window_);
 }
 

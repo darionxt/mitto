@@ -110,7 +110,7 @@ const bindings::WrapperTypeInfo* CSSUnparsedValue::GetWrapperTypeInfo() const {
 
 void CSSUnparsedValue::Trace(cppgc::Visitor* visitor) const {
   CSSStyleValue::Trace(visitor);
-  segments_.Trace(visitor);
+  visitor->Trace(segments_);
 }
 
 scoped_refptr<const CssValue> CSSUnparsedValue::ToCssValue() const {

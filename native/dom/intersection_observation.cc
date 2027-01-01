@@ -53,7 +53,7 @@ void IntersectionObservation::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(observer_);
   visitor->Trace(target_);
   visitor->Trace(tracker_);
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
 }
 
 void IntersectionObservation::ComputeIntersection(

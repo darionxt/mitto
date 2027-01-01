@@ -4,12 +4,15 @@ They need no native library. What a Session sends of its Machine is in tests/tes
 """
 
 import dataclasses
+import hashlib
 import json
 import re
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping
 from fractions import Fraction
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,8 +20,10 @@ import pytest
 from mitto import Machine
 from mitto._machine import (
     MACHINE_HINTS,
+    Table,
     client_hints,
     draw_noise_salts,
+    draw_values,
     effective_connection_type,
     load_table,
     machine_from_saved,
@@ -51,6 +56,12 @@ DISPLAY = (
     "viewport_height",
 )
 NETWORK = ("round_trip_ms", "throughput_kbps")
+SOUND = ("audio_output_sample_rate", "audio_output_period_frames", "audio_output_channels")
+GPU = ("gpu_vendor", "gpu_device_id", "gpu_name")
+
+# What draws seeds 0 to 1999 gave before the table had a GPU and a sound output: for each field, the start of the SHA-256
+# of the JSON list of its values, and the same of the rows that they were drawn from.
+DRAWS_BEFORE_THE_GPU = json.loads((Path(__file__).parent / "data" / "machine_draws.json").read_text(encoding="utf-8"))
 
 # What a Machine of mitto 0.2 held of its display, which a caller can give alone for a display the table does not have.
 DISPLAY_OF_0_2 = ("display_width", "display_height", "scale", "viewport_width", "viewport_height")
@@ -78,6 +89,15 @@ FIRST_WINDOW_SIDES = {1: 16, 1.25: 14, 1.5: 15, 2: 13}
 
 SEEDS = range(500)
 
+# What a row of the table says of itself, and not of the Machine that is drawn from it.
+NOT_OF_A_MACHINE = {"weight", "windows", "locale", "fits", "rare"}
+
+# The GPUs of Intel's processors of the 3rd to the 7th generation, which Microsoft does not list for Windows 11.
+# Only those that the table still has are here, as a family that Firefox no longer names leaves it.
+BEFORE_WINDOWS_11 = {0x0162, 0x0166, 0x0152, 0x0412, 0x0A16, 0x0416, 0x1912, 0x1916, 0x5912, 0x5916} & {
+    row["gpu_device_id"] for row in GROUPS["gpu"]["rows"]
+}
+
 MITTO_0_1 = {
     "device-memory": "8",
     "sec-ch-device-memory": "8",
@@ -101,7 +121,20 @@ def values_of(machine: Machine) -> dict[str, Any]:
 
 
 def without_weight(row: Mapping[str, Any]) -> dict[str, Any]:
-    return {name: value for name, value in row.items() if name not in {"weight", "windows", "locale"}}
+    return {name: value for name, value in row.items() if name not in NOT_OF_A_MACHINE}
+
+
+def digest(value: object) -> str:
+    return hashlib.sha256(json.dumps(value).encode()).hexdigest()[:16]
+
+
+def goes_with(row: Mapping[str, Any], machine: Machine) -> bool:
+    """Return whether a Machine's values lie in the ranges of a row of the GPU."""
+    values = {**values_of(machine), "windows": windows_of(machine.platform_version)}
+    return all(
+        (least is None or values[name] >= least) and (most is None or values[name] <= most)
+        for name, (least, most) in row["fits"].items()
+    )
 
 
 def at_scale(scale: float, viewport_width: int, viewport_height: int) -> Machine:
@@ -124,6 +157,11 @@ def saved_by_0_2(machine: Machine) -> dict[str, Any]:
 def saved_without_a_refresh_rate(machine: Machine) -> dict[str, Any]:
     """Return what a build of mitto wrote of a Machine before a Machine held its refresh rate."""
     return {name: value for name, value in dataclasses.asdict(machine).items() if name != "refresh_rate"}
+
+
+def saved_without_a_gpu(machine: Machine) -> dict[str, Any]:
+    """Return what a build of mitto saved of a Machine before it knew its GPU and the values of its sound output."""
+    return {name: value for name, value in dataclasses.asdict(machine).items() if name not in {*GPU, *SOUND}}
 
 
 def work_area(row: Mapping[str, Any]) -> tuple[Fraction, Fraction]:
@@ -431,9 +469,213 @@ def test_a_value_given_leaves_the_draw_of_other_groups_as_it_was() -> None:
     drawn = values_of(Machine.draw(seed=11))
     with_memory = values_of(Machine.draw(seed=11, memory=2 if drawn["memory"] != 2 else 4))
 
-    assert {name: value for name, value in with_memory.items() if name != "memory"} == {
-        name: value for name, value in drawn.items() if name != "memory"
+    # The GPU has to go with the memory, so it may be another.
+    assert {name: value for name, value in with_memory.items() if name not in {"memory", *GPU}} == {
+        name: value for name, value in drawn.items() if name not in {"memory", *GPU}
     }
+
+
+def test_a_seed_draws_what_it_drew_before_the_table_had_a_gpu() -> None:
+    rows = {group: GROUPS[group]["rows"] for group in DRAWS_BEFORE_THE_GPU["groups"]}
+    if digest(rows) != DRAWS_BEFORE_THE_GPU["rows"]:
+        pytest.skip("the table's other groups have changed since, and a seed's draws with them")
+    machines = [Machine.draw(seed=seed) for seed in range(2000)]
+
+    assert {
+        name: digest([getattr(machine, name) for machine in machines]) for name in DRAWS_BEFORE_THE_GPU["draws"]
+    } == DRAWS_BEFORE_THE_GPU["draws"]
+
+
+@pytest.mark.parametrize("seed", range(50))
+def test_the_gpus_of_the_table_leave_every_other_draw_as_it_is(seed: int) -> None:
+    one_gpu: Table = {**TABLE, "groups": {**GROUPS, "gpu": {"source": "", "rows": GROUPS["gpu"]["rows"][-1:]}}}
+    values = draw_values(one_gpu, seed, {})
+
+    assert {name: value for name, value in values.items() if name not in GPU} == {
+        name: value for name, value in values_of(Machine.draw(seed=seed)).items() if name not in GPU
+    }
+
+
+# The GPU and the sound output
+
+
+def test_one_row_of_the_gpu_goes_with_any_machine_and_the_others_have_ranges() -> None:
+    *ranged, last = GROUPS["gpu"]["rows"]
+
+    assert all(row["fits"] for row in ranged)
+    assert (last["fits"], last["weight"]) == ({}, 1)
+    rows_of = Counter(row["gpu_device_id"] for row in ranged)
+    assert {device for device, count in rows_of.items() if count > 1} == BEFORE_WINDOWS_11
+    assert sum(rows_of[device] for device in BEFORE_WINDOWS_11) == 2 * len(BEFORE_WINDOWS_11)
+    assert last["gpu_device_id"] in {row["gpu_device_id"] for row in ranged}
+
+
+def test_a_drawn_machine_goes_with_its_gpu_or_with_none() -> None:
+    *ranged, last = GROUPS["gpu"]["rows"]
+    with_none = 0
+    for seed in SEEDS:
+        machine = Machine.draw(seed=seed)
+        gpu = {name: getattr(machine, name) for name in GPU}
+        rows = [row for row in ranged if without_weight(row) == gpu]
+        assert rows
+        if not any(goes_with(row, machine) for row in rows):
+            assert gpu == without_weight(last)
+            with_none += 1
+    # The table gives 0.33%. tests/release/test_write_machines.py checks it without chance.
+    assert with_none / len(SEEDS) < 0.02
+
+
+def test_draws_spread_over_the_vendors_of_the_gpu() -> None:
+    vendors = Counter(Machine.draw(seed=seed).gpu_vendor for seed in range(2000))
+
+    # What the table's weights are worked out for, which tests/release/test_write_machines.py checks without chance.
+    assert vendors["Intel"] / 2000 == pytest.approx(0.70, abs=0.04)
+    assert vendors["AMD"] / 2000 == pytest.approx(0.16, abs=0.04)
+    assert vendors["NVIDIA"] / 2000 == pytest.approx(0.14, abs=0.04)
+
+
+def test_few_drawn_machines_have_windows_11_and_a_gpu_that_goes_with_windows_10() -> None:
+    machines = [Machine.draw(seed=seed) for seed in range(4000)]
+    old = Counter(
+        windows_of(machine.platform_version) for machine in machines if machine.gpu_device_id in BEFORE_WINDOWS_11
+    )
+
+    # The table gives 5.7% of Machines such a pair, and so did 200,000 seeds. 4,000 seeds come within a point of the table,
+    # for which tests/release/test_write_machines.py has the bound.
+    assert 0 < old[11] / 4000 < 0.08
+    assert old[11] < old[10]
+
+
+@pytest.mark.parametrize(
+    "fixed",
+    [
+        {"gpu_vendor": "NVIDIA"},
+        {"gpu_vendor": "Intel", "processors": 4},
+        {"gpu_name": "NVIDIA GeForce RTX 4070"},
+        {"gpu_name": "Intel(R) UHD Graphics 770"},
+        {"gpu_name": "NVIDIA GeForce RTX 5070", "viewport_width": 1920, "platform_version": "10.0.0"},
+        {"gpu_vendor": "NVIDIA", "gpu_name": "NVIDIA GeForce GT 710"},
+        {"gpu_vendor": "AMD", "memory": 4, "contrast_theme": "dusk"},
+    ],
+    ids=str,
+)
+def test_a_gpu_asked_for_is_drawn_with_a_machine_that_goes_with_it(fixed: dict[str, Any]) -> None:
+    for seed in range(30):
+        machine = Machine.draw(seed=seed, **fixed)
+        gpu = {name: getattr(machine, name) for name in GPU}
+
+        assert {name: getattr(machine, name) for name in fixed} == fixed
+        assert any(
+            row["fits"] and without_weight(row) == gpu and goes_with(row, machine) for row in GROUPS["gpu"]["rows"]
+        )
+
+
+@pytest.mark.parametrize(
+    "row",
+    [row for row in GROUPS["gpu"]["rows"][:-1] if "rare" not in row],
+    ids=lambda row: f"{row['gpu_device_id']:04X}",
+)
+def test_each_gpu_of_the_table_can_be_asked_for(row: dict[str, Any]) -> None:
+    for seed in range(3):
+        machine = Machine.draw(seed=seed, gpu_device_id=row["gpu_device_id"])
+
+        assert {name: getattr(machine, name) for name in GPU} == without_weight(row)
+        assert goes_with(row, machine)
+
+
+@pytest.mark.parametrize("device", sorted(BEFORE_WINDOWS_11), ids=lambda device: f"{device:04X}")
+def test_a_gpu_from_before_windows_11_draws_windows_10_unless_windows_11_is_fixed(device: int) -> None:
+    drawn = [Machine.draw(seed=seed, gpu_device_id=device) for seed in range(20)]
+    fixed = Machine.draw(seed=3, gpu_device_id=device, platform_version="19.0.0")
+
+    assert {machine.platform_version for machine in drawn} == {"10.0.0"}
+    assert (fixed.gpu_device_id, fixed.platform_version) == (device, "19.0.0")
+
+
+@pytest.mark.parametrize(
+    "fixed",
+    [
+        {"contrast_theme": "dusk"},
+        # The page area of a maximised window on Windows 11.
+        {"display_width": 1920, "display_height": 1080, "scale": 1, "viewport_width": 1920, "viewport_height": 945},
+    ],
+    ids=["a-theme", "a-viewport"],
+)
+def test_what_goes_with_windows_11_alone_fixes_it_for_a_gpu_from_before_it(fixed: dict[str, Any]) -> None:
+    machine = Machine.draw(seed=3, gpu_device_id=max(BEFORE_WINDOWS_11), **fixed)
+
+    assert machine.platform_version == "19.0.0"
+    assert machine.gpu_device_id in BEFORE_WINDOWS_11
+    assert {name: getattr(machine, name) for name in fixed} == fixed
+
+
+def test_a_display_that_the_table_does_not_have_leaves_windows_10_to_a_gpu_from_before_windows_11() -> None:
+    display: dict[str, Any] = dict(zip(DISPLAY_OF_0_2, (1700, 1000, 1.75, 900, 500), strict=True))
+    machines = [Machine.draw(seed=seed, gpu_device_id=max(BEFORE_WINDOWS_11), **display) for seed in range(20)]
+
+    assert {machine.platform_version for machine in machines} == {"10.0.0"}
+
+
+def test_a_whole_gpu_that_the_table_does_not_have_can_be_given() -> None:
+    gpu: dict[str, Any] = dict(zip(GPU, ("AMD", 0x744C, "AMD Radeon RX 7900 XTX"), strict=True))
+    machine = Machine.draw(seed=4, processors=4, **gpu)
+
+    assert {name: getattr(machine, name) for name in GPU} == gpu
+    # Nothing has to go with it, so the rest is what the seed draws with any GPU.
+    assert machine == dataclasses.replace(Machine.draw(seed=4, processors=4), **gpu)
+
+
+@pytest.mark.parametrize(
+    ("fixed", "message"),
+    [
+        (
+            {"gpu_name": "NVIDIA GeForce RTX 4070", "processors": 4, "scale": 1},
+            "no GPU of mitto's table with gpu_name='NVIDIA GeForce RTX 4070' goes with processors=4: give all of"
+            " gpu_vendor, gpu_device_id, gpu_name, or other values",
+        ),
+        (
+            {"gpu_vendor": "Intel", "memory": 8, "processors": 4, "refresh_rate": 144},
+            "with gpu_vendor='Intel' goes with refresh_rate=144, processors=4:",
+        ),
+        (
+            {"gpu_name": "NVIDIA GeForce RTX 5070", "viewport_width": 1366, "color_scheme": "dark"},
+            "goes with viewport_width=1366:",
+        ),
+        (
+            {
+                "gpu_vendor": "NVIDIA",
+                "gpu_device_id": 0x2F04,
+                **dict(zip(DISPLAY_OF_0_2, (1700, 1000, 1.75, 900, 500), strict=True)),
+            },
+            "with gpu_vendor='NVIDIA', gpu_device_id=12036 goes with display_width=1700:",
+        ),
+        (
+            {"gpu_name": "NVIDIA GeForce RTX 9999"},
+            "no row of mitto's table has gpu_name='NVIDIA GeForce RTX 9999': give all of gpu_vendor, gpu_device_id,"
+            " gpu_name, or only values that a row has",
+        ),
+        ({"gpu_vendor": "AMD", "gpu_name": "NVIDIA GeForce RTX 5070"}, "has gpu_vendor='AMD', gpu_name='NVIDIA"),
+        ({"gpu_vendor": "AMD", "viewport_width": 1281}, "no row of mitto's table has viewport_width=1281:"),
+    ],
+    ids=str,
+)
+def test_a_gpu_that_nothing_goes_with_is_refused_with_what_rules_it_out(fixed: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        Machine.draw(seed=3, **fixed)
+
+
+def test_each_drawn_machine_has_the_usual_sound_output() -> None:
+    for machine in (Machine.named("mitto-0.1"), *(Machine.draw(seed=seed) for seed in range(20))):
+        assert tuple(getattr(machine, name) for name in SOUND) == (48000, 480, 2)
+
+
+def test_a_sound_output_can_be_given() -> None:
+    machine = Machine.draw(seed=3, audio_output_sample_rate=44100, audio_output_period_frames=441)
+
+    assert tuple(getattr(machine, name) for name in SOUND) == (44100, 441, 2)
+    assert Machine.draw(seed=3, audio_output_channels=8).audio_output_channels == 8
+    with pytest.raises(ValueError, match=r"give all of audio_output_sample_rate, audio_output_period_frames"):
+        Machine.draw(seed=3, audio_output_sample_rate=44100)
 
 
 def test_a_viewport_of_one_windows_draws_that_windows() -> None:
@@ -528,6 +770,37 @@ def test_a_machine_saved_without_a_refresh_rate_draws_it_from_its_seed(seed: int
     assert machine_from_saved(saved_without_a_refresh_rate(machine)) == machine
 
 
+@pytest.mark.parametrize("seed", range(10))
+def test_a_machine_saved_without_a_gpu_draws_it_from_its_seed(seed: int) -> None:
+    machine = Machine.draw(seed=seed)
+
+    assert machine_from_saved(saved_without_a_gpu(machine)) == machine
+
+
+def test_a_machine_saved_without_a_gpu_gets_one_that_goes_with_what_it_has() -> None:
+    saved = {
+        **saved_without_a_gpu(Machine.draw(seed=9, processors=8, memory=8, scale=1)),
+        "processors": 6,
+        "seed": None,
+    }
+    machine = machine_from_saved(saved)
+    gpu = {name: getattr(machine, name) for name in GPU}
+
+    assert machine == machine_from_saved(saved)
+    assert {name: value for name, value in dataclasses.asdict(machine).items() if name in saved} == saved
+    assert any(without_weight(row) == gpu and goes_with(row, machine) for row in GROUPS["gpu"]["rows"])
+
+
+def test_a_saved_machine_keeps_a_gpu_and_a_sound_output_that_a_caller_gave() -> None:
+    given: dict[str, Any] = {
+        **dict(zip(GPU, ("NVIDIA", 0x2684, "NVIDIA GeForce RTX 4090"), strict=True)),
+        **dict(zip(SOUND, (96000, 960, 6), strict=True)),
+    }
+    machine = Machine.draw(seed=10, **given)
+
+    assert machine_from_saved(json.loads(json.dumps(dataclasses.asdict(machine)))) == machine
+
+
 def test_a_machine_with_no_seed_saved_without_a_refresh_rate_loads_the_same_each_time() -> None:
     saved = {**saved_without_a_refresh_rate(Machine.draw(seed=9)), "seed": None}
     loaded = machine_from_saved(saved)
@@ -538,12 +811,34 @@ def test_a_machine_with_no_seed_saved_without_a_refresh_rate_loads_the_same_each
     assert {"refresh_rate": loaded.refresh_rate} in [without_weight(row) for row in GROUPS["refresh_rate"]["rows"]]
 
 
+@pytest.mark.parametrize("as_saved", [saved_by_0_2, saved_without_a_refresh_rate, saved_without_a_gpu])
+def test_the_named_machine_that_an_older_mitto_saved_loads_as_that_machine(
+    as_saved: Callable[[Machine], dict[str, Any]],
+) -> None:
+    named = Machine.named("mitto-0.1")
+
+    assert machine_from_saved(as_saved(named)) == named
+
+
+@pytest.mark.parametrize("change", [{"memory": 16}, {"seed": 11}], ids=["another-memory", "a-seed"])
+def test_a_saved_machine_that_is_not_all_of_the_named_one_gets_drawn_values(change: dict[str, object]) -> None:
+    named = {**dataclasses.asdict(Machine.named("mitto-0.1")), **change}
+    saved = {name: value for name, value in named.items() if name in saved_by_0_2(Machine.named("mitto-0.1"))}
+    loaded = dataclasses.asdict(machine_from_saved(saved))
+
+    assert {name: loaded[name] for name in saved} == saved
+    assert loaded != named
+
+
 def test_a_saved_machine_loads_the_same_in_another_process() -> None:
     saved = [saved_by_0_2(Machine.draw(seed=seed)) for seed in range(5)]
     saved.append({**saved_by_0_2(Machine.draw(seed=5)), "seed": None})
     saved.append({**dict(zip(DISPLAY_OF_0_2, (1700, 1000, 1.75, 900, 500), strict=True)), **saved[0], "seed": None})
     saved.extend(saved_without_a_refresh_rate(Machine.draw(seed=seed)) for seed in range(6, 11))
     saved.append({**saved_without_a_refresh_rate(Machine.draw(seed=11)), "seed": None})
+    saved.extend(saved_without_a_gpu(Machine.draw(seed=seed)) for seed in range(12, 17))
+    saved.append({**saved_without_a_gpu(Machine.draw(seed=17)), "seed": None})
+    saved.append(dataclasses.asdict(Machine.draw(seed=18, audio_output_channels=6)))
     script = (
         "import dataclasses, json, sys\n"
         "from mitto._machine import machine_from_saved\n"
@@ -641,6 +936,18 @@ def test_draws_spread_over_the_processors() -> None:
         ("inverted_colors", "reduce", "inverted_colors has to be 'none' or 'inverted'"),
         ("work_area_x", -1, "work_area_x has to be at least 0"),
         ("window_width", 0, "window_width has to be at least 1"),
+        ("gpu_vendor", "Microsoft", "gpu_vendor has to be 'Intel' or 'AMD' or 'NVIDIA'"),
+        ("gpu_device_id", 0, "gpu_device_id has to be from 1 to 65535"),
+        ("gpu_device_id", 0x10000, "gpu_device_id has to be from 1 to 65535"),
+        ("gpu_name", "", "gpu_name has to be what a driver calls its GPU, in 1 to 127 characters"),
+        ("gpu_name", "G" * 128, "gpu_name has to be what a driver calls its GPU, in 1 to 127 characters"),
+        ("gpu_name", "GPU\n", "gpu_name has to be what a driver calls its GPU, in 1 to 127 characters"),
+        ("audio_output_sample_rate", 2999, "audio_output_sample_rate has to be from 3000 to 768000"),
+        ("audio_output_sample_rate", 768_001, "audio_output_sample_rate has to be from 3000 to 768000"),
+        ("audio_output_period_frames", 0, "audio_output_period_frames has to be from 1 to 768000"),
+        ("audio_output_period_frames", 768_001, "audio_output_period_frames has to be from 1 to 768000"),
+        ("audio_output_channels", 0, "audio_output_channels has to be from 1 to 32"),
+        ("audio_output_channels", 33, "audio_output_channels has to be from 1 to 32"),
     ],
     ids=str,
 )
@@ -692,6 +999,11 @@ def test_a_desktop_that_does_not_fit_together_is_refused(changes: dict[str, Any]
         ("platform_version", 19, "platform_version has to be text, not int"),
         ("audio_input", 1, "audio_input has to be True or False, not int"),
         ("video_input", "yes", "video_input has to be True or False, not str"),
+        ("gpu_vendor", 0x8086, "gpu_vendor has to be text, not int"),
+        ("gpu_device_id", "0x3E92", "gpu_device_id has to be a whole number, not str"),
+        ("gpu_name", 630, "gpu_name has to be text, not int"),
+        ("audio_output_sample_rate", 44100.0, "audio_output_sample_rate has to be a whole number, not float"),
+        ("audio_output_channels", True, "audio_output_channels has to be a whole number, not bool"),
         ("seed", 1.5, "seed has to be a whole number, not float"),
     ],
     ids=str,

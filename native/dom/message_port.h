@@ -70,6 +70,7 @@
 #include "mitto/dom/user_activation_state.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/cross-thread-persistent.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -261,6 +262,7 @@ class MessagePort final : public EventTarget {
   // How many messages that came while the back/forward cache kept the window
   // wait for their dispatch, which those that come after them wait behind.
   size_t dispatches_waiting_ = 0;
+  CPPGC_PLUGIN_IGNORE("Close() clears it, once the context goes at the latest.")
   cppgc::Persistent<MessagePort> keep_alive_;
 };
 

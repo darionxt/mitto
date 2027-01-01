@@ -97,7 +97,7 @@ const bindings::WrapperTypeInfo* NodeList::GetWrapperTypeInfo() const {
 void NodeList::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(root_);
-  nodes_.Trace(visitor);
+  visitor->Trace(nodes_);
 }
 
 // Blink's NameNodeList::ElementMatches(), with

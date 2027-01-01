@@ -331,8 +331,8 @@ void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(font_face_cache_);
   visitor->Trace(web_font_fetches_);
-  animation_updates_.Trace(visitor);
-  missed_animation_updates_.Trace(visitor);
+  visitor->Trace(animation_updates_);
+  visitor->Trace(missed_animation_updates_);
 }
 
 const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {

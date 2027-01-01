@@ -81,8 +81,8 @@ const bindings::WrapperTypeInfo* StyleSheetList::GetWrapperTypeInfo() const {
 void StyleSheetList::Trace(cppgc::Visitor* visitor) const {
   ScriptWrappable::Trace(visitor);
   visitor->Trace(tree_root_);
-  candidates_.Trace(visitor);
-  sheets_.Trace(visitor);
+  visitor->Trace(candidates_);
+  visitor->Trace(sheets_);
   visitor->Trace(document_);
 }
 

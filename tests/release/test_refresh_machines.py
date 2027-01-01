@@ -31,6 +31,9 @@ DISPLAYS_AUGUST = statcounter_url("resolution", "Screen%20Resolution", "2026-08"
 WINDOWS_OCTOBER = statcounter_url("windows_version", "Windows%20Version", "2026-10")
 FIREFOX_DISPLAYS = f"{FIREFOX_DATA_URL}/resolution/index.json"
 FIREFOX_MEMORY = f"{FIREFOX_DATA_URL}/ram/index.json"
+FIREFOX_GPU_VENDORS = f"{FIREFOX_DATA_URL}/gpuVendor/index.json"
+FIREFOX_GPU_MODELS = f"{FIREFOX_DATA_URL}/gpuModel/index.json"
+FIREFOX_SYSTEMS = f"{FIREFOX_DATA_URL}/osName/index.json"
 
 # The build of the Engine Release, whose DEPS pins the ICU that the time zones come from.
 BUILD = "157.0.8103.39"
@@ -53,6 +56,14 @@ def files(tmp_path: Path) -> Files:
 
 def refresh(today: date, fetch: Fetch, files: Files) -> str:
     return refresh_table(today, BUILD, fetch, *files)
+
+
+def with_a_later_week(url: str, week: str) -> bytes:
+    """Return the saved answer of Firefox for a URL with one more week, which has the shares of the newest but one."""
+    answer = json.loads(saved(url))
+    for points in answer["data"]["populations"].values():
+        points.extend({"x": week, "y": point["y"]} for point in list(points) if point["x"] == "2026-12-14")
+    return json.dumps(answer).encode()
 
 
 def unchanged(files: Files) -> bool:
@@ -102,6 +113,9 @@ def test_a_refresh_with_the_answers_of_the_tables_periods_writes_both_files_byte
         "  as before: Firefox Public Data Report, Hardware Across the Web, Display Resolution, week of 2026-10-26",
         "  as before: Firefox Public Data Report, Hardware Across the Web, Memory, week of 2026-10-26",
         "  as before: Firefox Public Data Report, Hardware Across the Web, CPU Cores, week of 2026-10-26",
+        "  as before: Firefox Public Data Report, Hardware Across the Web, GPU Vendor, week of 2026-12-14",
+        "  as before: Firefox Public Data Report, Hardware Across the Web, GPU Model, week of 2026-12-14",
+        "  as before: Firefox Public Data Report, Hardware Across the Web, Operating System, week of 2026-12-14",
         "No source has anything new, so the table stays as it is.",
         f"The time zones of Chromium {BUILD} are those of {statistics.parent / TIME_ZONES_PATH.name} already.",
     ]
@@ -142,6 +156,75 @@ def test_a_refresh_takes_statcounters_newest_final_month_and_firefoxs_newest_wee
     )
     assert "  as before: Firefox Public Data Report, Hardware Across the Web, Memory, week of 2026-10-26" in report
     assert f"  git diff -- {statistics} {table_path}\n" in report
+
+
+@pytest.mark.parametrize(
+    ("newest", "taken"), [("2026-12-28", "2026-12-14"), ("2027-01-04", "2026-12-14"), ("2027-01-11", "2027-01-11")]
+)
+def test_a_refresh_takes_the_gpus_and_their_systems_of_the_newest_week_outside_the_holidays(
+    newest: str, taken: str, files: Files
+) -> None:
+    statistics, *_ = files
+    together = (FIREFOX_GPU_VENDORS, FIREFOX_GPU_MODELS, FIREFOX_SYSTEMS)
+
+    refresh(OCTOBER_IS_FINAL, answering({url: with_a_later_week(url, newest) for url in together}), files)
+
+    fetched = read_statistics(statistics)
+    for source in (fetched.gpu_vendors, fetched.gpu_models, fetched.systems):
+        assert source.credit.endswith(f", week of {taken}")
+
+
+@pytest.mark.parametrize("late", [FIREFOX_GPU_VENDORS, FIREFOX_GPU_MODELS, FIREFOX_SYSTEMS])
+def test_a_refresh_takes_the_gpus_and_their_systems_of_one_week_if_one_of_them_is_late(late: str, files: Files) -> None:
+    statistics, *_ = files
+    others = {FIREFOX_GPU_VENDORS, FIREFOX_GPU_MODELS, FIREFOX_SYSTEMS} - {late}
+
+    refresh(OCTOBER_IS_FINAL, answering({url: with_a_later_week(url, "2027-01-11") for url in others}), files)
+
+    fetched = read_statistics(statistics)
+    for source in (fetched.gpu_vendors, fetched.gpu_models, fetched.systems):
+        assert source.credit.endswith(", week of 2026-12-14")
+
+
+def test_gpus_and_systems_that_share_no_week_change_neither_file(files: Files) -> None:
+    other_week = saved(FIREFOX_SYSTEMS).replace(b"2026-12-14", b"2026-12-07")
+
+    with pytest.raises(WebError, match=f"^{FIREFOX_GPU_VENDORS} gave no week outside the holidays that"):
+        refresh(OCTOBER_IS_FINAL, answering({FIREFOX_SYSTEMS: other_week}), files)
+
+    assert unchanged(files)
+
+
+def test_the_more_of_windows_10_firefox_counts_the_fewer_of_its_gpus_the_table_has(files: Files) -> None:
+    _, table_path, _ = files
+
+    def rows_of_windows_10() -> int:
+        return sum(
+            row["weight"]
+            for row in table(table_path)["groups"]["gpu"]["rows"]
+            if row["fits"].get("windows") == [10, 10]
+        )
+
+    before = rows_of_windows_10()
+    answer = json.loads(saved(FIREFOX_SYSTEMS))
+    systems = answer["data"]["populations"]
+    # As many of the old GPUs among more computers with Windows 10 are fewer for each of them, and the table's part of
+    # Windows 10 stays.
+    systems["Windows 10"], systems["Windows 11"] = systems["Windows 11"], systems["Windows 10"]
+    refresh(OCTOBER_IS_FINAL, answering({FIREFOX_SYSTEMS: json.dumps(answer).encode()}), files)
+
+    assert rows_of_windows_10() < before
+
+
+def test_a_refresh_names_the_gpus_that_the_table_and_firefox_do_not_share(files: Files) -> None:
+    answer = json.loads(saved(FIREFOX_GPU_MODELS))
+    models = answer["data"]["populations"]
+    models["gen13-novalake"] = models.pop("gen9lp-geminilake")
+
+    report = refresh(OCTOBER_IS_FINAL, answering({FIREFOX_GPU_MODELS: json.dumps(answer).encode()}), files)
+
+    assert "GPUs that Firefox names and tools/release/gpus.py does not: gen13-novalake\n" in report
+    assert "GPUs of tools/release/gpus.py that Firefox no longer names: gen9lp-geminilake\n" in report
 
 
 def test_a_month_that_statcounter_writes_as_sept_is_september(files: Files) -> None:
@@ -193,6 +276,7 @@ def down(url: str) -> bytes:
         (FIREFOX_DISPLAYS, b"not json", "did not give JSON"),
         (FIREFOX_DISPLAYS, b'{"data": {}}', "gave no populations"),
         (FIREFOX_DISPLAYS, b'{"data": {"populations": {}}}', "gave no week"),
+        (FIREFOX_SYSTEMS, b'{"data": {"populations": {}}}', "gave no week"),
         (FIREFOX_DISPLAYS, b'{"data": {"populations": {"1920x1080": 51}}}', "no list of weeks for 1920x1080"),
         (
             FIREFOX_DISPLAYS,
