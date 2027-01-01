@@ -206,6 +206,7 @@ git diff -- tools/release/machine_statistics.json src/mitto/machine_table.json s
 | --- | --- | --- |
 | StatCounter: Windows 10 against 11, and the display in CSS pixels | Monthly. A month comes out on the second of the next, and StatCounter revises it for 45 days from then | The newest month it no longer revises, so a month counts from the middle of the month after next. It asks the CSV link that StatCounter's pages use for their download, which StatCounter does not document |
 | Firefox Public Data Report: the display in pixels, the memory and the processor cores | Weekly, at stable JSON addresses under `data.firefox.com/datasets/desktop/hardware` | Its newest week |
+| Firefox Public Data Report: the GPUs' vendors and models | Weekly, at the same place | Its newest week that does not start from 20 December to 6 January. In those weeks fewer computers at work are on, and the vendors' shares move by more than a point, which the next release would have to take back |
 | ICU's windowsZones table, from Unicode's CLDR: the time zones | With each build of Chromium that rolls ICU | The table of the ICU that the Engine Release's `DEPS` pins, through Chromium's Gitiles servers |
 
 The statistics' diff shows which shares moved, and the table's what that does to the weights. The table's credits name the period of each source, so they follow what was fetched, and [`MACHINE_TABLE_NOTICE`](../MACHINE_TABLE_NOTICE) leaves the periods to them. The owner's weights, which the table marks, stay as they are: they are in [`tools/release/machines.py`](../tools/release/machines.py), and only a change there moves them. A name that a source did not give before, such as a new version of Windows or a new display size, counts only where [persona.md](persona.md#the-table) says the table takes it, so look for one in the diff.
@@ -221,6 +222,18 @@ curl -s https://glam.telemetry.mozilla.org/api/v1/data/ -H 'Content-Type: applic
 ```
 
 Each version has an entry for each kind of aggregation. The one whose `client_agg_type` is `max` counts each client once, by the highest rate it reported, and its `histogram` gives each bucket's share, by the bucket's lower end, such as `56.53` for 60 Hz. If the shares have moved by more than a point, bring the owner new weights for `_REFRESH_RATES` in [`tools/release/machines.py`](../tools/release/machines.py), and say so in the run's pull request.
+
+#### The GPUs
+
+[`tools/release/gpus.py`](../tools/release/gpus.py) holds the GPUs of the table, with the ranges of processors, memory, display width and refresh rate that each goes with, and the owner's shares of the families that Firefox does not name. Each run, `--saved` too, [works out the GPUs' weights again](persona.md#the-table), so that whole Machines have the shares of vendors and families whatever moved, the GPUs' shares or the weights of another group. So the diff can show new weights for every GPU when only the displays moved.
+
+Two lines of what the script prints, and one error, ask for a change to `FAMILIES` there:
+
+- **`GPUs that Firefox names and tools/release/gpus.py does not`**: a family has grown past about 1%. Add it, with one to five of its GPUs: each one's device ID from the [PCI ID Repository's list](https://pci-ids.ucw.cz/), whose version the source of the table's `gpu` group names, the name that its driver gives it, and its ranges. Give [`src/mitto/_gpu.py`](../src/mitto/_gpu.py) its samples and its video formats, from the makers' tables that [persona.md](persona.md#the-gpu) links. A test fails for a GPU that has none there.
+- **`GPUs of tools/release/gpus.py that Firefox no longer names`**: a family has fallen below it. Its GPUs have left the table, and its share goes to the vendor's other families. Nothing has to change, and the family can stay for a run in which it comes back.
+- **An error that a GPU goes with too few Machines for its share**: its ranges leave it too few processors, displays or sizes of memory. Widen them if the GPU is found with more, or bring the owner other shares.
+
+NVIDIA's cards and most of AMD's have no name in Firefox's report, so a new generation never shows there. Look at their list once in a few runs, and bring the owner new shares when one is missing. A Machine whose values no range holds gets the one GPU that has a row without ranges, and a test fails when that is more than 4 in 1,000: then find out which Machines these are, and widen the ranges of a GPU that goes with them.
 
 #### The fonts' numbers
 

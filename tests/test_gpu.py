@@ -40,7 +40,8 @@ def test_a_comma_in_the_drivers_name_is_not_in_the_renderer() -> None:
 
 
 def test_the_video_formats_of_each_gpu_of_the_table_are_known() -> None:
-    assert {(vendor, device_id) for vendor, device_id, _ in table_gpus()} == KNOWN_GPUS
+    # A family that Firefox names no longer leaves the table, and may come back.
+    assert {(vendor, device_id) for vendor, device_id, _ in table_gpus()} <= KNOWN_GPUS
 
 
 @pytest.mark.parametrize(("vendor", "device_id", "name"), table_gpus(), ids=str)

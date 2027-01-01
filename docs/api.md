@@ -279,13 +279,19 @@ Machine(
     audio_input: bool,
     video_input: bool,
     audio_output: bool,
+    gpu_vendor: GpuVendor,
+    gpu_device_id: int,
+    gpu_name: str,
+    audio_output_sample_rate: int = 48000,
+    audio_output_period_frames: int = 480,
+    audio_output_channels: int = 2,
     seed: int | None = None,
 )
 ```
 
-The computer a Session claims to run on, as Chrome reads it. A Session works out each client hint that follows the machine from it, [as Chrome does](persona.md#what-decides-each-value), and a page reads the rest of it, [as persona.md lists](persona.md#the-runtime). It is apart from the **Host** and from the **Persona**, and never read from the computer mitto runs on. [`Machine.draw()`](#machinedraw) gives one from a table that ships with mitto, and a caller can make one too, with every value.
+The computer a Session claims to run on, as Chrome reads it. A Session works out each client hint that follows the machine from it, [as Chrome does](persona.md#what-decides-each-value), and a page reads the rest of it, [as persona.md lists](persona.md#the-runtime). It is apart from the **Host** and from the **Persona**, and never read from the computer mitto runs on. [`Machine.draw()`](#machinedraw) gives one from a table that ships with mitto, and a caller can make one too, with every value but the three of the sound output, which have defaults.
 
-A value of a type it does not take raises a `TypeError` that names it, and `True` and `False` are no number. A value that Chrome on Windows 10 or 11 cannot read raises a `ValueError`, and so do values that do not fit together: a viewport larger than the display, a work area that is not on the display, a maximised window that is not the work area, a viewport larger than its window, and a contrast theme of the other Windows or with another colour scheme than it gives.
+A value of a type it does not take raises a `TypeError` that names it, and `True` and `False` are no number. A value that Chrome on Windows 10 or 11 cannot read raises a `ValueError`, and so do values that do not fit together: a viewport larger than the display, a work area that is not on the display, a maximised window that is not the work area, a viewport larger than its window, and a contrast theme of the other Windows or with another colour scheme than it gives. It does not ask whether a GPU goes with the processors, the memory and the display.
 
 Sizes and places on the desktop are in device-independent pixels, which are the display's pixels over the scale, from the display's top left corner, as a page reads them.
 
@@ -321,6 +327,12 @@ Sizes and places on the desktop are in device-independent pixels, which are the 
 | `audio_input` | `bool` | Whether the computer has a microphone, or another device that records sound. `navigator.mediaDevices.enumerateDevices()` lists one `audioinput` for it |
 | `video_input` | `bool` | Whether it has a camera, which `enumerateDevices()` lists as one `videoinput` |
 | `audio_output` | `bool` | Whether it has speakers, headphones or another device that plays sound, which `enumerateDevices()` lists as one `audiooutput` |
+| `gpu_vendor` | `GpuVendor` | Who made the GPU: `"Intel"`, `"AMD"` or `"NVIDIA"` |
+| `gpu_device_id` | `int` | The GPU's PCI device ID, from 1 to 0xFFFF, such as 0x9A49 |
+| `gpu_name` | `str` | The name that the GPU's driver gives it, such as `"Intel(R) Iris(R) Xe Graphics"`: 1 to 127 characters, with no control character |
+| `audio_output_sample_rate` | `int` | The sample rate of the sound output in hertz, from 3000 to 768000. This and the next two say nothing without `audio_output` |
+| `audio_output_period_frames` | `int` | How many frames the sound output takes at a time, from 1 to 768000 |
+| `audio_output_channels` | `int` | How many channels the sound output has, from 1 to 32 |
 | `seed` | `int \| None` | What `draw()` drew it from, or `None` for one that a caller made |
 
 #### `Machine.draw()`
@@ -359,6 +371,12 @@ Machine.draw(
     audio_input: bool | None = None,
     video_input: bool | None = None,
     audio_output: bool | None = None,
+    gpu_vendor: GpuVendor | None = None,
+    gpu_device_id: int | None = None,
+    gpu_name: str | None = None,
+    audio_output_sample_rate: int | None = None,
+    audio_output_period_frames: int | None = None,
+    audio_output_channels: int | None = None,
 ) -> Self
 ```
 
@@ -366,9 +384,11 @@ Return a Machine drawn from [the table](persona.md#the-table) that ships with mi
 
 The display, its scale, the work area, the window and the viewport are drawn together, as one row of the table, and so are the round trip and the throughput. Of each of these two groups, give every value, or only values that a row has, such as `scale=1.25` alone. The Windows version goes with the display too, since its taskbar takes some of the height. A display that the table does not have can be given by its size, scale and viewport alone, as in mitto 0.2: it then gets the work area of a taskbar at its bottom, and a maximised window if the viewport fills that work area less Chrome's bars, or else a window around the viewport where Chrome puts its first. A contrast theme draws the Windows that has it and the colour scheme it gives. Each other value is drawn on its own, the refresh rate too. The time zone is drawn for the Persona's locale, which is `en-US` for every Persona, and that gives `"America/New_York"`, so a Session whose requests leave through a proxy gives the zone of the proxy's exit as `time_zone`, since a server can compare the two.
 
+The GPU is drawn last, among those that [go with](persona.md#what-goes-together) the processors, the memory, the display's width and its refresh rate. `gpu_vendor`, `gpu_device_id` or `gpu_name` alone, or two of them, draw one that has them and still goes with the rest. Give all three for any GPU, one that the table does not have too, whatever the rest is. [The GPU](persona.md#the-gpu) says what a page reads of it. The sound output has the same three values in every draw. Give its sample rate and its period together, since the table has one pair of them, and its channels alone or with them.
+
 The same seed and the same table give the same Machine on every Host, and a value given in one group leaves what the seed draws for the others as it was, unless they have to fit together. Without a seed, one is drawn, which the Machine keeps. Another version of mitto can have another table, which draws another Machine from the same seed.
 
-It raises what `Machine` raises, a `TypeError` if `seed` is not a whole number, and a `ValueError` if no row of the table has the values given of a group whose values are not all given.
+It raises what `Machine` raises, a `TypeError` if `seed` is not a whole number, and a `ValueError` if no row of the table has the values given of a group whose values are not all given, or if no GPU with the values given goes with the rest.
 
 ```python
 machine = mitto.Machine.draw(seed=7, memory=16, time_zone="Europe/Berlin")
@@ -377,6 +397,7 @@ assert machine.memory == 16
 assert machine.time_zone == "Europe/Berlin"
 assert machine.seed == 7
 assert mitto.Machine.draw(seed=7, memory=16, time_zone="Europe/Berlin") == machine
+assert mitto.Machine.draw(seed=7, gpu_vendor="AMD").gpu_vendor == "AMD"
 ```
 
 #### `Machine.named()`
@@ -385,7 +406,7 @@ assert mitto.Machine.draw(seed=7, memory=16, time_zone="Europe/Berlin") == machi
 Machine.named(name: str) -> Self
 ```
 
-Return the Machine of a name. `"mitto-0.1"` is the one that every Session of mitto 0.1 claimed: 8 GiB, a 1920 by 1080 display at 100% with a window that fills its work area on Windows 11 24H2, a round trip of 50 ms and a throughput of 10,000 kbps, and the settings that Windows comes with. mitto 0.1 had no Runtime, so what only a page reads is what the table draws most often: 8 logical processors, a refresh rate of 60 Hz, no touch screen and the time zone `America/New_York`. mitto 0.1 sent that network as an `rtt` of 50 and a `downlink` of 10 to every host, and with Chrome's noise the `downlink` is now from 9 to 10, by host. Another name raises a `ValueError`, and anything but text a `TypeError`.
+Return the Machine of a name. `"mitto-0.1"` is the one that every Session of mitto 0.1 claimed: 8 GiB, a 1920 by 1080 display at 100% with a window that fills its work area on Windows 11 24H2, a round trip of 50 ms and a throughput of 10,000 kbps, and the settings that Windows comes with. mitto 0.1 had no Runtime, so what only a page reads is what the table draws most often: 8 logical processors, a refresh rate of 60 Hz, no touch screen, the time zone `America/New_York` and a sound output of 48000 Hz, 480 frames and 2 channels. Its GPU is Intel's Iris Xe with the device ID 0x9A49, which goes with them. mitto 0.1 sent that network as an `rtt` of 50 and a `downlink` of 10 to every host, and with Chrome's noise the `downlink` is now from 9 to 10, by host. Another name raises a `ValueError`, and anything but text a `TypeError`.
 
 ```python
 assert mitto.Machine.named("mitto-0.1").viewport_height == 945
