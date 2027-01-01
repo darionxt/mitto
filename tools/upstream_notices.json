@@ -260,6 +260,10 @@
 "compression.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]]
 },
 "components/test/data/webcrypto":{
+"bad_ec_keys.json":[],
+"ec_private_keys.json":[],
+"ecdh.json":[],
+"rsa_private_keys.json":[],
 "sha.json":[]
 },
 "components/variations":{
@@ -317,7 +321,9 @@
 "ec.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "ec.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "ecdh.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"ecdh_unittest.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "ecdsa.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"ecdsa_unittest.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "ed25519.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "ed25519.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "hkdf.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
@@ -327,10 +333,13 @@
 "rsa.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "rsa.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "rsa_oaep.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"rsa_oaep_unittest.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "rsa_pss.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"rsa_pss_unittest.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "rsa_sign.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "rsa_sign.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "rsa_ssa.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"rsa_ssa_unittest.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "secret_key_util.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "secret_key_util.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "sha.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],

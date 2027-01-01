@@ -44,6 +44,18 @@ WebCryptoAlgorithm CreateHmacImportAlgorithm(
     WebCryptoAlgorithmId hash,
     std::optional<unsigned> length_bits = std::nullopt);
 
+WebCryptoAlgorithm CreateRsaHashedImportAlgorithm(WebCryptoAlgorithmId id,
+                                                  WebCryptoAlgorithmId hash);
+WebCryptoAlgorithm CreateRsaHashedKeyGenAlgorithm(
+    WebCryptoAlgorithmId id,
+    WebCryptoAlgorithmId hash,
+    unsigned modulus_length_bits,
+    std::string_view public_exponent = "010001");
+WebCryptoAlgorithm CreateEcImportAlgorithm(WebCryptoAlgorithmId id,
+                                           WebCryptoNamedCurve named_curve);
+WebCryptoAlgorithm CreateEcKeyGenAlgorithm(WebCryptoAlgorithmId id,
+                                           WebCryptoNamedCurve named_curve);
+
 // Each of these takes a `key` to put the new key into, or none.
 std::string ImportKeyStatus(WebCryptoKeyFormat format,
                             base::span<const uint8_t> key_data,
@@ -59,6 +71,11 @@ std::string ImportJwkStatus(std::string_view jwk,
 std::string GenerateSecretKeyStatus(const WebCryptoAlgorithm& algorithm,
                                     WebCryptoKeyUsageMask usages,
                                     WebCryptoKey* key = nullptr);
+std::string GenerateKeyPairStatus(const WebCryptoAlgorithm& algorithm,
+                                  bool extractable,
+                                  WebCryptoKeyUsageMask usages,
+                                  WebCryptoKey* public_key = nullptr,
+                                  WebCryptoKey* private_key = nullptr);
 std::string UnwrapKeyStatus(WebCryptoKeyFormat format,
                             std::string_view wrapped_key,
                             const WebCryptoKey& wrapping_key,
@@ -73,6 +90,15 @@ WebCryptoKey ImportRawKey(std::string_view hex,
                           WebCryptoKeyUsageMask usages);
 std::string ExportRawKey(const WebCryptoKey& key);
 std::string ExportKeyStatus(WebCryptoKeyFormat format, const WebCryptoKey& key);
+
+// An extractable key of `data`, which the test needs: hexadecimal, or the text
+// of a JWK.
+WebCryptoKey ImportKeyOf(WebCryptoKeyFormat format,
+                         std::string_view data,
+                         const WebCryptoAlgorithm& algorithm,
+                         WebCryptoKeyUsageMask usages);
+// The same of `key`, or the error.
+std::string ExportKeyAs(WebCryptoKeyFormat format, const WebCryptoKey& key);
 
 std::string EncryptHex(const WebCryptoAlgorithm& algorithm,
                        const WebCryptoKey& key,
@@ -92,6 +118,12 @@ std::string WrapKeyHex(WebCryptoKeyFormat format,
                        const WebCryptoKey& key,
                        const WebCryptoKey& wrapping_key,
                        const WebCryptoAlgorithm& wrapping_algorithm);
+std::string DeriveKeyStatus(const WebCryptoAlgorithm& algorithm,
+                            const WebCryptoKey& base_key,
+                            const WebCryptoAlgorithm& import_algorithm,
+                            const WebCryptoAlgorithm& key_length_algorithm,
+                            WebCryptoKeyUsageMask usages,
+                            WebCryptoKey* key = nullptr);
 std::string DeriveBitsHex(const WebCryptoAlgorithm& algorithm,
                           const WebCryptoKey& base_key,
                           std::optional<unsigned> length_bits);
