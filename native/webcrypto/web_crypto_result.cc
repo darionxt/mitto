@@ -33,6 +33,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/functional/callback.h"
 
 namespace mitto::webcrypto {
 
@@ -66,6 +67,33 @@ void WebCryptoResult::CompleteWithBuffer(base::span<const uint8_t> bytes) {
     impl_->CompleteWithBuffer(bytes);
   }
   Reset();
+}
+
+void WebCryptoResult::CompleteWithJson(std::string_view utf8_data) {
+  if (!Cancelled()) {
+    impl_->CompleteWithJson(utf8_data);
+  }
+  Reset();
+}
+
+void WebCryptoResult::CompleteWithBoolean(bool value) {
+  if (!Cancelled()) {
+    impl_->CompleteWithBoolean(value);
+  }
+  Reset();
+}
+
+void WebCryptoResult::CompleteWithKey(const WebCryptoKey& key) {
+  if (!Cancelled()) {
+    impl_->CompleteWithKey(key);
+  }
+  Reset();
+}
+
+void WebCryptoResult::RunReply(base::OnceClosure reply) {
+  if (!Cancelled()) {
+    impl_->RunReply(std::move(reply));
+  }
 }
 
 bool WebCryptoResult::Cancelled() const {

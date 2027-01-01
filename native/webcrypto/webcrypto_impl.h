@@ -3,7 +3,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The entry points of the DOM's SubtleCrypto: each runs its operation and
-// completes the result.
+// completes the result, before it returns but for PBKDF2.
 //
 // Upstream: components/webcrypto/webcrypto_impl.h
 
@@ -12,7 +12,15 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <vector>
+
+#include "base/memory/scoped_refptr.h"
+#include "mitto/webcrypto/web_crypto_key.h"
+
+namespace base {
+class SingleThreadTaskRunner;
+}  // namespace base
 
 namespace mitto::webcrypto {
 
@@ -24,9 +32,69 @@ class WebCryptoImpl {
  public:
   WebCryptoImpl() = delete;
 
+  static void Encrypt(const WebCryptoAlgorithm& algorithm,
+                      const WebCryptoKey& key,
+                      const std::vector<uint8_t>& data,
+                      WebCryptoResult result);
+  static void Decrypt(const WebCryptoAlgorithm& algorithm,
+                      const WebCryptoKey& key,
+                      const std::vector<uint8_t>& data,
+                      WebCryptoResult result);
   static void Digest(const WebCryptoAlgorithm& algorithm,
                      const std::vector<uint8_t>& data,
                      WebCryptoResult result);
+  static void GenerateKey(const WebCryptoAlgorithm& algorithm,
+                          bool extractable,
+                          WebCryptoKeyUsageMask usages,
+                          WebCryptoResult result);
+  static void ImportKey(WebCryptoKeyFormat format,
+                        const std::vector<uint8_t>& key_data,
+                        const WebCryptoAlgorithm& algorithm,
+                        bool extractable,
+                        WebCryptoKeyUsageMask usages,
+                        WebCryptoResult result);
+  static void ExportKey(WebCryptoKeyFormat format,
+                        const WebCryptoKey& key,
+                        WebCryptoResult result);
+  static void Sign(const WebCryptoAlgorithm& algorithm,
+                   const WebCryptoKey& key,
+                   const std::vector<uint8_t>& data,
+                   WebCryptoResult result);
+  static void VerifySignature(const WebCryptoAlgorithm& algorithm,
+                              const WebCryptoKey& key,
+                              const std::vector<uint8_t>& signature,
+                              const std::vector<uint8_t>& data,
+                              WebCryptoResult result);
+  static void WrapKey(WebCryptoKeyFormat format,
+                      const WebCryptoKey& key,
+                      const WebCryptoKey& wrapping_key,
+                      const WebCryptoAlgorithm& wrap_algorithm,
+                      WebCryptoResult result);
+  static void UnwrapKey(WebCryptoKeyFormat format,
+                        const std::vector<uint8_t>& wrapped_key,
+                        const WebCryptoKey& wrapping_key,
+                        const WebCryptoAlgorithm& unwrap_algorithm,
+                        const WebCryptoAlgorithm& unwrapped_key_algorithm,
+                        bool extractable,
+                        WebCryptoKeyUsageMask usages,
+                        WebCryptoResult result);
+  // These two run PBKDF2 on a thread of its own, which hands the result to
+  // `task_runner`, a runner of the thread that called.
+  static void DeriveBits(
+      const WebCryptoAlgorithm& algorithm,
+      const WebCryptoKey& base_key,
+      std::optional<unsigned int> length_bits,
+      WebCryptoResult result,
+      scoped_refptr<base::SingleThreadTaskRunner> task_runner);
+  static void DeriveKey(
+      const WebCryptoAlgorithm& algorithm,
+      const WebCryptoKey& base_key,
+      const WebCryptoAlgorithm& import_algorithm,
+      const WebCryptoAlgorithm& key_length_algorithm,
+      bool extractable,
+      WebCryptoKeyUsageMask usages,
+      WebCryptoResult result,
+      scoped_refptr<base::SingleThreadTaskRunner> task_runner);
 };
 
 }  // namespace mitto::webcrypto

@@ -39,8 +39,10 @@
 #include <stdint.h>
 
 #include <string>
+#include <string_view>
 
 #include "base/containers/span.h"
+#include "base/functional/callback_forward.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/synchronization/atomic_flag.h"
@@ -49,6 +51,8 @@
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto::webcrypto {
+
+class WebCryptoKey;
 
 enum WebCryptoErrorType {
   kWebCryptoErrorTypeType,
@@ -82,6 +86,13 @@ class CryptoResult : public cppgc::GarbageCollected<CryptoResult> {
 
   virtual void CompleteWithError(WebCryptoErrorType, const std::string&) = 0;
   virtual void CompleteWithBuffer(base::span<const uint8_t> bytes) = 0;
+  virtual void CompleteWithJson(std::string_view utf8_data) = 0;
+  virtual void CompleteWithBoolean(bool) = 0;
+  virtual void CompleteWithKey(const WebCryptoKey&) = 0;
+
+  // Runs `reply`, which completes this and came from the crypto thread, at
+  // once, or once the context runs tasks again.
+  virtual void RunReply(base::OnceClosure reply) = 0;
 
   virtual void Trace(cppgc::Visitor* visitor) const {}
 };
@@ -104,6 +115,14 @@ class WebCryptoResult {
 
   // Makes a copy of the input data given as a span of bytes.
   void CompleteWithBuffer(base::span<const uint8_t>);
+  // Makes a copy of the input data given as JSON in UTF-8.
+  void CompleteWithJson(std::string_view utf8_data);
+  void CompleteWithBoolean(bool);
+  void CompleteWithKey(const WebCryptoKey&);
+
+  // Runs `reply`, which completes this, on the origin thread, once the context
+  // runs tasks. A cancelled operation needs none.
+  void RunReply(base::OnceClosure reply);
 
   // Returns true if the underlying operation was cancelled.
   // This method can be called from any thread.

@@ -1876,7 +1876,16 @@ executable("dom_test") {
     "//mitto/test/unit_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
+    "//mitto/test/webcrypto/aes_cbc_test.cc",
+    "//mitto/test/webcrypto/aes_ctr_test.cc",
+    "//mitto/test/webcrypto/aes_gcm_test.cc",
+    "//mitto/test/webcrypto/aes_kw_test.cc",
+    "//mitto/test/webcrypto/chacha20_poly1305_test.cc",
+    "//mitto/test/webcrypto/hmac_test.cc",
+    "//mitto/test/webcrypto/key_derivation_test.cc",
     "//mitto/test/webcrypto/sha_test.cc",
+    "//mitto/test/webcrypto/test_helpers.cc",
+    "//mitto/test/webcrypto/test_helpers.h",
   ]
   deps = [
     ":dom",

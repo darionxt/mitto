@@ -6,15 +6,98 @@
 
 #include "mitto/webcrypto/algorithm_implementation.h"
 
+#include "mitto/webcrypto/key_handle.h"
 #include "mitto/webcrypto/status.h"
 
 namespace mitto::webcrypto {
 
 AlgorithmImplementation::~AlgorithmImplementation() = default;
 
+Status AlgorithmImplementation::Encrypt(const WebCryptoAlgorithm& algorithm,
+                                        const WebCryptoKey& key,
+                                        base::span<const uint8_t> data,
+                                        std::vector<uint8_t>* buffer) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::Decrypt(const WebCryptoAlgorithm& algorithm,
+                                        const WebCryptoKey& key,
+                                        base::span<const uint8_t> data,
+                                        std::vector<uint8_t>* buffer) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::Sign(const WebCryptoAlgorithm& algorithm,
+                                     const WebCryptoKey& key,
+                                     base::span<const uint8_t> data,
+                                     std::vector<uint8_t>* buffer) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::Verify(const WebCryptoAlgorithm& algorithm,
+                                       const WebCryptoKey& key,
+                                       base::span<const uint8_t> signature,
+                                       base::span<const uint8_t> data,
+                                       bool* signature_match) const {
+  return Status::ErrorUnsupported();
+}
+
 Status AlgorithmImplementation::Digest(const WebCryptoAlgorithm& algorithm,
                                        base::span<const uint8_t> data,
                                        std::vector<uint8_t>* buffer) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::GenerateKey(const WebCryptoAlgorithm& algorithm,
+                                            bool extractable,
+                                            WebCryptoKeyUsageMask usages,
+                                            GenerateKeyResult* result) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::DeriveBits(
+    const WebCryptoAlgorithm& algorithm,
+    const WebCryptoKey& base_key,
+    std::optional<unsigned int> length_bits,
+    std::vector<uint8_t>* derived_bytes) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::GetKeyLength(
+    const WebCryptoAlgorithm& key_length_algorithm,
+    std::optional<unsigned int>* length_bits) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::ImportKey(WebCryptoKeyFormat format,
+                                          base::span<const uint8_t> key_data,
+                                          const WebCryptoAlgorithm& algorithm,
+                                          bool extractable,
+                                          WebCryptoKeyUsageMask usages,
+                                          WebCryptoKey* key) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::ExportKey(WebCryptoKeyFormat format,
+                                          const WebCryptoKey& key,
+                                          std::vector<uint8_t>* buffer) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::SerializeKeyForClone(
+    const WebCryptoKey& key,
+    std::vector<uint8_t>* key_data) const {
+  *key_data = GetSymmetricKeyData(key);
+  return Status::Success();
+}
+
+Status AlgorithmImplementation::DeserializeKeyForClone(
+    const WebCryptoKeyAlgorithm& algorithm,
+    WebCryptoKeyType type,
+    bool extractable,
+    WebCryptoKeyUsageMask usages,
+    base::span<const uint8_t> key_data,
+    WebCryptoKey* key) const {
   return Status::ErrorUnsupported();
 }
 

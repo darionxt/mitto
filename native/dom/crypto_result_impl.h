@@ -36,15 +36,19 @@
 #ifndef MITTO_DOM_CRYPTO_RESULT_IMPL_H_
 #define MITTO_DOM_CRYPTO_RESULT_IMPL_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <string>
+#include <string_view>
 
 #include "base/containers/span.h"
+#include "base/functional/callback_forward.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/webcrypto/web_crypto_result.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-forward.h"
 
 namespace mitto {
 
@@ -70,10 +74,19 @@ class CryptoResultImpl final : public webcrypto::CryptoResult {
                    bindings::ScriptPromiseResolver* resolver);
   ~CryptoResultImpl() override;
 
+  // How many operations of this thread's contexts have not settled, for the
+  // command line, which ends once nothing waits. Only one that runs on the
+  // crypto thread is still unsettled when its task ends.
+  static size_t UnsettledCount();
+
   // webcrypto::CryptoResult:
   void CompleteWithError(webcrypto::WebCryptoErrorType error_type,
                          const std::string& error_details) override;
   void CompleteWithBuffer(base::span<const uint8_t> bytes) override;
+  void CompleteWithJson(std::string_view utf8_data) override;
+  void CompleteWithBoolean(bool value) override;
+  void CompleteWithKey(const webcrypto::WebCryptoKey& key) override;
+  void RunReply(base::OnceClosure reply) override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   webcrypto::WebCryptoResult Result();
@@ -83,7 +96,8 @@ class CryptoResultImpl final : public webcrypto::CryptoResult {
   void Cancel();
   void ClearResolver();
 
-  const cppgc::Member<ExecutionContext> context_;
+  // Null once this is cancelled.
+  cppgc::Member<ExecutionContext> context_;
   cppgc::Member<bindings::ScriptPromiseResolver> resolver_;
   const scoped_refptr<webcrypto::CryptoResultCancel> cancel_;
   uint64_t context_destroyed_callback_ = 0;
