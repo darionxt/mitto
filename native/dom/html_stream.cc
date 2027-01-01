@@ -180,7 +180,7 @@ class HtmlSink final : public cppgc::GarbageCollected<HtmlSink> {
     visitor->Trace(target_);
     visitor->Trace(ref_node_);
     visitor->Trace(parser_blocking_script_);
-    scripts_after_parsing_.Trace(visitor);
+    visitor->Trace(scripts_after_parsing_);
   }
 
  private:

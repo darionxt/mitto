@@ -1,10 +1,10 @@
-"""Which tests of M9 the list of differences gives one line, and that line.
+"""Which tests of M9 and M10 the list of differences gives one line, and that line.
 
-M9's parts hold thousands of subtests that need style and layout, and a line for each would make the list too big to
-read in a diff or to merge. So a test that a Page passes nothing of, or that differs from Chrome in more than
-MOST_LISTED subtests, has one line: both sides' counts, how many subtests differ, and a digest of which. A test whose
-differences have several owners keeps a line for each, since a line has one owner, and so do one that ran another number
-of subtests in each recording of Chrome, and M8's tests, whose list was this size before M9's.
+Their parts hold thousands of subtests that need style and layout, or what M10 brings, and a line for each would make
+the list too big to read in a diff or to merge. So a test that a Page passes nothing of, or that differs from Chrome in
+more than MOST_LISTED subtests, has one line: both sides' counts, how many subtests differ, and a digest of which. A
+test whose differences have several owners keeps a line for each, since a line has one owner, and so do one that ran
+another number of subtests in each recording of Chrome, and M8's tests, whose list was this size before M9's.
 """
 
 import hashlib
@@ -35,7 +35,7 @@ def shortened(chrome: Sequence[ChromeResult], result: RunResult, found: Iterable
     """
     found = list(found)
     # One that ran out of time or ended has one line as it is.
-    if len(found) < 2 or not result.reported or milestone_of(result.test) != "M9":
+    if len(found) < 2 or not result.reported or milestone_of(result.test) in (None, "M8"):
         return None
     if len({owner_of(difference) for difference in found}) > 1:
         return None

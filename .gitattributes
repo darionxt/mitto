@@ -7,12 +7,15 @@
 native/test/html5lib_tree/*.dat -text
 
 # The copy of web-platform-tests holds files whose line endings and bytes are what a
-# test checks, such as CRLF in a response that wptserve sends as it is.
+# test checks, such as CRLF in a response that wptserve sends as it is. That of Khronos'
+# WebGL conformance suite is its files as they are, too.
 tests/wpt/wpt/** -text
+tests/wpt/khronos/** -text
 
-# The copy of web-platform-tests is upstream's tests, not this project's code: leave it out of the
+# Both copies are upstream's tests, not this project's code: leave them out of the
 # repository's language statistics.
 tests/wpt/wpt/** linguist-vendored
+tests/wpt/khronos/** linguist-vendored
 
 # The numbers that tools/fonts writes of Windows' fonts: a reader of a change wants what `python -m tools.fonts diff`
 # says of it, not its thousands of lines.

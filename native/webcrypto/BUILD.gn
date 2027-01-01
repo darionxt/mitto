@@ -69,6 +69,9 @@ source_set("webcrypto") {
     "webcrypto_impl.cc",
     "webcrypto_impl.h",
   ]
+
+  # Its CryptoResult is on V8's C++ heap.
+  configs += [ "//mitto/bindings:cpp_heap_checks" ]
   public_deps = [
     "//base",
     "//third_party/boringssl",

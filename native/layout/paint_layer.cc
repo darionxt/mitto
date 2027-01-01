@@ -1836,6 +1836,7 @@ bool PaintLayerTree::IsUpToDate(const LayoutView& view) const {
   }
   const PaintLayerTree* const now =
       bindings::MakeGarbageCollected<PaintLayerTree>(view);
+  CPPGC_PLUGIN_IGNORE("Comparing the layers allocates nothing on the heap.")
   std::vector<std::pair<const PaintLayer*, const PaintLayer*>> stack;
   stack.emplace_back(root_layer_.Get(), now->root_layer_.Get());
   while (!stack.empty()) {

@@ -367,7 +367,7 @@ class OperatorFromAsyncIterableSubscribeDelegate final
       visitor->Trace(abort_algorithm_handle_);
       visitor->Trace(subscriber_);
       visitor->Trace(script_state_);
-      iterator_.Trace(visitor);
+      visitor->Trace(iterator_);
       visitor->Trace(next_promise_);
       AbortSignal::Algorithm::Trace(visitor);
     }
@@ -650,7 +650,7 @@ class OperatorFromIterableSubscribeDelegate final
 
     void Trace(cppgc::Visitor* visitor) const override {
       visitor->Trace(abort_algorithm_handle_);
-      iterator_.Trace(visitor);
+      visitor->Trace(iterator_);
       visitor->Trace(signal_);
       visitor->Trace(script_state_);
       AbortSignal::Algorithm::Trace(visitor);
