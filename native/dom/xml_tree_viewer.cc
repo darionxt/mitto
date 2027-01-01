@@ -9,7 +9,6 @@
 #include <string_view>
 
 #include "base/functional/bind.h"
-#include "base/memory/raw_ref.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/character_data.h"
@@ -20,6 +19,7 @@
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -198,9 +198,11 @@ void ApplyXmlSpace(Element& element, const Element& node) {
 }
 
 class TreeBuilder {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   TreeBuilder(Document& document, Element& source, Element& header_span)
-      : document_(document), source_(source), header_span_(header_span) {}
+      : document_(&document), source_(&source), header_span_(&header_span) {}
 
   void ProcessNode(Node& parent, Node& node) {
     switch (node.GetNodeType()) {
@@ -293,7 +295,7 @@ class TreeBuilder {
   }
 
   void ProcessProcessingInstruction(Node& parent, ProcessingInstruction& node) {
-    bool in_prolog = node.ParentNode() == &*source_;
+    bool in_prolog = node.ParentNode() == source_;
     for (Node* sibling = node.PreviousSibling(); in_prolog && sibling;
          sibling = sibling->PreviousSibling()) {
       if (sibling->IsElementNode()) {
@@ -321,9 +323,9 @@ class TreeBuilder {
     }
   }
 
-  const raw_ref<Document> document_;
-  const raw_ref<Element> source_;
-  const raw_ref<Element> header_span_;
+  Document* const document_;
+  Element* const source_;
+  Element* const header_span_;
 };
 
 // sourceXMLLoaded(), at the window's load.

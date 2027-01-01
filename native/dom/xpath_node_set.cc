@@ -48,6 +48,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -58,6 +59,7 @@
 #include "mitto/dom/node.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto::xpath {
 
@@ -232,6 +234,7 @@ void NodeSet::Swap(NodeSet& other) {
 
 void NodeSet::Append(const NodeSet& other) {
   // Read first, in case `other` is this set.
+  CPPGC_PLUGIN_IGNORE("|other| holds them.")
   const std::vector<Node*> nodes = other.nodes_->items.ToStdVector();
   for (Node* const node : nodes) {
     nodes_->items.push_back(node);
@@ -323,7 +326,8 @@ void NodeSet::TraversalSort() const {
   absl::flat_hash_set<Node*> nodes;
   // The attributes of the set, by their elements, which come right after
   // their element in the order of its attributes.
-  absl::flat_hash_map<Element*, std::vector<Attr*>> attributes;
+  CPPGC_PLUGIN_IGNORE("This set holds them.")
+  std::unordered_map<Element*, std::vector<Attr*>> attributes;
   for (size_t i = 0; i < node_count; ++i) {
     Node* const node = nodes_->items[i];
     nodes.insert(node);
@@ -333,6 +337,7 @@ void NodeSet::TraversalSort() const {
     }
   }
 
+  CPPGC_PLUGIN_IGNORE("Each holds the tree that all of them are in.")
   std::vector<Node*> sorted_nodes;
   sorted_nodes.reserve(node_count);
   Node* const root = FindRootNode(nodes_->items[0]);

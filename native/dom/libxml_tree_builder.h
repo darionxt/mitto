@@ -59,6 +59,7 @@
 #include "mitto/dom/markup_position.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/xml_dom_builder.h"
+#include "v8/include/cppgc/macros.h"
 
 typedef struct _xmlDoc xmlDoc;
 typedef struct _xmlParserCtxt xmlParserCtxt;
@@ -136,6 +137,7 @@ class LibxmlTreeBuilder final : public XmlReader {
   raw_ptr<xmlParserCtxt> context_ = nullptr;
   base::circular_deque<std::unique_ptr<Event>> events_;
   MarkupPosition position_;
+  CPPGC_PLUGIN_IGNORE("The references of |builder_| hold it.")
   raw_ptr<Element> ended_script_ = nullptr;
   bool finished_ = false;
   bool is_xhtml_document_ = false;

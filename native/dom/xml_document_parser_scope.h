@@ -38,12 +38,15 @@
 #include <libxml/xmlerror.h>
 
 #include "base/memory/raw_ptr.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
 class Document;
 
 class XmlDocumentParserScope {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   XmlDocumentParserScope(Document* document,
                          xmlGenericErrorFunc generic_error_func,
@@ -57,7 +60,7 @@ class XmlDocumentParserScope {
   static Document* CurrentDocument();
 
  private:
-  const raw_ptr<Document> old_document_;
+  Document* const old_document_;
   const xmlGenericErrorFunc old_generic_error_func_;
   const xmlStructuredErrorFunc old_structured_error_func_;
   const raw_ptr<void> old_generic_error_context_;

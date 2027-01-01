@@ -82,12 +82,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
-#include "base/memory/raw_ptr_exclusion.h"
-#include "base/memory/raw_ref.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/text_control_element.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -113,6 +112,8 @@ class OpaqueRange;
 // button, rather than looking at the whole group again. A form's reset()
 // makes one (html_form_element.h).
 class RadioButtonResetScope final {
+  CPPGC_STACK_ALLOCATED();
+
  public:
   explicit RadioButtonResetScope(const HTMLFormElement& form);
   RadioButtonResetScope(const RadioButtonResetScope&) = delete;
@@ -123,15 +124,15 @@ class RadioButtonResetScope final {
   static RadioButtonResetScope* Current();
 
   // The scope's form, whose groups the radio buttons are in.
-  const HTMLFormElement& Form() const { return *form_; }
+  const HTMLFormElement& Form() const { return form_; }
   // The radio button of `name` that the reset checked last, kept while the
   // scope lasts, as the form holds it.
   cppgc::Persistent<HTMLInputElement>& CheckedButton(std::u16string_view name);
 
  private:
-  // A scope lives on the stack, inside the one before it.
-  RAW_PTR_EXCLUSION RadioButtonResetScope* const previous_;
-  const raw_ref<const HTMLFormElement> form_;
+  // The one that this one is inside.
+  RadioButtonResetScope* const previous_;
+  const HTMLFormElement& form_;
   std::map<std::u16string, cppgc::Persistent<HTMLInputElement>, std::less<>>
       checked_;
 };
@@ -433,7 +434,7 @@ class HTMLInputElement final : public TextControlElement {
   // as Blink's RadioButtonGroupScope keeps them, so the radio buttons of an
   // insertion join it one by one in tree order; or those of its tree with no
   // form, for one of neither. Selectors read the same group.
-  std::vector<HTMLInputElement*> RadioButtonGroup();
+  HeapValueVector<cppgc::Member<HTMLInputElement>> RadioButtonGroup();
   // The form whose radio button groups it has joined, or null.
   HTMLFormElement* RadioButtonGroupForm() const {
     return radio_button_group_form_.Get();

@@ -46,13 +46,13 @@
 #include <string>
 
 #include "base/functional/callback_forward.h"
-#include "base/memory/raw_ptr.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/option_list.h"
 #include "mitto/dom/type_ahead.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -94,8 +94,11 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // the select's child that holds an input, which only the experimental
   // FilterableSelect reads.
   struct SelectOptgroupDatalist {
-    raw_ptr<HTMLSelectElement> select = nullptr;
-    raw_ptr<HTMLOptGroupElement> optgroup = nullptr;
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    HTMLSelectElement* select = nullptr;
+    HTMLOptGroupElement* optgroup = nullptr;
   };
 
   static HTMLSelectElement* Create(Document& document);
