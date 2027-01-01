@@ -3269,8 +3269,11 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // A frame's navigation is held to the document that starts it, not to its
   // frame's parent, as NavigationRequest's
   // BuildClientSecurityStateForNavigationFetch() has it, and a worker's own
-  // script to the worker's creator.
-  options.client_address_space = contexts_.at(settings_id).address_space;
+  // script to the worker's creator. The modules of a worker's graph are held
+  // to the worker, whatever settings they are fetched through, as
+  // DedicatedWorkerHost::CreateNetworkFactoryForSubresources() has them.
+  // Upstream: content/browser/worker_host/dedicated_worker_host.cc
+  options.client_address_space = context.address_space;
   if (IsFrameNavigationKind(asked.kind)) {
     // The frame's newest navigation takes the place of an error page that
     // waits to commit, with what was deferred to its console.
@@ -8160,6 +8163,7 @@ network::IPAddressSpace PageHost::TraversalAddressSpaceOf(
   network::IPAddressSpace space = network::IPAddressSpace::kLoopback;
   for (const auto& [id, context] : contexts_) {
     if (context.window == window && !context.is_worker &&
+        context.url != kErrorPageUrl &&
         network::IsLessPublicAddressSpace(space, context.address_space)) {
       space = context.address_space;
     }

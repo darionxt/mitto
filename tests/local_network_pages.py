@@ -108,6 +108,10 @@ const frames_ = async (at) => {
 const workers = (url) => new Promise((r) => { const worker = new Worker(url);
   worker.onmessage = ({data}) => { if (data === null) { worker.terminate(); r(); } else { log('worker ' + data); } };
   worker.onerror = () => { log('worker error'); r(); }; });
+// A module worker that imports `module`, before it runs unless `more` says "dynamic", and tells of it.
+const importing = (module, more = '') => within(new Promise((r) => {
+  const worker = new Worker('/importing.js?module=' + encodeURIComponent(module) + more, {type: 'module'});
+  worker.onmessage = ({data}) => r(data); worker.onerror = () => r('worker error'); })).then(log);
 // What a frame's document, or a worker, that comes with its script inside it asks for, and tells its page.
 const asking = (name, at) => "fetch('" + at + "/no-cors?by=" + name + "', {mode: 'no-cors'}).then((r) => tell('" + name
   + ": ' + r.type), (e) => tell('" + name + ": ' + e.name + ': ' + e.message));";
@@ -281,6 +285,54 @@ def _other_cases() -> dict[str, PageCase]:
             " await told(() => { frame.src = '{PUBLIC}/frame-of?n=goes'; document.body.append(frame); });"
             " await tried('went by itself', () => loaded(2));"
             " await tried('sent by its page', () => { frame.src = '{OWN}/frame?by=page'; return loaded(3); });",
+        ),
+        # A worker's own response says what its imports are held to, static ones too, and not its creator's.
+        "imports-of-public-worker": PageCase(
+            "OWNNAME",
+            "for (const more of ['', '&treated', '&dynamic', '&dynamic&treated']) await importing('/module.js', more);",
+        ),
+        "imports-of-loopback-worker": PageCase(
+            "OWNTLS",
+            "for (const more of ['', '&treated', '&dynamic', '&dynamic&treated'])"
+            " await importing('{OWN}/module.js', more);",
+            _TREATED_AS_PUBLIC,
+        ),
+        # A refused image names the URL as the page wrote it, and the same one is not asked for again.
+        "refused-images": PageCase(
+            "OWNNAME",
+            "const image = new Image(); let errors = 0;"
+            " await tried('relative', () => new Promise((r) => { image.onerror = () => r('error'); image.onload = () => r('load');"
+            " image.src = 'image.svg?relative'; }));"
+            " log('current: ' + image.currentSrc);"
+            " await tried('absolute', () => new Promise((r) => { image.onerror = () => r('error'); image.onload = () => r('load');"
+            " image.src = '{OWN}/image.svg?absolute'; }));"
+            " image.onerror = () => { ++errors; }; document.body.append(image); await pause(500);"
+            " log('current: ' + image.currentSrc + ', again: ' + errors);",
+            _TREATED_AS_PUBLIC,
+        ),
+        # Frames that show an error page, of a server that is not there and of one of the internet that lets no page
+        # frame it, hold no other frame's way back.
+        "back-beside-error-pages": PageCase(
+            "OWNNAME",
+            "const frame = document.createElement('iframe'); let loads = 0; frame.onload = () => { ++loads; };"
+            " const loaded = async (count) => { while (loads < count) await pause(10); return 'load ' + shown(frame); };"
+            " frame.src = '/frame?n=1'; document.body.append(frame); await tried('first', () => loaded(1));"
+            " await tried('second', () => { frame.contentWindow.location.href = '/frame?n=2'; return loaded(2); });"
+            " await tried('not there', () => added('iframe', {src: '{CLOSED}/'}));"
+            " await tried('denied', () => added('iframe', {src: '{PUBLIC}/frame?denied'}));"
+            " await tried('back', () => { history.back(); return loaded(3); });",
+        ),
+        # An entry whose address was refused is refused again, each time that the page goes to it.
+        "back-to-refused": PageCase(
+            "PUBLIC",
+            "const frame = document.createElement('iframe'); let loads = 0; frame.onload = () => { ++loads; };"
+            " const loaded = async (count) => { while (loads < count) await pause(10); return 'load ' + shown(frame); };"
+            " frame.src = '{OWN}/frame?n=1'; document.body.append(frame); await tried('first', () => loaded(1));"
+            " await tried('second', () => { frame.src = '/frame?n=2'; return loaded(2); });"
+            " await tried('third', () => { frame.src = '{OWN}/frame?n=3'; return loaded(3); });"
+            " await tried('back', () => { history.back(); return loaded(4); });"
+            " await tried('back again', () => { history.back(); return loaded(5); });"
+            " await tried('forward', () => { history.go(2); return loaded(6); });",
         ),
         "unheld-loopback": PageCase(
             "OWN",
@@ -520,6 +572,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             body = servers.fill(_FRAMES[asked["n"]])
             lines += [("Cache-Control", "max-age=3600")] if "cached" in asked else []
             lines += _TREATED_AS_PUBLIC if "treated" in asked else ()
+        elif path == "/importing.js":
+            content_type = "text/javascript"
+            module = json.dumps(asked["module"])
+            body = f"import {{name}} from {module}; postMessage('imported ' + name);"
+            if "dynamic" in asked:
+                body = f"import({module}).then((m) => postMessage('imported ' + m.name),"
+                body += " (e) => postMessage(e.name + ': ' + e.message));"
+            lines += _TREATED_AS_PUBLIC if "treated" in asked else ()
+        elif path == "/frame" and "denied" in asked:
+            lines.append(("X-Frame-Options", "DENY"))
         elif path == "/redirect":
             status = 302
             lines.append(("Location", asked["to"]))

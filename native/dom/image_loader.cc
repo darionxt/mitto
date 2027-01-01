@@ -63,6 +63,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/ip_address_space.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource.h"
@@ -920,13 +921,14 @@ void ImageLoader::NotifyFinished(Resource& resource) {
   if (resource.ErrorOccurred()) {
     CancelPendingLoadEvent();
     // A CORS check that fails is an access check, and so is what blocks a
-    // request: the same URL does not load again until src changes. What
-    // blocks a redirect is one too. A body that its digest contradicts
-    // passed any such check, and its URL loads again.
+    // request, and Local Network Access: the same URL does not load again
+    // until src changes. What blocks a redirect is one too. A body that its
+    // digest contradicts passed any such check, and its URL loads again.
     if (resource.NetError() == kBlockedByClient && !resource.IsBlocked()) {
       redirect_blocked_ = true;
     } else if (resource.LoadFailed() && resource.PassedUnencodedDigests() &&
-               (resource.Mode() == FetchMode::kCors || resource.IsBlocked())) {
+               (resource.Mode() == FetchMode::kCors || resource.IsBlocked() ||
+                network::IsLocalNetworkAccessError(resource.NetError()))) {
       failed_load_url_ = base::UTF8ToUTF16(resource.Url().spec());
     }
     QueuePendingErrorEvent();

@@ -808,6 +808,120 @@
    ],
    "console": []
   },
+  "imports-of-public-worker": {
+   "said": [
+    "imported admin",
+    "worker error",
+    "imported admin",
+    "TypeError: Failed to fetch dynamically imported module: http://own.test:own/module.js"
+   ],
+   "requests": {
+    "own": [
+     "GET /importing.js?module=%2Fmodule.js",
+     "GET /importing.js?module=%2Fmodule.js&dynamic",
+     "GET /importing.js?module=%2Fmodule.js&dynamic&treated",
+     "GET /importing.js?module=%2Fmodule.js&treated",
+     "GET /module.js",
+     "GET /module.js"
+    ]
+   },
+   "connected": [
+    "own"
+   ],
+   "console": [
+    "error: Access to script at 'http://own.test:own/module.js' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to script at 'http://own.test:own/module.js' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "imports-of-loopback-worker": {
+   "said": [
+    "imported admin",
+    "worker error",
+    "imported admin",
+    "TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:own/module.js"
+   ],
+   "requests": {
+    "own": [
+     "GET /module.js",
+     "GET /module.js"
+    ],
+    "own tls": [
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js",
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js&dynamic",
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js&dynamic&treated",
+     "GET /importing.js?module=http%3A%2F%2F127.0.0.1%3Aown%2Fmodule.js&treated"
+    ]
+   },
+   "connected": [
+    "own",
+    "own tls"
+   ],
+   "console": [
+    "error: Access to script at 'http://127.0.0.1:own/module.js' from origin 'https://own.test:own-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space.",
+    "error: Access to script at 'http://127.0.0.1:own/module.js' from origin 'https://own.test:own-tls' has been blocked by CORS policy: Permission was denied for this request to access the `loopback` address space."
+   ]
+  },
+  "refused-images": {
+   "said": [
+    "relative: error",
+    "current: image.svg?relative",
+    "absolute: error",
+    "current: http://127.0.0.1:own/image.svg?absolute, again: 0"
+   ],
+   "requests": {},
+   "connected": [
+    "own"
+   ],
+   "console": [
+    "error: Access to image at 'http://127.0.0.1:own/image.svg?absolute' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`.",
+    "error: Access to image at 'http://own.test:own/image.svg?relative' from origin 'http://own.test:own' has been blocked by CORS policy: The request client is not a secure context and the resource is in more-private address space `loopback`."
+   ]
+  },
+  "back-beside-error-pages": {
+   "said": [
+    "first: load http://own.test:own/frame?n=1",
+    "second: load http://own.test:own/frame?n=2",
+    "not there: load",
+    "denied: load",
+    "back: load http://own.test:own/frame?n=1"
+   ],
+   "requests": {
+    "public": [
+     "GET /frame?denied"
+    ],
+    "own": [
+     "GET /frame?n=1",
+     "GET /frame?n=2"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": [
+    "error: Refused to display 'http://page.test:public/' in a frame because it set 'X-Frame-Options' to 'deny'."
+   ]
+  },
+  "back-to-refused": {
+   "said": [
+    "first: load SecurityError",
+    "second: load http://page.test:public/frame?n=2",
+    "third: load SecurityError",
+    "back: load http://page.test:public/frame?n=2",
+    "back again: load SecurityError",
+    "forward: load SecurityError"
+   ],
+   "requests": {
+    "public": [
+     "GET /frame?n=2"
+    ]
+   },
+   "connected": [
+    "own",
+    "public"
+   ],
+   "console": []
+  },
   "unheld-loopback": {
    "said": [
     "cors: 200",

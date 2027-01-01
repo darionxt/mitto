@@ -1187,8 +1187,8 @@ class PageHost final : public PageChannel::Delegate {
   // The address space that a traversal of a frame of window `window` is held
   // to. Chrome's is that of the document that called history.back(), which the
   // Page does not tell the library, so it is the most public of the window's
-  // documents, any of which may have: one of the internet takes no frame back
-  // to the device or its network.
+  // documents, any of which may have, but an error page, which runs no script:
+  // one of the internet takes no frame back to the device or its network.
   network::IPAddressSpace TraversalAddressSpaceOf(uint64_t window) const;
   // The top-level document over context `id`, or `id` itself.
   uint64_t TopDocumentOf(uint64_t id) const;
