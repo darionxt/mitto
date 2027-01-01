@@ -241,7 +241,7 @@ TextControlElement::ScopedSkipValueAutoDiff::~ScopedSkipValueAutoDiff() =
 void TextControlElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFormControlElement::Trace(visitor);
   visitor->Trace(inner_editor_);
-  opaque_ranges_.Trace(visitor);
+  visitor->Trace(opaque_ranges_);
 }
 
 TextControlInnerEditorElement* TextControlElement::EnsureInnerEditorElement() {

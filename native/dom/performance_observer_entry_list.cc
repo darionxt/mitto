@@ -42,7 +42,7 @@ PerformanceObserverEntryList::GetWrapperTypeInfo() const {
 }
 
 void PerformanceObserverEntryList::Trace(cppgc::Visitor* visitor) const {
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
   bindings::ScriptWrappable::Trace(visitor);
 }
 

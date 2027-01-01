@@ -28,6 +28,7 @@
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -42,6 +43,8 @@ namespace mitto {
 // details.
 template <typename OffsetType>
 class OofContainingBlock {
+  CPPGC_DISALLOW_NEW();
+
  public:
   OofContainingBlock() = default;
   OofContainingBlock(OffsetType offset,
@@ -98,6 +101,9 @@ class OofContainingBlock {
 // the outermost context.
 template <typename OffsetType>
 struct MulticolWithPendingOofs {
+  CPPGC_DISALLOW_NEW();
+
+ public:
   void Trace(cppgc::Visitor* visitor) const {
     visitor->Trace(multicol);
     visitor->Trace(fixedpos_containing_block);
@@ -133,8 +139,9 @@ struct MulticolWithPendingOofs {
 // lives inside the fragmentation context root. Thus, we also need to store
 // information on the containing block and inline container for any fixedpos
 // descendants, if one exists.
-struct PhysicalOofNodeForFragmentation final
-    : public PhysicalOofPositionedNode {
+struct CPPGC_PLUGIN_IGNORE(
+    "Its lists name this type, so its own Trace() runs, not its base's.")
+    PhysicalOofNodeForFragmentation final : public PhysicalOofPositionedNode {
   PhysicalOofNodeForFragmentation();
   PhysicalOofNodeForFragmentation(
       const BlockNode& node,
@@ -155,7 +162,9 @@ struct PhysicalOofNodeForFragmentation final
 // The logical version of the above. It is used within a an algorithm pass
 // (within an |FragmentBuilder|), and its logical coordinate system is wrt. the
 // container builder's writing-mode.
-struct LogicalOofNodeForFragmentation final : public LogicalOofPositionedNode {
+struct CPPGC_PLUGIN_IGNORE(
+    "Its lists name this type, so its own Trace() runs, not its base's.")
+    LogicalOofNodeForFragmentation final : public LogicalOofPositionedNode {
   LogicalOofNodeForFragmentation();
   explicit LogicalOofNodeForFragmentation(const LogicalOofPositionedNode&);
   LogicalOofNodeForFragmentation(

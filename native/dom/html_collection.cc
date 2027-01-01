@@ -321,7 +321,7 @@ const bindings::WrapperTypeInfo* HTMLCollection::GetWrapperTypeInfo() const {
 void HTMLCollection::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(root_);
-  elements_.Trace(visitor);
+  visitor->Trace(elements_);
 }
 
 // Blink's ElementMatches() of each kind of collection.

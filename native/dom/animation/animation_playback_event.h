@@ -15,6 +15,7 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/event.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -50,7 +51,12 @@ class AnimationPlaybackEvent final : public Event {
  private:
   // A number, a value of the Typed OM, or neither.
   struct Time {
+    CPPGC_DISALLOW_NEW();
+
+   public:
     explicit Time(const std::optional<bindings::DoubleOrCSSNumericValue>& time);
+
+    void Trace(cppgc::Visitor* visitor) const;
 
     std::optional<double> number;
     cppgc::Member<CSSNumericValue> value;

@@ -178,7 +178,7 @@ const bindings::WrapperTypeInfo* InputEvent::GetWrapperTypeInfo() const {
 void InputEvent::Trace(cppgc::Visitor* visitor) const {
   UIEvent::Trace(visitor);
   visitor->Trace(data_transfer_);
-  ranges_.Trace(visitor);
+  visitor->Trace(ranges_);
 }
 
 std::u16string InputEvent::InputType() const {

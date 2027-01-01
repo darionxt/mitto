@@ -30,11 +30,14 @@
 #include "base/containers/flat_map.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/performance_event_timing.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
 class ResponsivenessMetrics {
+  CPPGC_DISALLOW_NEW();
+
  public:
   ResponsivenessMetrics();
   ResponsivenessMetrics(const ResponsivenessMetrics&) = delete;

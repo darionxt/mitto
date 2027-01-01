@@ -51,8 +51,8 @@ const bindings::WrapperTypeInfo* AnimationPlaybackEvent::GetWrapperTypeInfo()
 
 void AnimationPlaybackEvent::Trace(cppgc::Visitor* visitor) const {
   Event::Trace(visitor);
-  visitor->Trace(current_time_.value);
-  visitor->Trace(timeline_time_.value);
+  visitor->Trace(current_time_);
+  visitor->Trace(timeline_time_);
 }
 
 AnimationPlaybackEvent::Time::Time(
@@ -65,6 +65,10 @@ AnimationPlaybackEvent::Time::Time(
   } else {
     value = std::get<CSSNumericValue*>(*time);
   }
+}
+
+void AnimationPlaybackEvent::Time::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(value);
 }
 
 // static

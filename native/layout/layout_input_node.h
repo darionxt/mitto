@@ -22,6 +22,7 @@
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/layout_box.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -58,6 +59,8 @@ struct MinMaxSizesInput {
 // engine should use the style, node type to determine which type of layout
 // algorithm to use to produce fragments for this node.
 class LayoutInputNode {
+  CPPGC_DISALLOW_NEW();
+
  public:
   enum LayoutInputNodeType {
     kBlock,

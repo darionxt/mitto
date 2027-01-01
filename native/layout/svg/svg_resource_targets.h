@@ -24,6 +24,8 @@ class Element;
 class Node;
 
 class SvgResourceTargets {
+  CPPGC_DISALLOW_NEW();
+
  public:
   SvgResourceTargets();
   SvgResourceTargets(const SvgResourceTargets&) = delete;

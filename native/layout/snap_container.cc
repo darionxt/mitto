@@ -89,7 +89,7 @@ SnapContainer::SnapContainer(
 SnapContainer::~SnapContainer() = default;
 
 void SnapContainer::Trace(cppgc::Visitor* visitor) const {
-  area_elements_.Trace(visitor);
+  visitor->Trace(area_elements_);
   visitor->Trace(snapped_query_target_x_);
   visitor->Trace(snapped_query_target_y_);
 }

@@ -396,8 +396,8 @@ const bindings::WrapperTypeInfo* LockManager::GetWrapperTypeInfo() const {
 
 void LockManager::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  pending_requests_.Trace(visitor);
-  held_locks_.Trace(visitor);
+  visitor->Trace(pending_requests_);
+  visitor->Trace(held_locks_);
 }
 
 bool LockManager::CheckAccess(bindings::ExceptionState& exception_state) const {

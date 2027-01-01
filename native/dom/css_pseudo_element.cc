@@ -42,7 +42,7 @@ void CSSPseudoElement::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(element_);
   visitor->Trace(parent_);
-  css_pseudo_elements_.Trace(visitor);
+  visitor->Trace(css_pseudo_elements_);
 }
 
 std::u16string CSSPseudoElement::Type() const {

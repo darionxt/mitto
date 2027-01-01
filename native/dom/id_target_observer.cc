@@ -70,7 +70,7 @@ IdTargetObserverRegistry::Bucket::Bucket() = default;
 IdTargetObserverRegistry::Bucket::~Bucket() = default;
 
 void IdTargetObserverRegistry::Bucket::Trace(cppgc::Visitor* visitor) const {
-  observers.Trace(visitor);
+  visitor->Trace(observers);
 }
 
 IdTargetObserverRegistry::IdTargetObserverRegistry() = default;
@@ -78,7 +78,7 @@ IdTargetObserverRegistry::IdTargetObserverRegistry() = default;
 IdTargetObserverRegistry::~IdTargetObserverRegistry() = default;
 
 void IdTargetObserverRegistry::Trace(cppgc::Visitor* visitor) const {
-  buckets_.Trace(visitor);
+  visitor->Trace(buckets_);
   visitor->Trace(notifying_target_);
 }
 

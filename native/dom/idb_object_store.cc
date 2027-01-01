@@ -149,7 +149,7 @@ void IDBObjectStore::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(transaction_);
   visitor->Trace(cached_key_path_);
-  indexes_.Trace(visitor);
+  visitor->Trace(indexes_);
 }
 
 IDBDatabase& IDBObjectStore::db() const {

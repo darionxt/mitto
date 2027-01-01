@@ -28,6 +28,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-traced-handle.h"
@@ -115,10 +116,15 @@ class TrustedTypePolicy final : public bindings::ScriptWrappable {
  private:
   // A callback of the options, and the realms that it came from.
   struct Callback {
+    CPPGC_DISALLOW_NEW();
+
+   public:
     Callback();
     Callback(v8::Isolate* isolate,
              const std::optional<v8::Local<v8::Function>>& function);
     ~Callback();
+
+    void Trace(cppgc::Visitor* visitor) const { visitor->Trace(function); }
 
     v8::TracedReference<v8::Function> function;
     CallbackRealms realms;

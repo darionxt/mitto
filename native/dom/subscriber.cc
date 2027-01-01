@@ -110,10 +110,10 @@ const bindings::WrapperTypeInfo* Subscriber::GetWrapperTypeInfo() const {
 
 void Subscriber::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  internal_observers_.Trace(visitor);
-  consumer_abort_algorithms_.Trace(visitor);
+  visitor->Trace(internal_observers_);
+  visitor->Trace(consumer_abort_algorithms_);
   visitor->Trace(subscription_controller_);
-  teardown_callbacks_.Trace(visitor);
+  visitor->Trace(teardown_callbacks_);
 }
 
 void Subscriber::Next(v8::Local<v8::Value> value) {

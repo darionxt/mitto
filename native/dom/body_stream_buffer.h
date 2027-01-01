@@ -25,6 +25,7 @@
 #include "mitto/dom/bytes_consumer.h"
 #include "mitto/dom/fetch_data_loader.h"
 #include "mitto/dom/underlying_byte_source_base.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-local-handle.h"
@@ -138,6 +139,8 @@ class BodyStreamBuffer final : public UnderlyingByteSourceBase,
   cppgc::Member<ReadableStream> stream_;
   cppgc::Member<BytesConsumer> consumer_;
   // While it is loading, it keeps itself alive, as Blink's keep_alive_ does.
+  CPPGC_PLUGIN_IGNORE(
+      "EndLoading() clears it, once the context goes at the latest.")
   cppgc::Persistent<BodyStreamBuffer> keep_alive_;
   cppgc::Member<FetchDataLoader> loader_;
   cppgc::Member<LoaderClient> loader_client_;

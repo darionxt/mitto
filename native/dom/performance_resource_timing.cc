@@ -98,7 +98,7 @@ const bindings::WrapperTypeInfo* PerformanceResourceTiming::GetWrapperTypeInfo()
 }
 
 void PerformanceResourceTiming::Trace(cppgc::Visitor* visitor) const {
-  server_timing_.Trace(visitor);
+  visitor->Trace(server_timing_);
   PerformanceEntry::Trace(visitor);
 }
 

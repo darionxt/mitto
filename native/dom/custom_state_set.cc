@@ -66,7 +66,7 @@ const bindings::WrapperTypeInfo* CustomStateSet::GetWrapperTypeInfo() const {
 void CustomStateSet::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(element_);
-  iterators_.Trace(visitor);
+  visitor->Trace(iterators_);
 }
 
 void CustomStateSet::Add(const std::u16string& value,

@@ -36,6 +36,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/listed_element.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -73,6 +74,8 @@ class ExplicitlySetAttrElements final
 // A value that setFormValue() gave, as Blink's V8ControlValue holds it: a
 // string, a File or a FormData, or nothing.
 class ControlValue final {
+  CPPGC_DISALLOW_NEW();
+
  public:
   ControlValue();
   ControlValue(const ControlValue& other);

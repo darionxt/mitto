@@ -110,7 +110,7 @@ OutOfFlowData::~OutOfFlowData() = default;
 void OutOfFlowData::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(remembered_scroll_offsets_);
   visitor->Trace(pending_remembered_scroll_offsets_);
-  elements_with_lock_of_anchors_.Trace(visitor);
+  visitor->Trace(elements_with_lock_of_anchors_);
 }
 
 bool OutOfFlowData::SetPendingFallback(

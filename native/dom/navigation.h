@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-#include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/event_target.h"
@@ -78,6 +78,9 @@ class Navigation final : public EventTarget {
   // within the document to a fragment, pushState() or replaceState(), or a
   // traversal to an entry of the session history.
   struct NavigateParams {
+    STACK_ALLOCATED();
+
+   public:
     GURL url;
     bool fragment = false;
     // pushState() and replaceState(), with the state they give.
@@ -86,11 +89,9 @@ class Navigation final : public EventTarget {
     FrameLoadType load_type = FrameLoadType::kStandard;
     // The entry that a traversal goes to, and whether it is of another
     // document, which a page can neither cancel nor intercept.
-    // On the stack only.
-    RAW_PTR_EXCLUSION const HistoryItem* destination_item = nullptr;
+    const HistoryItem* destination_item = nullptr;
     bool cross_document = false;
-    // On the stack only, as the garbage collector scans it.
-    RAW_PTR_EXCLUSION Element* source_element = nullptr;
+    Element* source_element = nullptr;
     // UserNavigationInvolvement::kActivation: whether an event of the user's
     // started it.
     bool user_initiated = false;

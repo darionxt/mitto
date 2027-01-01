@@ -74,8 +74,8 @@ const bindings::WrapperTypeInfo* AnimationTimeline::GetWrapperTypeInfo() const {
 void AnimationTimeline::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(document_);
-  animations_.Trace(visitor);
-  animations_needing_update_.Trace(visitor);
+  visitor->Trace(animations_);
+  visitor->Trace(animations_needing_update_);
 }
 
 v8::Local<v8::Value> AnimationTimeline::CurrentTime() {

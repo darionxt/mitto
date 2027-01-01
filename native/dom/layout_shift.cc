@@ -45,7 +45,7 @@ const bindings::WrapperTypeInfo* LayoutShift::GetWrapperTypeInfo() const {
 }
 
 void LayoutShift::Trace(cppgc::Visitor* visitor) const {
-  sources_.Trace(visitor);
+  visitor->Trace(sources_);
   visitor->Trace(sources_array_);
   PerformanceEntry::Trace(visitor);
 }

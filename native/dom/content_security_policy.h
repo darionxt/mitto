@@ -56,7 +56,7 @@
 #include <string_view>
 #include <vector>
 
-#include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/subresource_integrity.h"
 #include "url/gurl.h"
@@ -327,6 +327,9 @@ class ContentSecurityPolicy final
  private:
   // What a violation reports, as Blink's ReportViolation() takes it.
   struct Violation {
+    STACK_ALLOCATED();
+
+   public:
     // The effective directive, which the event names as the violated one too.
     std::u16string_view directive;
     std::u16string_view blocked_uri;
@@ -340,12 +343,12 @@ class ContentSecurityPolicy final
     // The element whose inline content the policy refused, at which the event
     // fires while it is in the document, as Blink's DispatchViolationEvent()
     // targets it.
-    RAW_PTR_EXCLUSION Element* element = nullptr;
+    Element* element = nullptr;
     // Where the content is, which the event names while no script runs.
-    RAW_PTR_EXCLUSION const ContextLocation* location = nullptr;
+    const ContextLocation* location = nullptr;
     // Where a violation that the browser found took place, which the event
     // names in place of the running script's.
-    RAW_PTR_EXCLUSION const network::SourceLocation* browser_location = nullptr;
+    const network::SourceLocation* browser_location = nullptr;
   };
   // Blink's ReportViolation() of `policy`: the console's line, an error or for
   // a report-only policy information, and the securitypolicyviolation event

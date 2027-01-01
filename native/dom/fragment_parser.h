@@ -21,6 +21,7 @@
 #include <string_view>
 
 #include "base/memory/raw_ptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/sanitizer.h"
@@ -40,6 +41,9 @@ class TrustedHTMLParserOptions;
 // whether the scripts run, which SetHTMLCanRunScripts, on for stable, lets
 // runScripts ask, and the Sanitizer that the options name, if any.
 struct HtmlSettingOptions {
+  STACK_ALLOCATED();
+
+ public:
   HtmlSettingOptions();
   explicit HtmlSettingOptions(const bindings::SetHTMLOptions& options);
   explicit HtmlSettingOptions(const bindings::SetHTMLUnsafeOptions& options);

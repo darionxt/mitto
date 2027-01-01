@@ -186,11 +186,11 @@ DisplayLockDocumentState::~DisplayLockDocumentState() = default;
 
 void DisplayLockDocumentState::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  contexts_.Trace(visitor);
-  found_.Trace(visitor);
-  waiting_.Trace(visitor);
+  visitor->Trace(contexts_);
+  visitor->Trace(found_);
+  visitor->Trace(waiting_);
   visitor->Trace(intrinsic_size_observer_);
-  disconnected_elements_with_remembered_size_.Trace(visitor);
+  visitor->Trace(disconnected_elements_with_remembered_size_);
 }
 
 void DisplayLockDocumentState::AddDisplayLockContext(

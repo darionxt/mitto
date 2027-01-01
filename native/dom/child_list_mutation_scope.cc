@@ -83,8 +83,8 @@ ChildListMutationAccumulator::ChildListMutationAccumulator(
 
 void ChildListMutationAccumulator::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(target_);
-  removed_nodes_.Trace(visitor);
-  added_nodes_.Trace(visitor);
+  visitor->Trace(removed_nodes_);
+  visitor->Trace(added_nodes_);
   visitor->Trace(previous_sibling_);
   visitor->Trace(next_sibling_);
   visitor->Trace(last_added_);

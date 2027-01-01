@@ -257,8 +257,8 @@ void IntersectionObserver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(window_);
   visitor->Trace(root_);
   visitor->Trace(tracker_);
-  observations_.Trace(visitor);
-  active_observations_.Trace(visitor);
+  visitor->Trace(observations_);
+  visitor->Trace(active_observations_);
 }
 
 std::u16string IntersectionObserver::RootMargin() const {

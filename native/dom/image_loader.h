@@ -59,6 +59,7 @@
 #include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -259,6 +260,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
 
   cppgc::Member<Element> element_;
   const ElementKind kind_;
+  CPPGC_PLUGIN_IGNORE(
+      "UpdateKeepAlive() clears it, once the context goes at the latest.")
   cppgc::Persistent<Element> keep_alive_;
   // The last window that `keep_alive_` was set for.
   cppgc::WeakMember<Window> keep_alive_window_;

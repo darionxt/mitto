@@ -74,10 +74,10 @@ RenderBlockingResourceManager::RenderBlockingResourceManager(Document& document)
 RenderBlockingResourceManager::~RenderBlockingResourceManager() = default;
 
 void RenderBlockingResourceManager::Trace(cppgc::Visitor* visitor) const {
-  pending_stylesheet_owner_nodes_.Trace(visitor);
-  pending_scripts_.Trace(visitor);
-  pending_font_preloads_.Trace(visitor);
-  element_render_blocking_links_.Trace(visitor);
+  visitor->Trace(pending_stylesheet_owner_nodes_);
+  visitor->Trace(pending_scripts_);
+  visitor->Trace(pending_font_preloads_);
+  visitor->Trace(element_render_blocking_links_);
   visitor->Trace(document_);
 }
 

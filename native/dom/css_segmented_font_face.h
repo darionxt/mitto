@@ -42,6 +42,7 @@
 #include "mitto/fonts/font_selection_types.h"
 #include "mitto/fonts/segmented_font_data.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -52,6 +53,8 @@ class FontFace;
 // The faces of rules, by their cascade layers and then their order, and after
 // them those that scripts made. The last one that is for a character counts.
 class FontFaceList {
+  CPPGC_DISALLOW_NEW();
+
  public:
   FontFaceList();
   FontFaceList(const FontFaceList&) = delete;

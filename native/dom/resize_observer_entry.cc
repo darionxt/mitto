@@ -99,9 +99,9 @@ void ResizeObserverEntry::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(target_);
   visitor->Trace(content_rect_);
-  content_box_size_.Trace(visitor);
-  border_box_size_.Trace(visitor);
-  device_pixel_content_box_size_.Trace(visitor);
+  visitor->Trace(content_box_size_);
+  visitor->Trace(border_box_size_);
+  visitor->Trace(device_pixel_content_box_size_);
 }
 
 v8::Local<v8::Value> ResizeObserverEntry::ContentBoxSize() {

@@ -80,9 +80,9 @@ SVGElementRareData::SVGElementRareData() = default;
 SVGElementRareData::~SVGElementRareData() = default;
 
 void SVGElementRareData::Trace(cppgc::Visitor* visitor) const {
-  outgoing_references.Trace(visitor);
-  incoming_references.Trace(visitor);
-  element_instances.Trace(visitor);
+  visitor->Trace(outgoing_references);
+  visitor->Trace(incoming_references);
+  visitor->Trace(element_instances);
   visitor->Trace(corresponding_element);
 }
 

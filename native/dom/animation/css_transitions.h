@@ -62,6 +62,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -112,6 +113,8 @@ struct CssTransitionUpdate {
 
 // A part of CssAnimations.
 class CssTransitions final {
+  CPPGC_DISALLOW_NEW();
+
  public:
   // A new style of the element.
   struct StyleChange {

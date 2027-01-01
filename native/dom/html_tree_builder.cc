@@ -4011,7 +4011,7 @@ HtmlTreeBuilderReferences::~HtmlTreeBuilderReferences() = default;
 
 void HtmlTreeBuilderReferences::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  nodes_.Trace(visitor);
+  visitor->Trace(nodes_);
 }
 
 void HtmlTreeBuilderReferences::Keep(Node* node) {

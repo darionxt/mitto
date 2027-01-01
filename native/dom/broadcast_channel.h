@@ -22,6 +22,7 @@
 
 #include "build/build_config.h"
 #include "mitto/dom/event_target.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -89,6 +90,8 @@ class BroadcastChannel final : public EventTarget {
   // The connection's ID, or 0 for none.
   uint64_t connection_ = 0;
   bool explicitly_closed_ = false;
+  CPPGC_PLUGIN_IGNORE(
+      "CloseInternal() clears it, once the context goes at the latest.")
   cppgc::Persistent<BroadcastChannel> keep_alive_;
 };
 

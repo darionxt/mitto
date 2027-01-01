@@ -577,7 +577,7 @@ const bindings::WrapperTypeInfo* CSSNumericArray::GetWrapperTypeInfo() const {
 
 void CSSNumericArray::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  values_.Trace(visitor);
+  visitor->Trace(values_);
 }
 
 uint32_t CSSNumericArray::Length() const {

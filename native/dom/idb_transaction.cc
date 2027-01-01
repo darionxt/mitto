@@ -197,11 +197,11 @@ void IDBTransaction::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(database_);
   visitor->Trace(open_db_request_);
   visitor->Trace(error_);
-  request_list_.Trace(visitor);
-  object_stores_.Trace(visitor);
-  old_store_metadata_stores_.Trace(visitor);
-  deleted_indexes_.Trace(visitor);
-  cursors_.Trace(visitor);
+  visitor->Trace(request_list_);
+  visitor->Trace(object_stores_);
+  visitor->Trace(old_store_metadata_stores_);
+  visitor->Trace(deleted_indexes_);
+  visitor->Trace(cursors_);
 }
 
 bool IDBTransaction::HasContext() const {

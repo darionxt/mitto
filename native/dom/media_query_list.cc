@@ -262,7 +262,7 @@ void MediaQueryList::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(window_);
   visitor->Trace(matcher_);
-  listeners_.Trace(visitor);
+  visitor->Trace(listeners_);
 }
 
 std::u16string MediaQueryList::Media() const {

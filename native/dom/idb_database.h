@@ -52,6 +52,7 @@
 #include "mitto/dom/idb_request.h"
 #include "mitto/indexed_db_key.h"
 #include "mitto/indexed_db_messages.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/prefinalizer.h"
@@ -306,6 +307,7 @@ class IDBDatabase final : public EventTarget {
   // In the order they were made.
   HeapVector<IDBTransaction> transactions_;
   bool close_pending_ = false;
+  CPPGC_PLUGIN_IGNORE("Close() clears it, or ContextDestroyed() at the latest.")
   cppgc::Persistent<IDBDatabase> keep_alive_;
 };
 

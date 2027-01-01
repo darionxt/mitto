@@ -242,7 +242,7 @@ const bindings::WrapperTypeInfo* FormData::GetWrapperTypeInfo() const {
 }
 
 void FormData::Trace(cppgc::Visitor* visitor) const {
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
   bindings::ScriptWrappable::Trace(visitor);
 }
 

@@ -10,6 +10,7 @@
 #define MITTO_LAYOUT_PHYSICAL_FRAGMENT_LINK_H_
 
 #include "mitto/geometry/physical_offset.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -22,6 +23,9 @@ class PhysicalFragment;
 // allowing entire fragment subtrees to be reused and cached regardless
 // of placement.
 struct PhysicalFragmentLink {
+  CPPGC_DISALLOW_NEW();
+
+ public:
   PhysicalOffset Offset() const { return offset; }
   const PhysicalFragment* get() const { return fragment.Get(); }
 

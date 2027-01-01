@@ -87,10 +87,10 @@ MediaQueryMatcher::~MediaQueryMatcher() = default;
 
 void MediaQueryMatcher::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  media_lists_.Trace(visitor);
-  listened_to_.Trace(visitor);
-  viewport_listeners_.Trace(visitor);
-  changed_listeners_.Trace(visitor);
+  visitor->Trace(media_lists_);
+  visitor->Trace(listened_to_);
+  visitor->Trace(viewport_listeners_);
+  visitor->Trace(changed_listeners_);
 }
 
 void MediaQueryMatcher::AddMediaQueryList(MediaQueryList& list) {

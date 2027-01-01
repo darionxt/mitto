@@ -99,6 +99,7 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -679,7 +680,9 @@ class CallbackRealms {
  private:
   // Weak, so that a timer that a removed frame's script gave keeps no window
   // of it alive; one that has gone counts as destroyed.
+  CPPGC_PLUGIN_IGNORE("It is weak, so it holds no context.")
   cppgc::WeakPersistent<ExecutionContext> relevant_;
+  CPPGC_PLUGIN_IGNORE("It is weak, so it holds no context.")
   cppgc::WeakPersistent<ExecutionContext> incumbent_;
   bool had_relevant_ = false;
   bool had_incumbent_ = false;

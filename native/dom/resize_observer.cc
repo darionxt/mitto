@@ -77,8 +77,8 @@ const bindings::WrapperTypeInfo* ResizeObserver::GetWrapperTypeInfo() const {
 void ResizeObserver::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(callback_);
-  observations_.Trace(visitor);
-  active_observations_.Trace(visitor);
+  visitor->Trace(observations_);
+  visitor->Trace(active_observations_);
 }
 
 void ResizeObserver::Observe(Element* target,

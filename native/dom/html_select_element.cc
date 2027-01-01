@@ -174,9 +174,9 @@ void HTMLSelectElement::AccessKeyAction() {
 
 void HTMLSelectElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFormControlElement::Trace(visitor);
-  list_items_.Trace(visitor);
-  descendant_selectedcontents_.Trace(visitor);
-  options_removed_with_all_children_.Trace(visitor);
+  visitor->Trace(list_items_);
+  visitor->Trace(descendant_selectedcontents_);
+  visitor->Trace(options_removed_with_all_children_);
   visitor->Trace(last_on_change_option_);
   visitor->Trace(select_type_);
   visitor->Trace(options_);

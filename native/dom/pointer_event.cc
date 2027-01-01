@@ -74,8 +74,8 @@ const bindings::WrapperTypeInfo* PointerEvent::GetWrapperTypeInfo() const {
 
 void PointerEvent::Trace(cppgc::Visitor* visitor) const {
   MouseEvent::Trace(visitor);
-  coalesced_events_.Trace(visitor);
-  predicted_events_.Trace(visitor);
+  visitor->Trace(coalesced_events_);
+  visitor->Trace(predicted_events_);
 }
 
 HeapValueVector<cppgc::Member<PointerEvent>> PointerEvent::GetCoalescedEvents()

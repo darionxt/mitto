@@ -82,7 +82,7 @@ ResizeObserverData::ResizeObserverData() = default;
 ResizeObserverData::~ResizeObserverData() = default;
 
 void ResizeObserverData::Trace(cppgc::Visitor* visitor) const {
-  observations_.Trace(visitor);
+  visitor->Trace(observations_);
 }
 
 ResizeObservation* ResizeObserverData::Find(

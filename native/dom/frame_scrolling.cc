@@ -101,13 +101,13 @@ FrameScrolling::~FrameScrolling() = default;
 
 void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  scrollable_areas_.Trace(visitor);
-  anchoring_adjustments_.Trace(visitor);
-  deferred_scroll_events_.Trace(visitor);
-  animating_scrollable_areas_.Trace(visitor);
-  hidden_scrollers_.Trace(visitor);
-  stashed_offsets_.Trace(visitor);
-  queried_states_.Trace(visitor);
+  visitor->Trace(scrollable_areas_);
+  visitor->Trace(anchoring_adjustments_);
+  visitor->Trace(deferred_scroll_events_);
+  visitor->Trace(animating_scrollable_areas_);
+  visitor->Trace(hidden_scrollers_);
+  visitor->Trace(stashed_offsets_);
+  visitor->Trace(queried_states_);
   visitor->Trace(key_scroll_end_target_);
 }
 

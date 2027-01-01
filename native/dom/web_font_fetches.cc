@@ -58,8 +58,8 @@ WebFontFetches::WebFontFetches() = default;
 WebFontFetches::~WebFontFetches() = default;
 
 void WebFontFetches::Trace(cppgc::Visitor* visitor) const {
-  fetched_.Trace(visitor);
-  loading_faces_.Trace(visitor);
+  visitor->Trace(fetched_);
+  visitor->Trace(loading_faces_);
 }
 
 Resource* WebFontFetches::Fetch(Document& document,

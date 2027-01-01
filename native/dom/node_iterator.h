@@ -32,6 +32,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/node_iterator_base.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -69,6 +70,9 @@ class NodeIterator final : public bindings::ScriptWrappable,
 
  private:
   struct NodePointer {
+    CPPGC_DISALLOW_NEW();
+
+   public:
     void Trace(cppgc::Visitor* visitor) const { visitor->Trace(node); }
 
     bool MoveToNext(Node* root);

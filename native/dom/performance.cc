@@ -257,18 +257,18 @@ void Performance::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(navigation_timing_);
   visitor->Trace(event_timings_);
   visitor->Trace(first_input_timing_);
-  event_timing_buffer_.Trace(visitor);
-  paint_timing_buffer_.Trace(visitor);
-  largest_contentful_paint_buffer_.Trace(visitor);
-  layout_shift_buffer_.Trace(visitor);
-  element_timing_buffer_.Trace(visitor);
-  resource_timing_buffer_.Trace(visitor);
-  resource_timing_secondary_buffer_.Trace(visitor);
-  marks_.Trace(visitor);
-  measures_.Trace(visitor);
-  visibility_state_buffer_.Trace(visitor);
-  observers_.Trace(visitor);
-  active_observers_.Trace(visitor);
+  visitor->Trace(event_timing_buffer_);
+  visitor->Trace(paint_timing_buffer_);
+  visitor->Trace(largest_contentful_paint_buffer_);
+  visitor->Trace(layout_shift_buffer_);
+  visitor->Trace(element_timing_buffer_);
+  visitor->Trace(resource_timing_buffer_);
+  visitor->Trace(resource_timing_secondary_buffer_);
+  visitor->Trace(marks_);
+  visitor->Trace(measures_);
+  visitor->Trace(visibility_state_buffer_);
+  visitor->Trace(observers_);
+  visitor->Trace(active_observers_);
   EventTarget::Trace(visitor);
 }
 

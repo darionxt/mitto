@@ -18,6 +18,7 @@
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/static_position.h"
 #include "mitto/layout/layout_inline.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -31,6 +32,8 @@ class WritingModeConverter;
 // continuations are involved.
 template <typename OffsetType>
 class OofInlineContainer {
+  CPPGC_DISALLOW_NEW();
+
  public:
   OofInlineContainer() = default;
   OofInlineContainer(const LayoutInline* container, OffsetType relative_offset)
@@ -67,6 +70,8 @@ class OofInlineContainer {
 // [1] https://www.w3.org/TR/CSS22/visudet.html#abs-non-replaced-width
 template <typename OffsetType, typename StaticPositionType>
 class OofPositionedNode {
+  CPPGC_DISALLOW_NEW();
+
  public:
   OofPositionedNode() = default;
   OofPositionedNode(const BlockNode& node,

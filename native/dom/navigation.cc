@@ -243,13 +243,13 @@ const bindings::WrapperTypeInfo* Navigation::GetWrapperTypeInfo() const {
 void Navigation::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(window_);
-  entries_.Trace(visitor);
+  visitor->Trace(entries_);
   visitor->Trace(activation_);
   visitor->Trace(transition_);
   visitor->Trace(ongoing_navigate_event_);
   visitor->Trace(ongoing_tracker_);
   visitor->Trace(upcoming_tracker_);
-  upcoming_traverse_trackers_.Trace(visitor);
+  visitor->Trace(upcoming_traverse_trackers_);
 }
 
 bool Navigation::HasEntriesAndEventsDisabled() const {
