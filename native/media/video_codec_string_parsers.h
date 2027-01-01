@@ -7,9 +7,10 @@
 // its profile and level, such as "avc1.42E01E". Each returns nothing for a
 // string that is not of its codec or that Chrome refuses.
 //
-// What a string says of its colors, its chroma subsampling and its bit depth is
-// only held to the values that Chrome takes, which refuse a string, since
-// Chrome decodes every color space that it can name.
+// What a string says of its chroma subsampling and its bit depth is only held
+// to the values that Chrome takes, which refuse a string, and so are its
+// colors, which are kept too, as decodingInfo() compares them with those that
+// it is asked for.
 //
 // Upstream: media/base/video_codec_string_parsers.cc
 // Upstream: media/base/video_color_space.cc
@@ -38,6 +39,9 @@ std::optional<VideoType> ParseAVCCodecId(std::string_view codec_id);
 
 // Such as "hvc1.1.6.L93.B0" and "hev1.1.6.L93.B0".
 std::optional<VideoType> ParseHEVCCodecId(std::string_view codec_id);
+
+// Such as "dvh1.05.06", of Dolby Vision.
+std::optional<VideoType> ParseDolbyVisionCodecId(std::string_view codec_id);
 
 }  // namespace mitto::media
 

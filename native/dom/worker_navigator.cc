@@ -113,6 +113,10 @@ mitto::Permissions* WorkerNavigator::Permissions() {
   return navigator_->Permissions();
 }
 
+mitto::MediaCapabilities* WorkerNavigator::MediaCapabilities() {
+  return navigator_->MediaCapabilities();
+}
+
 StorageManager* WorkerNavigator::Storage() {
   return navigator_->Storage();
 }

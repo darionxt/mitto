@@ -723,6 +723,45 @@ def test_record_names_a_licence_file_whose_reference_wraps(tmp_path: Path) -> No
     assert notice.text[-1].endswith("found in the LICENSE file of Chromium's source tree.")
 
 
+def test_record_names_each_file_that_webrtc_s_notice_means(tmp_path: Path) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, "LICENSE", "Chromium\n")
+    add(src, "third_party/webrtc/LICENSE", "WebRTC\n")
+    path = "third_party/webrtc/api/a.cc"
+    add(
+        src,
+        path,
+        "/*\n"
+        " *  Copyright (c) 2018 The WebRTC project authors. All Rights Reserved.\n"
+        " *\n"
+        " *  Use of this source code is governed by a BSD-style license\n"
+        " *  that can be found in the LICENSE file in the root of the source\n"
+        " *  tree. An additional intellectual property rights grant can be found\n"
+        " *  in the file PATENTS.  All contributing project authors may\n"
+        " *  be found in the AUTHORS file in the root of the source tree.\n"
+        " */\n"
+        "\n"
+        "#include <a>\n",
+    )
+
+    (notice,) = upstream_notices.read_upstream(src, [path]).notices[path]
+
+    assert notice.lines == ("Copyright (c) 2018 The WebRTC project authors. All Rights Reserved.",)
+    assert " ".join(notice.text) == (
+        "Use of this source code is governed by a BSD-style license that can be found in the file "
+        "third_party/webrtc/LICENSE of Chromium's source tree. An additional intellectual property rights grant can be "
+        "found in the file third_party/webrtc/PATENTS of Chromium's source tree. All contributing project authors may be "
+        "found in the AUTHORS file of third_party/webrtc in Chromium's source tree."
+    )
+    assert upstream_notices.named_licence_files(notice.text) == (
+        "third_party/webrtc/LICENSE",
+        "third_party/webrtc/PATENTS",
+    )
+    port = upstream_notices.with_notices("// A port.\n\n#include <b>\n", ".cc", [notice])
+    assert upstream_notices.notices_in(port, ".cc") == (notice,)
+    assert port.endswith("source tree.\n//\n// A port.\n\n#include <b>\n")
+
+
 @pytest.mark.parametrize("path", ["base/a.inc", "third_party/a/src/b.rs"])
 def test_record_reads_an_inc_file(tmp_path: Path, path: str) -> None:
     src = chromium_src(tmp_path, engine_release())

@@ -128,6 +128,7 @@ namespace mitto {
 class CredentialsContainer;
 class Geolocation;
 class Keyboard;
+class MediaCapabilities;
 class MediaDevices;
 class MimeTypeArray;
 class LockManager;
@@ -218,6 +219,8 @@ class Navigator final : public bindings::ScriptWrappable {
   mitto::Keyboard* Keyboard();
   // [SameObject], of the Machine's media devices.
   mitto::MediaDevices* MediaDevices();
+  // [SameObject], made the first time a page asks.
+  mitto::MediaCapabilities* MediaCapabilities();
   // NavigatorCPUPerformance: Chrome's tier of the processors, from their
   // number, as content::cpu_performance gives it for an AMD or Intel CPU of
   // none of the models it singles out.
@@ -266,6 +269,7 @@ class Navigator final : public bindings::ScriptWrappable {
   cppgc::Member<StorageBucketManager> storage_buckets_;
   cppgc::Member<mitto::Keyboard> keyboard_;
   cppgc::Member<mitto::MediaDevices> media_devices_object_;
+  cppgc::Member<mitto::MediaCapabilities> media_capabilities_;
   cppgc::Member<mitto::LockManager> locks_;
   cppgc::Member<CredentialsContainer> credentials_;
   cppgc::Member<mitto::UserActivation> user_activation_;

@@ -137,12 +137,20 @@ _LICENCE_END = re.compile(
     r"without this special exception|under (?:the terms of )?any (?:one )?of the [LMG]+PL, the [LMG]+PL,? or the [LMG]+PL|"
     r"limitations under the license|fitness for any particular purpose|version [\d.]+ of bison|"
     r"enhancements, or modifications|without prior written authorization (?:from \w+|of the copyright holder)|provided that this notice is preserved|"
-    r"^\[\d+\] https?://\S+|^license & terms of use: https?://\S+)\.?$",
+    r"^\[\d+\] https?://\S+|^license & terms of use: https?://\S+|"
+    r"AUTHORS file (?:in the root of the source tree|of \S+ in Chromium's source tree))\.?$",
     re.IGNORECASE,
 )
 
 # The end of a notice that points to a LICENSE file, which names Chromium's tree, or for another project its file.
 _LICENSE_FILE = re.compile(r"^(?P<lead>.*)found in the LICENSE file(?P<stop>\.?)$")
+
+# WebRTC's licence in its files, by its words, which says what three files at the root of WebRTC's source hold.
+_ROOT_FILES = re.compile(
+    r"^(?P<licence>.* can be found in the) LICENSE file in the root of the source tree\. "
+    r"(?P<patents>An additional intellectual property rights grant can be found in the file) PATENTS\. "
+    r"(?P<authors>All contributing project authors may be found in the AUTHORS file) in the root of the source tree\.$"
+)
 
 _CHROMIUM_AUTHORS = "The Chromium Authors"
 
@@ -736,20 +744,33 @@ def _name_licence_file(src: Path, path: str, notice: Notice) -> Notice:
     """Returns the notice with "the LICENSE file" naming the file in Chromium's tree that it means.
 
     That is Chromium's own for The Chromium Authors' code, and otherwise the nearest LICENSE file above the upstream
-    file, such as v8/LICENSE.
+    file, such as v8/LICENSE. WebRTC's notice names the PATENTS and the AUTHORS file beside its LICENSE file too.
     """
+    if match := _ROOT_FILES.match(_normal(" ".join(notice.text))):
+        root = _project_root(src, path)
+        text = (
+            f"{match['licence']} file {root / 'LICENSE'} of Chromium's source tree. "
+            f"{match['patents']} {root / 'PATENTS'} of Chromium's source tree. "
+            f"{match['authors']} of {root} in Chromium's source tree."
+        )
+        return replace(notice, text=tuple(_wrapped([text], _COLUMNS - len("// "))))
     reference = _licence_file_reference(notice.text)
     if reference is None:
         return notice
     lines, match = reference
     where = _CHROMIUM_LICENSE
     if not any(_CHROMIUM_AUTHORS in line for line in notice.lines):
-        for parent in PurePosixPath(path).parents:
-            if str(parent) != "." and (src / parent / "LICENSE").is_file():
-                where = f"the file {parent}/LICENSE of Chromium's source tree"
-                break
+        root = _project_root(src, path)
+        if root != PurePosixPath("."):
+            where = f"the file {root / 'LICENSE'} of Chromium's source tree"
     last = f"{match['lead']}found in {where}{match['stop']}"
     return replace(notice, text=(*notice.text[:-lines], last))
+
+
+def _project_root(src: Path, path: str) -> PurePosixPath:
+    """Returns the nearest directory above an upstream file that holds a LICENSE file, or "." for Chromium's own."""
+    parents = PurePosixPath(path).parents
+    return next((parent for parent in parents if (src / parent / "LICENSE").is_file()), parents[-1])
 
 
 def read_upstream(src: Path, paths: Iterable[str]) -> Record:

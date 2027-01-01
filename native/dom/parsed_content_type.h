@@ -70,6 +70,10 @@ class ParsedContentParameters {
 
   // The value of the last parameter named `name`, in any case, if any.
   std::optional<std::u16string> ValueForName(std::u16string_view name) const;
+  // Each name and value, in the order in which they are written.
+  const std::vector<std::pair<std::u16string, std::u16string>>& Items() const {
+    return parameters_;
+  }
 
  private:
   std::vector<std::pair<std::u16string, std::u16string>> parameters_;
@@ -86,6 +90,8 @@ class ParsedContentType {
   // Null for an invalid value.
   std::optional<std::u16string> ParameterValueForName(
       std::u16string_view name) const;
+  // Of a valid value alone.
+  const ParsedContentParameters& GetParameters() const { return *parameters_; }
   bool IsValid() const { return parameters_.has_value(); }
 
  private:

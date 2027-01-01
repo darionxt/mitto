@@ -455,7 +455,7 @@ The defaults keep a page's script running where Chrome's runs, and with it the r
 | `CanvasRenderingContext2D`, `OffscreenCanvasRenderingContext2D`: 6 members each; `OffscreenCanvas`: `new OffscreenCanvas()`, `transferToImageBitmap()` | 13.9% | Its default until M10 | Canvas 2D |
 | `HTMLCanvasElement`: `getContext()`, `toDataURL()`, `transferControlToOffscreen()` | 47.0% | Its default until M10 | A canvas's contexts. `getContext()` gives null until then |
 | `BaseAudioContext`, `AudioContext`, `OfflineAudioContext`, `AudioNode`, `AudioBuffer`, `AudioParam`, `AnalyserNode`: 17 members | 8.4% | Its default until M10 | Web Audio |
-| `MediaCapabilities`: `decodingInfo()` | 5.7% | Its default until M10 | Whether a decoder is power-efficient reads the GPU that M10's Machine claims |
+| `MediaCapabilities`: `decodingInfo()` | 5.7% | Its behaviour | What Chrome plays on the Machine, how smoothly and at what cost, as [Media types](#media-types) says |
 | `CookieStoreManager`: `getSubscriptions()`, `subscribe()`, `unsubscribe()` | 11.1% | Its default until a milestone has it | Service workers' behaviour, which the roadmap leaves out |
 | `RTCIceCandidate`: `candidate`; `RTCSessionDescription`: `sdp`; `RTCPeerConnection`: `addTransceiver()` | 3.6% | Its default until a milestone has it | WebRTC, which the roadmap leaves out |
 | `HTMLVideoElement`: 4 members; `HTMLMediaElement`: `srcObject` | 5.2% | Its default until a milestone has it | Media playback, which the roadmap leaves out |
@@ -1003,8 +1003,9 @@ Known Gaps:
 | `Animation`, `CSSAnimation`, `CSSTransition`, `AnimationEffect`, `KeyframeEffect`, `AnimationTimeline`, `DocumentTimeline`, `AnimationPlaybackEvent`, `AnimationEvent`, `TransitionEvent` | Every member, as [Web Animations](#web-animations) says, but for what it lists as Known Gaps |
 | `ErrorEvent`, `PromiseRejectionEvent` | Every member, as [Errors at the window](#errors-at-the-window) says |
 | `MutationObserver`, `MutationRecord` | Every member, as [Mutation observers](#mutation-observers) says |
-| `Navigator` | What [The window](#the-window) lists, `permissions`, `geolocation`, `storage`, `getGamepads()`, `locks`, `getBattery()`, `cpuPerformance`, `keyboard`, `mediaDevices` and `credentials`, as [The members pages call most](#the-members-pages-call-most) says, and `registerProtocolHandler()` and `unregisterProtocolHandler()`, as [Protocol handlers](#protocol-handlers) says. Its other members, such as `clipboard`, are Known Gaps |
+| `Navigator` | What [The window](#the-window) lists, `permissions`, `geolocation`, `storage`, `getGamepads()`, `locks`, `getBattery()`, `cpuPerformance`, `keyboard`, `mediaDevices`, `mediaCapabilities` and `credentials`, as [The members pages call most](#the-members-pages-call-most) says, and `registerProtocolHandler()` and `unregisterProtocolHandler()`, as [Protocol handlers](#protocol-handlers) says. Its other members, such as `clipboard`, are Known Gaps |
 | `Permissions`, `PermissionStatus`, `Geolocation`, `GeolocationPositionError`, `StorageManager`, `PermissionsPolicy`, `PresentationRequest`, `PresentationAvailability`, `DOMFileSystem`, `Entry`, `DirectoryEntry`, `CredentialsContainer` | What [The members pages call most](#the-members-pages-call-most) says, but `request()`, `revoke()` and `requestAll()` of `Permissions`, behind a feature that is off, `getDirectory()` of `StorageManager`, `start()` of `PresentationRequest`, what reads and changes a file system, and `create()`, `store()` and `preventSilentAccess()` of `CredentialsContainer` |
+| `MediaCapabilities` | `decodingInfo()` and `encodingInfo()`, as [Media types](#media-types) says |
 | `BatteryManager`, `Keyboard`, `KeyboardLayoutMap`, `MediaDevices`, `MediaDeviceInfo`, `InputDeviceInfo` | What [The members pages call most](#the-members-pages-call-most) says, but `lock()` and `unlock()` of `Keyboard`, capturing and its constraints of `MediaDevices`, and `getCapabilities()` of `InputDeviceInfo` |
 | `PluginArray`, `Plugin`, `MimeTypeArray`, `MimeType` | Every member, with their indexed and named properties, but `refresh()`, as [The window](#the-window) says |
 | `NavigatorUAData`, `NetworkInformation`, `Screen`, `ScreenOrientation` | Every member, as [The window](#the-window) says |
@@ -1420,12 +1421,25 @@ Chrome brings the decoders of H.264, VP8, VP9, AV1 and of almost every audio cod
 - **HEVC** needs a GPU that decodes it. A Page says yes to the profiles that the Machine's GPU has ([persona.md](persona.md#the-gpu)): Main, with its still pictures, Main 10 and the range extensions.
 - **xHE-AAC**, `mp4a.40.42`, is Windows' decoder, which Chrome uses from Windows 11 22H2 on, a `platform_version` of `15.0.0` or later.
 
+`navigator.mediaCapabilities`, of a page and of a worker, says more of a whole configuration. `decodingInfo()` of a `file` or a `media-source` goes by the same types, one codec for each stream, and by the colors and the HDR metadata that the page asks for beside them. Of a `webrtc` configuration, `decodingInfo()` and `encodingInfo()` go by the codecs that WebRTC in Chrome has, with the parameters of each and its scalability modes. Chrome keeps how smoothly each kind of video has played in the profile, and a Page answers as a profile that has played none:
+
+- **`smooth`** is true for what is supported, but for a call's video of more than 1,000 frames a second or ten times the pixels of 4K.
+- **`powerEfficient`** is true for a sound, and for a video that the Machine's GPU decodes at its size, which is no less than 64 pixels on a side, or on NVIDIA's GPUs 128 for VP9 and AV1 and 144 for HEVC. A worker does not ask the GPU about a file or a `MediaSource`, and takes every video that is supported to be efficient, as in Chrome, but it asks about a call.
+- **HEVC** of a size that the GPU leaves is not `supported` in a page, yet `smooth`: Chrome takes back the one and not the other.
+- Chrome's renderer asks the browser how a video has played, so those promises resolve from a task. The others, such as a sound's and those of an unknown codec, resolve at once.
+
 Known Gaps:
 
+- A Page takes 4096 by 2160 pixels, either way up, for the largest frame that a GPU decodes. Chrome asks the driver, and many GPUs go beyond it. A Machine does not say.
+- `encodingInfo()` has the encoders of WebRTC alone, so no video is `powerEfficient` and H.265 is not `supported`. Chrome has the GPU's too, and a Machine says what its GPU decodes, not what it encodes.
+- `decodingInfo()` with a `keySystemConfiguration` throws what Chrome throws, and then finds no key system, not even `org.w3.clearkey`, so nothing is supported.
+- `getCapabilities()` of `RTCRtpSender` and `RTCRtpReceiver`, `isConfigSupported()` of WebCodecs' decoders and encoders, and `navigator.requestMediaKeySystemAccess()`, which tell a page of the same codecs, give their types' defaults.
 - `MediaRecorder.isTypeSupported()` says no to HEVC, which Chrome records where the GPU encodes it. A Machine says what its GPU decodes, not what it encodes.
 - It says yes to AAC, which Chrome takes from Windows. The N editions of Windows have no encoder of it, and no Machine is one.
 
 `tests/test_page_media_types.py` asks each of the three for 1,942 types, 36 of them oddly written, on Machines with both decoders, with one and with none, and compares the answers with Chrome's in `tests/data/media_type_cases.json`. Chrome 159 on GitHub's Windows Server 2025 and Windows 11 and Chrome 157 on macOS without a GPU gave the same ones, but for the HEVC that the Mac records, and Windows Server 2022, which is older than Windows 11, lacked xHE-AAC alone. Only the Mac was asked for the oddly written ones. The types of HEVC that a GPU adds are those of a Mac with one, as GitHub's Windows computers have none, and the first Windows with xHE-AAC is that of Chromium's source. `dom_test` runs Chromium's own cases of the codec strings.
+
+`tests/test_page_media_capabilities.py` asks a page and a worker for 868 configurations, and compares the answers with what the same Chromes gave, in `tests/data/media_capabilities_cases.json`: all of them on Machines whose GPU decodes nothing, and on one with a GPU those whose answers a Mac with one shares. No Windows computer with a GPU was asked, so the smallest frames are those of Chromium's source, as are the answers that follow from them. [`tests/media_capabilities_cases.js`](../tests/media_capabilities_cases.js) asks for wrong and odd ones, with the errors and the console's warnings that Chrome 157 on macOS gave. `dom_test` runs the cases of WebRTC's and Chrome's own tests of the codecs of a call.
 
 ### The File API
 

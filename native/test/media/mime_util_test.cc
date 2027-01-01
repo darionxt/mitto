@@ -36,6 +36,21 @@ bool IsSupportedMediaMimeType(std::string_view mime_type) {
   return Supports(mime_type, {}) != SupportsType::kNotSupported;
 }
 
+// Whether either of the two that take a stream's own codec string knows
+// `codec_id` in `mime_type`, where Chrome takes one that says too little.
+bool IsAudio(std::string_view mime_type,
+             std::string_view codec_id,
+             bool allow_ambiguous_matches = false) {
+  return ParseAudioCodecString(mime_type, codec_id, allow_ambiguous_matches)
+      .has_value();
+}
+bool IsVideo(std::string_view mime_type,
+             std::string_view codec_id,
+             bool allow_ambiguous_matches = false) {
+  return ParseVideoCodecString(mime_type, codec_id, allow_ambiguous_matches)
+      .has_value();
+}
+
 // Whether ParseIamfCodecId() takes `codec_id`.
 bool IsIamf(const std::string& codec_id) {
   return Supports("audio/mp4", {codec_id}) == SupportsType::kSupported;
@@ -126,6 +141,9 @@ TEST(MimeUtilTest, ParseVideoCodecString) {
     result = ParseVideoCodecString(webm, "vp09.02.10.10.01.06.06.06");
     ASSERT_TRUE(result);
     EXPECT_EQ(VideoCodecProfile::kVP9Profile2, result->profile);
+    EXPECT_EQ(6, result->color_space.primaries);
+    EXPECT_EQ(6, result->color_space.transfer);
+    EXPECT_EQ(6, result->color_space.matrix);
 
     result = ParseVideoCodecString(webm, "vp8");
     ASSERT_TRUE(result);
@@ -141,6 +159,53 @@ TEST(MimeUtilTest, ParseVideoCodecString) {
   }
   EXPECT_FALSE(ParseVideoCodecString("video/ogg", "theora"));
   EXPECT_FALSE(ParseVideoCodecString("video/webm", "avc1.42E01E"));
+}
+
+TEST(MimeUtilTest, ParseVideoCodecString_Ambiguous) {
+  EXPECT_TRUE(IsVideo("video/mp4", "avc3", /*allow_ambiguous_matches=*/true));
+  // The old string names no profile, and a file plays all the same.
+  EXPECT_FALSE(IsVideo("video/webm", "vp9"));
+  EXPECT_TRUE(IsVideo("video/webm", "vp9", /*allow_ambiguous_matches=*/true));
+  for (const char* codec_id : {"opus", "bogus", ""}) {
+    SCOPED_TRACE(codec_id);
+    EXPECT_FALSE(
+        IsVideo("video/webm", codec_id, /*allow_ambiguous_matches=*/true));
+  }
+}
+
+TEST(MimeUtilTest, ParseAudioCodecString) {
+  EXPECT_TRUE(IsAudio("audio/webm", "opus"));
+  // AAC is ambiguous for "mp4a.40", and xHE-AAC is not.
+  std::optional<AudioType> result =
+      ParseAudioCodecString("audio/mp4", "mp4a.40.2");
+  ASSERT_TRUE(result);
+  EXPECT_FALSE(result->xhe_aac);
+  result = ParseAudioCodecString("audio/mp4", "mp4a.40.42");
+  ASSERT_TRUE(result);
+  EXPECT_TRUE(result->xhe_aac);
+  EXPECT_FALSE(IsAudio("audio/mp4", "mp4a.40"));
+  EXPECT_TRUE(
+      IsAudio("audio/mp4", "mp4a.40", /*allow_ambiguous_matches=*/true));
+
+  // Valid empty codec string. Codec unambiguously implied by mime type.
+  EXPECT_TRUE(IsAudio("audio/flac", ""));
+  EXPECT_TRUE(IsAudio("audio/mpeg", ""));
+  // Valid audio codec should still be allowed with video mime type.
+  EXPECT_TRUE(IsAudio("video/webm", "opus"));
+  // Video codec is not valid for audio API, and a made up one for neither.
+  EXPECT_FALSE(IsAudio("audio/webm", "vp09.00.10.08"));
+  EXPECT_FALSE(IsAudio("audio/webm", "bogus"));
+}
+
+TEST(MimeUtilTest, DolbyVision) {
+  // Chrome knows it in MP4, but not in WebM, and has no decoder for it on
+  // Windows.
+  const std::optional<VideoType> result =
+      ParseVideoCodecString("video/mp4", "dvh1.05.07");
+  ASSERT_TRUE(result);
+  EXPECT_EQ(VideoCodec::kDolbyVision, result->codec);
+  EXPECT_FALSE(IsVideo("video/webm", "dvh1.05.07"));
+  EXPECT_EQ(SupportsType::kNotSupported, Supports("video/mp4", {"dvh1.05.07"}));
 }
 
 TEST(MimeUtilTest, IsAacOrMp3CodecString) {
@@ -217,7 +282,7 @@ TEST(PlatformDecodersTest, WindowsAndItsGpu) {
         expected.platform_version;
     const PlatformDecoders decoders = PlatformDecoders::Of(start);
     EXPECT_EQ(expected.xhe_aac, decoders.xhe_aac);
-    EXPECT_TRUE(decoders.hevc_profiles.empty());
+    EXPECT_TRUE(decoders.gpu_profiles.empty());
     EXPECT_EQ(
         expected.xhe_aac ? SupportsType::kSupported
                          : SupportsType::kNotSupported,
@@ -227,26 +292,71 @@ TEST(PlatformDecodersTest, WindowsAndItsGpu) {
 
   const struct {
     std::vector<std::string> video_formats;
-    VideoCodecProfiles hevc_profiles;
+    VideoCodecProfiles gpu_profiles;
   } kGpus[] = {
-      {{"h264", "vp9-profile-0", "av1-main"}, {}},
+      // What Chrome decodes in software too.
+      {{"h264", "vp9-profile-0", "vp9-profile-2", "av1-main"},
+       {VideoCodecProfile::kH264Baseline, VideoCodecProfile::kH264Main,
+        VideoCodecProfile::kH264High, VideoCodecProfile::kVP9Profile0,
+        VideoCodecProfile::kVP9Profile2, VideoCodecProfile::kAV1Main}},
       {{"hevc-main"},
        {VideoCodecProfile::kHEVCMain,
         VideoCodecProfile::kHEVCMainStillPicture}},
       {{"h264", "hevc-main", "hevc-main-10", "hevc-rext"},
-       {VideoCodecProfile::kHEVCMain, VideoCodecProfile::kHEVCMainStillPicture,
+       {VideoCodecProfile::kH264Baseline, VideoCodecProfile::kH264Main,
+        VideoCodecProfile::kH264High, VideoCodecProfile::kHEVCMain,
+        VideoCodecProfile::kHEVCMainStillPicture,
         VideoCodecProfile::kHEVCMain10, VideoCodecProfile::kHEVCRext}},
   };
   for (const auto& expected : kGpus) {
     PageStart start;
     start.gpu.video_formats = expected.video_formats;
     const PlatformDecoders decoders = PlatformDecoders::Of(start);
-    EXPECT_TRUE(decoders.hevc_profiles == expected.hevc_profiles);
-    EXPECT_EQ(expected.hevc_profiles.empty() ? SupportsType::kNotSupported
-                                             : SupportsType::kSupported,
+    EXPECT_TRUE(decoders.gpu_profiles == expected.gpu_profiles);
+    EXPECT_EQ(expected.gpu_profiles.Has(VideoCodecProfile::kHEVCMain)
+                  ? SupportsType::kSupported
+                  : SupportsType::kNotSupported,
               IsSupportedMediaFormat(
                   "video/mp4", std::vector<std::string>{"hvc1.1.6.L93.B0"},
                   decoders));
+  }
+}
+
+TEST(PlatformDecodersTest, SizesOfFrames) {
+  using enum VideoCodecProfile;
+  // By the makers of GPUs, the smallest frame of each codec.
+  const struct {
+    const char* vendor;
+    VideoCodecProfile profile;
+    int min_length;
+  } kCases[] = {
+      {"Google Inc. (NVIDIA)", kH264Main, 64},
+      {"Google Inc. (NVIDIA)", kVP9Profile0, 128},
+      {"Google Inc. (NVIDIA)", kVP9Profile2, 128},
+      {"Google Inc. (NVIDIA)", kAV1Main, 128},
+      {"Google Inc. (NVIDIA)", kHEVCMain, 144},
+      {"Google Inc. (NVIDIA)", kHEVCMain10, 144},
+      {"Google Inc. (Intel)", kVP9Profile0, 64},
+      {"Google Inc. (AMD)", kHEVCMain, 64},
+  };
+  for (const auto& expected : kCases) {
+    SCOPED_TRACE(expected.vendor);
+    PageStart start;
+    start.gpu.vendor = expected.vendor;
+    start.gpu.video_formats = {"h264",          "hevc-main",     "hevc-main-10",
+                               "vp9-profile-0", "vp9-profile-2", "av1-main"};
+    const PlatformDecoders decoders = PlatformDecoders::Of(start);
+    const int least = expected.min_length;
+    EXPECT_TRUE(decoders.GpuDecodes(expected.profile, least, least));
+    EXPECT_FALSE(decoders.GpuDecodes(expected.profile, least - 1, 1080));
+    EXPECT_FALSE(decoders.GpuDecodes(expected.profile, 1920, least - 1));
+    // Up to 4K, on either side.
+    EXPECT_TRUE(decoders.GpuDecodes(expected.profile, 4096, 2160));
+    EXPECT_TRUE(decoders.GpuDecodes(expected.profile, 2160, 4096));
+    EXPECT_FALSE(decoders.GpuDecodes(expected.profile, 4097, 2160));
+    EXPECT_FALSE(decoders.GpuDecodes(expected.profile, 4096, 2161));
+    // A profile that it does not decode at all.
+    EXPECT_FALSE(decoders.GpuDecodes(kVP9Profile1, 1920, 1080));
   }
 }
 

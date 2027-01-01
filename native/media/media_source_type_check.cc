@@ -52,17 +52,20 @@ namespace mitto::media {
 
 namespace {
 
-// Each pattern of a codec string that a stream parser takes: those of WebM and
-// of MP4. MediaElementSupportsType() has checked the strings by then.
+// Each pattern of a codec string that a stream parser takes: those of WebM, of
+// MP4 and of MPEG-2 TS. The strings themselves are checked elsewhere.
 constexpr auto kVideoWebMCodecs = std::to_array<std::string_view>(
     {"vp8", "vp9", "vp09.*", "vorbis", "opus", "Opus", "av01.*"});
 constexpr auto kAudioWebMCodecs =
     std::to_array<std::string_view>({"vorbis", "opus", "Opus"});
 constexpr auto kVideoMP4Codecs = std::to_array<std::string_view>(
     {"flac", "fLaC", "opus", "Opus", "vp09.*", "avc1.*", "avc3.*", "hev1.*",
-     "hvc1.*", "mp4a.40.*", "mp4a.67", "av01.*", "iamf", "iamf.*"});
+     "hvc1.*", "dva1.*", "dvav.*", "dvh1.*", "dvhe.*", "dav1.*", "mp4a.40.*",
+     "mp4a.67", "av01.*", "iamf", "iamf.*"});
 constexpr auto kAudioMP4Codecs = std::to_array<std::string_view>(
     {"flac", "fLaC", "opus", "Opus", "mp4a.40.*", "mp4a.67", "iamf", "iamf.*"});
+constexpr auto kVideoMP2TCodecs = std::to_array<std::string_view>(
+    {"avc1.*", "avc3.*", "mp4a.69", "mp4a.6B", "mp4a.40.*", "mp4a.67"});
 
 struct SupportedType {
   std::string_view type;
@@ -77,6 +80,7 @@ constexpr SupportedType kSupportedTypes[] = {
     {"video/mp4", kVideoMP4Codecs},
     {"audio/mp4", kAudioMP4Codecs},
     {"audio/aac", {}},
+    {"video/mp2t", kVideoMP2TCodecs},
 };
 
 // ValidateMP4ACodecID(): whether an MPEG-4 audio codec string names an object
@@ -98,7 +102,17 @@ bool IsSupportedMpeg4Audio(std::string_view codec_id) {
           audio_object_type == 29 || audio_object_type == 42);
 }
 
-// StreamParserFactory::IsTypeSupported(), which has to be sure.
+// IsMp2tCodecSupported(), of MPEG-2 TS: H.264, AAC or MP3.
+bool IsMp2tCodecSupported(std::string_view codec_id) {
+  if (const std::optional<VideoType> video =
+          ParseVideoCodecString("", codec_id)) {
+    return video->codec == VideoCodec::kH264;
+  }
+  return IsAacOrMp3CodecString(codec_id);
+}
+
+}  // namespace
+
 bool HasStreamParser(std::string_view mime_type,
                      base::span<const std::string> codecs) {
   const auto* const supported =
@@ -119,17 +133,6 @@ bool HasStreamParser(std::string_view mime_type,
   });
 }
 
-// IsMp2tCodecSupported(), of MPEG-2 TS: H.264, AAC or MP3.
-bool IsMp2tCodecSupported(std::string_view codec_id) {
-  if (const std::optional<VideoType> video =
-          ParseVideoCodecString("", codec_id)) {
-    return video->codec == VideoCodec::kH264;
-  }
-  return IsAacOrMp3CodecString(codec_id);
-}
-
-// WTF's String::Ascii(): a question mark for what is no printable ASCII, and
-// for control characters, which SplitCodecs() would trim.
 std::string PrintableAscii(std::u16string_view text) {
   std::string ascii(text.size(), '?');
   std::ranges::transform(text, ascii.begin(), [](char16_t c) {
@@ -137,8 +140,6 @@ std::string PrintableAscii(std::u16string_view text) {
   });
   return ascii;
 }
-
-}  // namespace
 
 bool MediaSourceSupportsType(std::u16string_view type,
                              const PlatformDecoders& decoders) {

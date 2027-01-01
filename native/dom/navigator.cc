@@ -32,6 +32,7 @@
 #include "mitto/dom/geolocation.h"
 #include "mitto/dom/keyboard.h"
 #include "mitto/dom/lock_manager.h"
+#include "mitto/dom/media_capabilities.h"
 #include "mitto/dom/media_devices.h"
 #include "mitto/dom/mime_type_array.h"
 #include "mitto/dom/mixed_content_checker.h"
@@ -258,6 +259,7 @@ void Navigator::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(storage_buckets_);
   visitor->Trace(keyboard_);
   visitor->Trace(media_devices_object_);
+  visitor->Trace(media_capabilities_);
   visitor->Trace(locks_);
   visitor->Trace(credentials_);
   visitor->Trace(user_activation_);
@@ -494,6 +496,13 @@ mitto::MediaDevices* Navigator::MediaDevices() {
     media_devices_object_ = mitto::MediaDevices::Create(media_devices_);
   }
   return media_devices_object_.Get();
+}
+
+mitto::MediaCapabilities* Navigator::MediaCapabilities() {
+  if (!media_capabilities_) {
+    media_capabilities_ = mitto::MediaCapabilities::Create();
+  }
+  return media_capabilities_.Get();
 }
 
 // Upstream: content/browser/cpu_performance/cpu_performance.cc

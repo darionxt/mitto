@@ -5,10 +5,10 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The decoders that Chrome takes from the computer, beside those that it
-// brings with it: xHE-AAC from Windows and HEVC from the GPU. Which a page
+// brings with it: xHE-AAC from Windows and video from the GPU. Which a page
 // finds depends on the Machine alone. Chrome decodes H.264, VP9 and AV1 in
-// software too, so what the GPU decodes of those changes no type that a page
-// asks for.
+// software too, so what the GPU decodes of those makes a video power efficient
+// and plays no further type, but HEVC plays on the GPU alone.
 //
 // Windows decodes xHE-AAC from Windows 11 22H2 on, as Chrome's source has it:
 // Microsoft names the build 22621, whose sec-ch-ua-platform-version is 15.
@@ -38,11 +38,16 @@ struct PlatformDecoders {
   // what its GPU decodes.
   static PlatformDecoders Of(const PageStart& start);
 
+  // Whether the GPU decodes `profile` in frames of `width` by `height`.
+  bool GpuDecodes(VideoCodecProfile profile, int width, int height) const;
+
   // Windows' decoder of xHE-AAC.
   bool xhe_aac = false;
-  // The profiles of HEVC that the GPU decodes, which Chrome has no decoder of
-  // its own for.
-  VideoCodecProfiles hevc_profiles;
+  // What the GPU decodes.
+  VideoCodecProfiles gpu_profiles;
+  // Whether NVIDIA made it, whose GPUs leave small frames of some codecs to
+  // the processor.
+  bool is_nvidia = false;
 };
 
 }  // namespace media

@@ -50,6 +50,7 @@
 namespace mitto {
 
 class LockManager;
+class MediaCapabilities;
 class Navigator;
 class NavigatorUAData;
 class NetworkInformation;
@@ -85,6 +86,7 @@ class WorkerNavigator final : public bindings::ScriptWrappable {
   float DeviceMemory() const;
   NavigatorUAData* UserAgentData() const;
   mitto::Permissions* Permissions();
+  mitto::MediaCapabilities* MediaCapabilities();
   StorageManager* Storage();
   mitto::LockManager* Locks();
   StorageBucketManager* StorageBuckets();
