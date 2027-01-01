@@ -1,0 +1,2250 @@
+{
+ "chrome": "157.0.8103.79",
+ "record": {
+  "page": {
+   "members": {
+    "encrypt": [
+     "encrypt",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "decrypt": [
+     "decrypt",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "sign": [
+     "sign",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'sign' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "verify": [
+     "verify",
+     4,
+     true,
+     true,
+     "TypeError: Failed to execute 'verify' on 'SubtleCrypto': 4 arguments required, but only 0 present."
+    ],
+    "digest": [
+     "digest",
+     2,
+     true,
+     true,
+     "TypeError: Failed to execute 'digest' on 'SubtleCrypto': 2 arguments required, but only 0 present."
+    ],
+    "generateKey": [
+     "generateKey",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "deriveKey": [
+     "deriveKey",
+     5,
+     true,
+     true,
+     "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': 5 arguments required, but only 0 present."
+    ],
+    "deriveBits": [
+     "deriveBits",
+     2,
+     true,
+     true,
+     "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': 2 arguments required, but only 0 present."
+    ],
+    "importKey": [
+     "importKey",
+     5,
+     true,
+     true,
+     "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': 5 arguments required, but only 0 present."
+    ],
+    "exportKey": [
+     "exportKey",
+     2,
+     true,
+     true,
+     "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': 2 arguments required, but only 0 present."
+    ],
+    "wrapKey": [
+     "wrapKey",
+     4,
+     true,
+     true,
+     "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': 4 arguments required, but only 0 present."
+    ],
+    "unwrapKey": [
+     "unwrapKey",
+     7,
+     true,
+     true,
+     "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': 7 arguments required, but only 0 present."
+    ]
+   },
+   "keys": {
+    "AES-CBC": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "AES-CTR": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "AES-GCM": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "AES-KW": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":128} [\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "HMAC": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]"
+    ],
+    "HKDF": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret false {\"name\":\"changed\"} [\"deriveKey\",\"deriveBits\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]"
+    ],
+    "PBKDF2": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret false {\"name\":\"changed\"} [\"deriveKey\",\"deriveBits\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]"
+    ],
+    "ChaCha20-Poly1305": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ]
+   },
+   "results": {
+    "AES-CBC": [
+     "11b38a1cbd9e90b8fecfeb6d80b0c4edf51b435fbf5c639aa5842c4891f2a748",
+     "gives some data to work on"
+    ],
+    "AES-CTR": [
+     "79fb66d0610a913190e3e037e6248528694383fa",
+     "gives some data to work on"
+    ],
+    "AES-GCM": [
+     "346dbb7ee581a36fec61e3e4919e171fe8f6e85a67e7993f63ae8cab879183a67b74ef36",
+     "gives some data to work on"
+    ],
+    "AES-GCM with more": [
+     "346dbb7ee581a36fec61e3e4919e171fe8f6e85a190216755f2352533748087f",
+     "gives some data to work on"
+    ],
+    "ChaCha20-Poly1305": [
+     "fa9465650973c434d6a34b9cb86a6111a250dd89f884d74884e93cb710c7d3173887f40b",
+     "gives some data to work on"
+    ],
+    "ChaCha20-Poly1305 with more": [
+     "fa9465650973c434d6a34b9cb86a6111a250dd89944739f5d18a68dd1985dd870c156a96",
+     "gives some data to work on"
+    ],
+    "HMAC": [
+     "b47f6d39c4a12b51e95db17fb4535366c54e41a22c1dad84d0322c13d2154137",
+     "gives true",
+     "gives false",
+     "gives false"
+    ]
+   },
+   "derived": {
+    "HKDF": {
+     "0": "",
+     "8": "17",
+     "12": "DOMException 0 OperationError: The length provided for HKDF is not a multiple of 8 bits.",
+     "256": "17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa",
+     "null": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "undefined": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "a string": "1754",
+     "2 ** 32 + 8": "17"
+    },
+    "PBKDF2": {
+     "0": "",
+     "8": "8f",
+     "12": "DOMException 0 OperationError: Length for PBKDF2 key derivation must be a multiple of 8 bits.",
+     "256": "8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842",
+     "null": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "undefined": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "a string": "8f9e",
+     "2 ** 32 + 8": "8f"
+    },
+    "without a length": [
+     "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation."
+    ],
+    "too long for HKDF": "DOMException 0 OperationError: The length provided for HKDF is too large.",
+    "negative for HKDF": "DOMException 0 OperationError: The length provided for HKDF is too large.",
+    "no iterations": "DOMException 0 OperationError: PBKDF2 requires iterations > 0",
+    "SHA-512": "6e3db22abe90447554cebf80aa380fbf",
+    "no salt": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': HkdfParams: salt: Not a BufferSource",
+    "keys of HKDF": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"] 17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa",
+     "AES-CBC of 128 bits": "gives secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"] 17549b357089ac14572d4466381640cc",
+     "AES-CBC of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "AES-CBC of 5 bits": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+     "AES-CBC of no length": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "AES-CBC by its name": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "HMAC": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":512} [\"sign\"] 17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa1a68a49ea9c028819fce67a1a9429f46222bbc874e7618bce8857d05c00da279",
+     "HMAC of 19 bits": "DOMException 0 OperationError: The length provided for HKDF is not a multiple of 8 bits.",
+     "HMAC of 0 bits": "TypeError: HMAC key length must not be zero",
+     "HMAC of no hash": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': HmacImportParams: hash: Missing or not an AlgorithmIdentifier",
+     "HKDF": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "PBKDF2": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "ChaCha20-Poly1305": "gives secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"] 17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa",
+     "SHA-1": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': SHA-1: Unsupported operation: importKey",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    },
+    "keys of PBKDF2": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"] 8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842",
+     "AES-CBC of 128 bits": "gives secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"] 8f9e2e57659c5d732b2859d486cf574f",
+     "AES-CBC of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "AES-CBC of 5 bits": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+     "AES-CBC of no length": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "AES-CBC by its name": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "HMAC": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":512} [\"sign\"] 8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842fbc227cb1dac0ea7d25d67f9c042138fe2c19deff2016006df5e53a17266b6d6",
+     "HMAC of 19 bits": "DOMException 0 OperationError: Length for PBKDF2 key derivation must be a multiple of 8 bits.",
+     "HMAC of 0 bits": "TypeError: HMAC key length must not be zero",
+     "HMAC of no hash": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': HmacImportParams: hash: Missing or not an AlgorithmIdentifier",
+     "HKDF": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "PBKDF2": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "ChaCha20-Poly1305": "gives secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"] 8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842",
+     "SHA-1": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': SHA-1: Unsupported operation: importKey",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    }
+   },
+   "parameters": {
+    "AES-CBC": {
+     "encrypt": {
+      "no iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCbcParams: iv: Missing required property",
+      "a null iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "an array as iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "an iv that is a buffer": "c6a13b37878f5b826f4f8162a1c8d87935d9dcdb829fec3352e7bf10b84be4a57b30464605f02a094c0af7ad984f61fcd8df7606fd63470e96ae2810da471eef"
+     },
+     "decrypt": {
+      "no iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCbcParams: iv: Missing required property",
+      "a null iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "an array as iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "an iv that is a buffer": "DOMException 0 OperationError: "
+     }
+    },
+    "AES-CTR": {
+     "encrypt": {
+      "no counter": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: counter: Missing required property",
+      "a short counter": "DOMException 0 OperationError: The \"counter\" has an unexpected length -- must be 16 bytes",
+      "no length": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: length: Missing required property",
+      "a length of 0": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 129": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 256": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: length: Outside of numeric range",
+      "a length that is no number": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: length: Is not a number",
+      "a counter that repeats": "DOMException 0 DataError: The input is too large for the counter length."
+     },
+     "decrypt": {
+      "no counter": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: counter: Missing required property",
+      "a short counter": "DOMException 0 OperationError: The \"counter\" has an unexpected length -- must be 16 bytes",
+      "no length": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: length: Missing required property",
+      "a length of 0": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 129": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 256": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: length: Outside of numeric range",
+      "a length that is no number": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: length: Is not a number",
+      "a counter that repeats": "DOMException 0 DataError: The input is too large for the counter length."
+     }
+    },
+    "AES-GCM": {
+     "encrypt": {
+      "no iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "an empty iv": "DOMException 0 OperationError: ",
+      "a tag of 0": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 8": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 33": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 256": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: tagLength: Outside of numeric range",
+      "a null tag length": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "additional data of a string": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource",
+      "null as additional data": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource"
+     },
+     "decrypt": {
+      "no iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "an empty iv": "DOMException 0 OperationError: ",
+      "a tag of 0": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 8": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 33": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 256": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: tagLength: Outside of numeric range",
+      "a null tag length": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "additional data of a string": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource",
+      "null as additional data": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource"
+     }
+    },
+    "ChaCha20-Poly1305": {
+     "encrypt": {
+      "no iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "a tag of 96": "DOMException 0 OperationError: The tag length is invalid: Must be 128 bits"
+     },
+     "decrypt": {
+      "no iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "a tag of 96": "DOMException 0 OperationError: The tag length is invalid: Must be 128 bits"
+     }
+    },
+    "data that decrypts to nothing": {
+     "AES-CBC": "DOMException 0 OperationError: ",
+     "AES-CBC of a part of a block": "DOMException 0 OperationError: ",
+     "AES-CBC of no data": "DOMException 0 OperationError: ",
+     "AES-GCM shorter than its tag": "DOMException 0 OperationError: The provided data is too small",
+     "ChaCha20-Poly1305 shorter than its tag": "DOMException 0 OperationError: The provided data is too small"
+    }
+   },
+   "faults": {
+    "another algorithm's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "a key without the usage": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "another's key without the usage": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "HMAC encrypts": "DOMException 9 NotSupportedError: Failed to execute 'encrypt' on 'SubtleCrypto': HMAC: Unsupported operation: encrypt",
+    "AES-KW encrypts": "DOMException 9 NotSupportedError: Failed to execute 'encrypt' on 'SubtleCrypto': AES-KW: Unsupported operation: encrypt",
+    "AES-CBC signs": "DOMException 9 NotSupportedError: Failed to execute 'sign' on 'SubtleCrypto': AES-CBC: Unsupported operation: sign",
+    "no key": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'.",
+    "null for the key": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'.",
+    "no data": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "an unknown algorithm and another's key": "DOMException 9 NotSupportedError: Failed to execute 'encrypt' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a wrong iv and another's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "verify with another's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "deriveBits with another's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "deriveKey without the usage": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "deriveKey for no usage": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key."
+   },
+   "formats": {
+    "AES-CBC": {
+     "raw": [
+      "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-CBC\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A128CBC\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODw\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "AES-CTR": {
+     "raw": [
+      "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-CTR\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A128CTR\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODw\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "AES-GCM": {
+     "raw": [
+      "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A256GCM\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "AES-KW": {
+     "raw": [
+      "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-KW\",\"length\":256} [\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A128KW\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODw\",\"key_ops\":[\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "HMAC": {
+     "raw": [
+      "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+      "000102030405060708090a0b0c0d0e0f10111213"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+      "000102030405060708090a0b0c0d0e0f10111213"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":256} [\"sign\",\"verify\"]",
+      "{\"alg\":\"HS256\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODxAREhM\",\"key_ops\":[\"sign\",\"verify\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "HKDF": {
+     "raw": [
+      "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "raw-secret": [
+      "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "jwk": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "PBKDF2": {
+     "raw": [
+      "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "raw-secret": [
+      "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "jwk": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "ChaCha20-Poly1305": {
+     "raw": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"C20P\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    }
+   },
+   "usages": {
+    "AES-CBC": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "AES-CTR": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "AES-GCM": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "AES-KW": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\"]",
+     "in another order": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "HMAC": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\"]",
+     "in another order": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\"]",
+     "verify": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"verify\"]",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "HKDF": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret false {\"name\":\"HKDF\"} [\"deriveKey\"]",
+     "in another order": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "secret false {\"name\":\"HKDF\"} [\"deriveKey\"]",
+     "deriveBits": "secret false {\"name\":\"HKDF\"} [\"deriveBits\"]",
+     "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "PBKDF2": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\"]",
+     "in another order": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\"]",
+     "deriveBits": "secret false {\"name\":\"PBKDF2\"} [\"deriveBits\"]",
+     "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "ChaCha20-Poly1305": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    }
+   },
+   "lengths": {
+    "AES-CBC": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-CBC\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    },
+    "AES-CTR": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-CTR\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    },
+    "AES-GCM": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    },
+    "AES-KW": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-KW\",\"length\":256} [\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]"
+    },
+    "HMAC": {
+     "0": "DOMException 0 DataError: HMAC key data must not be empty",
+     "1": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":8} [\"sign\",\"verify\"]",
+     "15": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":120} [\"sign\",\"verify\"]",
+     "16": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":128} [\"sign\",\"verify\"]",
+     "24": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":192} [\"sign\",\"verify\"]",
+     "32": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":256} [\"sign\",\"verify\"]",
+     "33": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":264} [\"sign\",\"verify\"]",
+     "extractable": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "0 bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits.",
+     "1 bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits.",
+     "121 bits of 16 bytes": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":121} [\"sign\",\"verify\"]",
+     "128 bits of 16 bytes": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":128} [\"sign\",\"verify\"]",
+     "129 bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits.",
+     "4294967296 bits of 16 bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': HmacImportParams: length: Outside of numeric range",
+     "x bits of 16 bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': HmacImportParams: length: Is not a number",
+     "undefined bits of 16 bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': HmacImportParams: length: Is not a number",
+     "null bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits."
+    },
+    "HKDF": {
+     "0": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "1": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "15": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "16": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "24": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "32": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "33": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "extractable": "DOMException 12 SyntaxError: KDF keys must set extractable=false"
+    },
+    "PBKDF2": {
+     "0": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "1": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "15": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "16": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "24": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "32": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "33": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "extractable": "DOMException 12 SyntaxError: KDF keys must set extractable=false"
+    },
+    "ChaCha20-Poly1305": {
+     "0": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "1": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "15": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "16": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "24": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "32": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "extractable": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    }
+   },
+   "jwk": {
+    "the least": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "all of it": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "members that no one asks for": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "no kty": "DOMException 0 DataError: The required JWK member \"kty\" was missing",
+    "another kty": "DOMException 0 DataError: The JWK \"kty\" member was not \"oct\"",
+    "kty in upper case": "DOMException 0 DataError: The JWK \"kty\" member was not \"oct\"",
+    "no k": "DOMException 0 DataError: The required JWK member \"k\" was missing",
+    "an empty k": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+    "k with padding": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "k in the other alphabet": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "k with a space": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "k with a lone surrogate": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "k with a control character": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+    "alg of another length": "DOMException 0 DataError: The JWK \"k\" member did not include the right length of key data for the given algorithm.",
+    "alg of 192 bits": "DOMException 0 DataError: The JWK \"k\" member did not include the right length of key data for the given algorithm.",
+    "alg with quotes": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+    "alg with a lone surrogate": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "ext false": "DOMException 0 DataError: The \"ext\" member of the JWK dictionary is inconsistent what that specified by the Web Crypto call",
+    "ext null": "DOMException 0 DataError: The \"ext\" member of the JWK dictionary is inconsistent what that specified by the Web Crypto call",
+    "ext a string": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "no key_ops": "DOMException 0 DataError: The JWK \"key_ops\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+    "too few key_ops": "DOMException 0 DataError: The JWK \"key_ops\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+    "key_ops twice": "DOMException 0 DataError: The \"key_ops\" member of the JWK dictionary contains duplicate usages.",
+    "unknown key_ops": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "unknown key_ops twice": "DOMException 0 DataError: The \"key_ops\" member of the JWK dictionary contains duplicate usages.",
+    "key_ops that are no list": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Failed to read the 'key_ops' property from 'JsonWebKey': The provided value cannot be converted to a sequence.",
+    "use sig": "DOMException 0 DataError: The JWK \"use\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+    "another use": "DOMException 0 DataError: The JWK \"use\" member could not be parsed",
+    "use against key_ops": "DOMException 0 DataError: The JWK \"use\" and \"key_ops\" properties were both found but are inconsistent with each other.",
+    "null members": "DOMException 0 DataError: The JWK \"kty\" member was not \"oct\"",
+    "a number as k": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "a getter that throws": "RangeError: k",
+    "an array": "DOMException 0 DataError: The required JWK member \"kty\" was missing",
+    "a string": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView or JsonWebKey)'.",
+    "null": "DOMException 0 DataError: The required JWK member \"kty\" was missing",
+    "a buffer": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be an object for JWK import"
+   },
+   "a jwk as raw": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be a BufferSource for non-JWK formats",
+   "key_ops of another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+   "the order of reads": {
+    "jwk": [
+     "alg",
+     "crv",
+     "d",
+     "dp",
+     "dq",
+     "e",
+     "ext",
+     "k",
+     "key_ops",
+     "kty",
+     "n",
+     "oth",
+     "p",
+     "priv",
+     "pub",
+     "q",
+     "qi",
+     "use",
+     "x",
+     "y"
+    ],
+    "importKey": [
+     "format",
+     "usages.Symbol(Symbol.iterator)",
+     "algorithm.name",
+     "algorithm.hash",
+     "hash.name",
+     "algorithm.length",
+     "usages.Symbol(Symbol.iterator)",
+     "derive.name",
+     "derive.hash",
+     "derive.hash",
+     "derive.salt",
+     "derive.info",
+     "target.name",
+     "target.name",
+     "target.length"
+    ]
+   },
+   "order": {
+    "format and usages": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: x",
+    "a wrong format alone": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: x",
+    "usages and algorithm": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+    "usages that no list gives": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': The provided value cannot be converted to a sequence.",
+    "algorithm and data": "DOMException 9 NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "usages of another and data": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "no usages and data": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+    "jwk with bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be an object for JWK import",
+    "exportKey: format and no key": "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'.",
+    "exportKey: format and hidden": "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+   },
+   "exports": {
+    "hidden": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "hidden, as spki": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "a jwk's members": "alg,ext,k,key_ops,kty",
+    "a jwk's prototype": true,
+    "HMAC of 12 bits": "{\"alg\":\"HS512\",\"ext\":true,\"k\":\"sfA\",\"key_ops\":[\"sign\",\"verify\"],\"kty\":\"oct\"}"
+   },
+   "generated": {
+    "AES-CBC": "gives secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"] of 16 bytes, true",
+    "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\"] of 32 bytes, true",
+    "AES-CTR": "gives secret true {\"name\":\"AES-CTR\",\"length\":256} [\"wrapKey\"] of 32 bytes, true",
+    "AES-KW": "gives secret true {\"name\":\"AES-KW\",\"length\":128} [\"unwrapKey\"] of 16 bytes, true",
+    "AES of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+    "AES of 100 bits": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+    "AES of no length": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Missing required property",
+    "AES of 65536 bits": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Outside of numeric range",
+    "AES by its name": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Missing required property",
+    "AES that signs": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "AES for nothing": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "AES of a wrong length for nothing": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+    "HMAC": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":512} [\"sign\",\"verify\"] of 64 bytes, true",
+    "HMAC with SHA-384": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-384\"},\"length\":1024} [\"verify\"] of 128 bytes, true",
+    "HMAC of 5 bits": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":5} [\"sign\"] of 1 bytes",
+    "HMAC of 0 bits": "DOMException 0 OperationError: HMAC key length must not be zero",
+    "HMAC of no hash": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': HmacKeyGenParams: hash: Missing or not an AlgorithmIdentifier",
+    "HMAC of a hash that is none": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': HmacKeyGenParams: hash: AES-CBC: Unsupported operation: digest",
+    "ChaCha20-Poly1305": "gives secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"] of 32 bytes, true",
+    "HKDF": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': HKDF: Unsupported operation: generateKey",
+    "PBKDF2": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: generateKey",
+    "SHA-1": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': SHA-1: Unsupported operation: generateKey",
+    "a usage that is none": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': Invalid keyUsages argument",
+    "hidden": "secret false {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\"]"
+   },
+   "wrapped": {
+    "AES-KW": {
+     "AES-CBC as raw": "gives 935a3eb101c34add025e170b46ff0db23e5c2fae8c8f8370 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "DOMException 0 DataError: The AES-KW input data length is invalid: not a multiple of 8 bytes",
+     "HMAC as jwk": "DOMException 0 DataError: The AES-KW input data length is invalid: not a multiple of 8 bytes",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "AES-CBC": {
+     "AES-CBC as raw": "gives c6a13b37878f5b826f4f8162a1c8d879b1a29273be2c4207a5ace393398cb6fb secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives c6a13b37878f5b826f4f8162a1c8d879cb35046a8d97f0d5bc48b110e91d415e secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives 14caf6826c5e585679f59185f3e1135f9db9a62fd46a62a852afa32359db2462eb708eaed4e94547f1336bd5e6a652f9bfa1ae1903a127952988a455eddf7668ce7789deb11581aa9ddd362cfdee9b8c0ad419e2e91d861ca96908346c47d76a274272d622e1f7527d71e249adf1f359 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "AES-CTR": {
+     "AES-CBC as raw": "gives 0a9509b6456bf642f9ca9e53ca5ee455 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives 0a9509b6456bf642f9ca9e53ca5ee4551272fe87 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives 71b66ad9264cca67b990a66df071c678671b98b65c6c00e3fff6df64699e2d9d5b68d7f2664de3badaa1810e9d46a0030c3be496e11ecd420a6e064465deb677d25c815b6401d3cda091c24b272e210f6eca6e14d8eb7719060999dd252594a994f7e3d0 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "AES-GCM": {
+     "AES-CBC as raw": "gives 4703d418c1e0c41c85489d80bde47662ed395508276ff660850d12d3e755eba5 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives 4703d418c1e0c41c85489d80bde4766293c795274760369f8e147321585e064737463f95 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives 3c20b777a2c7f839c512a5be87cb544fe6aef316ca0f2d095d4bc7ee3f5322f34055edbdd89054da13c736aed9e8647caf692fc92297f19f57da08353a889097af53b609f1eb7d436f3dcd00cda32c9e5df8a0040f410e44df96eab55aca9be2a88c7b9ba029c89b7a5c85e83091ac32747a25fa secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "ChaCha20-Poly1305": {
+     "AES-CBC as raw": "gives 89fa0a032d12a347bf8a35f89410006cec9084ea9f01a6fe1c883d58b96e1132 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives 89fa0a032d12a347bf8a35f89410006cd961a0f4473d9c3beb08154aee1ebb244e5afaa5 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives f2d9696c4e359f62ffd00dc6ae3f2241ac08c6c56b00dfcc83bb0dae57fa847dadc56fb2914ff7da50513f9b34fbc3673fb4e6308569eade7af5fb2bb224fbaf2617ccbec72e77cbb77f2ad23a50fe87bfac2e541648ad122c3c8477fa4720d02eaa4e8e914c9f65d3ad63b2dcd558c5a3271e1a secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    }
+   },
+   "wrapping": {
+    "a hidden key": "DOMException 15 InvalidAccessError: key is not extractable",
+    "a hidden key and another's wrapping key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "a key without an export": "DOMException 9 NotSupportedError: HKDF: Unsupported operation: exportKey",
+    "a wrapping key without the usage": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "an algorithm that wraps nothing": "DOMException 9 NotSupportedError: Failed to execute 'wrapKey' on 'SubtleCrypto': HMAC: Unsupported operation: wrapKey",
+    "bytes that are not of 8": "DOMException 0 DataError: The AES-KW input data length is invalid: not a multiple of 8 bytes",
+    "too few bytes": "DOMException 0 OperationError: The provided data is too small",
+    "other bytes": "DOMException 0 OperationError: ",
+    "for no usage": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "for another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "as another algorithm": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":128} [\"sign\"]",
+    "as a jwk that is none": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "faults of all": "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "usages before the algorithm": "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': Invalid keyUsages argument",
+    "the algorithm before the key's": "DOMException 9 NotSupportedError: Failed to execute 'unwrapKey' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "the key's algorithm before the data": "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
+   },
+   "copies": {
+    "a getter changes the data": "eef9781436398c4b6e00d224b8d28fd6",
+    "the data changes after the call": "dead8a1c355ce7cb37fd88f63e10d65a",
+    "a getter detaches the iv": "346dbb7ee581a36fec61e3e4919e171fe8f6e85a91b2f62277265854ae9188c4dfed123c"
+   },
+   "settling": [
+    "the end of the script",
+    "PBKDF2 with another's key fails",
+    "HKDF",
+    "importKey",
+    "generateKey",
+    "exportKey",
+    "encrypt",
+    "wrapKey fails",
+    "sign",
+    "a microtask",
+    "PBKDF2 of many iterations",
+    "PBKDF2 of one",
+    "PBKDF2 to a key",
+    "PBKDF2 of none fails"
+   ]
+  },
+  "worker": {
+   "members": {
+    "encrypt": [
+     "encrypt",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "decrypt": [
+     "decrypt",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "sign": [
+     "sign",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'sign' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "verify": [
+     "verify",
+     4,
+     true,
+     true,
+     "TypeError: Failed to execute 'verify' on 'SubtleCrypto': 4 arguments required, but only 0 present."
+    ],
+    "digest": [
+     "digest",
+     2,
+     true,
+     true,
+     "TypeError: Failed to execute 'digest' on 'SubtleCrypto': 2 arguments required, but only 0 present."
+    ],
+    "generateKey": [
+     "generateKey",
+     3,
+     true,
+     true,
+     "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': 3 arguments required, but only 0 present."
+    ],
+    "deriveKey": [
+     "deriveKey",
+     5,
+     true,
+     true,
+     "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': 5 arguments required, but only 0 present."
+    ],
+    "deriveBits": [
+     "deriveBits",
+     2,
+     true,
+     true,
+     "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': 2 arguments required, but only 0 present."
+    ],
+    "importKey": [
+     "importKey",
+     5,
+     true,
+     true,
+     "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': 5 arguments required, but only 0 present."
+    ],
+    "exportKey": [
+     "exportKey",
+     2,
+     true,
+     true,
+     "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': 2 arguments required, but only 0 present."
+    ],
+    "wrapKey": [
+     "wrapKey",
+     4,
+     true,
+     true,
+     "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': 4 arguments required, but only 0 present."
+    ],
+    "unwrapKey": [
+     "unwrapKey",
+     7,
+     true,
+     true,
+     "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': 7 arguments required, but only 0 present."
+    ]
+   },
+   "keys": {
+    "AES-CBC": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "AES-CTR": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "AES-GCM": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "AES-KW": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"length\":128} [\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]"
+    ],
+    "HMAC": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]"
+    ],
+    "HKDF": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret false {\"name\":\"changed\"} [\"deriveKey\",\"deriveBits\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]"
+    ],
+    "PBKDF2": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret false {\"name\":\"changed\"} [\"deriveKey\",\"deriveBits\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]"
+    ],
+    "ChaCha20-Poly1305": [
+     "[object CryptoKey]",
+     true,
+     true,
+     "secret true {\"name\":\"changed\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\",\"changed\"]",
+     "type,extractable,algorithm,usages",
+     "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    ]
+   },
+   "results": {
+    "AES-CBC": [
+     "11b38a1cbd9e90b8fecfeb6d80b0c4edf51b435fbf5c639aa5842c4891f2a748",
+     "gives some data to work on"
+    ],
+    "AES-CTR": [
+     "79fb66d0610a913190e3e037e6248528694383fa",
+     "gives some data to work on"
+    ],
+    "AES-GCM": [
+     "346dbb7ee581a36fec61e3e4919e171fe8f6e85a67e7993f63ae8cab879183a67b74ef36",
+     "gives some data to work on"
+    ],
+    "AES-GCM with more": [
+     "346dbb7ee581a36fec61e3e4919e171fe8f6e85a190216755f2352533748087f",
+     "gives some data to work on"
+    ],
+    "ChaCha20-Poly1305": [
+     "fa9465650973c434d6a34b9cb86a6111a250dd89f884d74884e93cb710c7d3173887f40b",
+     "gives some data to work on"
+    ],
+    "ChaCha20-Poly1305 with more": [
+     "fa9465650973c434d6a34b9cb86a6111a250dd89944739f5d18a68dd1985dd870c156a96",
+     "gives some data to work on"
+    ],
+    "HMAC": [
+     "b47f6d39c4a12b51e95db17fb4535366c54e41a22c1dad84d0322c13d2154137",
+     "gives true",
+     "gives false",
+     "gives false"
+    ]
+   },
+   "derived": {
+    "HKDF": {
+     "0": "",
+     "8": "17",
+     "12": "DOMException 0 OperationError: The length provided for HKDF is not a multiple of 8 bits.",
+     "256": "17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa",
+     "null": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "undefined": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "a string": "1754",
+     "2 ** 32 + 8": "17"
+    },
+    "PBKDF2": {
+     "0": "",
+     "8": "8f",
+     "12": "DOMException 0 OperationError: Length for PBKDF2 key derivation must be a multiple of 8 bits.",
+     "256": "8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842",
+     "null": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "undefined": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "a string": "8f9e",
+     "2 ** 32 + 8": "8f"
+    },
+    "without a length": [
+     "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation."
+    ],
+    "too long for HKDF": "DOMException 0 OperationError: The length provided for HKDF is too large.",
+    "negative for HKDF": "DOMException 0 OperationError: The length provided for HKDF is too large.",
+    "no iterations": "DOMException 0 OperationError: PBKDF2 requires iterations > 0",
+    "SHA-512": "6e3db22abe90447554cebf80aa380fbf",
+    "no salt": "TypeError: Failed to execute 'deriveBits' on 'SubtleCrypto': HkdfParams: salt: Not a BufferSource",
+    "keys of HKDF": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"] 17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa",
+     "AES-CBC of 128 bits": "gives secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"] 17549b357089ac14572d4466381640cc",
+     "AES-CBC of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "AES-CBC of 5 bits": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+     "AES-CBC of no length": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "AES-CBC by its name": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "HMAC": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":512} [\"sign\"] 17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa1a68a49ea9c028819fce67a1a9429f46222bbc874e7618bce8857d05c00da279",
+     "HMAC of 19 bits": "DOMException 0 OperationError: The length provided for HKDF is not a multiple of 8 bits.",
+     "HMAC of 0 bits": "TypeError: HMAC key length must not be zero",
+     "HMAC of no hash": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': HmacImportParams: hash: Missing or not an AlgorithmIdentifier",
+     "HKDF": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "PBKDF2": "DOMException 0 OperationError: No length was specified for the HKDF Derive Bits operation.",
+     "ChaCha20-Poly1305": "gives secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"] 17549b357089ac14572d4466381640cc27d6e2d88e06c83266de68c60ad55bfa",
+     "SHA-1": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': SHA-1: Unsupported operation: importKey",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    },
+    "keys of PBKDF2": {
+     "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"] 8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842",
+     "AES-CBC of 128 bits": "gives secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"] 8f9e2e57659c5d732b2859d486cf574f",
+     "AES-CBC of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "AES-CBC of 5 bits": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+     "AES-CBC of no length": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "AES-CBC by its name": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': AesDerivedKeyParams: length: Missing required property",
+     "HMAC": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":512} [\"sign\"] 8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842fbc227cb1dac0ea7d25d67f9c042138fe2c19deff2016006df5e53a17266b6d6",
+     "HMAC of 19 bits": "DOMException 0 OperationError: Length for PBKDF2 key derivation must be a multiple of 8 bits.",
+     "HMAC of 0 bits": "TypeError: HMAC key length must not be zero",
+     "HMAC of no hash": "TypeError: Failed to execute 'deriveKey' on 'SubtleCrypto': HmacImportParams: hash: Missing or not an AlgorithmIdentifier",
+     "HKDF": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "PBKDF2": "DOMException 0 OperationError: No length was specified for the PBKDF2 Derive Bits operation.",
+     "ChaCha20-Poly1305": "gives secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"] 8f9e2e57659c5d732b2859d486cf574f6066f8310f425d88561402406e389842",
+     "SHA-1": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': SHA-1: Unsupported operation: importKey",
+     "ECDSA": "DOMException 9 NotSupportedError: Failed to execute 'deriveKey' on 'SubtleCrypto': ECDSA: Unsupported operation: get key length"
+    }
+   },
+   "parameters": {
+    "AES-CBC": {
+     "encrypt": {
+      "no iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCbcParams: iv: Missing required property",
+      "a null iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "an array as iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "an iv that is a buffer": "c6a13b37878f5b826f4f8162a1c8d87935d9dcdb829fec3352e7bf10b84be4a57b30464605f02a094c0af7ad984f61fcd8df7606fd63470e96ae2810da471eef"
+     },
+     "decrypt": {
+      "no iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCbcParams: iv: Missing required property",
+      "a null iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "an array as iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCbcParams: iv: Not a BufferSource",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "an iv that is a buffer": "DOMException 0 OperationError: "
+     }
+    },
+    "AES-CTR": {
+     "encrypt": {
+      "no counter": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: counter: Missing required property",
+      "a short counter": "DOMException 0 OperationError: The \"counter\" has an unexpected length -- must be 16 bytes",
+      "no length": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: length: Missing required property",
+      "a length of 0": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 129": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 256": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: length: Outside of numeric range",
+      "a length that is no number": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AesCtrParams: length: Is not a number",
+      "a counter that repeats": "DOMException 0 DataError: The input is too large for the counter length."
+     },
+     "decrypt": {
+      "no counter": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: counter: Missing required property",
+      "a short counter": "DOMException 0 OperationError: The \"counter\" has an unexpected length -- must be 16 bytes",
+      "no length": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: length: Missing required property",
+      "a length of 0": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 129": "DOMException 0 OperationError: The \"length\" member must be >= 1 and <= 128",
+      "a length of 256": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: length: Outside of numeric range",
+      "a length that is no number": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AesCtrParams: length: Is not a number",
+      "a counter that repeats": "DOMException 0 DataError: The input is too large for the counter length."
+     }
+    },
+    "AES-GCM": {
+     "encrypt": {
+      "no iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "an empty iv": "DOMException 0 OperationError: ",
+      "a tag of 0": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 8": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 33": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 256": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: tagLength: Outside of numeric range",
+      "a null tag length": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "additional data of a string": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource",
+      "null as additional data": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource"
+     },
+     "decrypt": {
+      "no iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "an empty iv": "DOMException 0 OperationError: ",
+      "a tag of 0": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 8": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 33": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "a tag of 256": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: tagLength: Outside of numeric range",
+      "a null tag length": "DOMException 0 OperationError: The tag length is invalid: Must be 32, 64, 96, 104, 112, 120, or 128 bits",
+      "additional data of a string": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource",
+      "null as additional data": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: additionalData: Not a BufferSource"
+     }
+    },
+    "ChaCha20-Poly1305": {
+     "encrypt": {
+      "no iv": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "a tag of 96": "DOMException 0 OperationError: The tag length is invalid: Must be 128 bits"
+     },
+     "decrypt": {
+      "no iv": "TypeError: Failed to execute 'decrypt' on 'SubtleCrypto': AeadParams: iv: Missing required property",
+      "a short iv": "DOMException 0 OperationError: The \"iv\" has an unexpected length -- must be 16 bytes",
+      "a tag of 96": "DOMException 0 OperationError: The tag length is invalid: Must be 128 bits"
+     }
+    },
+    "data that decrypts to nothing": {
+     "AES-CBC": "DOMException 0 OperationError: ",
+     "AES-CBC of a part of a block": "DOMException 0 OperationError: ",
+     "AES-CBC of no data": "DOMException 0 OperationError: ",
+     "AES-GCM shorter than its tag": "DOMException 0 OperationError: The provided data is too small",
+     "ChaCha20-Poly1305 shorter than its tag": "DOMException 0 OperationError: The provided data is too small"
+    }
+   },
+   "faults": {
+    "another algorithm's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "a key without the usage": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "another's key without the usage": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "HMAC encrypts": "DOMException 9 NotSupportedError: Failed to execute 'encrypt' on 'SubtleCrypto': HMAC: Unsupported operation: encrypt",
+    "AES-KW encrypts": "DOMException 9 NotSupportedError: Failed to execute 'encrypt' on 'SubtleCrypto': AES-KW: Unsupported operation: encrypt",
+    "AES-CBC signs": "DOMException 9 NotSupportedError: Failed to execute 'sign' on 'SubtleCrypto': AES-CBC: Unsupported operation: sign",
+    "no key": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'.",
+    "null for the key": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'.",
+    "no data": "TypeError: Failed to execute 'encrypt' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "an unknown algorithm and another's key": "DOMException 9 NotSupportedError: Failed to execute 'encrypt' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "a wrong iv and another's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "verify with another's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "deriveBits with another's key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "deriveKey without the usage": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "deriveKey for no usage": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key."
+   },
+   "formats": {
+    "AES-CBC": {
+     "raw": [
+      "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-CBC\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A128CBC\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODw\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "AES-CTR": {
+     "raw": [
+      "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-CTR\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A128CTR\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODw\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "AES-GCM": {
+     "raw": [
+      "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A256GCM\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "AES-KW": {
+     "raw": [
+      "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"AES-KW\",\"length\":256} [\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"A128KW\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODw\",\"key_ops\":[\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "HMAC": {
+     "raw": [
+      "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+      "000102030405060708090a0b0c0d0e0f10111213"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+      "000102030405060708090a0b0c0d0e0f10111213"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":256} [\"sign\",\"verify\"]",
+      "{\"alg\":\"HS256\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODxAREhM\",\"key_ops\":[\"sign\",\"verify\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "HKDF": {
+     "raw": [
+      "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "raw-secret": [
+      "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "jwk": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': HKDF: Unsupported operation: exportKey"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "PBKDF2": {
+     "raw": [
+      "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "raw-secret": [
+      "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "jwk": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Failed to execute 'exportKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: exportKey"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    },
+    "ChaCha20-Poly1305": {
+     "raw": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-secret": [
+      "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+     ],
+     "raw-public": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "raw-seed": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "jwk": [
+      "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+      "{\"alg\":\"C20P\",\"ext\":true,\"k\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"key_ops\":[\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"],\"kty\":\"oct\"}"
+     ],
+     "spki": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "pkcs8": [
+      "DOMException 9 NotSupportedError: Unsupported import key format for algorithm",
+      "DOMException 9 NotSupportedError: Unsupported export key format for algorithm"
+     ],
+     "RAW": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: RAW"
+     ],
+     "": [
+      "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: ",
+      "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: "
+     ]
+    }
+   },
+   "usages": {
+    "AES-CBC": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "AES-CTR": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "AES-GCM": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "AES-KW": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\"]",
+     "in another order": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "HMAC": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\"]",
+     "in another order": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\"]",
+     "verify": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"verify\"]",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "HKDF": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret false {\"name\":\"HKDF\"} [\"deriveKey\"]",
+     "in another order": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "secret false {\"name\":\"HKDF\"} [\"deriveKey\"]",
+     "deriveBits": "secret false {\"name\":\"HKDF\"} [\"deriveBits\"]",
+     "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "PBKDF2": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\"]",
+     "in another order": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decrypt": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\"]",
+     "deriveBits": "secret false {\"name\":\"PBKDF2\"} [\"deriveBits\"]",
+     "wrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "unwrapKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    },
+    "ChaCha20-Poly1305": {
+     "none": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+     "twice": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"]",
+     "in another order": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "one that is none": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+     "encrypt": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"]",
+     "decrypt": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"decrypt\"]",
+     "sign": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "verify": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "deriveBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "wrapKey": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"wrapKey\"]",
+     "unwrapKey": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"unwrapKey\"]",
+     "encapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "encapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateKey": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+     "decapsulateBits": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages."
+    }
+   },
+   "lengths": {
+    "AES-CBC": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-CBC\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    },
+    "AES-CTR": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-CTR\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-CTR\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    },
+    "AES-GCM": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    },
+    "AES-KW": {
+     "0": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "1": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "15": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "16": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]",
+     "24": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+     "32": "secret true {\"name\":\"AES-KW\",\"length\":256} [\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+     "extractable": "secret true {\"name\":\"AES-KW\",\"length\":128} [\"wrapKey\",\"unwrapKey\"]"
+    },
+    "HMAC": {
+     "0": "DOMException 0 DataError: HMAC key data must not be empty",
+     "1": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":8} [\"sign\",\"verify\"]",
+     "15": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":120} [\"sign\",\"verify\"]",
+     "16": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":128} [\"sign\",\"verify\"]",
+     "24": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":192} [\"sign\",\"verify\"]",
+     "32": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":256} [\"sign\",\"verify\"]",
+     "33": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":264} [\"sign\",\"verify\"]",
+     "extractable": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "0 bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits.",
+     "1 bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits.",
+     "121 bits of 16 bytes": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":121} [\"sign\",\"verify\"]",
+     "128 bits of 16 bytes": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":128} [\"sign\",\"verify\"]",
+     "129 bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits.",
+     "4294967296 bits of 16 bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': HmacImportParams: length: Outside of numeric range",
+     "x bits of 16 bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': HmacImportParams: length: Is not a number",
+     "undefined bits of 16 bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': HmacImportParams: length: Is not a number",
+     "null bits of 16 bytes": "DOMException 0 DataError: The optional HMAC key length must be shorter than the key data, and by no more than 7 bits."
+    },
+    "HKDF": {
+     "0": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "1": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "15": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "16": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "24": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "32": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "33": "secret false {\"name\":\"HKDF\"} [\"deriveKey\",\"deriveBits\"]",
+     "extractable": "DOMException 12 SyntaxError: KDF keys must set extractable=false"
+    },
+    "PBKDF2": {
+     "0": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "1": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "15": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "16": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "24": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "32": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "33": "secret false {\"name\":\"PBKDF2\"} [\"deriveKey\",\"deriveBits\"]",
+     "extractable": "DOMException 12 SyntaxError: KDF keys must set extractable=false"
+    },
+    "ChaCha20-Poly1305": {
+     "0": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "1": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "15": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "16": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "24": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "32": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "33": "DOMException 0 DataError: ChaCha20-Poly1305 key data must be 256 bits",
+     "extractable": "secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]"
+    }
+   },
+   "jwk": {
+    "the least": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "all of it": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "members that no one asks for": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "no kty": "DOMException 0 DataError: The required JWK member \"kty\" was missing",
+    "another kty": "DOMException 0 DataError: The JWK \"kty\" member was not \"oct\"",
+    "kty in upper case": "DOMException 0 DataError: The JWK \"kty\" member was not \"oct\"",
+    "no k": "DOMException 0 DataError: The required JWK member \"k\" was missing",
+    "an empty k": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+    "k with padding": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "k in the other alphabet": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "k with a space": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "k with a lone surrogate": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "k with a control character": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "another alg": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+    "alg of another length": "DOMException 0 DataError: The JWK \"k\" member did not include the right length of key data for the given algorithm.",
+    "alg of 192 bits": "DOMException 0 DataError: The JWK \"k\" member did not include the right length of key data for the given algorithm.",
+    "alg with quotes": "DOMException 0 DataError: The JWK \"alg\" member was inconsistent with that specified by the Web Crypto call",
+    "alg with a lone surrogate": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "ext false": "DOMException 0 DataError: The \"ext\" member of the JWK dictionary is inconsistent what that specified by the Web Crypto call",
+    "ext null": "DOMException 0 DataError: The \"ext\" member of the JWK dictionary is inconsistent what that specified by the Web Crypto call",
+    "ext a string": "secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\"]",
+    "no key_ops": "DOMException 0 DataError: The JWK \"key_ops\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+    "too few key_ops": "DOMException 0 DataError: The JWK \"key_ops\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+    "key_ops twice": "DOMException 0 DataError: The \"key_ops\" member of the JWK dictionary contains duplicate usages.",
+    "unknown key_ops": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "unknown key_ops twice": "DOMException 0 DataError: The \"key_ops\" member of the JWK dictionary contains duplicate usages.",
+    "key_ops that are no list": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Failed to read the 'key_ops' property from 'JsonWebKey': The provided value cannot be converted to a sequence.",
+    "use sig": "DOMException 0 DataError: The JWK \"use\" member was inconsistent with that specified by the Web Crypto call. The JWK usage must be a superset of those requested",
+    "another use": "DOMException 0 DataError: The JWK \"use\" member could not be parsed",
+    "use against key_ops": "DOMException 0 DataError: The JWK \"use\" and \"key_ops\" properties were both found but are inconsistent with each other.",
+    "null members": "DOMException 0 DataError: The JWK \"kty\" member was not \"oct\"",
+    "a number as k": "DOMException 0 DataError: The JWK member \"k\" could not be base64url decoded or contained padding",
+    "a getter that throws": "RangeError: k",
+    "an array": "DOMException 0 DataError: The required JWK member \"kty\" was missing",
+    "a string": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView or JsonWebKey)'.",
+    "null": "DOMException 0 DataError: The required JWK member \"kty\" was missing",
+    "a buffer": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be an object for JWK import"
+   },
+   "a jwk as raw": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be a BufferSource for non-JWK formats",
+   "key_ops of another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+   "the order of reads": {
+    "jwk": [
+     "alg",
+     "crv",
+     "d",
+     "dp",
+     "dq",
+     "e",
+     "ext",
+     "k",
+     "key_ops",
+     "kty",
+     "n",
+     "oth",
+     "p",
+     "priv",
+     "pub",
+     "q",
+     "qi",
+     "use",
+     "x",
+     "y"
+    ],
+    "importKey": [
+     "format",
+     "usages.Symbol(Symbol.iterator)",
+     "algorithm.name",
+     "algorithm.hash",
+     "hash.name",
+     "algorithm.length",
+     "usages.Symbol(Symbol.iterator)",
+     "derive.name",
+     "derive.hash",
+     "derive.hash",
+     "derive.salt",
+     "derive.info",
+     "target.name",
+     "target.name",
+     "target.length"
+    ]
+   },
+   "order": {
+    "format and usages": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: x",
+    "a wrong format alone": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyFormat argument: x",
+    "usages and algorithm": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Invalid keyUsages argument",
+    "usages that no list gives": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': The provided value cannot be converted to a sequence.",
+    "algorithm and data": "DOMException 9 NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "usages of another and data": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "no usages and data": "DOMException 0 DataError: AES key data must be 128 or 256 bits",
+    "jwk with bytes": "TypeError: Failed to execute 'importKey' on 'SubtleCrypto': Key data must be an object for JWK import",
+    "exportKey: format and no key": "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': parameter 2 is not of type 'CryptoKey'.",
+    "exportKey: format and hidden": "TypeError: Failed to execute 'exportKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+   },
+   "exports": {
+    "hidden": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "hidden, as spki": "DOMException 15 InvalidAccessError: Failed to execute 'exportKey' on 'SubtleCrypto': key is not extractable",
+    "a jwk's members": "alg,ext,k,key_ops,kty",
+    "a jwk's prototype": true,
+    "HMAC of 12 bits": "{\"alg\":\"HS512\",\"ext\":true,\"k\":\"sfA\",\"key_ops\":[\"sign\",\"verify\"],\"kty\":\"oct\"}"
+   },
+   "generated": {
+    "AES-CBC": "gives secret true {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\"] of 16 bytes, true",
+    "AES-GCM": "gives secret true {\"name\":\"AES-GCM\",\"length\":256} [\"encrypt\",\"decrypt\"] of 32 bytes, true",
+    "AES-CTR": "gives secret true {\"name\":\"AES-CTR\",\"length\":256} [\"wrapKey\"] of 32 bytes, true",
+    "AES-KW": "gives secret true {\"name\":\"AES-KW\",\"length\":128} [\"unwrapKey\"] of 16 bytes, true",
+    "AES of 192 bits": "DOMException 0 OperationError: 192-bit AES keys are not supported",
+    "AES of 100 bits": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+    "AES of no length": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Missing required property",
+    "AES of 65536 bits": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Outside of numeric range",
+    "AES by its name": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': AesKeyGenParams: length: Missing required property",
+    "AES that signs": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "AES for nothing": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "AES of a wrong length for nothing": "DOMException 0 OperationError: AES key length must be 128 or 256 bits",
+    "HMAC": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":512} [\"sign\",\"verify\"] of 64 bytes, true",
+    "HMAC with SHA-384": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-384\"},\"length\":1024} [\"verify\"] of 128 bytes, true",
+    "HMAC of 5 bits": "gives secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":5} [\"sign\"] of 1 bytes",
+    "HMAC of 0 bits": "DOMException 0 OperationError: HMAC key length must not be zero",
+    "HMAC of no hash": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': HmacKeyGenParams: hash: Missing or not an AlgorithmIdentifier",
+    "HMAC of a hash that is none": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': HmacKeyGenParams: hash: AES-CBC: Unsupported operation: digest",
+    "ChaCha20-Poly1305": "gives secret true {\"name\":\"ChaCha20-Poly1305\"} [\"encrypt\"] of 32 bytes, true",
+    "HKDF": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': HKDF: Unsupported operation: generateKey",
+    "PBKDF2": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': PBKDF2: Unsupported operation: generateKey",
+    "SHA-1": "DOMException 9 NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': SHA-1: Unsupported operation: generateKey",
+    "a usage that is none": "TypeError: Failed to execute 'generateKey' on 'SubtleCrypto': Invalid keyUsages argument",
+    "hidden": "secret false {\"name\":\"AES-GCM\",\"length\":128} [\"encrypt\"]"
+   },
+   "wrapped": {
+    "AES-KW": {
+     "AES-CBC as raw": "gives 935a3eb101c34add025e170b46ff0db23e5c2fae8c8f8370 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "DOMException 0 DataError: The AES-KW input data length is invalid: not a multiple of 8 bytes",
+     "HMAC as jwk": "DOMException 0 DataError: The AES-KW input data length is invalid: not a multiple of 8 bytes",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "AES-CBC": {
+     "AES-CBC as raw": "gives c6a13b37878f5b826f4f8162a1c8d879b1a29273be2c4207a5ace393398cb6fb secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives c6a13b37878f5b826f4f8162a1c8d879cb35046a8d97f0d5bc48b110e91d415e secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives 14caf6826c5e585679f59185f3e1135f9db9a62fd46a62a852afa32359db2462eb708eaed4e94547f1336bd5e6a652f9bfa1ae1903a127952988a455eddf7668ce7789deb11581aa9ddd362cfdee9b8c0ad419e2e91d861ca96908346c47d76a274272d622e1f7527d71e249adf1f359 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "AES-CTR": {
+     "AES-CBC as raw": "gives 0a9509b6456bf642f9ca9e53ca5ee455 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives 0a9509b6456bf642f9ca9e53ca5ee4551272fe87 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives 71b66ad9264cca67b990a66df071c678671b98b65c6c00e3fff6df64699e2d9d5b68d7f2664de3badaa1810e9d46a0030c3be496e11ecd420a6e064465deb677d25c815b6401d3cda091c24b272e210f6eca6e14d8eb7719060999dd252594a994f7e3d0 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "AES-GCM": {
+     "AES-CBC as raw": "gives 4703d418c1e0c41c85489d80bde47662ed395508276ff660850d12d3e755eba5 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives 4703d418c1e0c41c85489d80bde4766293c795274760369f8e147321585e064737463f95 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives 3c20b777a2c7f839c512a5be87cb544fe6aef316ca0f2d095d4bc7ee3f5322f34055edbdd89054da13c736aed9e8647caf692fc92297f19f57da08353a889097af53b609f1eb7d436f3dcd00cda32c9e5df8a0040f410e44df96eab55aca9be2a88c7b9ba029c89b7a5c85e83091ac32747a25fa secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    },
+    "ChaCha20-Poly1305": {
+     "AES-CBC as raw": "gives 89fa0a032d12a347bf8a35f89410006cec9084ea9f01a6fe1c883d58b96e1132 secret false {\"name\":\"AES-CBC\",\"length\":128} [\"encrypt\",\"decrypt\",\"wrapKey\",\"unwrapKey\"]",
+     "HMAC as raw": "gives 89fa0a032d12a347bf8a35f89410006cd961a0f4473d9c3beb08154aee1ebb244e5afaa5 secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as jwk": "gives f2d9696c4e359f62ffd00dc6ae3f2241ac08c6c56b00dfcc83bb0dae57fa847dadc56fb2914ff7da50513f9b34fbc3673fb4e6308569eade7af5fb2bb224fbaf2617ccbec72e77cbb77f2ad23a50fe87bfac2e541648ad122c3c8477fa4720d02eaa4e8e914c9f65d3ad63b2dcd558c5a3271e1a secret false {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-256\"},\"length\":160} [\"sign\",\"verify\"]",
+     "HMAC as spki": "DOMException 9 NotSupportedError: Unsupported export key format for algorithm",
+     "HMAC as x": "TypeError: Failed to execute 'wrapKey' on 'SubtleCrypto': Invalid keyFormat argument: x"
+    }
+   },
+   "wrapping": {
+    "a hidden key": "DOMException 15 InvalidAccessError: key is not extractable",
+    "a hidden key and another's wrapping key": "DOMException 15 InvalidAccessError: key.algorithm does not match that of operation",
+    "a key without an export": "DOMException 9 NotSupportedError: HKDF: Unsupported operation: exportKey",
+    "a wrapping key without the usage": "DOMException 15 InvalidAccessError: key.usages does not permit this operation",
+    "an algorithm that wraps nothing": "DOMException 9 NotSupportedError: Failed to execute 'wrapKey' on 'SubtleCrypto': HMAC: Unsupported operation: wrapKey",
+    "bytes that are not of 8": "DOMException 0 DataError: The AES-KW input data length is invalid: not a multiple of 8 bytes",
+    "too few bytes": "DOMException 0 OperationError: The provided data is too small",
+    "other bytes": "DOMException 0 OperationError: ",
+    "for no usage": "DOMException 12 SyntaxError: Usages cannot be empty when creating a key.",
+    "for another usage": "DOMException 12 SyntaxError: Cannot create a key using the specified key usages.",
+    "as another algorithm": "secret true {\"name\":\"HMAC\",\"hash\":{\"name\":\"SHA-1\"},\"length\":128} [\"sign\"]",
+    "as a jwk that is none": "DOMException 0 DataError: JWK input could not be parsed to a JSON dictionary",
+    "faults of all": "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.",
+    "usages before the algorithm": "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': Invalid keyUsages argument",
+    "the algorithm before the key's": "DOMException 9 NotSupportedError: Failed to execute 'unwrapKey' on 'SubtleCrypto': Algorithm: Unrecognized name",
+    "the key's algorithm before the data": "TypeError: Failed to execute 'unwrapKey' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
+   },
+   "copies": {
+    "a getter changes the data": "eef9781436398c4b6e00d224b8d28fd6",
+    "the data changes after the call": "dead8a1c355ce7cb37fd88f63e10d65a",
+    "a getter detaches the iv": "346dbb7ee581a36fec61e3e4919e171fe8f6e85a91b2f62277265854ae9188c4dfed123c"
+   },
+   "settling": [
+    "the end of the script",
+    "PBKDF2 with another's key fails",
+    "HKDF",
+    "importKey",
+    "generateKey",
+    "exportKey",
+    "encrypt",
+    "wrapKey fails",
+    "sign",
+    "a microtask",
+    "PBKDF2 of many iterations",
+    "PBKDF2 of one",
+    "PBKDF2 to a key",
+    "PBKDF2 of none fails"
+   ]
+  },
+  "realms": {
+   "the frame's own": [
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame"
+   ],
+   "the page's functions on the frame's": [
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "frame",
+    "page",
+    "frame"
+   ],
+   "the frame's functions on the page's": [
+    "page",
+    "page",
+    "page",
+    "page",
+    "page",
+    "page",
+    "page",
+    "frame",
+    "page"
+   ]
+  },
+  "gone": {
+   "a derivation that runs": "is pending",
+   "a derivation": "is pending",
+   "an import": "is pending",
+   "an import of the page's": "is pending",
+   "an unknown algorithm": "NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': Algorithm: Unrecognized name"
+  }
+ },
+ "kept": [
+  "pageshow:false",
+  "pagehide:true",
+  "NotSupportedError",
+  "freeze",
+  "resume",
+  "pageshow:true",
+  "bits:16"
+ ]
+}
