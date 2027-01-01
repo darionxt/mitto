@@ -222,6 +222,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
     return kind_ == ElementKind::kObject || kind_ == ElementKind::kEmbed;
   }
   void QueuePendingErrorEvent();
+  // Fires the error event that is pending from a task of `window`.
+  void PostPendingErrorEvent(Window& window);
   void QueuePendingLoadEvent();
   void CancelPendingLoadEvent();
   void CancelPendingErrorEvent();
@@ -229,6 +231,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   void DispatchDecodeRequestsIfComplete();
   void RejectPendingDecodes(UpdateType update_type = UpdateType::kAsync);
   void ProcessDecodeRequest(uint64_t request);
+  // Ends the decode of `request` from a task of `window`.
+  void PostDecodeRequestFinished(Window& window, DecodeRequest& request);
   // DecodeRequestFinished(): the decode that `id` dispatched has ended, and
   // resolves it if it is still among the requests.
   void DecodeRequestFinished(uint64_t id);
@@ -248,13 +252,15 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // page holds only its promise or listeners still hears of its end; but
   // not once its window's context has gone, which ends what it waits for.
   void UpdateKeepAlive();
-  void ContextDestroyed();
+  // `window`, which the element loaded in, has gone, though the element may
+  // have moved to another one's document since.
+  void ContextDestroyed(const Window* window);
   class ScopedKeepAliveUpdate;
 
   cppgc::Member<Element> element_;
   const ElementKind kind_;
   cppgc::Persistent<Element> keep_alive_;
-  // The window whose context going lets the element go.
+  // The last window that `keep_alive_` was set for.
   cppgc::WeakMember<Window> keep_alive_window_;
   cppgc::Member<Resource> image_content_;
   cppgc::Member<Resource> image_content_for_image_document_;
@@ -282,6 +288,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   uint64_t pending_load_event_ = 0;
   uint64_t pending_error_event_ = 0;
   uint64_t last_event_ = 0;
+  // The window whose task fires the error, which the element may have left by
+  // then. A move cancels a load event.
+  cppgc::WeakMember<Window> error_event_window_;
   // What holds the document's load event back.
   std::unique_ptr<LoadEventDelay> delay_until_do_update_from_element_;
   std::unique_ptr<LoadEventDelay> delay_until_image_notify_finished_;
