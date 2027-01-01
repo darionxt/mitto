@@ -1209,6 +1209,29 @@ def saved_by_0_2(machine: mitto.Machine, **changes: object) -> dict[str, object]
     return {name: value for name, value in saved.items() if value is not ...}
 
 
+# What close() of mitto 0.2.1 wrote for a Session(machine=Machine.named("mitto-0.1")) with no cookies, to the byte.
+NAMED_MACHINE_SAVED_BY_0_2_1 = (
+    b'{"cookies":[],"machine":{"color_scheme":"light","display_height":1080,"display_width":1920,"memory":8,'
+    b'"platform_version":"19.0.0","reduced_motion":"no-preference","reduced_transparency":"no-preference",'
+    b'"round_trip_ms":50,"scale":1,"seed":null,"throughput_kbps":10000,"viewport_height":945,"viewport_width":1920},'
+    b'"version":2}'
+)
+
+
+@pytest.mark.usefixtures("native_library")
+@pytest.mark.parametrize("machine", [None, mitto.Machine.named("mitto-0.1")], ids=["of-the-file", "named"])
+def test_a_file_from_mitto_0_2_of_the_named_machine_loads_as_that_machine(
+    tmp_path: Path, machine: mitto.Machine | None
+) -> None:
+    file = tmp_path / "cookies.json"
+    file.write_bytes(NAMED_MACHINE_SAVED_BY_0_2_1)
+
+    with new_session(file, machine=machine) as session:
+        assert session.machine == mitto.Machine.named("mitto-0.1")
+
+    assert json.loads(file.read_text())["machine"] == dataclasses.asdict(mitto.Machine.named("mitto-0.1"))
+
+
 @pytest.mark.usefixtures("native_library")
 def test_a_file_from_mitto_0_2_of_a_machine_with_no_seed_loads_as_the_same_machine_each_time(tmp_path: Path) -> None:
     file = tmp_path / "cookies.json"

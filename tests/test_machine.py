@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -745,6 +745,25 @@ def test_a_machine_with_no_seed_saved_without_a_refresh_rate_loads_the_same_each
     assert loaded.seed is None
     assert {name: value for name, value in dataclasses.asdict(loaded).items() if name in saved} == saved
     assert {"refresh_rate": loaded.refresh_rate} in [without_weight(row) for row in GROUPS["refresh_rate"]["rows"]]
+
+
+@pytest.mark.parametrize("as_saved", [saved_by_0_2, saved_without_a_refresh_rate, saved_without_a_gpu])
+def test_the_named_machine_that_an_older_mitto_saved_loads_as_that_machine(
+    as_saved: Callable[[Machine], dict[str, Any]],
+) -> None:
+    named = Machine.named("mitto-0.1")
+
+    assert machine_from_saved(as_saved(named)) == named
+
+
+@pytest.mark.parametrize("change", [{"memory": 16}, {"seed": 11}], ids=["another-memory", "a-seed"])
+def test_a_saved_machine_that_is_not_all_of_the_named_one_gets_drawn_values(change: dict[str, object]) -> None:
+    named = {**dataclasses.asdict(Machine.named("mitto-0.1")), **change}
+    saved = {name: value for name, value in named.items() if name in saved_by_0_2(Machine.named("mitto-0.1"))}
+    loaded = dataclasses.asdict(machine_from_saved(saved))
+
+    assert {name: loaded[name] for name in saved} == saved
+    assert loaded != named
 
 
 def test_a_saved_machine_loads_the_same_in_another_process() -> None:

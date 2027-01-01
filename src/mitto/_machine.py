@@ -601,7 +601,8 @@ def machine_from_saved(saved: Mapping[str, object]) -> Machine:
 
     A Machine that mitto 0.2 saved lacks the fields that it did not know. They are drawn from its seed to fit what it has,
     or for a Machine with no seed from what it has, so that it is the same Machine in every process and stays the same
-    once it is saved again.
+    once it is saved again. A file does not say that its Machine was a named one, so one with no seed that has nothing but
+    the values of a named Machine is that Machine.
 
     Raises:
         TypeError: As Machine does.
@@ -618,6 +619,9 @@ def machine_from_saved(saved: Mapping[str, object]) -> Machine:
             _require_whole_number("seed", seed)
         for name, value in values.items():
             _CHECKS[name](name, value)
+        named = Machine.named(_MITTO_0_1)
+        if seed is None and all(getattr(named, name) == value for name, value in values.items()):
+            return named
         seed_to_draw = cast(int, seed) if seed is not None else _seed_of(values)
         values = draw_values(load_table(), seed_to_draw, values)
     return Machine(**cast(dict[str, Any], values), seed=cast(int | None, seed))
