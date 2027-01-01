@@ -110,6 +110,16 @@ class Pbkdf2Implementation : public AlgorithmImplementation {
     return Status::Success();
   }
 
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override {
+    if (op == kWebCryptoOperationDeriveBits) {
+      return length_bits.has_value() && (length_bits.value() % 8 == 0);
+    } else {
+      return true;
+    }
+  }
+
   Status DeserializeKeyForClone(const WebCryptoKeyAlgorithm& algorithm,
                                 WebCryptoKeyType type,
                                 bool extractable,

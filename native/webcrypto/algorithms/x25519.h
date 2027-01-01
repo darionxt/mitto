@@ -35,10 +35,18 @@ class X25519Implementation : public AlgorithmImplementation {
                    const WebCryptoKey& key,
                    std::vector<uint8_t>* buffer) const override;
 
+  Status GetPublicKey(const WebCryptoKey& key,
+                      WebCryptoKeyUsageMask usages,
+                      WebCryptoKey* public_key) const override;
+
   Status DeriveBits(const WebCryptoAlgorithm& algorithm,
                     const WebCryptoKey& base_key,
                     std::optional<unsigned int> length_bits,
                     std::vector<uint8_t>* derived_bytes) const override;
+
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override;
 
   Status DeserializeKeyForClone(const WebCryptoKeyAlgorithm& algorithm,
                                 WebCryptoKeyType type,

@@ -36,7 +36,10 @@ class AlgorithmRegistry {
         hkdf_(CreateHkdfImplementation()),
         pbkdf2_(CreatePbkdf2Implementation()),
         ed25519_(CreateEd25519Implementation()),
-        x25519_(CreateX25519Implementation()) {}
+        x25519_(CreateX25519Implementation()),
+        ml_dsa_(CreateMlDsaImplementation()),
+        ml_kem_(CreateMlKemImplementation()),
+        mlkem768_x25519_(CreateMlKem768X25519Implementation()) {}
 
   const AlgorithmImplementation* GetAlgorithm(WebCryptoAlgorithmId id) const {
     switch (id) {
@@ -75,6 +78,15 @@ class AlgorithmRegistry {
         return x25519_.get();
       case kWebCryptoAlgorithmIdChaCha20Poly1305:
         return chacha20_poly1305_.get();
+      case kWebCryptoAlgorithmIdMlDsa44:
+      case kWebCryptoAlgorithmIdMlDsa65:
+      case kWebCryptoAlgorithmIdMlDsa87:
+        return ml_dsa_.get();
+      case kWebCryptoAlgorithmIdMlKem768:
+      case kWebCryptoAlgorithmIdMlKem1024:
+        return ml_kem_.get();
+      case kWebCryptoAlgorithmIdMlKem768X25519:
+        return mlkem768_x25519_.get();
       default:
         return nullptr;
     }
@@ -97,6 +109,9 @@ class AlgorithmRegistry {
   const std::unique_ptr<AlgorithmImplementation> pbkdf2_;
   const std::unique_ptr<AlgorithmImplementation> ed25519_;
   const std::unique_ptr<AlgorithmImplementation> x25519_;
+  const std::unique_ptr<AlgorithmImplementation> ml_dsa_;
+  const std::unique_ptr<AlgorithmImplementation> ml_kem_;
+  const std::unique_ptr<AlgorithmImplementation> mlkem768_x25519_;
 };
 
 }  // namespace

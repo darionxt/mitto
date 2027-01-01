@@ -277,6 +277,42 @@ void CryptoResultImpl::CompleteWithKeyPair(
   ClearResolver();
 }
 
+// The members of both come in the order that Blink's dictionaries give them, by
+// name.
+void CryptoResultImpl::CompleteWithEncapsulatedKey(
+    const webcrypto::WebCryptoKey& shared_key,
+    base::span<const uint8_t> ciphertext) {
+  if (!resolver_) {
+    return;
+  }
+  RunInContext(context_.Get(), [&] {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    V8ObjectBuilder builder(isolate);
+    builder.Add("ciphertext", NewArrayBuffer(isolate, ciphertext));
+    builder.Add(
+        "sharedKey",
+        bindings::MakeGarbageCollected<CryptoKey>(shared_key)->ToV8(isolate));
+    resolver_->Resolve(isolate, builder.Result());
+  });
+  ClearResolver();
+}
+
+void CryptoResultImpl::CompleteWithEncapsulatedBits(
+    base::span<const uint8_t> shared_key,
+    base::span<const uint8_t> ciphertext) {
+  if (!resolver_) {
+    return;
+  }
+  RunInContext(context_.Get(), [&] {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    V8ObjectBuilder builder(isolate);
+    builder.Add("ciphertext", NewArrayBuffer(isolate, ciphertext));
+    builder.Add("sharedKey", NewArrayBuffer(isolate, shared_key));
+    resolver_->Resolve(isolate, builder.Result());
+  });
+  ClearResolver();
+}
+
 void CryptoResultImpl::RunReply(base::OnceClosure reply) {
   if (context_->IsInBackForwardCache()) {
     context_->HoldTask(TaskType::kInternalWebCrypto, std::move(reply));

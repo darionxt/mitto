@@ -91,6 +91,12 @@ class CryptoResult : public cppgc::GarbageCollected<CryptoResult> {
   virtual void CompleteWithKey(const WebCryptoKey&) = 0;
   virtual void CompleteWithKeyPair(const WebCryptoKey& public_key,
                                    const WebCryptoKey& private_key) = 0;
+  virtual void CompleteWithEncapsulatedKey(
+      const WebCryptoKey& shared_key,
+      base::span<const uint8_t> ciphertext) = 0;
+  virtual void CompleteWithEncapsulatedBits(
+      base::span<const uint8_t> shared_key,
+      base::span<const uint8_t> ciphertext) = 0;
 
   // Runs `reply`, which completes this and came from the crypto thread, at
   // once, or once the context runs tasks again.
@@ -123,6 +129,10 @@ class WebCryptoResult {
   void CompleteWithKey(const WebCryptoKey&);
   void CompleteWithKeyPair(const WebCryptoKey& public_key,
                            const WebCryptoKey& private_key);
+  void CompleteWithEncapsulatedKey(const WebCryptoKey& shared_key,
+                                   base::span<const uint8_t> ciphertext);
+  void CompleteWithEncapsulatedBits(base::span<const uint8_t> shared_key,
+                                    base::span<const uint8_t> ciphertext);
 
   // Runs `reply`, which completes this, on the origin thread, once the context
   // runs tasks. A cancelled operation needs none.

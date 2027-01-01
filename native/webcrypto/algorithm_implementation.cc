@@ -86,6 +86,35 @@ Status AlgorithmImplementation::ExportKey(WebCryptoKeyFormat format,
   return Status::ErrorUnsupported();
 }
 
+Status AlgorithmImplementation::Encapsulate(
+    const WebCryptoAlgorithm& algorithm,
+    const WebCryptoKey& encapsulation_key,
+    std::vector<uint8_t>* out_shared_secret,
+    std::vector<uint8_t>* out_ciphertext) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::Decapsulate(
+    const WebCryptoAlgorithm& algorithm,
+    const WebCryptoKey& decapsulation_key,
+    base::span<const uint8_t> ciphertext,
+    std::vector<uint8_t>* out_shared_secret) const {
+  return Status::ErrorUnsupported();
+}
+
+Status AlgorithmImplementation::GetPublicKey(const WebCryptoKey& key,
+                                             WebCryptoKeyUsageMask usages,
+                                             WebCryptoKey* public_key) const {
+  return Status::ErrorUnsupported();
+}
+
+bool AlgorithmImplementation::Supports(
+    WebCryptoOperation op,
+    const WebCryptoAlgorithm& algorithm,
+    std::optional<unsigned int> length_bits) const {
+  return false;
+}
+
 Status AlgorithmImplementation::SerializeKeyForClone(
     const WebCryptoKey& key,
     std::vector<uint8_t>* key_data) const {

@@ -56,6 +56,19 @@ class RsaPssImplementation : public RsaHashedAlgorithm {
     return RsaVerify(key, algorithm.RsaPssParams()->SaltLengthBytes(),
                      signature, data, signature_match);
   }
+
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override {
+    if ((op == kWebCryptoOperationSign) || (op == kWebCryptoOperationVerify)) {
+      // There are salt restrictions, but realistically they need to be
+      // calculated against the size of the key, which isn't part of the
+      // algorithm.
+      return true;
+    } else {
+      return RsaHashedAlgorithm::Supports(op, algorithm, length_bits);
+    }
+  }
 };
 
 }  // namespace

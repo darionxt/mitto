@@ -143,6 +143,15 @@ class RsaOaepImplementation : public RsaHashedAlgorithm {
     return CommonEncryptDecrypt(EVP_PKEY_decrypt_init, EVP_PKEY_decrypt,
                                 algorithm, key, data, buffer);
   }
+
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override {
+    // Hash algorithm already checked earlier when algorithm is parsed.
+    return (op == kWebCryptoOperationEncrypt) ||
+           (op == kWebCryptoOperationDecrypt) ||
+           RsaHashedAlgorithm::Supports(op, algorithm, length_bits);
+  }
 };
 
 }  // namespace

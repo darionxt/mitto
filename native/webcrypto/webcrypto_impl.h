@@ -17,6 +17,7 @@
 
 #include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/webcrypto/web_crypto_algorithm.h"
 #include "mitto/webcrypto/web_crypto_key.h"
 
 namespace base {
@@ -25,7 +26,6 @@ class SingleThreadTaskRunner;
 
 namespace mitto::webcrypto {
 
-class WebCryptoAlgorithm;
 class WebCryptoResult;
 
 // WebCryptoImpl is threadsafe, and holds nothing.
@@ -99,6 +99,37 @@ class WebCryptoImpl {
       WebCryptoKeyUsageMask usages,
       WebCryptoResult result,
       scoped_refptr<base::SingleThreadTaskRunner> task_runner);
+
+  static void EncapsulateKey(const WebCryptoAlgorithm& encapsulation_algorithm,
+                             const WebCryptoKey& encapsulation_key,
+                             const WebCryptoAlgorithm& shared_key_algorithm,
+                             bool extractable,
+                             WebCryptoKeyUsageMask usages,
+                             WebCryptoResult result);
+  static void EncapsulateBits(const WebCryptoAlgorithm& encapsulation_algorithm,
+                              const WebCryptoKey& encapsulation_key,
+                              WebCryptoResult result);
+  static void DecapsulateKey(const WebCryptoAlgorithm& decapsulation_algorithm,
+                             const WebCryptoKey& decapsulation_key,
+                             const std::vector<uint8_t>& ciphertext,
+                             const WebCryptoAlgorithm& shared_key_algorithm,
+                             bool extractable,
+                             WebCryptoKeyUsageMask usages,
+                             WebCryptoResult result);
+  static void DecapsulateBits(const WebCryptoAlgorithm& decapsulation_algorithm,
+                              const WebCryptoKey& decapsulation_key,
+                              const std::vector<uint8_t>& ciphertext,
+                              WebCryptoResult result);
+  static void GetPublicKey(const WebCryptoKey& key,
+                           WebCryptoKeyUsageMask usages,
+                           WebCryptoResult result);
+
+  static bool Supports(WebCryptoOperation op,
+                       const WebCryptoAlgorithm& algorithm,
+                       std::optional<unsigned int> length_bits);
+  // Returns false if there was an error getting the key length.
+  static bool GetKeyLength(const WebCryptoAlgorithm& key_length_algorithm,
+                           std::optional<unsigned int>* length_bits);
 
   // The key data of a structured clone, whose reader takes any bytes. Each
   // returns false on failure, and both run on any thread.

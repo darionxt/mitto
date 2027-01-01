@@ -395,6 +395,23 @@ Status RsaHashedAlgorithm::ExportKey(WebCryptoKeyFormat format,
   }
 }
 
+Status RsaHashedAlgorithm::GetPublicKey(const WebCryptoKey& key,
+                                        WebCryptoKeyUsageMask usages,
+                                        WebCryptoKey* public_key) const {
+  Status status = CheckKeyCreationUsages(all_public_key_usages_, usages);
+  if (status.IsError()) {
+    return status;
+  }
+
+  bssl::UniquePtr<EVP_PKEY> pub_pkey(EVP_PKEY_copy_public(GetEVP_PKEY(key)));
+  if (!pub_pkey) {
+    return Status::OperationError();
+  }
+
+  return CreateWebCryptoPublicKey(std::move(pub_pkey), key.Algorithm(), true,
+                                  usages, public_key);
+}
+
 Status RsaHashedAlgorithm::ImportKeyPkcs8(base::span<const uint8_t> key_data,
                                           const WebCryptoAlgorithm& algorithm,
                                           bool extractable,
@@ -551,6 +568,23 @@ Status RsaHashedAlgorithm::ExportKeyJwk(const WebCryptoKey& key,
     default:
       return Status::ErrorUnexpected();
   }
+}
+
+bool RsaHashedAlgorithm::Supports(
+    WebCryptoOperation op,
+    const WebCryptoAlgorithm& algorithm,
+    std::optional<unsigned int> length_bits) const {
+  if (op == kWebCryptoOperationGenerateKey) {
+    const WebCryptoRsaHashedKeyGenParams* params =
+        algorithm.RsaHashedKeyGenParams();
+    std::optional<uint32_t> public_exponent = params->PublicExponentAsU32();
+    return isValidModulus(params->ModulusLengthBits()) &&
+           (public_exponent && isValidPublicExponent(*public_exponent));
+  }
+
+  // ImportKey params don't need to be checked here because hash algorithm is
+  // checked earlier.
+  return true;
 }
 
 // TODO(eroman): Defer import to the crypto thread. http://crbug.com/430763

@@ -61,6 +61,10 @@ class ChaCha20Poly1305Implementation : public AlgorithmImplementation {
   Status GetKeyLength(const WebCryptoAlgorithm& key_length_algorithm,
                       std::optional<unsigned int>* length_bits) const override;
 
+  bool Supports(WebCryptoOperation op,
+                const WebCryptoAlgorithm& algorithm,
+                std::optional<unsigned int> length_bits) const override;
+
  private:
   Status ImportKeyRaw(base::span<const uint8_t> key_data,
                       const WebCryptoAlgorithm& algorithm,

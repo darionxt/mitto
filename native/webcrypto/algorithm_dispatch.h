@@ -16,13 +16,15 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "mitto/webcrypto/web_crypto_algorithm.h"
 #include "mitto/webcrypto/web_crypto_key.h"
 
 namespace mitto::webcrypto {
 
+class EncapsulateBitsResult;
+class EncapsulateKeyResult;
 class GenerateKeyResult;
 class Status;
-class WebCryptoAlgorithm;
 class WebCryptoKeyAlgorithm;
 
 // These functions provide an entry point for synchronous webcrypto operations.
@@ -121,6 +123,37 @@ Status DeriveKey(const WebCryptoAlgorithm& algorithm,
                  WebCryptoKeyUsageMask usages,
                  WebCryptoKey* derived_key);
 
+// Encapsulate and Decapsulate functions are implemented by calling the
+// underlying encapsulate/decapsulate/importKey operations, as per the spec
+// (https://wicg.github.io/webcrypto-modern-algos/).
+Status EncapsulateKey(const WebCryptoAlgorithm& algorithm,
+                      const WebCryptoKey& encapsulation_key,
+                      const WebCryptoAlgorithm& shared_key_algorithm,
+                      bool extractable,
+                      WebCryptoKeyUsageMask usages,
+                      EncapsulateKeyResult* result);
+
+Status EncapsulateBits(const WebCryptoAlgorithm& algorithm,
+                       const WebCryptoKey& encapsulation_key,
+                       EncapsulateBitsResult* result);
+
+Status DecapsulateKey(const WebCryptoAlgorithm& algorithm,
+                      const WebCryptoKey& decapsulation_key,
+                      base::span<const uint8_t> ciphertext,
+                      const WebCryptoAlgorithm& shared_key_algorithm,
+                      bool extractable,
+                      WebCryptoKeyUsageMask usages,
+                      WebCryptoKey* shared_key);
+
+Status DecapsulateBits(const WebCryptoAlgorithm& algorithm,
+                       const WebCryptoKey& decapsulation_key,
+                       base::span<const uint8_t> ciphertext,
+                       std::vector<uint8_t>* shared_bits);
+
+Status GetPublicKey(const WebCryptoKey& key,
+                    WebCryptoKeyUsageMask usages,
+                    WebCryptoKey* public_key);
+
 bool SerializeKeyForClone(const WebCryptoKey& key,
                           std::vector<uint8_t>* key_data);
 
@@ -130,6 +163,10 @@ bool DeserializeKeyForClone(const WebCryptoKeyAlgorithm& algorithm,
                             WebCryptoKeyUsageMask usages,
                             base::span<const uint8_t> key_data,
                             WebCryptoKey* key);
+
+bool Supports(WebCryptoOperation op,
+              const WebCryptoAlgorithm& algorithm,
+              std::optional<unsigned int> length_bits);
 
 Status GetKeyLength(const WebCryptoAlgorithm& key_length_algorithm,
                     std::optional<unsigned int>* length_bits);

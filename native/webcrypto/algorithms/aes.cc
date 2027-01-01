@@ -200,6 +200,22 @@ Status AesAlgorithm::ExportKeyJwk(const WebCryptoKey& key,
   return Status::Success();
 }
 
+bool AesAlgorithm::Supports(WebCryptoOperation op,
+                            const WebCryptoAlgorithm& algorithm,
+                            std::optional<unsigned int> length_bits) const {
+  if (op == kWebCryptoOperationGenerateKey ||
+      op == kWebCryptoOperationGetKeyLength) {
+    uint16_t keylen_bits;
+    if (op == kWebCryptoOperationGenerateKey) {
+      keylen_bits = algorithm.AesKeyGenParams()->LengthBits();
+    } else {
+      keylen_bits = algorithm.AesDerivedKeyParams()->LengthBits();
+    }
+    return keylen_bits == 128 || keylen_bits == 256;
+  }
+  return true;
+}
+
 Status AesAlgorithm::DeserializeKeyForClone(
     const WebCryptoKeyAlgorithm& algorithm,
     WebCryptoKeyType type,
