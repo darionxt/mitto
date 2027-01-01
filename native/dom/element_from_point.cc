@@ -93,7 +93,6 @@
 #include <algorithm>
 #include <optional>
 #include <string_view>
-#include <vector>
 
 #include "base/check.h"
 #include "mitto/bindings/dictionaries.h"
@@ -103,6 +102,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/event_path.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
@@ -125,6 +125,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/size.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 
@@ -229,16 +230,17 @@ Element* ElementFromPointIn(const Node& scope_root,
 }
 
 // TreeScope::ElementsFromPoint().
-std::vector<Element*> ElementsFromPointIn(const Node& scope_root,
-                                          double x,
-                                          double y,
-                                          std::string_view member) {
+HeapValueVector<cppgc::Member<Element>> ElementsFromPointIn(
+    const Node& scope_root,
+    double x,
+    double y,
+    std::string_view member) {
   const std::optional<HitTestResult> result = HitTestInDocument(
       scope_root.GetDocument(), x, y, member,
       HitTestRequest::kReadOnly | HitTestRequest::kActive |
           HitTestRequest::kListBased | HitTestRequest::kPenetratingList);
   return result ? ElementsFromHitTestResult(scope_root, *result)
-                : std::vector<Element*>();
+                : HeapValueVector<cppgc::Member<Element>>();
 }
 
 // Document::PositionAdjustedToTreeScope(): `position`, or before the host in
@@ -282,9 +284,10 @@ CaretPosition* CreateCaretPosition(const Position& position) {
 
 }  // namespace
 
-std::vector<Element*> ElementsFromHitTestResult(const Node& scope_root,
-                                                const HitTestResult& result) {
-  std::vector<Element*> elements;
+HeapValueVector<cppgc::Member<Element>> ElementsFromHitTestResult(
+    const Node& scope_root,
+    const HitTestResult& result) {
+  HeapValueVector<cppgc::Member<Element>> elements;
   Node* last_node = nullptr;
   for (Node* node : result.ListBasedTestResult()) {
     if (!node->IsElementNode() && !ShouldAcceptNonElementNode(*node)) {
@@ -302,7 +305,7 @@ std::vector<Element*> ElementsFromHitTestResult(const Node& scope_root,
     }
   }
   if (Element* document_element = scope_root.GetDocument().DocumentElement()) {
-    if (elements.empty() || elements.back() != document_element) {
+    if (elements.empty() || elements.back().Get() != document_element) {
       elements.push_back(document_element);
     }
   }
@@ -337,7 +340,8 @@ Element* Document::ElementFromPoint(double x, double y) {
   return ElementFromPointIn(*this, x, y, "Document.prototype.elementFromPoint");
 }
 
-std::vector<Element*> Document::ElementsFromPoint(double x, double y) {
+HeapValueVector<cppgc::Member<Element>> Document::ElementsFromPoint(double x,
+                                                                    double y) {
   return ElementsFromPointIn(*this, x, y,
                              "Document.prototype.elementsFromPoint");
 }
@@ -347,7 +351,9 @@ Element* ShadowRoot::ElementFromPoint(double x, double y) {
                             "ShadowRoot.prototype.elementFromPoint");
 }
 
-std::vector<Element*> ShadowRoot::ElementsFromPoint(double x, double y) {
+HeapValueVector<cppgc::Member<Element>> ShadowRoot::ElementsFromPoint(
+    double x,
+    double y) {
   return ElementsFromPointIn(*this, x, y,
                              "ShadowRoot.prototype.elementsFromPoint");
 }

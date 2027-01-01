@@ -59,6 +59,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_element.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -66,6 +67,7 @@ namespace {
 
 // `scope` and the scopes around it, through the hosts, from the inside out.
 std::vector<Node*> InclusiveAncestorScopes(const Node& scope) {
+  CPPGC_PLUGIN_IGNORE("|scope| holds those around it.")
   std::vector<Node*> scopes;
   Node* ancestor = const_cast<Node*>(&scope);
   while (ancestor) {
@@ -119,7 +121,9 @@ Element* ElementByIdIn(Node& scope, const std::u16string& id) {
 }
 
 Node* CommonAncestorTreeScope(const Node& scope_a, const Node& scope_b) {
+  CPPGC_PLUGIN_IGNORE("|scope_a| holds those around it.")
   std::vector<Node*> chain_a = InclusiveAncestorScopes(scope_a);
+  CPPGC_PLUGIN_IGNORE("|scope_b| holds those around it.")
   std::vector<Node*> chain_b = InclusiveAncestorScopes(scope_b);
   // Keep popping out the last elements of these chains until a mismatched pair
   // is found. If the scopes are in different documents, null will be returned.

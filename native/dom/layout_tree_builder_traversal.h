@@ -69,6 +69,8 @@ bool HasDisplayContentsStyle(const Node& node);
 // The document for the root element.
 Node* Parent(const Node& node);
 Element* ParentElement(const Node& node);
+// With the pseudo-elements. Only the tree holds them, so the list is good until
+// one of them goes.
 std::vector<Node*> Children(const Element& element);
 Node* FirstChild(const Node& node);
 Node* NextSibling(const Node& node);

@@ -104,8 +104,9 @@ class FramePlaces {
 
   const raw_ref<InkOverflow> ink_overflow_;
   const raw_ref<PaintProperties> paint_properties_;
-  // Nothing here keeps the views, which the documents do.
+  CPPGC_PLUGIN_IGNORE("The documents hold the views.")
   std::unordered_map<const LayoutView*, Place> places_;
+  CPPGC_PLUGIN_IGNORE("The documents hold the views.")
   std::unordered_map<const LayoutView*, bool> not_occluded_;
 };
 

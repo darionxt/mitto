@@ -31,6 +31,7 @@
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
 #include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 namespace {
@@ -81,6 +82,7 @@ gfx::Vector2d ScrollTo(ScrollableArea& area,
 // scrollable area, which a box that has not scrolled may be without so far. The
 // tree of boxes keeps them alive, and nothing here changes it.
 std::vector<LayoutBox*> ScrollersOf(const LayoutObject& object) {
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   std::vector<LayoutBox*> scrollers;
   for (const LayoutObject* inner = &object; inner;) {
     LayoutBox* const container = inner->ContainingBlock();
@@ -114,6 +116,7 @@ std::optional<ElementPlace> FindElementPlace(Element& element) {
   const gfx::RectF rect = quad->BoundingBox();
   const gfx::RectF viewport(
       gfx::SizeF(FrameScrolling::VisibleViewportSize(element.GetDocument())));
+  CPPGC_PLUGIN_IGNORE("The layout tree holds the boxes.")
   const std::vector<LayoutBox*> scrollers = ScrollersOf(*object);
 
   ElementPlace place;

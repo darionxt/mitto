@@ -70,6 +70,7 @@
 #include "url/gurl.h"
 #include "url/third_party/mozilla/url_parse.h"
 #include "url/url_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -182,6 +183,7 @@ std::vector<cppgc::Persistent<ElementType>> InTreeOrder(
     const WeakHeapVector<ElementType>& elements,
     const Document& document) {
   // Each once, before any is placed.
+  CPPGC_PLUGIN_IGNORE("|document| holds those that stay in the list.")
   std::vector<ElementType*> unique = elements.ToStdVector();
   std::erase_if(unique, [&document](const ElementType* element) {
     return !element || !element->IsConnected() ||
@@ -846,6 +848,7 @@ void PluginUpdates::UpdateLayoutTree() {
     return element.IsConnected() && &element.GetDocument() == document_;
   };
   const auto take_awaiting = [&] {
+    CPPGC_PLUGIN_IGNORE("|document_| holds those that stay in the list.")
     std::vector<HTMLPlugInElement*> elements = awaiting_attach_.ToStdVector();
     awaiting_attach_.clear();
     std::erase_if(elements, [&](HTMLPlugInElement* element) {

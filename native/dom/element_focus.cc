@@ -103,6 +103,7 @@
 #include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 namespace {
@@ -612,6 +613,7 @@ bool Element::IsKeyboardFocusableScroller() const {
 
 bool Element::ContainsKeyboardFocusableElementsSlow() const {
   // FlatTreeTraversal's descendants, in order.
+  CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
   std::vector<Node*> stack = FlatTreeChildren(*this);
   std::reverse(stack.begin(), stack.end());
   while (!stack.empty()) {
@@ -624,6 +626,7 @@ bool Element::ContainsKeyboardFocusableElementsSlow() const {
     if (element.IsKeyboardFocusable()) {
       return true;
     }
+    CPPGC_PLUGIN_IGNORE("The flat tree holds them, as no script runs here.")
     std::vector<Node*> children = FlatTreeChildren(element);
     stack.insert(stack.end(), children.rbegin(), children.rend());
   }

@@ -25,6 +25,7 @@
 #include "mitto/dom/heap_value_vector.h"
 #include "v8/include/cppgc/allocation.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-cppgc.h"
@@ -135,6 +136,7 @@ class HeapVector {
   // into a std::vector's buffer: something else has to hold them, or nothing
   // may be allocated, until the last use of the copy.
   std::vector<T*> ToStdVector() const {
+    CPPGC_PLUGIN_IGNORE("Each caller says what holds them.")
     std::vector<T*> items;
     items.reserve(size_);
     for (size_t i = 0; i < size_; ++i) {

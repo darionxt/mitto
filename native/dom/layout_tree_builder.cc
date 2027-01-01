@@ -702,7 +702,8 @@ class ReattachHookScope {
 
   ReattachHookScope* const outer_;
   LayoutShifts* shifts_ = nullptr;
-  // The nodes stay where they are in the tree.
+  // The nodes stay where they are in the tree, and so do the pseudo-elements.
+  CPPGC_PLUGIN_IGNORE("The tree holds them until they have boxes again.")
   std::unordered_map<const Node*, LayoutShifts::Geometry>
       geometries_before_detach_;
 };
