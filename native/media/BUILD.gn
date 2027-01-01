@@ -5,6 +5,8 @@
 
 source_set("media") {
   sources = [
+    "clear_key.cc",
+    "clear_key.h",
     "content_type.cc",
     "content_type.h",
     "decoding_info.cc",

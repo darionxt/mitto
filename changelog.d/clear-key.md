@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has ClearKey, `org.w3.clearkey`, for `navigator.mediaCapabilities.decodingInfo()`: a configuration that names it gets Chrome's answer and a `MediaKeySystemAccess` with the configuration that Chrome settles on, where it found no key system ([runtime.md](docs/runtime.md#media-types)). No media is decrypted.

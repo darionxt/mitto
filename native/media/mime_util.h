@@ -62,6 +62,8 @@ std::optional<VideoType> ParseVideoCodecString(
 struct AudioType {
   // The one profile that Chrome has no decoder of its own for.
   bool xhe_aac = false;
+  // The one codec of MP4 that no key system decrypts.
+  bool mp3 = false;
 };
 
 // The same of an audio codec, which `mime_type` may also imply without any

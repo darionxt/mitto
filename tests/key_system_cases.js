@@ -8,7 +8,10 @@
   const video = {contentType: 'video/webm; codecs="vp8"', width: 1280, height: 720, bitrate: 1e6, framerate: 30};
   const ofKeySystem = (streams, keySystem = 'org.example.none', more = {}) => ({type: 'file', ...streams, keySystemConfiguration: {keySystem, ...more}});
   const rounds = {
-    asked: {'a sound': ofKeySystem({audio: sound}), 'a video': ofKeySystem({video}), 'no name': ofKeySystem({video}, '')},
+    asked: {
+      'a sound': ofKeySystem({audio: sound}), 'a video': ofKeySystem({video}), 'no name': ofKeySystem({video}, ''),
+      'a sound of ClearKey': ofKeySystem({audio: sound}, 'org.w3.clearkey'), 'a video of ClearKey': ofKeySystem({video}, 'org.w3.clearkey'),
+    },
     refused: {'no name': ofKeySystem({video}, ''), 'an unknown codec': ofKeySystem({audio: {contentType: 'audio/webm; codecs="none"'}}), 'no key system': {type: 'file', video}},
   };
 

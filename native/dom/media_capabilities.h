@@ -10,8 +10,8 @@
 // The Media Capabilities API's MediaCapabilities, navigator.mediaCapabilities:
 // whether Chrome on the Machine plays a video and a sound from a file, through
 // a MediaSource or in a call, whether it sends them in a call, and how smoothly
-// and at what cost. A configuration with a key system is checked as Chrome
-// checks it, and then finds none, a Known Gap.
+// and at what cost. Of the key systems that a configuration may name, Chrome's
+// others but ClearKey are a Known Gap: a page finds none of them.
 //
 // Upstream: third_party/blink/renderer/modules/encryptedmedia/encrypted_media_utils.h
 // Upstream: third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
@@ -36,6 +36,12 @@ struct MediaDecodingConfiguration;
 struct MediaEncodingConfiguration;
 }  // namespace bindings
 
+namespace media {
+struct CapabilitiesInfo;
+}  // namespace media
+
+class MediaKeySystemAccess;
+
 class MediaCapabilities final : public bindings::ScriptWrappable {
  public:
   static MediaCapabilities* Create();
@@ -56,11 +62,14 @@ class MediaCapabilities final : public bindings::ScriptWrappable {
  private:
   struct WaitingAnswers;
 
-  // GetEmeSupport()'s answer for a key system that Chrome does not have. A
-  // frame's first question for one has Chrome ask its browser which there are,
-  // as KeySystemsImpl::UpdateIfNeeded() does. It waits for that, and so do the
-  // others that come before, which are all answered in one task.
-  v8::Local<v8::Promise> AnswerWithoutKeySystem(v8::Isolate* isolate);
+  // GetEmeSupport()'s answer, `info` with the `access` to the key system, null
+  // for one that Chrome does not have. A frame's first question for a key
+  // system has Chrome ask its browser which there are, as
+  // KeySystemsImpl::UpdateIfNeeded() does. It waits for that, and so do the
+  // others that come before, which one task then goes through.
+  v8::Local<v8::Promise> AnswerOfKeySystem(v8::Isolate* isolate,
+                                           const media::CapabilitiesInfo& info,
+                                           MediaKeySystemAccess* access);
 
   bool asked_for_key_systems_ = false;
   // Those that wait, which the task holds: null before it is posted and once it

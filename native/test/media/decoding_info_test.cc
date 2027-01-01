@@ -234,6 +234,21 @@ TEST(DecodingInfoTest, HevcThatTheGpuLeaves) {
                             /*asks_gpu=*/true));
 }
 
+TEST(DecodingInfoTest, EncryptedStreams) {
+  // Chrome decrypts a video in software and does not ask the GPU about it, not
+  // even for a size of HEVC that the GPU leaves.
+  for (DecodingQuery query : {VideoQuery(u"video/mp4", kAv1),
+                              VideoQuery(u"video/mp4", kHevc, 32, 32)}) {
+    query.is_encrypted = true;
+    EXPECT_EQ("110", AnswerTo(query, /*asks_gpu=*/true));
+    EXPECT_TRUE(
+        GetDecodingInfo(query, WithGpu(), /*asks_gpu=*/true).asks_browser);
+  }
+  DecodingQuery opus = AudioQuery(u"audio/webm", u"opus");
+  opus.is_encrypted = true;
+  EXPECT_EQ("111", AnswerTo(opus, /*asks_gpu=*/true));
+}
+
 TEST(DecodingInfoTest, SideOfSize) {
   EXPECT_EQ(0, SideOfSize(0));
   EXPECT_EQ(1920, SideOfSize(1920));

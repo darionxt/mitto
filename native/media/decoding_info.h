@@ -7,7 +7,7 @@
 //
 // Chrome keeps how smoothly each profile that it knows has played each kind of
 // video. A new one has played none, for which it takes all to be smooth, and
-// power efficient where it does not ask the GPU.
+// power efficient where it does not ask the GPU, but for what it decrypts.
 //
 // Upstream: third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
 // Upstream: media/base/supported_types.cc
@@ -86,8 +86,9 @@ bool CanDecode(const DecodingQuery& query,
                const PlatformDecoders& decoders,
                std::string& console_warning);
 
-// How it plays a `query` that CanDecode() says yes to. It asks the GPU for a
-// page alone, `asks_gpu`, and not for a worker.
+// How it plays a `query` that CanDecode() says yes to, and for an encrypted one
+// a key system too that decrypts in software. It asks the GPU for a page alone,
+// `asks_gpu`, and not for a worker.
 CapabilitiesInfo GetDecodingInfo(const DecodingQuery& query,
                                  const PlatformDecoders& decoders,
                                  bool asks_gpu);
