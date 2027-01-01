@@ -12,6 +12,10 @@ hanging, gets a new Chrome, so that one test does not cost a recording of an hou
 
 A test that copies or pastes would do so with the machine's own clipboard, so those run apart from the others, in Chromes
 without windows, whose clipboard is their own, on a screen like the recording's.
+
+The tests of Khronos' WebGL conformance suite run apart too, in Chromes that draw with Windows' own software renderer,
+WARP, rather than with the machine's GPU: what WebGL gives there is the same on every Windows, and says nothing of the
+machine.
 """
 
 import contextlib
@@ -42,6 +46,7 @@ from tools.wpt.display import Display, machine_with
 from tools.wpt.driving import Driver
 from tools.wpt.driving_chrome import ChromeWindow
 from tools.wpt.files import WPT_ROOT
+from tools.wpt.parts import KHRONOS
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer, ports_in_use
@@ -71,10 +76,26 @@ _RECORDING_FLAGS = (
     f"--host-resolver-rules={HOST_RESOLVER_RULES}",
     "--no-proxy-server",
     "--allow-pre-commit-input",
+    "--mute-audio",
 )
-"""What a start at a test adds: the server's certificate and names, no proxy, and input from the page's start, as
-ChromeDriver starts Chrome. Without the last, Chrome drops clicks, keys and wheel turns until it shows a page's first
-contents, or for half a second if the page has none to show, and tests that send theirs at once wait for them in vain."""
+"""What a start at a test adds: the server's certificate and names, no proxy, input from the page's start, as
+ChromeDriver starts Chrome, and no sound in the room. Without the input's, Chrome drops clicks, keys and wheel turns
+until it shows a page's first contents, or for half a second if the page has none to show, and tests that send theirs at
+once wait for them in vain. The sound's has the audio service hand the device zeros for the page's samples, and leaves
+the stream and its clock as they are."""
+
+_SOFTWARE_FLAG = "--use-angle=d3d11-warp"
+"""What has the whole of a Chrome draw with WARP. `d3d11-warp-webgl` would leave the extension of timer queries out, which
+Chrome has on every GPU."""
+
+_SOFTWARE_RENDERER = "Microsoft Basic Render Driver"
+"""What WebGL calls WARP, in the middle of the name that ANGLE gives a renderer."""
+
+_RENDERER_SCRIPT = (
+    "(() => { const gl = document.createElement('canvas').getContext('webgl');"
+    " const info = gl && gl.getExtension('WEBGL_debug_renderer_info');"
+    " return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null; })()"
+)
 
 _SETTINGS = "chrome://settings/"
 _SEND = "(await import('chrome://resources/js/cr.js')).sendWithPromise"
@@ -211,6 +232,7 @@ class Chrome:
         port: int = DEBUGGING_PORT,
         recording: bool = True,
         headless_on: Display | None = None,
+        software: bool = False,
     ) -> None:
         """Make it.
 
@@ -221,16 +243,19 @@ class Chrome:
             recording: Whether to start it with the flags of a case page, rather than those of the start that fetches
                 the seed.
             headless_on: The display that its pages see, for a Chrome without windows, which has a clipboard of its own.
+            software: Whether it draws with WARP. It then does not start with any other renderer.
         """
         self._executable = executable
         self._port = port
         self._recording = recording
         self._has_clipboard = headless_on is not None
+        self._software = software
         self._flags = [
             f"--user-data-dir={user_data_directory}",
             *_COMMON_FLAGS,
             *(_RECORDING_FLAGS if recording else ()),
             *(() if headless_on is None else _screen_flags(headless_on)),
+            *((_SOFTWARE_FLAG,) if software else ()),
             f"--remote-debugging-port={port}",
         ]
         self._process: subprocess.Popen[bytes] | None = None
@@ -253,6 +278,8 @@ class Chrome:
                 self._first_page = _wait_for_page(browser)
                 if self._recording:
                     settings = _attach(browser, self._first_page)
+                    if self._software:
+                        _check_renderer(_value(browser, settings, _RENDERER_SCRIPT))
                     browser.call("Page.navigate", session=settings, url=_SETTINGS)
                     _ask_settings(browser, settings, _START_CLEARING)
         except BaseException:
@@ -457,13 +484,22 @@ class _Window:
     seed.
     """
 
-    def __init__(self, executable: Path, directory: Path, index: int, headless_on: Display | None = None) -> None:
+    def __init__(
+        self,
+        executable: Path,
+        directory: Path,
+        index: int,
+        headless_on: Display | None = None,
+        *,
+        software: bool = False,
+    ) -> None:
         """Make it: the window numbered `index`, from 0 up, of a recording in a directory, or a Chrome without windows
-        whose pages see a display."""
+        whose pages see a display. With `software`, its Chromes draw with WARP."""
         self._executable = executable
         self._directory = directory
         self._index = index
         self._headless_on = headless_on
+        self._software = software
         self._tile: Tile | None = None
         self._spoiled: str | None = None  # Why the next test needs a new Chrome, if it does.
         self._used = False  # Whether this Chrome has run a test.
@@ -488,7 +524,13 @@ class _Window:
         if self._tile is not None:
             # The other windows are at their tests then, so even its first window must leave each of them its corner.
             _save_window_place(copy, self._tile)
-        return Chrome(self._executable, copy, port=DEBUGGING_PORT + self._index, headless_on=self._headless_on)
+        return Chrome(
+            self._executable,
+            copy,
+            port=DEBUGGING_PORT + self._index,
+            headless_on=self._headless_on,
+            software=self._software,
+        )
 
     def put_at(self, tile: Tile) -> None:
         """Open the tests' windows at a tile from now on."""
@@ -558,7 +600,8 @@ def record(
     `like` is a recording whose build and display this one must have too, which it checks before any test runs.
 
     `display` is what the pages are to see. If every test drives the browser, all of them run in Chromes without windows,
-    and then no window opens to tell the display, so that the recording needs no desktop.
+    and then no window opens to tell the display, so that the recording needs no desktop. Khronos' tests run in windows of
+    Chromes that draw with WARP.
 
     It prints how far it has got, and why a Chrome started again. `emulate_focus` false brings each test's window to the
     front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
@@ -598,13 +641,14 @@ def record(
             return earlier
     total = len(planned)
     started = time.monotonic()
-    in_windows = {test: seconds for test, seconds in left.items() if test not in driving_tests()}
     driving = {test: seconds for test, seconds in left.items() if test in driving_tests()}
+    in_software = {test: seconds for test, seconds in left.items() if test.startswith(KHRONOS)}
+    in_windows = {test: seconds for test, seconds in left.items() if test not in driving and test not in in_software}
     with WptServer() as server:
         with contextlib.ExitStack() as stack:
-            # One tells the display, even if no test is for a window.
+            # One tells the display, even if none of these tests is for a window.
             count = min(windows, max(1, len(in_windows)))
-            given = None if in_windows else display
+            given = None if in_windows or in_software else display
             open_windows = [stack.enter_context(_Window(executable, directory, index, given)) for index in range(count)]
             version = open_windows[0].chrome.version
             seen, size = open_windows[0].chrome.probe()
@@ -622,6 +666,14 @@ def record(
             group = _Group(server, recording, file, started, emulate_focus=emulate_focus)
             area = Tile(*display.work_area)
             group.run(open_windows, cascade(area, *size, count), in_windows)
+        if in_software:
+            print(f"{len(in_software)} tests are Khronos', and run in Chromes that draw with WARP.", flush=True)
+            with contextlib.ExitStack() as stack:
+                count = min(windows, len(in_software))
+                with_warp = [
+                    stack.enter_context(_Window(executable, directory, index, software=True)) for index in range(count)
+                ]
+                group.run(with_warp, cascade(area, *size, count), in_software)
         if driving:
             print(f"{len(driving)} tests drive the browser, and run in Chromes without windows.", flush=True)
             with contextlib.ExitStack() as stack:
@@ -700,6 +752,18 @@ class _Group:
                     f"{time.monotonic() - self._started:.0f} seconds",
                     flush=True,
                 )
+
+
+def _check_renderer(name: object) -> None:
+    """Hold what WebGL calls the renderer of a Chrome, or None where it has no WebGL, to WARP's name.
+
+    Raises:
+        ChromeError: It is another. The error does not name it, as it may be the machine's GPU.
+    """
+    if _SOFTWARE_RENDERER not in str(name):
+        raise ChromeError(
+            f"Chrome does not draw with WARP as {_SOFTWARE_FLAG} asks, but with another renderer or without WebGL"
+        )
 
 
 def _must_match(other: Recording | None, version: str, display: Display) -> None:

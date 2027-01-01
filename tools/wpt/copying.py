@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,7 +16,7 @@ from tools.wpt.needs import needs_of
 from tools.wpt.parts import DIRECTORIES, milestone_of
 from tools.wpt.tests import ListedTest, dumps_tests
 
-__all__ = ["WPT_IN_CHECKOUT", "copy_tests", "write_tests"]
+__all__ = ["WPT_IN_CHECKOUT", "closure", "copy_tests", "write_tests"]
 
 WPT_IN_CHECKOUT = Path("third_party/blink/web_tests/external/wpt")
 """Where the checkout's `src` holds web-platform-tests, as Chromium imported them."""
@@ -37,8 +37,8 @@ _WHOLE = ("resources/", "common/", "interfaces/", *DIRECTORIES)
 """What the copy takes whole: M8's directories, what nearly every test includes, and the Web IDL files that
 idlharness.js fetches by the name of their spec."""
 
-_SUPPORT_DIRECTORIES = ("support", "resources", "helpers")
-"""The directories beside a test of M9's parts that the copy takes whole with it: their files are what a test most
+_SUPPORT_DIRECTORIES = ("support", "resources", "helpers", "processors")
+"""The directories beside a test of M9's or M10's parts that the copy takes whole with it: their files are what a test most
 often names in a way that the closure cannot follow, such as a name that a script joins to a directory."""
 
 _ROOT_FILES = ("LICENSE.md",)
@@ -75,8 +75,9 @@ _LEFT_OUT = frozenset({"xml/xslt/resources/large_CDATA.xml"})
 """Files of the chosen directories that the copy leaves out, by their paths from the root: each is far larger than the
 rest and serves only a reftest, which the harness never runs. `large_CDATA.xml`, 11.8 MB, is `large-cdata.html`'s."""
 
-_BASELINE = re.compile(r"-expected\.(?:txt|png|wav)$")
-"""Chromium's baselines, which sit beside the tests in its tree."""
+_BASELINE = re.compile(r"-expected\.(?:txt|png)$")
+"""Chromium's baselines, which sit beside the tests in its tree. The one sound that is named so is no baseline, but what a
+test of Web Audio compares its own with."""
 
 _TEXT = (".html", ".htm", ".js", ".mjs", ".xhtml", ".xht", ".svg", ".py", ".headers", ".json", ".css", ".xml", ".asis")
 _ABSOLUTE = re.compile(r"""["'(=\s,`}]/((?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]+/?)""")
@@ -138,8 +139,8 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
     """Copy web-platform-tests from a checkout's `src`, and return their tests.
 
     `destination` becomes a small root of web-platform-tests: M8's directories whole, the testharness.js tests that M9's
-    parts hold with the support directories beside them, `resources`, `common` and `interfaces` whole, every other file
-    that their files name, testdriver.js, and the tools that serve them. What was there goes.
+    and M10's parts hold with the support directories beside them, `resources`, `common` and `interfaces` whole, every
+    other file that their files name, testdriver.js, and the tools that serve them. What was there goes.
 
     Raises:
         FileNotFoundError: The checkout has no web-platform-tests or no tools.
@@ -152,7 +153,7 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
         if not required.is_dir():
             raise FileNotFoundError(f"{required} is not a directory")
     chosen = set(_files_under(source, _WHOLE, ())) | set(_ROOT_FILES) | _testharness_files(source, tools)
-    files = _closure(source, chosen)
+    files = closure(source, chosen)
     if destination.exists():
         shutil.rmtree(destination)
     for name in sorted(files):
@@ -166,12 +167,12 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
 
 
 def _testharness_files(root: Path, tools: Path) -> set[str]:
-    """The files of the testharness.js tests that M9's parts hold in a tree, and of the support directories beside them,
-    as paths from the root. What the tests name comes with the closure."""
+    """The files of the testharness.js tests that M9's and M10's parts hold in a tree, and of the support directories
+    beside them, as paths from the root. What the tests name comes with the closure."""
     files: set[str] = set()
     directories: set[str] = set()
     for source, url, *_ in _manifest(root, tools):
-        if milestone_of(url.removeprefix("/")) == "M9" and _wanted(Path(source)):
+        if milestone_of(url.removeprefix("/")) in ("M9", "M10") and _wanted(Path(source)):
             files.add(source)
             directories.add(posixpath.dirname(source))
     beside = [
@@ -201,11 +202,13 @@ def _wanted(relative: Path) -> bool:
     return not any(part == "__pycache__" or part.startswith(".") for part in relative.parts[:-1])
 
 
-def _closure(root: Path, files: set[str]) -> set[str]:
-    """Add every file that the text files name, by an absolute or relative path, a path with nothing in front of it in
-    an attribute, a `url()`, an `@import`, a `META: script=` line or a `setAttribute()`, or a Python import, until none
-    is new, and the headers files that wptserve sends with each file. A path may be in several strings that a script
-    joins.
+def closure(root: Path, files: set[str], beside: Sequence[str] = ()) -> set[str]:
+    """Return files of a tree, as paths from its root, with those that they need.
+
+    That is every file that the text files name, by an absolute or relative path, a path with nothing in front of it in an
+    attribute, a `url()`, an `@import`, a `META: script=` line or a `setAttribute()`, or a Python import, until none is
+    new, and the headers files that wptserve sends with each file. A path may be in several strings that a script joins.
+    A quoted name with an extension may also be that of a file in a directory of `beside`, by its path from the root.
 
     A handler often joins a file's name to a directory, as `os.path.join(..., "images", "green-96x96.svg")` does, so a
     name with an extension that a Python file quotes counts too, as the few files of the tree that have that name.
@@ -224,7 +227,7 @@ def _closure(root: Path, files: set[str]) -> set[str]:
     todo = [name for name in have if name.endswith(_TEXT)]
     while todo:
         name = todo.pop()
-        references = set(_references(root, name))
+        references = set(_references(root, name, beside))
         if name.endswith(".py"):
             for quoted in _QUOTED_NAME.findall((root / name).read_text(encoding="utf-8", errors="replace")):
                 candidates = by_name.get(quoted, [])
@@ -259,7 +262,7 @@ def _sidecars(name: str) -> list[str]:
     return [f"{path}{suffix}" for path in (name, directory) for suffix in (".headers", ".sub.headers")]
 
 
-def _references(root: Path, name: str) -> Iterator[str]:
+def _references(root: Path, name: str, beside: Sequence[str]) -> Iterator[str]:
     try:
         text = (root / name).read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -271,6 +274,7 @@ def _references(root: Path, name: str) -> Iterator[str]:
         found.update(_ABSOLUTE.findall(written))
         for pattern in (_RELATIVE, _PLAIN_RELATIVE, _QUOTED_RELATIVE):
             found.update(posixpath.join(directory, relative) for relative in pattern.findall(written))
+        found.update(posixpath.join(place, quoted) for place in beside for quoted in _QUOTED_RELATIVE.findall(written))
     for module, imported in _PYTHON_IMPORT.findall(text):
         path = (module or imported).replace(".", "/")
         found.update((f"{path}.py", path))
