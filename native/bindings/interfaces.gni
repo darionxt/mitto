@@ -303,10 +303,10 @@ mitto_bindings_interfaces = [
   {
     name = "Crypto"
     file = "crypto"
-
-    # SubtleCrypto's members are refused Known Gaps until the Runtime has
-    # WebCrypto (roadmap, M10).
-    missing = [ "subtle" ]
+  },
+  {
+    name = "CryptoKey"
+    file = "crypto_key"
   },
   {
     # A namespace.
@@ -4039,6 +4039,13 @@ mitto_bindings_interfaces = [
   {
     name = "Subscriber"
     file = "subscriber"
+  },
+  {
+    name = "SubtleCrypto"
+    file = "subtle_crypto"
+
+    # The other members come with the algorithms that work with keys.
+    implemented = [ "digest" ]
   },
   {
     name = "TaskController"

@@ -1,0 +1,42 @@
+# The algorithms of the Web Cryptography API, on BoringSSL, as Chromium's
+# components/webcrypto has them, with the types that Blink hands them.
+# docs/runtime.md says how SubtleCrypto uses them.
+# Nothing here goes into the library, whose exports and size stay as they are:
+# a Page runs in a process of its own.
+
+source_set("webcrypto") {
+  sources = [
+    "algorithm_dispatch.cc",
+    "algorithm_dispatch.h",
+    "algorithm_implementation.cc",
+    "algorithm_implementation.h",
+    "algorithm_implementations.h",
+    "algorithm_registry.cc",
+    "algorithm_registry.h",
+    "algorithms/sha.cc",
+    "algorithms/util.cc",
+    "algorithms/util.h",
+    "status.cc",
+    "status.h",
+    "web_crypto_algorithm.cc",
+    "web_crypto_algorithm.h",
+    "web_crypto_algorithm_params.cc",
+    "web_crypto_algorithm_params.h",
+    "web_crypto_key.cc",
+    "web_crypto_key.h",
+    "web_crypto_key_algorithm.cc",
+    "web_crypto_key_algorithm.h",
+    "web_crypto_key_algorithm_params.cc",
+    "web_crypto_key_algorithm_params.h",
+    "web_crypto_result.cc",
+    "web_crypto_result.h",
+    "webcrypto_impl.cc",
+    "webcrypto_impl.h",
+  ]
+  public_deps = [
+    "//base",
+    "//third_party/boringssl",
+    "//v8",
+  ]
+  deps = [ "//crypto" ]
+}

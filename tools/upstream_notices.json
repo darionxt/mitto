@@ -259,6 +259,9 @@
 "components/services/storage/public/cpp":{
 "compression.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]]
 },
+"components/test/data/webcrypto":{
+"sha.json":[]
+},
 "components/variations":{
 "study_filtering.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "variations_layers.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
@@ -276,6 +279,25 @@
 },
 "components/webauthn/core/browser":{
 "webauthn_security_utils.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]]
+},
+"components/webcrypto":{
+"algorithm_dispatch.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"algorithm_dispatch.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"algorithm_implementation.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"algorithm_implementation.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"algorithm_implementations.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"algorithm_registry.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"algorithm_registry.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"status.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"status.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"webcrypto_impl.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"webcrypto_impl.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+},
+"components/webcrypto/algorithms":{
+"sha.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"sha_unittest.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"util.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"util.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },
 "content/browser":{
 "agent_cluster_key.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
@@ -732,6 +754,12 @@
 },
 "third_party/blink/public/platform":{
 "task_type.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"web_crypto.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"web_crypto_algorithm.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"web_crypto_algorithm_params.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"web_crypto_key.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"web_crypto_key_algorithm.h":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
+"web_crypto_key_algorithm_params.h":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
 "web_input_event_result.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "web_scroll_anchor_data.h":[["62026297","Copyright (C) 2017 Google Inc. All rights reserved."]]
 },
@@ -749,6 +777,8 @@
 "binding_security.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "callback_invoke_helper.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "capture_source_location.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"dictionary.cc":[["b1430f90","Copyright (C) 2010 Google Inc. All rights reserved."]],
+"dictionary.h":[["b1430f90","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "generated_code_helper.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "generated_code_helper.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "iterable.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
@@ -4104,7 +4134,15 @@
 "third_party/blink/renderer/modules/crypto":{
 "crypto.cc":[["1dee9a40","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "crypto.h":[["1dee9a40","Copyright (C) 2011 Google Inc. All rights reserved."]],
-"global_crypto.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]]
+"crypto_key.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"crypto_key.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"crypto_result_impl.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"crypto_result_impl.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"global_crypto.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"normalize_algorithm.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"normalize_algorithm.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"subtle_crypto.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"subtle_crypto.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/modules/csspaint":{
 "css_paint_definition.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -4289,6 +4327,7 @@
 },
 "third_party/blink/renderer/platform":{
 "color_data.gperf":[],
+"crypto_result.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "theme_types.h":[["490846d7","Copyright (C) 2008, 2009, 2010 Apple Inc. All Rights Reserved."]],
 "timer.cc":[["69563e15","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2009 Google Inc. All rights reserved."]]
 },
@@ -4333,6 +4372,10 @@
 "blob_url_null_origin_map.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/exported":{
+"web_crypto_algorithm.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"web_crypto_key.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"web_crypto_key_algorithm.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
+"web_crypto_result.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "web_icon_sizes_parser.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "web_url_request.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]]
 },
