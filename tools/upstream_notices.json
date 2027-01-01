@@ -514,6 +514,9 @@
 "render_frame_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
 "render_process_impl.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
+"content/renderer/media":{
+"render_media_client.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+},
 "device/gamepad/public/cpp":{
 "gamepads.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
@@ -536,11 +539,28 @@
 "gpu_driver_bug_list.json":[]
 },
 "media/base":{
+"audio_codecs.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"audio_codecs_unittest.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "limits.h":[["0a940c1a","Copyright 2011 The Chromium Authors"]],
-"mime_util_internal.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+"media_types.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"mime_util.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"mime_util_internal.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"mime_util_internal.h":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"mime_util_unittest.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"supported_types.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"video_codec_string_parsers.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"video_codec_string_parsers_unittest.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"video_codecs.h":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"video_color_space.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
+},
+"media/filters":{
+"stream_parser_factory.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
 "media/gpu/windows":{
 "supported_profile_helpers.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
+},
+"media/mojo/services":{
+"gpu_mojo_media_client_win.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]]
 },
 "mojo/core":{
 "channel_win.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
@@ -4332,6 +4352,11 @@
 "lock_manager.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "lock_manager.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
+"third_party/blink/renderer/modules/mediarecorder":{
+"media_recorder.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"media_recorder_handler.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"media_recorder_handler_unittest.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
+},
 "third_party/blink/renderer/modules/mediasource":{
 "media_source.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "url_media_source.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]]
@@ -4748,6 +4773,8 @@
 "server_timing_header.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/network/mime":{
+"content_type.cc":[["69563e15","Copyright (C) 2006, 2008 Apple Inc.  All rights reserved.","Copyright (C) 2008 Torch Mobile Inc. All rights reserved.","(http://www.torchmobile.com/)","Copyright (C) 2009 Google Inc.  All rights reserved."]],
+"content_type.h":[["69563e15","Copyright (C) 2006 Apple Inc.  All rights reserved."]],
 "mime_type_registry.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/scheduler/common":{

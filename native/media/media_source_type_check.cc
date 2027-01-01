@@ -1,0 +1,156 @@
+// Copyright 2013 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// What MediaSource::IsTypeSupportedInternal() makes of a type: one that an
+// element plays and that a stream parser takes, or MPEG-2 TS.
+//
+// Upstream: media/filters/stream_parser_factory.cc
+// Upstream: third_party/blink/renderer/modules/mediasource/media_source.cc
+
+#include <algorithm>
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "base/containers/span.h"
+#include "base/memory/raw_span.h"
+#include "base/strings/pattern.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/media/content_type.h"
+#include "mitto/media/type_checks.h"
+#include "mitto/media/video_codecs.h"
+
+namespace mitto::media {
+
+namespace {
+
+// Each pattern of a codec string that a stream parser takes: those of WebM and
+// of MP4. MediaElementSupportsType() has checked the strings by then.
+constexpr auto kVideoWebMCodecs = std::to_array<std::string_view>(
+    {"vp8", "vp9", "vp09.*", "vorbis", "opus", "Opus", "av01.*"});
+constexpr auto kAudioWebMCodecs =
+    std::to_array<std::string_view>({"vorbis", "opus", "Opus"});
+constexpr auto kVideoMP4Codecs = std::to_array<std::string_view>(
+    {"flac", "fLaC", "opus", "Opus", "vp09.*", "avc1.*", "avc3.*", "hev1.*",
+     "hvc1.*", "mp4a.40.*", "mp4a.67", "av01.*", "iamf", "iamf.*"});
+constexpr auto kAudioMP4Codecs = std::to_array<std::string_view>(
+    {"flac", "fLaC", "opus", "Opus", "mp4a.40.*", "mp4a.67", "iamf", "iamf.*"});
+
+struct SupportedType {
+  std::string_view type;
+  // Empty for a type that has to come without codecs, as it implies its own.
+  base::raw_span<const std::string_view> codecs;
+};
+
+constexpr SupportedType kSupportedTypes[] = {
+    {"video/webm", kVideoWebMCodecs},
+    {"audio/webm", kAudioWebMCodecs},
+    {"audio/mpeg", {}},
+    {"video/mp4", kVideoMP4Codecs},
+    {"audio/mp4", kAudioMP4Codecs},
+    {"audio/aac", {}},
+};
+
+// ValidateMP4ACodecID(): whether an MPEG-4 audio codec string names an object
+// type that Chrome supports: AAC LC, SBR, PS or xHE.
+bool IsSupportedMpeg4Audio(std::string_view codec_id) {
+  // From RFC 6381 section 3.3 (ISO Base Media File Format Name Space):
+  // When the first element of a ['codecs' parameter value] is 'mp4a' ...,
+  // the second element is a hexadecimal representation of the MP4 Registration
+  // Authority ObjectTypeIndication (OTI). One of the OTI values for 'mp4a' is
+  // 40 (identifying MPEG-4 audio). For this value, the third element
+  // identifies the audio ObjectTypeIndication (OTI) ... expressed as a decimal
+  // number.
+  const std::vector<std::string_view> tokens = base::SplitStringPiece(
+      codec_id, ".", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+  int audio_object_type = 0;
+  return tokens.size() == 3 &&
+         base::StringToInt(tokens[2], &audio_object_type) &&
+         (audio_object_type == 2 || audio_object_type == 5 ||
+          audio_object_type == 29 || audio_object_type == 42);
+}
+
+// StreamParserFactory::IsTypeSupported(), which has to be sure.
+bool HasStreamParser(std::string_view mime_type,
+                     base::span<const std::string> codecs) {
+  const auto* const supported =
+      std::ranges::find(kSupportedTypes, mime_type, &SupportedType::type);
+  if (supported == std::ranges::end(kSupportedTypes)) {
+    return false;
+  }
+  if (codecs.empty() || supported->codecs.empty()) {
+    return codecs.empty() && supported->codecs.empty();
+  }
+  return std::ranges::all_of(codecs, [&](const std::string& codec_id) {
+    const auto pattern = std::ranges::find_if(
+        supported->codecs, [&codec_id](std::string_view one) {
+          return base::MatchPattern(codec_id, one);
+        });
+    return pattern != supported->codecs.end() &&
+           (*pattern != "mp4a.40.*" || IsSupportedMpeg4Audio(codec_id));
+  });
+}
+
+// IsMp2tCodecSupported(), of MPEG-2 TS: H.264, AAC or MP3.
+bool IsMp2tCodecSupported(std::string_view codec_id) {
+  if (const std::optional<VideoType> video =
+          ParseVideoCodecString("", codec_id)) {
+    return video->codec == VideoCodec::kH264;
+  }
+  return IsAacOrMp3CodecString(codec_id);
+}
+
+// WTF's String::Ascii(): a question mark for what is no printable ASCII, and
+// for control characters, which SplitCodecs() would trim.
+std::string PrintableAscii(std::u16string_view text) {
+  std::string ascii(text.size(), '?');
+  std::ranges::transform(text, ascii.begin(), [](char16_t c) {
+    return c && (c < 0x20 || c > 0x7f) ? '?' : static_cast<char>(c);
+  });
+  return ascii;
+}
+
+}  // namespace
+
+bool MediaSourceSupportsType(std::u16string_view type,
+                             const PlatformDecoders& decoders) {
+  const ContentType content_type(type);
+  const std::u16string mime_type = content_type.GetType();
+  const std::u16string codecs = content_type.Codecs();
+
+  // Mime util doesn't include the mp2t container in order to prevent codec
+  // support leaking into HtmlMediaElement.canPlayType.
+  if (mime_type == u"video/mp2t") {
+    return std::ranges::all_of(SplitCodecs(PrintableAscii(codecs)),
+                               &IsMp2tCodecSupported);
+  }
+
+  // Note: MediaSource.isTypeSupported() returning true implies that
+  // HTMLMediaElement.canPlayType() will return "maybe" or "probably" since it
+  // does not make sense for a MediaSource to support a type the
+  // HTMLMediaElement knows it cannot play.
+  if (MediaElementSupportsType(type, decoders) == SupportsType::kNotSupported) {
+    return false;
+  }
+
+  // For incompletely specified mime-type and codec combinations, we also return
+  // false, complying with the non-normative guidance being incubated for the
+  // MSE v2 codec switching feature at
+  // https://github.com/WICG/media-source/tree/codec-switching.
+  if (!base::IsStringASCII(mime_type)) {
+    return false;
+  }
+  return HasStreamParser(
+      base::ToLowerASCII(base::UTF16ToASCII(mime_type)),
+      SplitCodecs(base::IsStringASCII(codecs) ? base::UTF16ToASCII(codecs)
+                                              : std::string()));
+}
+
+}  // namespace mitto::media
