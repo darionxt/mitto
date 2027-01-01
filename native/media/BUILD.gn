@@ -1,0 +1,28 @@
+# What Chrome on Windows plays and records, as the rules of Chromium's media
+# stack and of Blink's media modules have it, for a page that asks: no decoder
+# or encoder is here. docs/runtime.md says which members use it.
+# Nothing here goes into the library: a Page runs in a process of its own.
+
+source_set("media") {
+  sources = [
+    "content_type.cc",
+    "content_type.h",
+    "media_element_type_check.cc",
+    "media_recorder_type_check.cc",
+    "media_source_type_check.cc",
+    "mime_util.cc",
+    "mime_util.h",
+    "platform_decoders.cc",
+    "platform_decoders.h",
+    "type_checks.h",
+    "video_codec_string_parsers.cc",
+    "video_codec_string_parsers.h",
+    "video_codecs.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    "//mitto:page_channel",
+    "//mitto/text",
+    "//third_party/icu",
+  ]
+}

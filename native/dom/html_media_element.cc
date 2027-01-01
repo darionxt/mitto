@@ -27,6 +27,9 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_media_element.h"
+#include "mitto/dom/execution_context.h"
+#include "mitto/media/platform_decoders.h"
+#include "mitto/media/type_checks.h"
 
 namespace mitto {
 
@@ -59,6 +62,18 @@ std::u16string HTMLMediaElement::Preload() const {
 
 void HTMLMediaElement::SetPreload(const std::u16string& value) {
   SetAttributeWithoutValidation(u"preload", value);
+}
+
+std::u16string HTMLMediaElement::CanPlayType(const std::u16string& type) const {
+  switch (media::MediaElementSupportsType(
+      type, media::PlatformDecoders::Of(ExecutionContext::Current().Start()))) {
+    case media::SupportsType::kNotSupported:
+      return u"";
+    case media::SupportsType::kMaybeSupported:
+      return u"maybe";
+    case media::SupportsType::kSupported:
+      return u"probably";
+  }
 }
 
 Element::FocusableState HTMLMediaElement::SupportsFocus() const {

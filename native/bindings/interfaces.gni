@@ -1749,7 +1749,10 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLMediaElement"
     file = "html_media_element"
-    implemented = [ "preload" ]
+    implemented = [
+      "preload",
+      "canPlayType",
+    ]
   },
   {
     name = "HTMLMenuBarElement"
@@ -2355,10 +2358,19 @@ mitto_bindings_interfaces = [
     implemented = [ "enumerateDevices" ]
   },
   {
+    name = "MediaRecorder"
+    file = "media_recorder"
+    made_by_known_gaps = true
+    implemented = [ "isTypeSupported" ]
+  },
+  {
     name = "MediaSource"
     file = "media_source"
     made_by_known_gaps = true
-    implemented = [ "canConstructInDedicatedWorker" ]
+    implemented = [
+      "canConstructInDedicatedWorker",
+      "isTypeSupported",
+    ]
   },
   {
     name = "MemoryInfo"

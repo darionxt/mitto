@@ -47,6 +47,9 @@ class HTMLMediaElement : public HTMLElement {
   // a missing or another one, on a connection that is not cellular.
   std::u16string Preload() const;
   void SetPreload(const std::u16string& value);
+  // Whether Chrome plays `type`, a MIME type with a codecs parameter:
+  // "probably", "maybe" or an empty string.
+  std::u16string CanPlayType(const std::u16string& type) const;
 
   // HTMLElement's: interactive content with a controls attribute.
   bool IsInteractiveContent() const override;

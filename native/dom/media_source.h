@@ -3,14 +3,16 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Media Source Extensions' MediaSource: what a page reads of it without
-// making one, its static canConstructInDedicatedWorker. Its constructor and
-// other members are Known Gaps. ManagedMediaSource, which has no class,
-// inherits from it, so this class is not final.
+// making one, its static canConstructInDedicatedWorker and isTypeSupported().
+// Its constructor and other members are Known Gaps. ManagedMediaSource, which
+// has no class, inherits from it, so this class is not final.
 //
 // Upstream: third_party/blink/renderer/modules/mediasource/media_source.cc
 
 #ifndef MITTO_DOM_MEDIA_SOURCE_H_
 #define MITTO_DOM_MEDIA_SOURCE_H_
+
+#include <string>
 
 #include "mitto/dom/event_target.h"
 
@@ -32,6 +34,7 @@ class MediaSource : public EventTarget {
   // Chrome makes MediaSource in a dedicated worker, as the feature that
   // allows it is on by default.
   static bool CanConstructInDedicatedWorker() { return true; }
+  static bool IsTypeSupported(const std::u16string& type);
 };
 
 }  // namespace mitto

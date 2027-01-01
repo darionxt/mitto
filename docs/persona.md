@@ -432,6 +432,8 @@ Everything else that WebGL gives is the same for each GPU of the table. The GPU 
 
 Chrome's list of driver bugs takes away what some drivers offer: it uses no decoder on the 0x0166 at all, no HEVC on Haswell and no VP9 on Skylake.
 
+A page reads the HEVC columns in [the types of media that it asks for](runtime.md#media-types), as Chrome decodes HEVC on the GPU alone.
+
 A caller can claim any other GPU of the three vendors by giving all three values. mitto then cannot know its samples or its formats, so a page reads 8 samples, as on most GPUs, and H.264 alone.
 
 Where the values come from, all read on 2027-01-01:
