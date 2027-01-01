@@ -588,6 +588,335 @@ def test_an_image_that_lets_its_load_go_no_longer_holds_the_window_load_event_ba
     assert complete is True
 
 
+@pytest.mark.usefixtures("exposed_gc")
+def test_an_image_that_loads_in_a_page_outlives_the_frame_that_it_came_from(
+    session: mitto.Session, server: _Server
+) -> None:
+    # Blink's HasPendingActivity() keeps an image that loads while the window of its document is there, whichever other
+    # windows it loaded in before. Nothing else holds this one once its request has gone out.
+    hold = threading.Event()
+    server.image("/first.png", _png(1, 1))
+    server.image("/second.png", _png(2, 2))
+    server.routes["/second.png"].hold = hold
+    url = server.page("/", "<iframe></iframe>")
+
+    try:
+        with _open_page(session, url) as page:
+            page.evaluate(
+                """(() => {
+                  const image = new (document.querySelector('iframe').contentWindow.Image)();
+                  image.src = 'first.png';
+                  document.adoptNode(image);
+                  window.loaded = new Promise(resolve => { image.onload = () => resolve('load'); });
+                  image.src = '/second.png';
+                  window.references = [new WeakRef(image), new WeakRef({})];
+                })()"""
+            )
+            assert server.wait_for_path("/second.png")
+            are_there = page.evaluate(
+                """(async () => {
+                  document.querySelector('iframe').remove();
+                  for (let i = 0; i < 5; ++i) {
+                    await new Promise(resolve => setTimeout(resolve));
+                    gc();
+                  }
+                  return references.map(reference => reference.deref() !== undefined);
+                })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+            # The second shows that the collector ran.
+            assert are_there == [True, False]
+            hold.set()
+            assert page.evaluate("loaded", timeout=_TIMEOUT_SECONDS) == "load"
+    finally:
+        hold.set()
+
+
+@pytest.mark.usefixtures("exposed_gc")
+def test_an_image_that_loads_in_a_frames_document_goes_with_the_frame(session: mitto.Session, server: _Server) -> None:
+    # One that has always been in the frame's document, and one that came back to it after a load in the page's. Each
+    # stays while it loads, until the frame goes.
+    hold = threading.Event()
+    for path in ("/own.png", "/page.png", "/back.png"):
+        server.image(path, _png(1, 1))
+        server.routes[path].hold = hold
+    url = server.page("/", "<iframe></iframe>")
+
+    try:
+        with _open_page(session, url) as page:
+            while_loading, afterwards = page.evaluate(
+                """(async () => {
+                  const tick = () => new Promise(resolve => setTimeout(resolve));
+                  const frame = document.querySelector('iframe');
+                  const references = await (async () => {
+                    const own = new frame.contentWindow.Image();
+                    const back = new frame.contentWindow.Image();
+                    own.src = back.src = location.origin + '/own.png';
+                    document.adoptNode(back);
+                    back.src = '/page.png';
+                    await tick();
+                    frame.contentDocument.adoptNode(back);
+                    back.src = location.origin + '/back.png';
+                    await tick();
+                    return [own, back].map(image => new WeakRef(image));
+                  })();
+                  const areThere = async () => {
+                    for (let i = 0; i < 5; ++i) {
+                      await tick();
+                      gc();
+                    }
+                    return references.map(reference => reference.deref() !== undefined);
+                  };
+                  const whileLoading = await areThere();
+                  frame.remove();
+                  return [whileLoading, await areThere()];
+                })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+    finally:
+        hold.set()
+
+    assert while_loading == [True, True]
+    assert afterwards == [False, False]
+
+
+@pytest.mark.usefixtures("exposed_gc")
+def test_an_element_that_leaves_a_frame_hears_what_chrome_tells_it_and_then_goes(
+    session: mitto.Session, server: _Server
+) -> None:
+    # An error event of an input, and decode() of an image that has loaded and of one that loads, as the frame goes in
+    # the same turn, and decode() of one that loads as the frame stays. Chrome 157 fires the error, settles no promise
+    # of the frame once it has gone, not one of the page's own decode() either, and rejects the last, as its load has
+    # ended. Nothing keeps any of them.
+    hold = threading.Event()
+    server.image("/image.png", _png(1, 1))
+    server.image("/held.png", _png(1, 1))
+    server.routes["/held.png"].hold = hold
+    url = server.page("/", "")
+
+    try:
+        with _open_page(session, url) as page:
+            heard, are_there = page.evaluate(
+                """(async () => {
+                  const tick = () => new Promise(resolve => setTimeout(resolve));
+                  const newFrame = () => document.body.appendChild(document.createElement('iframe'));
+                  const heard = {};
+                  const waitForAnError = async name => {
+                    const frame = newFrame();
+                    const input = frame.contentDocument.createElement('input');
+                    input.type = 'image';
+                    input.onerror = () => { heard[name] = 'error'; };
+                    input.setAttribute('src', '');
+                    await null;
+                    document.adoptNode(input);
+                    frame.remove();
+                    return new WeakRef(input);
+                  };
+                  const waitForADecode = async (name, path, frameGoes) => {
+                    const frame = newFrame();
+                    const image = new frame.contentWindow.Image();
+                    image.src = location.origin + path;
+                    if (path === '/image.png') {
+                      await new Promise(resolve => { image.onload = resolve; });
+                      image.onload = null;
+                    }
+                    await tick();
+                    HTMLImageElement.prototype.decode.call(image).then(
+                      () => { heard[name] = 'decoded'; }, error => { heard[name] = error.name; });
+                    await null;
+                    document.adoptNode(image);
+                    // With its source it would load again.
+                    image.removeAttribute('src');
+                    if (frameGoes) frame.remove();
+                    return new WeakRef(image);
+                  };
+                  const references = [
+                    await waitForAnError('error'),
+                    await waitForADecode('loaded', '/image.png', true),
+                    await waitForADecode('loading', '/held.png', true),
+                    await waitForADecode('loading in a frame that stays', '/held.png', false),
+                  ];
+                  for (let i = 0; i < 5; ++i) {
+                    await tick();
+                    gc();
+                  }
+                  return [heard, references.map(reference => reference.deref() !== undefined)];
+                })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+    finally:
+        hold.set()
+
+    assert heard == {"error": "error", "loading in a frame that stays": "EncodingError"}
+    assert are_there == [False, False, False, False]
+
+
+def test_a_decode_goes_by_the_realm_of_its_image_and_by_the_source_as_the_frame_goes(
+    session: mitto.Session, server: _Server
+) -> None:
+    # decode() of an image of a frame that has gone rejects, though the image has loaded in the page's document. One of
+    # the page's own image, which waits as the image comes back from a frame that goes, rejects with a new source and
+    # resolves without a change of it.
+    # Chrome's memory cache does not keep this one, which would reject the last.
+    server.image("/image.png", _png(1, 1), headers=[("Cache-Control", "no-store")])
+    server.image("/other.png", _png(1, 1))
+    # The page's document has this one, so an image of its URL that comes back would take it at once.
+    server.image("/first.png", _png(1, 1))
+    url = server.page("/", "")
+
+    with _open_page(session, url) as page:
+        settled = page.evaluate(
+            """(async () => {
+              const newFrame = () => document.body.appendChild(document.createElement('iframe'));
+              const load = (image, path) => new Promise(resolve => {
+                image.onload = resolve;
+                image.src = location.origin + path;
+              });
+              const settle = promise => promise.then(() => 'decoded', error => `${error.name}: ${error.message}`);
+
+              const frame = newFrame();
+              const ofTheFrame = new frame.contentWindow.Image();
+              document.adoptNode(ofTheFrame);
+              await load(ofTheFrame, '/first.png');
+              frame.remove();
+
+              const comeBack = async change => {
+                const frame = newFrame();
+                const image = new Image();
+                frame.contentDocument.adoptNode(image);
+                await load(image, '/image.png');
+                const settled = settle(image.decode());
+                await null;
+                document.adoptNode(image);
+                change(image);
+                frame.remove();
+                return settled;
+              };
+              return [
+                await settle(ofTheFrame.decode()),
+                await comeBack(image => { image.src = '/other.png'; }),
+                await comeBack(image => { image.removeAttribute('src'); }),
+              ];
+            })()""",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    cannot_decode = "The source image cannot be decoded."
+    assert settled == [
+        f"EncodingError: Failed to execute 'decode' on 'HTMLImageElement': {cannot_decode}",
+        f"EncodingError: {cannot_decode}",
+        "decoded",
+    ]
+
+
+@pytest.mark.usefixtures("exposed_gc")
+def test_a_move_rejects_each_decode_that_waits_for_a_load(session: mitto.Session, server: _Server) -> None:
+    # Also one of a load that another image began, for a URL with another fragment, one of a lazy image off screen
+    # whose resource another image has loaded, one of the turn of the move, and one where the wider document picks
+    # another candidate of srcset. The first three get no image after the move, so nothing else would settle them.
+    hold = threading.Event()
+    server.image("/lazy.png", _png(1, 1))
+    for path in ("/held.png", "/wide.png"):
+        server.image(path, _png(1, 1))
+        server.routes[path].hold = hold
+    url = server.page("/", "")
+
+    try:
+        with _open_page(session, url) as page:
+            waited, heard, are_there = page.evaluate(
+                """(async () => {
+                  const tick = () => new Promise(resolve => setTimeout(resolve));
+                  const held = location.origin + '/held.png';
+                  const waited = {};
+                  const heard = {};
+                  const move = async (name, {source, sameTurn, next}) => {
+                    const frame = document.body.appendChild(document.createElement('iframe'));
+                    const image = new frame.contentWindow.Image();
+                    await source(image, frame);
+                    await tick();
+                    waited[name] = !image.complete;
+                    HTMLImageElement.prototype.decode.call(image).then(
+                      () => { heard[name] = 'decoded'; }, error => { heard[name] = error.name; });
+                    if (!sameTurn) await null;
+                    document.adoptNode(image);
+                    if (next) next(image);
+                    return new WeakRef(image);
+                  };
+                  const dropSource = image => { image.removeAttribute('src'); };
+                  const references = [
+                    await move('fragment', {next: dropSource, source: (image, frame) => {
+                      const first = new frame.contentWindow.Image();
+                      first.src = held + '#first';
+                      image.src = held + '#second';
+                    }}),
+                    await move('lazy', {next: dropSource, source: (image, frame) => {
+                      image.style.display = 'none';
+                      image.loading = 'lazy';
+                      frame.contentDocument.body.append(image);
+                      image.src = location.origin + '/lazy.png';
+                      return new Promise(resolve => setTimeout(() => {
+                        const other = new frame.contentWindow.Image();
+                        other.onload = resolve;
+                        other.src = image.src;
+                      }));
+                    }}),
+                    await move('no URL', {
+                      sameTurn: true, source: image => { image.src = held; }, next: image => { image.src = '//['; }}),
+                    await move('same turn', {sameTurn: true, source: image => { image.src = held; }}),
+                    await move('srcset', {source: image => {
+                      image.sizes = '100vw';
+                      image.srcset = `${held} 700w, ${location.origin}/wide.png 4000w`;
+                    }}),
+                  ];
+                  for (let i = 0; i < 5; ++i) {
+                    await tick();
+                    gc();
+                  }
+                  return [waited, heard, references.slice(0, 3).map(reference => reference.deref() !== undefined)];
+                })()""",
+                timeout=_TIMEOUT_SECONDS,
+            )
+    finally:
+        hold.set()
+
+    names = ("fragment", "lazy", "no URL", "same turn", "srcset")
+    assert waited == dict.fromkeys(names, True)
+    assert heard == dict.fromkeys(names, "EncodingError")
+    assert are_there == [False, False, False]
+
+
+@pytest.mark.parametrize("frame_goes", [False, True])
+def test_an_image_of_a_frame_loads_for_the_document_that_it_is_in(
+    session: mitto.Session, server: _Server, frame_goes: bool
+) -> None:
+    # The setter is the frame's, but the request, with its entry in the Performance Timeline, is the page's, as in Chrome
+    # 157. So the image loads though the frame has gone.
+    server.image("/image.png", _png(1, 1))
+    url = server.page("/", "")
+
+    with _open_page(session, url) as page:
+        heard, entries = page.evaluate(
+            f"""(async () => {{
+              const frame = document.body.appendChild(document.createElement('iframe'));
+              const timelines = [performance, frame.contentWindow.performance];
+              const image = new frame.contentWindow.Image();
+              document.adoptNode(image);
+              if ({str(frame_goes).lower()}) frame.remove();
+              const heard = await new Promise(resolve => {{
+                for (const type of ['load', 'error']) image.addEventListener(type, () => resolve(type));
+                setTimeout(resolve, 5000, 'nothing');
+                image.src = location.origin + '/image.png';
+              }});
+              return [heard, timelines.map(
+                timeline => timeline.getEntriesByType('resource').filter(entry => entry.initiatorType === 'img').length)];
+            }})()""",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    assert heard == "load"
+    assert entries == [1, 0]
+
+
 def test_a_revoked_blob_url_loads_no_more_for_another_image(session: mitto.Session, server: _Server) -> None:
     # As in Chrome 157, whose revokeObjectURL() drops the URL from the memory cache: the first image loads, and
     # another of the URL once it is revoked fails, where the document's resource would have served it.
