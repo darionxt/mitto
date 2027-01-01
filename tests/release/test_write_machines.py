@@ -303,12 +303,14 @@ def test_whole_machines_have_the_shares_of_vendors_and_families(no_longer_named:
         old = sum(share for gpu, share in counted.items() if gpu.device_id in BEFORE_WINDOWS_11)
         factor = with_the_windows_of(data)
         others = (sum(counted.values()) - factor * old) / (sum(counted.values()) - old)
+        # The lightest GPUs have weights of some tens, so their rounding can move a share by about as much as this.
+        leeway = 0.0003
         assert part_of(drawn, {gpu.device_id for gpu in counted}) == pytest.approx(
-            vendors[vendor] / of_ours, abs=0.0001
+            vendors[vendor] / of_ours, abs=leeway
         )
         for gpu, share in counted.items():
             share *= factor if gpu.device_id in BEFORE_WINDOWS_11 else others
-            assert part_of(drawn, {gpu.device_id}) == pytest.approx(share, abs=0.0001), gpu
+            assert part_of(drawn, {gpu.device_id}) == pytest.approx(share, abs=leeway), gpu
 
 
 def with_the_windows_of(data: dict[str, Any]) -> float:
@@ -338,8 +340,10 @@ def test_the_gpus_from_before_windows_11_have_a_row_for_each_windows_of_which_on
             twins[row["gpu_device_id"]].append(row)
     rare = [row["gpu_device_id"] for row in rows(table_data(), "gpu") if "rare" in row]
 
-    assert set(twins) == BEFORE_WINDOWS_11
-    assert sorted(rare) == sorted(BEFORE_WINDOWS_11)
+    # Those of a family that Firefox no longer names are not in the table.
+    held = BEFORE_WINDOWS_11 & {row["gpu_device_id"] for row in rows(table_data(), "gpu")}
+    assert set(twins) == held
+    assert sorted(rare) == sorted(held)
     for usual, light in twins.values():
         assert "rare" not in usual
         assert (usual["fits"].pop("windows"), light["fits"].pop("windows")) == ([10, 10], [11, 11])
@@ -350,7 +354,8 @@ def test_the_gpus_from_before_windows_11_have_a_row_for_each_windows_of_which_on
 def test_few_machines_go_with_no_gpu() -> None:
     _, by_the_last_row = drawn_gpus(table_data())
 
-    # When a refresh makes this fail, more Machines have a GPU outside its ranges: look at those in tools/release/gpus.py.
+    # When a refresh makes this fail, more Machines have a GPU outside its ranges: look at those in tools/release/gpus.py,
+    # and whether the lightest GPUs have come near the weight of the row without ranges, as docs/releasing.md says.
     assert by_the_last_row < 0.004
 
 
@@ -378,7 +383,7 @@ def test_a_family_that_firefox_no_longer_names_leaves_the_table() -> None:
         (
             "gpu_models",
             {**STATISTICS.gpu_models.shares, "gen12-arl": 12.0},
-            r"Intel\(R\) Graphics \(0x7D67\) goes with too few",
+            r"\(0x[0-9A-F]{4}\) goes with too few Machines",
         ),
         (
             "systems",

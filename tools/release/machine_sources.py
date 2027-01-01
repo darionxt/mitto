@@ -2,9 +2,10 @@
 
 StatCounter has a month on the second of the next and revises it for 45 days, so a refresh takes its newest month that
 it no longer revises, through the CSV link that its pages use for their download. The Firefox Public Data Report has a
-new week each week, at stable JSON addresses, so a refresh takes its newest week, and of its GPUs and the systems of their
-computers the newest that is not of the holidays at the end of a year. The time zones that Chrome on Windows can give come
-from the ICU that the Engine Release builds with, through Chromium's Gitiles servers. See docs/releasing.md.
+new week each week, at stable JSON addresses, so a refresh takes its newest week. Its GPUs and the systems of their
+computers go together, so they are of the newest week that all of them have outside the holidays at the end of a year. The
+time zones that Chrome on Windows can give come from the ICU that the Engine Release builds with, through Chromium's
+Gitiles servers. See docs/releasing.md.
 """
 
 import base64
@@ -128,21 +129,24 @@ def statcounter_month(today: date) -> date:
 
 def fetch_statistics(today: date, fetch: Fetch = fetch_from_the_network) -> Statistics:
     """Return what the sources say on `today`: StatCounter's newest month that it no longer revises, and Firefox's
-    newest week, which for its GPUs and the systems of their computers is the newest outside the holidays.
+    newest week, which for its GPUs and the systems of their computers is the newest that they share outside the holidays.
 
     Raises:
         WebError: A source did not answer, or its answer is not what this reads.
     """
     month = statcounter_month(today)
+    windows_versions = _statcounter(_WINDOWS_VERSIONS, month, fetch)
+    css_displays = _statcounter(_CSS_DISPLAYS, month, fetch)
+    gpu_vendors, gpu_models, systems = _firefox_gpus(fetch)
     return Statistics(
-        windows_versions=_statcounter(_WINDOWS_VERSIONS, month, fetch),
-        css_displays=_statcounter(_CSS_DISPLAYS, month, fetch),
+        windows_versions=windows_versions,
+        css_displays=css_displays,
         pixel_displays=_firefox("resolution", "Display Resolution", fetch),
         memory=_firefox("ram", "Memory", fetch),
         processor_cores=_firefox("cpuCores", "CPU Cores", fetch),
-        gpu_vendors=_firefox("gpuVendor", "GPU Vendor", fetch, holidays=False),
-        gpu_models=_firefox("gpuModel", "GPU Model", fetch, holidays=False, whole=False),
-        systems=_firefox("osName", "Operating System", fetch, holidays=False),
+        gpu_vendors=gpu_vendors,
+        gpu_models=gpu_models,
+        systems=systems,
     )
 
 
@@ -304,18 +308,42 @@ def _names_month(head: str, month: date) -> bool:
     return len(name) >= 3 and _MONTHS[month.month - 1].lower().startswith(name) and year == month.year
 
 
-def _firefox(metric: str, title: str, fetch: Fetch, *, holidays: bool = True, whole: bool = True) -> Source:
-    """Return what the Firefox Public Data Report says of a metric for its newest week.
+def _firefox(metric: str, title: str, fetch: Fetch) -> Source:
+    """Return what the Firefox Public Data Report says of a metric for its newest week."""
+    url = _firefox_url(metric)
+    by_week = _firefox_weeks(fetch, url)
+    return _firefox_source(url, title, max(by_week), by_week)
 
-    Without `holidays` that is the newest week that does not start in them. A metric that is not `whole` names only some
-    of what it counts, so its shares add up to less than 100%.
+
+def _firefox_gpus(fetch: Fetch) -> tuple[Source, Source, Source]:
+    """Return the vendors and the models of Firefox's GPUs and the systems of the same computers.
+
+    The shares of the GPUs are corrected by those of the systems, so all three are of one week: the newest that each of
+    them has and that does not start in the holidays.
     """
-    url = f"{FIREFOX_DATA_URL}/{metric}/index.json"
-    by_week = _firefox_weeks(json_answer(fetch(url), url), url)
-    weeks = [week for week in by_week if holidays or not _in_the_holidays(week)]
+    urls = [_firefox_url(metric) for metric in ("gpuVendor", "gpuModel", "osName")]
+    vendors, models, systems = (_firefox_weeks(fetch, url) for url in urls)
+    weeks = [week for week in vendors.keys() & models.keys() & systems.keys() if not _in_the_holidays(week)]
     if not weeks:
-        raise WebError(f"{url} gave no week")
+        raise WebError(f"{urls[0]} gave no week outside the holidays that {urls[1]} and {urls[2]} have too")
     week = max(weeks)
+    return (
+        _firefox_source(urls[0], "GPU Vendor", week, vendors),
+        _firefox_source(urls[1], "GPU Model", week, models, whole=False),
+        _firefox_source(urls[2], "Operating System", week, systems),
+    )
+
+
+def _firefox_url(metric: str) -> str:
+    return f"{FIREFOX_DATA_URL}/{metric}/index.json"
+
+
+def _firefox_source(
+    url: str, title: str, week: date, by_week: Mapping[date, Mapping[str, float]], *, whole: bool = True
+) -> Source:
+    """Return one week of a metric. One that is not `whole` names only some of what it counts, so its shares add up to less
+    than 100%.
+    """
     shares = {name: round(share, _FIREFOX_DECIMALS) for name, share in by_week[week].items()}
     _check_total(shares, url, whole=whole)
     largest_first = dict(sorted(shares.items(), key=lambda item: -item[1]))
@@ -327,12 +355,13 @@ def _in_the_holidays(week: date) -> bool:
     return day >= _HOLIDAYS_FROM or day <= _HOLIDAYS_TO
 
 
-def _firefox_weeks(answer: Any, url: str) -> dict[date, dict[str, float]]:
-    """Return the share of each name in each week of an answer of the Firefox Public Data Report.
+def _firefox_weeks(fetch: Fetch, url: str) -> dict[date, dict[str, float]]:
+    """Return the share of each name in each week that an address of the Firefox Public Data Report gives.
 
     Its shares are {"data": {"populations": {name: [{"x": week, "y": share}, ...]}}}, and a name that has no share in a
     week counts for nothing in it.
     """
+    answer = json_answer(fetch(url), url)
     data: Any = cast(dict[str, Any], answer).get("data") if isinstance(answer, dict) else None
     populations: Any = cast(dict[str, Any], data).get("populations") if isinstance(data, dict) else None
     if not isinstance(populations, dict):
@@ -344,6 +373,8 @@ def _firefox_weeks(answer: Any, url: str) -> dict[date, dict[str, float]]:
         for point in cast(list[Any], points):
             week, share = _firefox_point(point, url)
             by_week.setdefault(week, {})[name] = share
+    if not by_week:
+        raise WebError(f"{url} gave no week")
     return by_week
 
 

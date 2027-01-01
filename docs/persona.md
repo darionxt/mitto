@@ -572,7 +572,7 @@ Firefox counts more of Windows 10 than the table has, and the GPUs of processors
 
 Each of these GPUs has a row for Windows 10, and one for Windows 11 with 2% of that row's weight, which the owner chose on the same day. Only 12% of Machines have Windows 10 and the few processors and the display that such a GPU goes with, so these GPUs cannot have their 15.4% with Windows 10 alone. With 2%, 5.7% of Machines have Windows 11 and such a GPU, and 69% of the Machines with Windows 10 and at most 8 processors have one, near the 7 in 10 that Firefox's shares give for its own computers. A smaller weight would bring the first below 5.7%, and the second above what Firefox's shares give.
 
-Firefox's shares move with the holidays: in the last weeks of December fewer computers at work are on, and NVIDIA's share is up to 1.3 points larger. So [the release routine](releasing.md#7-refresh-the-table-of-machines) takes no week that starts from 20 December to 6 January.
+Firefox's shares move with the holidays: in the last weeks of December fewer computers at work are on, and NVIDIA's share is up to 1.3 points larger. So [the release routine](releasing.md#7-refresh-the-table-of-machines) takes the GPUs and the systems of their computers from one week, and none that starts from 20 December to 6 January.
 
 The sound output is the same in every draw, 48000 hertz, 480 frames and 2 channels. These are usual on Windows, and a value that most users share puts no Session on a point of its own.
 
