@@ -847,6 +847,7 @@
 "post_message_helper.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "serialization_tag.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "serialized_script_value.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
+"trailer_reader.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "trailer_writer.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "v8_script_value_deserializer.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "v8_script_value_serializer.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
@@ -856,7 +857,9 @@
 "v8_context_snapshot_impl.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/renderer/bindings/modules/v8/serialization":{
-"v8_script_value_serializer_for_modules.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+"v8_script_value_deserializer_for_modules.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"v8_script_value_serializer_for_modules.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"web_crypto_sub_tags.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/bindings/scripts/bind_gen":{
 "blink_v8_bridge.py":[["0a940c1a","Copyright 2019 The Chromium Authors"]],

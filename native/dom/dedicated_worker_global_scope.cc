@@ -102,6 +102,12 @@ void DedicatedWorkerGlobalScope::ReceiveMessage(
     std::optional<UserActivationSnapshot> user_activation) {
   const std::vector<cppgc::Persistent<MessagePort>> ports =
       MessagePort::EntanglePorts(this, std::move(channels));
+  // A page that is not secure may have a CryptoKey of a secure window of its
+  // origin, and its worker, which is as secure as the page, cannot read it.
+  if (!message.CanDeserializeIn(*this)) {
+    DispatchEvent(MessageEvent::CreateError(/*origin=*/std::nullopt));
+    return;
+  }
   // From the Worker, whose origin is the worker's: no origin, no source. The
   // snapshot is the window's, as it was when the message was sent.
   DispatchEvent(MessageEvent::CreateForMessage(
