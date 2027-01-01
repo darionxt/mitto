@@ -16,6 +16,7 @@
 #include "base/synchronization/lock.h"
 #include "base/thread_annotations.h"
 #include "base/time/time.h"
+#include "mitto/ip_address_space.h"
 #include "net/base/io_buffer.h"
 #include "net/base/load_timing_info.h"
 
@@ -82,6 +83,10 @@ struct RequestEvent {
   // says, which network::URLResponseHead's request_include_credentials gives
   // the network service's Cross-Origin-Resource-Policy check.
   bool included_credentials = false;
+  // The address space of the address that the response came from, unknown if it
+  // came through a proxy, which a document or worker that a Page makes of it
+  // has unless its policies say otherwise.
+  network::IPAddressSpace address_space = network::IPAddressSpace::kUnknown;
 };
 
 // Carries one request's events and body from the network thread to whichever

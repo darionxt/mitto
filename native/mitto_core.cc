@@ -93,6 +93,7 @@
 #include "mitto/fetch_rules.h"
 #include "mitto/ignore_errors_cert_verifier.h"
 #include "mitto/indexed_db/indexed_db_context.h"
+#include "mitto/local_network_access_checker.h"
 #include "mitto/mitto.h"
 #include "mitto/network_quality.h"
 #include "mitto/network_session_configurator.h"
@@ -250,6 +251,7 @@ struct MittoSession final : public mitto::PageNetwork {
   std::optional<mitto::NetworkQuality> network_quality;
   // Stands for what //net reads from a server's ALPS. For tests only.
   std::map<url::Origin, std::string> accept_ch_via_alps;
+  AddressSpaceOverrides address_space_overrides;
   // What its Pages store, with the lock on its directory, if it has one.
   // Before `pages`, which unbind its areas as they go.
   std::unique_ptr<mitto::StorageContext> storage;
@@ -642,6 +644,14 @@ class RequestJob final : public net::URLRequest::Delegate,
   int OnConnected(net::URLRequest* request,
                   const net::TransportInfo& info,
                   net::CompletionOnceCallback callback) override {
+    // URLLoader::OnConnected() checks this first, before anything of the
+    // request goes out. //net ends the request with the error, or asks the
+    // network in a cached response's place.
+    if (const int error = local_network_access_checker_.OnConnected(
+            request->url(), request->initiator(), info);
+        error != net::OK) {
+      return error;
+    }
     over_quic_ = info.negotiated_protocol == net::NextProto::kProtoQUIC;
     connect_timer_.Stop();
     StartReadTimer();
@@ -827,7 +837,9 @@ class RequestJob final : public net::URLRequest::Delegate,
         url_(std::move(url)),
         request_headers_(std::move(headers)),
         options_(std::move(options)),
-        body_(std::move(body)) {
+        body_(std::move(body)),
+        local_network_access_checker_(options_.client_address_space,
+                                      session_->address_space_overrides) {
     if (options_.fetch) {
       fetch_rules_.emplace(*std::move(options_.fetch), url_,
                            session_->client_hints_store,
@@ -900,6 +912,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   void RestartRequest(FetchRules::Restart restart) {
     const bool for_critical_ch = restart.for_critical_ch;
     upload_progress_tracker_.reset();
+    local_network_access_checker_.Reset();
     std::unique_ptr<net::URLRequest> old_request = std::move(request_);
     const bool has_body = old_request->has_upload();
     request_ =
@@ -942,6 +955,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     preflight.destination = fetch_rules_->params().destination;
     preflight.credentials_mode = fetch_rules_->params().credentials_mode;
     preflight.tainted = fetch_rules_->tainted();
+    preflight.client_address_space = options_.client_address_space;
     return preflight;
   }
 
@@ -954,6 +968,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     preflight_ = std::make_unique<PreflightLoader>(
         *session_->context, kTrafficAnnotation, preflight,
         session_->preflight_cache, session_->proxy_credentials,
+        session_->address_space_overrides,
         base::BindRepeating(&RequestJob::OnPreflightConnected,
                             weak_ptr_factory_.GetWeakPtr()),
         base::BindOnce(&RequestJob::OnPreflightComplete,
@@ -1059,6 +1074,8 @@ class RequestJob final : public net::URLRequest::Delegate,
     event.restarted_for_critical_ch = restarted_for_critical_ch_;
     event.referrer = request_->referrer();
     event.included_credentials = request_->allow_credentials();
+    event.address_space =
+        ResponseAddressSpace(response_info, session_->address_space_overrides);
     return event;
   }
 
@@ -1143,6 +1160,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   // service does once the renderer follows it. This may delete the job, so
   // nothing may touch it afterwards.
   void GoOnFromRedirect(const net::RedirectInfo& redirect_info) {
+    local_network_access_checker_.Reset();
     // Step 13 of https://fetch.spec.whatwg.org/#http-redirect-fetch, which
     // Chrome does in ResourceLoader::WillFollowRedirect() in Blink. The header
     // stays gone if a later hop comes back to this origin. Fetch does not name
@@ -1341,6 +1359,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   std::optional<net::RedirectInfo> held_redirect_;
   // What to send as the body, which `request_` reads from.
   std::optional<std::vector<char>> body_;
+  LocalNetworkAccessChecker local_network_access_checker_;
   // The stream body, which `request_` owns and drops on a 303.
   base::WeakPtr<BodyStream> body_stream_;
   std::unique_ptr<net::URLRequest> request_;
@@ -1612,6 +1631,8 @@ std::unique_ptr<MittoSession> CreateSessionOnNetworkThread(
                                          kProxyTrafficAnnotation)));
   session->proxy_credentials = std::move(settings.proxy_credentials);
   session->accept_ch_via_alps = std::move(settings.accept_ch_via_alps);
+  session->address_space_overrides =
+      std::move(settings.address_space_overrides);
   session->network_quality = std::move(settings.network_quality);
   // Only for a Session that needs one, so that no other has anything between
   // //net and its sockets: one with a SOCKS5 proxy and credentials, and on

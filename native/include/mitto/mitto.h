@@ -354,6 +354,7 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //     "host_resolver_rules": "MAP <host> <address>",
 //     "proxy": "http://<username>:<password>@<host>:<port>",
 //     "accept_ch_via_alps": {"https://<host>:<port>": "<hints>"},
+//     "address_space_overrides": {"<IP address>:<port>": "public"},
 //     "refused_connects": 2,
 //     "failed_cache_puts": ["https://<host>/<path>"],
 //     "http_cache": "<absolute path of a directory>",
@@ -413,6 +414,12 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 // - "accept_ch_via_alps" says what each origin counts as having said in the
 //   ACCEPT_CH frame in ALPS, for tests, in place of what //net read. The
 //   default holds nothing, so what //net read counts.
+// - "address_space_overrides" says which address space each endpoint counts as
+//   being in, "public", "local" or "loopback", for tests, in place of its
+//   address's own, with the meaning of Chrome's --ip-address-space-overrides
+//   for an endpoint. An IPv6 address is written in brackets. A Page's document
+//   of a public address reaches neither of the other two. The default holds
+//   nothing, so each address counts as what it is.
 // - "refused_connects" fails this many of the first connect attempts of each of
 //   the Session's TCP and UDP sockets with ERR_NO_BUFFER_SPACE before they
 //   reach the system, as Windows refuses one now and then, for tests. A Session

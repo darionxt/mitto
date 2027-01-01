@@ -820,6 +820,18 @@ std::optional<PageMixedContent> MixedContentOfNavigation(
   return found;
 }
 
+// CalculateClientAddressSpace() of a document or a worker of the response that
+// `event` describes, with `policies` of its header lines: one may say that it
+// counts as public, and never that it does not.
+// Upstream: services/network/public/cpp/ip_address_space_util.cc
+network::IPAddressSpace ClientAddressSpaceOf(
+    const RequestEvent& event,
+    const std::vector<network::ContentSecurityPolicy>& policies) {
+  return network::ShouldTreatAsPublicAddress(policies)
+             ? network::IPAddressSpace::kPublic
+             : event.address_space;
+}
+
 // IsInsecureFormAction(), as Chrome's InsecureFormNavigationThrottle asks it
 // of where a top-level navigation of a form's submission from a secure
 // document goes: a URL that is not potentially trustworthy, but for a
@@ -2663,6 +2675,15 @@ void PageHost::StartRequest(uint64_t number,
                             std::optional<std::vector<char>> body,
                             scoped_refptr<RequestChannel> body_channel,
                             FetchChecks checks) {
+  if (checks.top_level) {
+    // Nothing holds a top-level navigation, a popup's too, whoever starts it:
+    // kLocalNetworkAccessForNavigations is off in Chrome 157.
+    options.client_address_space.reset();
+  } else if (!options.client_address_space) {
+    // No other request of a Page's goes unheld, so one whose document or
+    // worker the library does not know is held as one of the internet's.
+    options.client_address_space = network::IPAddressSpace::kUnknown;
+  }
   auto request =
       std::make_unique<Request>(*this, number, document_origin, url, checks);
   request->set_context(context_id);
@@ -3245,6 +3266,11 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     options.fetch->expected_public_keys.emplace_back(key.begin(), key.end());
   }
   options.report_upload_progress = asked.reports_upload;
+  // A frame's navigation is held to the document that starts it, not to its
+  // frame's parent, as NavigationRequest's
+  // BuildClientSecurityStateForNavigationFetch() has it, and a worker's own
+  // script to the worker's creator.
+  options.client_address_space = contexts_.at(settings_id).address_space;
   if (IsFrameNavigationKind(asked.kind)) {
     // The frame's newest navigation takes the place of an error page that
     // waits to commit, with what was deferred to its console.
@@ -4450,8 +4476,10 @@ bool PageHost::StartResponse(Request& request,
         .window = request.window()};
     // The Content-Security-Policies that the network service parses from its
     // header lines, 'self' being the response's origin.
-    network::AddContentSecurityPolicyFromHeaders(
-        event.headers, url, navigation_responses_[request.number()].policies);
+    NavigationResponse& response = navigation_responses_[request.number()];
+    network::AddContentSecurityPolicyFromHeaders(event.headers, url,
+                                                 response.policies);
+    response.address_space = ClientAddressSpaceOf(event, response.policies);
   }
   // Where a frame's document, or a worker, that the Page makes of it comes
   // from. A frame's document has its response's embedder policy, as Chrome's
@@ -4513,8 +4541,11 @@ bool PageHost::StartResponse(Request& request,
     if (frame->second.blanket) {
       frame->second.policies.push_back(*frame->second.required_csp);
     }
+    std::vector<network::ContentSecurityPolicy> delivered;
     network::AddContentSecurityPolicyFromHeaders(event.headers, GURL(event.url),
-                                                 frame->second.policies);
+                                                 delivered);
+    frame->second.address_space = ClientAddressSpaceOf(event, delivered);
+    std::ranges::move(delivered, std::back_inserter(frame->second.policies));
     frame->second.url = GURL(event.url);
     // A redirect leaves nothing of a traversal's entry, as the Page makes its
     // document a new document sequence, also at the URL of the document that
@@ -4561,6 +4592,10 @@ bool PageHost::StartResponse(Request& request,
     script->second.url = GURL(event.url);
     script->second.redirected = event.redirected;
     script->second.coep = EmbedderPolicyOf(PolicyHeadersOf(event.headers));
+    std::vector<network::ContentSecurityPolicy> delivered;
+    network::AddContentSecurityPolicyFromHeaders(event.headers,
+                                                 script->second.url, delivered);
+    script->second.address_space = ClientAddressSpaceOf(event, delivered);
   }
   if (request.is_navigation()) {
     // Before anything else of the response, as for one that makes no
@@ -5995,6 +6030,10 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           return;
         }
         context.initial_empty_document = true;
+        // RenderFrameHostImpl::InitializePolicyContainerHost(): a window
+        // that no page opened starts in the device's own address space, as
+        // only the caller's scripts run in it.
+        context.address_space = network::IPAddressSpace::kLoopback;
       } else {
         // A frame's first document, which has its parent's origin,
         // embedder policy, document isolation policy, cookie URL and
@@ -6022,6 +6061,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         // takes a copy of its parent's policies.
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             parent.policy_container->data);
+        context.address_space = parent.address_space;
         // The record of the frame's first document, which the about:blank
         // that the frame commits at once as it is inserted goes on as, which
         // Chrome's controller keeps a FrameNavigationEntry of: a traversal
@@ -6037,6 +6077,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         local.dip = context.dip;
         local.cookie_url = context.cookie_url;
         local.policies = parent.policy_container->data;
+        local.address_space = parent.address_space;
       }
       context.url = GURL(url::kAboutBlankURL);
       break;
@@ -6066,6 +6107,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.response_sandboxed_origin = found->second.sandboxes_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(found->second.policies));
+        context.address_space = found->second.address_space;
         coop_ignored = found->second.coop_ignored;
         dip_ignored = found->second.dip_ignored;
         navigation_responses_.erase(found);
@@ -6102,6 +6144,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.response_sandboxed_origin = found->second.sandboxes_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(found->second.policies));
+        context.address_space = found->second.address_space;
         context.required_csp = std::move(found->second.required_csp);
         deferred_console = std::move(found->second.console_errors);
         replaced = found->second.target;
@@ -6161,6 +6204,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           started->second.response_sandboxed_origin;
       context.policy_container = base::MakeRefCounted<PolicyContainer>(
           std::move(started->second.policies));
+      context.address_space = started->second.address_space;
       context.required_csp = std::move(started->second.required_csp);
       // Blink's Document::CookieURL() is its blob: URL, which no cookie
       // matches, so it reads none and writes none, and neither do the
@@ -6233,6 +6277,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
             started->second.response_sandboxed_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(started->second.policies));
+        context.address_space = started->second.address_space;
         context.required_csp = std::move(started->second.required_csp);
         about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutBlankURL);
@@ -6255,6 +6300,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
             started->second.response_sandboxed_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(started->second.policies));
+        context.address_space = started->second.address_space;
         context.required_csp = std::move(started->second.required_csp);
         about_blank_navigations_.erase(started);
         context.url = GURL(url::kAboutSrcdocURL);
@@ -6302,6 +6348,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
             started->second.response_sandboxed_origin;
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             std::move(started->second.policies));
+        context.address_space = started->second.address_space;
         context.required_csp = std::move(started->second.required_csp);
         about_blank_navigations_.erase(started);
         context.url = url;
@@ -6818,6 +6865,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   started.dip = initiator->second.dip;
   started.coop = OpenerCoopOf(initiator_id);
   started.cookie_url = CookieUrlOf(initiator->second);
+  started.address_space = initiator->second.address_space;
   // The policies that the Page took of the initiator as the navigation
   // started, before its navigate event and beforeunload, whose listeners may
   // have added a meta element's since: the first that the Session holds, of
@@ -6946,6 +6994,7 @@ void PageHost::OnLocalTraversal(uint64_t document,
   started.cookie_url = local.cookie_url;
   started.response_sandboxed_origin = local.response_sandboxed_origin;
   started.policies = local.policies;
+  started.address_space = local.address_space;
   started.required_csp = local.required_csp;
   started.traversal = true;
   started.history_bases = record.history_bases;
@@ -6977,6 +7026,7 @@ std::optional<PageHost::NavigationRecord> PageHost::LocalRecordOf(
   local.cookie_url = started.cookie_url;
   local.response_sandboxed_origin = started.response_sandboxed_origin;
   local.policies = started.policies;
+  local.address_space = started.address_space;
   local.required_csp = started.required_csp;
   return record;
 }
@@ -7114,6 +7164,7 @@ void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   initial.cookie_url = CookieUrlOf(opener_context);
   initial.policy_container = base::MakeRefCounted<PolicyContainer>(
       opener_context.policy_container->data);
+  initial.address_space = opener_context.address_space;
   initial.coop = OpenerCoopOf(opened.opener);
 }
 
@@ -7540,6 +7591,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     SetHeaderAfterUserAgent(headers, kSecRequiredCspHeader,
                             required_csp->header.header_value);
   }
+  options.client_address_space = TraversalAddressSpaceOf(context.window);
   frame_navigation_responses_[traversal.number] = {
       .parent = parent,
       .target = document,
@@ -8036,6 +8088,7 @@ void PageHost::OnWorkerStarted(const PageWorkerStarted& started) {
       }
       worker.origin = creator->origin;
       worker.coep = std::move(found->second.coep);
+      worker.address_space = found->second.address_space;
       worker_scripts_.erase(found);
       break;
     }
@@ -8063,12 +8116,14 @@ void PageHost::OnWorkerStarted(const PageWorkerStarted& started) {
       worker.origin = creator->origin;
       // A worker of a local scheme takes its creator's policies.
       worker.coep = creator->coep;
+      worker.address_space = creator->address_space;
       break;
     }
     case PageWorkerSource::kData:
       // A data: URL's worker has an opaque origin, and no URL that a request
       // of its could start from. It takes its creator's policies.
       worker.coep = creator->coep;
+      worker.address_space = creator->address_space;
       break;
   }
   last_context_id_ = started.worker;
@@ -8098,6 +8153,18 @@ void PageHost::AddContext(uint64_t id, Context context) {
   }
   context.storage_key = CalculateStorageKey(context);
   contexts_.emplace(id, std::move(context));
+}
+
+network::IPAddressSpace PageHost::TraversalAddressSpaceOf(
+    uint64_t window) const {
+  network::IPAddressSpace space = network::IPAddressSpace::kLoopback;
+  for (const auto& [id, context] : contexts_) {
+    if (context.window == window && !context.is_worker &&
+        network::IsLessPublicAddressSpace(space, context.address_space)) {
+      space = context.address_space;
+    }
+  }
+  return space;
 }
 
 uint64_t PageHost::TopDocumentOf(uint64_t id) const {

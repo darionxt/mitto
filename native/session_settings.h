@@ -9,6 +9,7 @@
 
 #include "base/files/file_path.h"
 #include "mitto/ignore_errors_cert_verifier.h"
+#include "mitto/local_network_access_checker.h"
 #include "mitto/network_quality.h"
 #include "mitto/socks5_auth_exchange.h"
 #include "net/base/auth.h"
@@ -69,6 +70,10 @@ struct SessionSettings {
   // What each origin counts as having said in ALPS, where //net would have read
   // it. No server in the tests can say anything there. For tests only.
   std::map<url::Origin, std::string> accept_ch_via_alps;
+
+  // The address space that each endpoint counts as in place of its own, as no
+  // server in the tests has an address of the internet. For tests only.
+  AddressSpaceOverrides address_space_overrides;
 
   // How many of the first connect attempts of each of the Session's TCP and UDP
   // sockets fail as if the system had refused them, before they reach it. For

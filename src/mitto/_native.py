@@ -1551,6 +1551,7 @@ class PrivateSettings(TypedDict, total=False):
     dns_nameserver: str | None
     host_resolver_rules: str
     accept_ch_via_alps: Mapping[str, str]
+    address_space_overrides: Mapping[str, str]
     refused_connects: int
     failed_cache_puts: Sequence[str]
 
@@ -1574,6 +1575,7 @@ class Session:
         host_resolver_rules: str = "",
         proxy: str | None = None,
         accept_ch_via_alps: Mapping[str, str] | None = None,
+        address_space_overrides: Mapping[str, str] | None = None,
         refused_connects: int = 0,
         failed_cache_puts: Sequence[str] = (),
         http_cache: str | None = None,
@@ -1609,6 +1611,10 @@ class Session:
             accept_ch_via_alps: What each origin counts as having said in the ACCEPT_CH frame in ALPS, by the URL of its
                 origin. No server in the tests can say anything there, so this stands for what //net would read. It is for
                 tests, so the public API does not offer it.
+            address_space_overrides: The address space that each endpoint, written "address:port" with an IPv6 address in
+                brackets, counts as being in: "public", "local" or "loopback", with the meaning of Chrome's
+                --ip-address-space-overrides. A page from a public address reaches neither of the other two. It is for
+                tests, whose servers all listen on loopback, so the public API does not offer it.
             refused_connects: Fail this many of the first connect attempts of each of this Session's TCP and UDP sockets
                 with ERR_NO_BUFFER_SPACE before they reach the system, as Windows refuses one now and then. The Session tries a
                 refused connect again, with a new socket, up to 2 more times: on Windows always, and on another Host only
@@ -1652,6 +1658,8 @@ class Session:
         }
         if dns_nameserver is not None:
             settings_dict["dns_nameserver"] = dns_nameserver
+        if address_space_overrides:
+            settings_dict["address_space_overrides"] = dict(address_space_overrides)
         if refused_connects:
             settings_dict["refused_connects"] = refused_connects
         if failed_cache_puts:
