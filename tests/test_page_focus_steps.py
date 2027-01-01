@@ -5,7 +5,8 @@ close() of a dialog focus, the inertness of a modal dialog, what showPopover() a
 that reportValidity() and a form's submission give the first invalid control. A top-level document processes its
 autofocus candidates once, so each autofocus case is a page of its own, _AUTOFOCUS_PAGES, which a Page of its own
 opens: the page's markup in a body whose head watches the focus events at elements and the focused element at the
-first animation frame, and _AUTOFOCUS_RESULT gives what they saw and the focused element after the page's own steps.
+first animation frame after the parser's end, and _AUTOFOCUS_RESULT gives what they saw and the focused element after
+the page's own steps.
 Each case's value, and the console messages that the page's documents added, are compared with what Chrome for Testing
 157.0.8103.79 gave for the same pages and scripts, in tests/data/focus_steps_cases.json, whose messages are those that
 the DevTools protocol's Log domain gave. docs/runtime.md, "Focus", says what a Page does.
@@ -32,9 +33,13 @@ _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>
 _AUTOFOCUS_PATH = "/autofocus/"
 
 # What the head of each autofocus page does: it names each focus event that the window sees at an element, and keeps
-# the focused element of the first animation frame, which follows frames and shadow roots, as chain() does. The
-# window's own events are not kept: Chrome fires its focus as the tab takes the focus at load, before the page's
-# steps or after them.
+# the focused element of the first animation frame that finds the document parsed, which follows frames and shadow
+# roots, as chain() does. The window's own events are not kept: Chrome fires its focus as the tab takes the focus at
+# load, before the page's steps or after them.
+#
+# On a slow machine the head's script uses up the parser's first 10 ms, so that the parser yields after the first token
+# of the body, and a frame may come there. So that token is of a <p> that no case is about: an autofocus element in its
+# place would have the focus before the script behind it ran.
 _AUTOFOCUS_HEAD = """<!DOCTYPE html><html><head><title>t</title><script>
 const named = (target) => {
   if (target === null) return "null";
@@ -65,11 +70,14 @@ window.chain = () => {
   }
   return chain.join("/");
 };
-window.firstFrame = new Promise((resolve) => requestAnimationFrame(() => resolve(chain())));
-</script></head><body>"""
+window.firstFrame = new Promise((resolve) => {
+  const look = () => (document.readyState === "loading" ? requestAnimationFrame(look) : resolve(chain()));
+  requestAnimationFrame(look);
+});
+</script></head><body><p></p>"""
 
-# What an autofocus page gives: the focused element at the first animation frame and once a page's own after() has
-# run, and the focus events between.
+# What an autofocus page gives: the focused element at that animation frame and once a page's own after() has run, and
+# the focus events between.
 _AUTOFOCUS_RESULT = """(async () => {
   const frames = () =>
     new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
