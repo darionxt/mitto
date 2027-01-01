@@ -29,7 +29,6 @@
 #include "mitto/dom/animation/element_animations.h"
 
 #include <algorithm>
-#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
@@ -45,6 +44,7 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/interpolation/interpolation.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -135,11 +135,12 @@ void ElementAnimations::SetWritingDirection(
   }
 }
 
-HeapValueVector<cppgc::Member<KeyframeEffect>> ElementAnimations::SortedEffects(
+std::vector<KeyframeEffect*> ElementAnimations::SortedEffects(
     PseudoId pseudo_id,
     const CssAnimations* css_animations) const {
-  HeapValueVector<cppgc::Member<KeyframeEffect>> effects = effects_.ToVector();
-  effects.EraseIf([&](const KeyframeEffect* effect) {
+  CPPGC_PLUGIN_IGNORE("|effects_| holds the effects.")
+  std::vector<KeyframeEffect*> effects = effects_.ToStdVector();
+  std::erase_if(effects, [&](const KeyframeEffect* effect) {
     return effect->TargetPseudoId() != pseudo_id ||
            (css_animations &&
             !css_animations->IsKeptInUpdate(*effect->GetAnimation()));

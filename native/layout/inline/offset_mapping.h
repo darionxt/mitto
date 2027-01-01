@@ -181,6 +181,8 @@ class OffsetMapping final : public cppgc::GarbageCollected<OffsetMapping> {
  private:
   // Where the units of a node are.
   struct UnitRange {
+    CPPGC_DISALLOW_NEW();
+
     void Trace(cppgc::Visitor* visitor) const;
 
     cppgc::Member<const Node> node;
