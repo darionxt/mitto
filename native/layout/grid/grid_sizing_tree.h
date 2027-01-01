@@ -104,6 +104,9 @@ class GridSizingTree {
 
  public:
   struct GridTreeNode {
+    CPPGC_DISALLOW_NEW();
+
+   public:
     // Without default member initializers, which a struct inside a class
     // cannot use before the end of that class, where HeapValueVector already
     // asks whether it has a default value.

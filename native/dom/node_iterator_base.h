@@ -33,6 +33,7 @@
 
 #include <optional>
 
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-context.h"
@@ -49,7 +50,7 @@ class ExceptionState;
 class ExecutionContext;
 class Node;
 
-class NodeIteratorBase {
+class NodeIteratorBase : public cppgc::GarbageCollectedMixin {
  public:
   // NodeFilter's results.
   static constexpr uint16_t kFilterAccept = 1;
@@ -58,6 +59,8 @@ class NodeIteratorBase {
 
   NodeIteratorBase(const NodeIteratorBase&) = delete;
   NodeIteratorBase& operator=(const NodeIteratorBase&) = delete;
+
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interfaces.
   Node* Root() const { return root_.Get(); }
@@ -71,8 +74,6 @@ class NodeIteratorBase {
                    uint32_t what_to_show,
                    v8::Local<v8::Object> filter);
   ~NodeIteratorBase();
-
-  void Trace(cppgc::Visitor* visitor) const;
 
   // The DOM standard's "filter" of `node`, or nullopt if it threw, in which
   // case the exception is pending.

@@ -20,6 +20,7 @@
 
 #include "base/time/time.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -43,6 +44,9 @@ class PointerEventFactory {
 
   // Where the mouse went down or came up, for the light dismiss of a click.
   struct PointerTarget {
+    CPPGC_DISALLOW_NEW();
+
+   public:
     void Trace(cppgc::Visitor* visitor) const { visitor->Trace(node); }
     void Set(Node& target, const PointerEvent& event);
 

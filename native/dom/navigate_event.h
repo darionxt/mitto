@@ -17,7 +17,7 @@
 #include <optional>
 #include <string>
 
-#include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame_loader.h"
@@ -47,23 +47,25 @@ class NavigateEvent final : public Event {
  public:
   // What NavigationApi::DispatchNavigateEvent() gives an event.
   struct Fields {
+    STACK_ALLOCATED();
+
+   public:
     Fields();
     Fields(const Fields&);
     Fields& operator=(const Fields&);
     ~Fields();
 
-    // On the stack only, as the garbage collector scans it.
     std::u16string navigation_type;
-    RAW_PTR_EXCLUSION NavigationDestination* destination = nullptr;
+    NavigationDestination* destination = nullptr;
     bool can_intercept = false;
     bool user_initiated = false;
     bool hash_change = false;
     bool cancelable = true;
     std::optional<std::u16string> download_request;
-    RAW_PTR_EXCLUSION Element* source_element = nullptr;
+    Element* source_element = nullptr;
     // A POST form's data, for a navigation that its form or one of its
     // controls starts.
-    RAW_PTR_EXCLUSION mitto::FormData* form_data = nullptr;
+    mitto::FormData* form_data = nullptr;
     // Where it goes, whether it is to a fragment, how it loads, the state
     // that pushState() or replaceState() gave, and the entry that a
     // traversal goes to, as Blink's dispatch params keep them.

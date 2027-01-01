@@ -117,6 +117,7 @@
 #include "mitto/dom/navigation_policy.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -158,14 +159,14 @@ struct FrameLoadRequest {
   GURL url;
   ClientNavigationReason reason = ClientNavigationReason::kFrameNavigation;
   // The link that started it, which its navigate event names.
-  // On the stack only, as the garbage collector scans it.
+  CPPGC_PLUGIN_IGNORE("On the stack, and null in one that a task keeps.")
   RAW_PTR_EXCLUSION Element* source_element = nullptr;
   // navigate() with history "push", which keeps a new entry where a
   // navigation would otherwise replace the current one.
   bool force_history_push = false;
   // The window whose document starts it, as a frame's element's starts the
   // frame's, or null for the navigated window's own.
-  // On the stack only, as the garbage collector scans it.
+  CPPGC_PLUGIN_IGNORE("On the stack, and null in one that a task keeps.")
   RAW_PTR_EXCLUSION Window* origin_window = nullptr;
   // The referrer policy of the element that starts it, as an iframe's
   // referrerpolicy names it, or kDefault for the initiator's.

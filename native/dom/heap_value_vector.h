@@ -22,6 +22,7 @@
 #include "base/containers/span.h"
 #include "v8/include/cppgc/allocation.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-cppgc.h"
@@ -33,6 +34,8 @@ namespace mitto {
 template <typename T>
   requires std::default_initializable<T> && std::copyable<T>
 class HeapValueVector {
+  CPPGC_DISALLOW_NEW();
+
  public:
   using value_type = T;
   using iterator = typename base::span<T>::iterator;

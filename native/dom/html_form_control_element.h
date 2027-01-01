@@ -40,7 +40,7 @@
 #include <optional>
 #include <string>
 
-#include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/listed_element.h"
 #include "v8/include/cppgc/visitor.h"
@@ -198,8 +198,10 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   // The popover target and what the popovertargetaction attribute asks of
   // it, as Blink's PopoverTargetElement keeps them, the command that does it.
   struct PopoverTarget {
-    // On the stack, as each one is.
-    RAW_PTR_EXCLUSION HTMLElement* popover = nullptr;
+    STACK_ALLOCATED();
+
+   public:
+    HTMLElement* popover = nullptr;
     CommandEventType action = CommandEventType::kNone;
   };
 

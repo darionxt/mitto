@@ -15,6 +15,7 @@
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/table/layout_table_column.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -22,6 +23,9 @@ namespace mitto {
 
 // Where a <colgroup> or <col> is along the lines of its table.
 struct TableColumnGeometry {
+  CPPGC_DISALLOW_NEW();
+
+ public:
   void Trace(cppgc::Visitor* visitor) const { visitor->Trace(column); }
 
   cppgc::Member<const LayoutTableColumn> column;

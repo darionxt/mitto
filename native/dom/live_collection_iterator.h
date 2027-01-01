@@ -24,6 +24,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -75,6 +76,8 @@ class LiveCollectionIterator final
 // The list, which its owner holds and traces.
 template <typename Node>
 class LiveList {
+  CPPGC_DISALLOW_NEW();
+
  public:
   LiveList() = default;
   LiveList(const LiveList&) = delete;

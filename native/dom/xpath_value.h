@@ -37,6 +37,7 @@
 
 #include "mitto/dom/xpath_node_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -71,6 +72,8 @@ class ValueData final : public cppgc::GarbageCollected<ValueData> {
 };
 
 class Value {
+  CPPGC_DISALLOW_NEW();
+
  public:
   enum Type { kNodeSetValue, kBooleanValue, kNumberValue, kStringValue };
 
