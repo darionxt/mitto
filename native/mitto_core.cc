@@ -251,7 +251,7 @@ struct MittoSession final : public mitto::PageNetwork {
   std::optional<mitto::NetworkQuality> network_quality;
   // Stands for what //net reads from a server's ALPS. For tests only.
   std::map<url::Origin, std::string> accept_ch_via_alps;
-  AddressSpaceOverrides address_space_overrides;
+  mitto::AddressSpaceOverrides address_space_overrides;
   // What its Pages store, with the lock on its directory, if it has one.
   // Before `pages`, which unbind its areas as they go.
   std::unique_ptr<mitto::StorageContext> storage;
