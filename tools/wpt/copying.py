@@ -37,7 +37,7 @@ _WHOLE = ("resources/", "common/", "interfaces/", *DIRECTORIES)
 """What the copy takes whole: M8's directories, what nearly every test includes, and the Web IDL files that
 idlharness.js fetches by the name of their spec."""
 
-_SUPPORT_DIRECTORIES = ("support", "resources", "helpers")
+_SUPPORT_DIRECTORIES = ("support", "resources", "helpers", "processors")
 """The directories beside a test of M9's or M10's parts that the copy takes whole with it: their files are what a test most
 often names in a way that the closure cannot follow, such as a name that a script joins to a directory."""
 

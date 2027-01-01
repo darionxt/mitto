@@ -827,7 +827,8 @@ def test_the_copy_takes_m10s_tests_one_by_one_too(tmp_path: Path) -> None:
         "images/green.png": "",
         "webaudio/resources/audit.js": "",
         "webaudio/resources/c-expected.wav": "",
-        "webaudio/c.html": HARNESS,
+        "webaudio/processors/port-new.js": "",
+        "webaudio/c.html": HARNESS + "<script>load(`processors/port-${name}.js`)</script>",
         "webaudio/c-expected.txt": "",
     }
     destination = tmp_path / "copy"
@@ -842,6 +843,7 @@ def test_the_copy_takes_m10s_tests_one_by_one_too(tmp_path: Path) -> None:
         "html/canvas/element/a.html",
         "images/green.png",
         "webaudio/c.html",
+        "webaudio/processors/port-new.js",
         "webaudio/resources/audit.js",
         "webaudio/resources/c-expected.wav",
     }
