@@ -262,10 +262,15 @@ def drawn_gpus(data: dict[str, Any]) -> tuple[dict[int, float], float]:
     return drawn, by_the_last_row
 
 
-def test_whole_machines_have_the_shares_of_vendors_and_families() -> None:
-    vendors, models = STATISTICS.gpu_vendors.shares, STATISTICS.gpu_models.shares
+@pytest.mark.parametrize("no_longer_named", [(), ("gen9lp-geminilake",)], ids=["saved", "without-gemini-lake"])
+def test_whole_machines_have_the_shares_of_vendors_and_families(no_longer_named: tuple[str, ...]) -> None:
+    vendors = STATISTICS.gpu_vendors.shares
+    # Firefox may stop naming a family, as docs/releasing.md says, and its GPUs then have no share.
+    models = defaultdict(float, STATISTICS.gpu_models.shares)
+    for name in no_longer_named:
+        del models[name]
     of_ours = sum(vendors[vendor] for vendor in VENDORS)
-    drawn, _ = drawn_gpus(table_data())
+    drawn, _ = drawn_gpus(table_data(dataclasses.replace(STATISTICS, gpu_models=Source("", "", dict(models)))))
 
     assert sum(drawn.values()) == pytest.approx(1)
     for vendor in VENDORS:
