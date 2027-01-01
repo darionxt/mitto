@@ -61,6 +61,7 @@ __all__ = [
     "PageEvaluated",
     "PageEventType",
     "PageFeatures",
+    "PageGpu",
     "PageInputOutcome",
     "PageInputPlayed",
     "PageLoaded",
@@ -1375,6 +1376,36 @@ class PageFeatures:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PageGpu:
+    """What a Page reads of the GPU: the "gpu" of the "start" option of mitto_page_open().
+
+    Attributes:
+        vendor: WebGL's UNMASKED_VENDOR_WEBGL, such as "Google Inc. (Intel)".
+        renderer: WebGL's UNMASKED_RENDERER_WEBGL, which names the GPU and Direct3D 11.
+        max_vertex_uniform_vectors: WebGL's MAX_VERTEX_UNIFORM_VECTORS, from 256 to 4096.
+        max_samples: WebGL 2's MAX_SAMPLES, from 4 to 32, which each format that WebGL draws into takes.
+        video_formats: The video formats that the GPU decodes for Chrome, each at most once, of "h264", "hevc-main",
+            "hevc-main-10", "hevc-rext", "vp9-profile-0", "vp9-profile-2" and "av1-main".
+    """
+
+    vendor: str
+    renderer: str
+    max_vertex_uniform_vectors: int
+    max_samples: int
+    video_formats: tuple[str, ...]
+
+    def to_option(self) -> dict[str, object]:
+        """Return the "gpu" of the "start" option of mitto_page_open()."""
+        return {
+            "vendor": self.vendor,
+            "renderer": self.renderer,
+            "max_vertex_uniform_vectors": self.max_vertex_uniform_vectors,
+            "max_samples": self.max_samples,
+            "video_formats": list(self.video_formats),
+        }
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PageMediaDevices:
     """The kinds of media device that the computer has, which navigator.mediaDevices.enumerateDevices() lists: the
     "media_devices" of the "start" option of mitto_page_open().
@@ -1433,6 +1464,11 @@ class PageStart:
         navigator: What the browser tells the Page of itself.
         features: What the Persona's Chrome Release turns on and off.
         media_devices: The kinds of media device that the computer has.
+        gpu: What the Page reads of the computer's GPU.
+        audio_output_sample_rate: The frames per second at which Windows mixes sound for the output, from 3000 to
+            768000. It and the next two say nothing of a computer that plays no sound.
+        audio_output_period_frames: How many frames the output takes at a time, from 1 to 768000.
+        audio_output_channels: The channels of the output, from 1 to 32.
         allow_popups: Whether the Page's pages may open windows without the user's activation, as Chrome lets them where
             its content setting allows pop-ups, rather than its pop-up blocker blocking each.
     """
@@ -1466,6 +1502,10 @@ class PageStart:
     navigator: PageNavigator
     features: PageFeatures
     media_devices: PageMediaDevices
+    gpu: PageGpu
+    audio_output_sample_rate: int
+    audio_output_period_frames: int
+    audio_output_channels: int
     allow_popups: bool = False
 
     def to_option(self) -> dict[str, object]:
@@ -1474,6 +1514,7 @@ class PageStart:
         option["navigator"] = self.navigator.to_option()
         option["features"] = self.features.to_option()
         option["media_devices"] = self.media_devices.to_option()
+        option["gpu"] = self.gpu.to_option()
         if not self.allow_popups:
             del option["allow_popups"]
         return option

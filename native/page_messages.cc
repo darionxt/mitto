@@ -53,6 +53,13 @@ constexpr std::string_view kWindowsFontsKey = "windows_fonts";
 constexpr std::string_view kAudioInputKey = "audio_input";
 constexpr std::string_view kVideoInputKey = "video_input";
 constexpr std::string_view kAudioOutputKey = "audio_output";
+constexpr std::string_view kGpuKey = "gpu";
+constexpr std::string_view kVendorKey = "vendor";
+constexpr std::string_view kRendererKey = "renderer";
+constexpr std::string_view kMaxVertexUniformVectorsKey =
+    "max_vertex_uniform_vectors";
+constexpr std::string_view kMaxSamplesKey = "max_samples";
+constexpr std::string_view kVideoFormatsKey = "video_formats";
 constexpr std::string_view kEnableBlinkFeaturesKey = "enable_blink_features";
 constexpr std::string_view kDisableBlinkFeaturesKey = "disable_blink_features";
 constexpr std::string_view kV8FlagsKey = "v8_flags";
@@ -116,6 +123,20 @@ constexpr size_t kMaxNavigatorTextSize = 4096;
 constexpr size_t kMaxUserAgentDataTextSize = 256;
 constexpr size_t kMaxUserAgentDataListSize = 32;
 
+// The names of a GPU hold what its driver calls it, in at most 127 characters,
+// and a few words around it.
+constexpr size_t kMaxGpuTextSize = 1024;
+// WebGL 2 promises a page 256 vectors and 4 samples, and Direct3D 11 has at
+// most 4096 and 32.
+constexpr int kLeastVertexUniformVectors = 256;
+constexpr int kMostVertexUniformVectors = 4096;
+constexpr int kLeastMaxSamples = 4;
+constexpr int kMostMaxSamples = 32;
+// The video formats that a GPU can decode for Chrome.
+constexpr auto kVideoFormats = std::to_array<std::string_view>(
+    {"h264", "hevc-main", "hevc-main-10", "hevc-rext", "vp9-profile-0",
+     "vp9-profile-2", "av1-main"});
+
 // The most that a connection gives: Chrome caps the round trip at 3 seconds
 // and the throughput at 10 Mbps.
 constexpr uint32_t kMostRtt = 3000;
@@ -135,7 +156,7 @@ constexpr auto kStartNames = std::to_array<StartName>({
 // The numbers of a start, each a field of PageStart, and the least and the
 // most that a Machine can have. Windows holds Chrome to 64 logical processors,
 // in one group of them, and a Machine's display refreshes from 24 to 1000
-// times a second.
+// times a second. The limits of the sound output are media::limits'.
 struct StartNumber {
   std::string_view key;
   int PageStart::* field;
@@ -160,6 +181,11 @@ constexpr auto kStartNumbers = std::to_array<StartNumber>({
     {"viewport_width", &PageStart::viewport_width, 1, kMost},
     {"viewport_height", &PageStart::viewport_height, 1, kMost},
     {"refresh_rate", &PageStart::refresh_rate, 24, 1000},
+    {"audio_output_sample_rate", &PageStart::audio_output_sample_rate, 3000,
+     768000},
+    {"audio_output_period_frames", &PageStart::audio_output_period_frames, 1,
+     768000},
+    {"audio_output_channels", &PageStart::audio_output_channels, 1, 32},
 });
 
 // The lists of a start's features, each a field of PageFeatures. Blink has
@@ -606,7 +632,7 @@ base::expected<PageFeatures, std::string> ReadFeatures(
 bool IsStartKey(std::string_view key) {
   return key == kWindowStateKey || key == kInvertedColorsKey ||
          key == kMemoryKey || key == kScaleKey || key == kNavigatorKey ||
-         key == kFeaturesKey || key == kMediaDevicesKey ||
+         key == kFeaturesKey || key == kMediaDevicesKey || key == kGpuKey ||
          key == kAllowPopupsKey ||
          std::ranges::any_of(
              kStartNames,
@@ -781,6 +807,55 @@ base::DictValue WriteNavigator(const PageNavigator& navigator) {
       .Set("platform", navigator.platform)
       .Set("languages", navigator.languages)
       .Set("user_agent_data", WriteUserAgentData(navigator.user_agent_data));
+}
+
+// Returns the GPU that `dict` holds, or nullopt if it is not what Chrome could
+// read of one.
+std::optional<PageGpu> ReadGpu(const base::DictValue* dict) {
+  if (!dict || dict->size() != 5) {
+    return std::nullopt;
+  }
+  std::optional<std::string> vendor =
+      FindText(*dict, kVendorKey, kMaxGpuTextSize);
+  std::optional<std::string> renderer =
+      FindText(*dict, kRendererKey, kMaxGpuTextSize);
+  const std::optional<int> vectors = dict->FindInt(kMaxVertexUniformVectorsKey);
+  const std::optional<int> samples = dict->FindInt(kMaxSamplesKey);
+  const base::ListValue* const formats = dict->FindList(kVideoFormatsKey);
+  if (!vendor || vendor->empty() || !renderer || renderer->empty() ||
+      !vectors || *vectors < kLeastVertexUniformVectors ||
+      *vectors > kMostVertexUniformVectors || !samples ||
+      *samples < kLeastMaxSamples || *samples > kMostMaxSamples || !formats) {
+    return std::nullopt;
+  }
+  PageGpu gpu;
+  gpu.vendor = *std::move(vendor);
+  gpu.renderer = *std::move(renderer);
+  gpu.max_vertex_uniform_vectors = *vectors;
+  gpu.max_samples = *samples;
+  for (const base::Value& format : *formats) {
+    const std::string* const name = format.GetIfString();
+    if (!name ||
+        std::ranges::find(kVideoFormats, *name) == kVideoFormats.end() ||
+        std::ranges::contains(gpu.video_formats, *name)) {
+      return std::nullopt;
+    }
+    gpu.video_formats.push_back(*name);
+  }
+  return gpu;
+}
+
+base::DictValue WriteGpu(const PageGpu& gpu) {
+  base::ListValue formats;
+  for (const std::string& format : gpu.video_formats) {
+    formats.Append(format);
+  }
+  return base::DictValue()
+      .Set(kVendorKey, gpu.vendor)
+      .Set(kRendererKey, gpu.renderer)
+      .Set(kMaxVertexUniformVectorsKey, gpu.max_vertex_uniform_vectors)
+      .Set(kMaxSamplesKey, gpu.max_samples)
+      .Set(kVideoFormatsKey, std::move(formats));
 }
 
 bool IsConnection(const PageConnection& connection) {
@@ -2518,6 +2593,11 @@ PageFeatures::PageFeatures(const PageFeatures&) = default;
 PageFeatures& PageFeatures::operator=(const PageFeatures&) = default;
 PageFeatures::~PageFeatures() = default;
 
+PageGpu::PageGpu() = default;
+PageGpu::PageGpu(const PageGpu&) = default;
+PageGpu& PageGpu::operator=(const PageGpu&) = default;
+PageGpu::~PageGpu() = default;
+
 PageStart::PageStart() = default;
 PageStart::PageStart(const PageStart&) = default;
 PageStart& PageStart::operator=(const PageStart&) = default;
@@ -2609,6 +2689,7 @@ std::string EncodeStart(const PageStart& start) {
                .Set(kAudioInputKey, start.media_devices.audio_input)
                .Set(kVideoInputKey, start.media_devices.video_input)
                .Set(kAudioOutputKey, start.media_devices.audio_output));
+  dict.Set(kGpuKey, WriteGpu(start.gpu));
   if (start.allow_popups) {
     dict.Set(kAllowPopupsKey, true);
   }
@@ -2717,6 +2798,14 @@ base::expected<PageStart, std::string> ReadStart(const base::DictValue& dict) {
   start.media_devices = {.audio_input = *audio_input,
                          .video_input = *video_input,
                          .audio_output = *audio_output};
+  std::optional<PageGpu> gpu = ReadGpu(dict.FindDict(kGpuKey));
+  if (!gpu) {
+    return base::unexpected(
+        NotA(kGpuKey,
+             "a GPU's vendor, renderer, vertex uniform vectors, samples and "
+             "video formats"));
+  }
+  start.gpu = *std::move(gpu);
   if (const base::Value* const allow_popups = dict.Find(kAllowPopupsKey)) {
     if (!allow_popups->is_bool() || !allow_popups->GetBool()) {
       return base::unexpected(NotA(kAllowPopupsKey, "true"));

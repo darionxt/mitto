@@ -238,7 +238,26 @@ _DEFAULT_START: dict[str, object] = {
         "deprecated_unload": {"enabled": False, "allow_list": None, "by_bucket": None},
     },
     "media_devices": {"audio_input": True, "video_input": False, "audio_output": True},
+    "gpu": {
+        "vendor": "Google Inc. (Intel)",
+        "renderer": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "max_vertex_uniform_vectors": 4096,
+        "max_samples": 8,
+        "video_formats": ["h264", "hevc-main", "hevc-main-10", "hevc-rext", "vp9-profile-0", "av1-main"],
+    },
+    "audio_output_sample_rate": 48000,
+    "audio_output_period_frames": 480,
+    "audio_output_channels": 2,
 }
+
+_NO_GPU = 'a start whose "gpu" is not a GPU\'s vendor, renderer, vertex uniform vectors, samples and video formats'
+
+
+def _with_gpu(**values: object) -> dict[str, object]:
+    """Return the default start with each of `values` in place in its GPU."""
+    gpu = _DEFAULT_START["gpu"]
+    assert isinstance(gpu, dict)
+    return {**_DEFAULT_START, "gpu": {**gpu, **values}}
 
 
 def _with_features(**values: object) -> dict[str, object]:
@@ -602,6 +621,12 @@ def test_enumerate_devices_lists_one_entry_of_each_kind_of_device_the_machine_ha
     )
 
 
+def test_a_page_starts_with_a_gpu_that_decodes_no_video(session: _Session) -> None:
+    session.start(_with_gpu(video_formats=[]))
+
+    assert session.evaluate("1") == (False, "1")
+
+
 def test_a_page_starts_with_the_features_and_v8_flags_of_its_start(session: _Session) -> None:
     session.start(
         _with_features(
@@ -684,6 +709,31 @@ def test_a_page_with_no_features_in_its_start_has_the_engine_releases(session: _
         (
             {**_DEFAULT_START, "media_devices": {"audio_input": 1, "video_input": False, "audio_output": True}},
             'a start whose "media_devices" is not whether there is an audio input, a video input and an audio output',
+        ),
+        ({name: value for name, value in _DEFAULT_START.items() if name != "gpu"}, _NO_GPU),
+        (_with_gpu(driver="31.0.101.2125"), _NO_GPU),
+        (_with_gpu(vendor=""), _NO_GPU),
+        (_with_gpu(renderer="a" * 1025), _NO_GPU),
+        (_with_gpu(max_vertex_uniform_vectors=255), _NO_GPU),
+        (_with_gpu(max_vertex_uniform_vectors=4097), _NO_GPU),
+        (_with_gpu(max_samples=3), _NO_GPU),
+        (_with_gpu(max_samples=33), _NO_GPU),
+        (_with_gpu(max_samples=None), _NO_GPU),
+        (_with_gpu(video_formats=["h265"]), _NO_GPU),
+        (_with_gpu(video_formats=["h264", "h264"]), _NO_GPU),
+        (_with_gpu(video_formats=[1]), _NO_GPU),
+        (_with_gpu(video_formats=None), _NO_GPU),
+        (
+            {**_DEFAULT_START, "audio_output_sample_rate": 768_001},
+            'a start whose "audio_output_sample_rate" is not a whole number from 3000 to 768000',
+        ),
+        (
+            {**_DEFAULT_START, "audio_output_period_frames": 0},
+            'a start whose "audio_output_period_frames" is not a whole number from 1 to 768000',
+        ),
+        (
+            {name: value for name, value in _DEFAULT_START.items() if name != "audio_output_channels"},
+            'a start whose "audio_output_channels" is not a whole number from 1 to 32',
         ),
         (
             _with_features(deprecated_unload=None),

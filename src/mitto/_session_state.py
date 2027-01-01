@@ -14,6 +14,7 @@ from mitto import _native
 from mitto._arguments import require_path, require_type
 from mitto._cookie_file import CookieFile, read_cookie_file, write_cookie_file
 from mitto._cookies import Cookies
+from mitto._gpu import page_gpu
 from mitto._hand import HandStyle
 from mitto._input import TypingStyle
 from mitto._machine import Machine, draw_noise_salts, effective_connection_type
@@ -203,6 +204,10 @@ class SessionState:
             media_devices=PageMediaDevices(
                 audio_input=machine.audio_input, video_input=machine.video_input, audio_output=machine.audio_output
             ),
+            gpu=page_gpu(machine.gpu_vendor, machine.gpu_device_id, machine.gpu_name),
+            audio_output_sample_rate=machine.audio_output_sample_rate,
+            audio_output_period_frames=machine.audio_output_period_frames,
+            audio_output_channels=machine.audio_output_channels,
             allow_popups=self._allow_popups,
         )
 
