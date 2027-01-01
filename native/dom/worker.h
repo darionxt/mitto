@@ -53,6 +53,7 @@
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/event_target.h"
 #include "url/gurl.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -122,6 +123,8 @@ class Worker final : public EventTarget {
   std::unique_ptr<WorkerMessagingProxy> proxy_;
   bool terminated_ = false;
   // HasPendingActivity(): until it is terminated or its worker ends.
+  CPPGC_PLUGIN_IGNORE(
+      "Terminate() clears it, once the context goes at the latest.")
   cppgc::Persistent<Worker> keep_alive_;
 };
 

@@ -53,6 +53,7 @@
 #include "mitto/dom/event_target.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -167,6 +168,7 @@ class EventSource final : public EventTarget, public EventSourceParser::Client {
   base::OneShotTimer connect_timer_;
   uint64_t context_destroyed_callback_ = 0;
   // HasPendingActivity(): until it is closed.
+  CPPGC_PLUGIN_IGNORE("Close() clears it, once the context goes at the latest.")
   cppgc::Persistent<EventSource> keep_alive_;
 };
 
