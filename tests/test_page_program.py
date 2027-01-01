@@ -1057,6 +1057,7 @@ def _respond(
     sniffed_mime_type: str = "",
     navigation: bool | None = None,
     agent_cluster: int = 0,
+    withheld: bytes = b"",
     protocol: str = "http/1.1",
 ) -> None:
     """Send the start of a response: for the navigation, `connection` is the rtt and downlink of its document, and
@@ -1064,9 +1065,14 @@ def _respond(
     `protocol` what the connection spoke.
 
     A navigation's response, which request 0 is unless `navigation` says otherwise, comes after its agent cluster
-    request, whose byte is `agent_cluster`."""
+    request, whose byte is `agent_cluster`, and after its Permissions-Policy, if that allows no one the feature
+    `withheld`."""
     if number == 0 if navigation is None else navigation:
         _ask_for_agent_cluster(session, number, url, agent_cluster)
+        if withheld:
+            # Nothing of a Feature-Policy, and of this one no message and one entry, whose () the library reads so.
+            entry = _sized(withheld) + struct.pack("<I", 1) + _sized(b"'none'")
+            session.send(_PERMISSIONS_POLICY, struct.pack("<Q4I", number, 0, 0, 0, 1) + entry + b"\x00")
     lines = f"Content-Type: {content_type}\n{headers}".encode()
     session.send(
         _RESPONSE_STARTED,
@@ -2940,8 +2946,7 @@ def test_a_permission_status_listens_as_the_document_that_its_window_has_once_it
         said[message_type] = payload
     number = struct.unpack_from("<Q", said[_REQUEST], 8)[0]
     blank = struct.unpack_from("<Q", said[_GET_LOCAL_NETWORK_PERMISSIONS])[0]
-    headers = "Permissions-Policy: loopback-network=()\n" if withheld else ""
-    _respond(session, number, url, "text/html", headers=headers, navigation=True)
+    _respond(session, number, url, "text/html", navigation=True, withheld=b"loopback-network" if withheld else b"")
     _body(session, number, b"a frame")
     _end(session, number)
     session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"load.then(keeps)")
