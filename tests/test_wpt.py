@@ -826,7 +826,9 @@ def test_the_copy_takes_m10s_tests_one_by_one_too(tmp_path: Path) -> None:
         "html/canvas/element/manual/draw-element-image/b.html": HARNESS,
         "images/green.png": "",
         "webaudio/resources/audit.js": "",
+        "webaudio/resources/c-expected.wav": "",
         "webaudio/c.html": HARNESS,
+        "webaudio/c-expected.txt": "",
     }
     destination = tmp_path / "copy"
 
@@ -841,6 +843,7 @@ def test_the_copy_takes_m10s_tests_one_by_one_too(tmp_path: Path) -> None:
         "images/green.png",
         "webaudio/c.html",
         "webaudio/resources/audit.js",
+        "webaudio/resources/c-expected.wav",
     }
 
 
@@ -858,9 +861,9 @@ def test_the_copy_of_khronos_suite_takes_the_chosen_tests_with_the_version_that_
         "conformance/glsl/c.html": "",
         "conformance2/00_test_list.txt": "--min-version 2.0.1 query/d.html\nquery/e.html\n",
         "conformance2/query/d.html": "",
-        "conformance2/query/e.html": "",
+        "conformance2/query/e.html": "<video></video>",
         "deqp/a.html": "",
-        "js/helper.js": 'load(getResourcePath() + "shader.vert");',
+        "js/helper.js": 'load(getResourcePath() + "shader.vert"); document.createElement("video");',
         "resources/shader.vert": "",
         "resources/unused.png": "",
     }
@@ -878,7 +881,7 @@ def test_the_copy_of_khronos_suite_takes_the_chosen_tests_with_the_version_that_
         ListedTest(f"{KHRONOS}conformance/context/a.html?webglVersion=1", True, []),
         ListedTest(f"{KHRONOS}conformance/context/b.html?webglVersion=1", True, []),
         ListedTest(f"{KHRONOS}conformance2/query/d.html?webglVersion=2", True, []),
-        ListedTest(f"{KHRONOS}conformance2/query/e.html?webglVersion=2", True, []),
+        ListedTest(f"{KHRONOS}conformance2/query/e.html?webglVersion=2", True, ["media"]),
     ]
     assert {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()} == {
         "LICENSE.txt",
@@ -1162,6 +1165,17 @@ def test_khronos_tests_run_in_chromes_of_their_own_that_draw_with_warp(
     assert scripted_chrome.software == {"1-2", "1-3"}
     assert scripted_chrome.headless == {"seed": None, "1": None, "1-2": None, "1-3": None, "1-4": DISPLAY}
     assert len(recording.results) == 4
+
+
+def test_khronos_tests_alone_still_take_the_display_from_a_window(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    test = f"{KHRONOS}conformance/context/a.html?webglVersion=1"
+
+    record(Path("chrome"), tmp_path, [(test, 1)], 1, display=DISPLAY)
+
+    assert scripted_chrome.headless == {"seed": None, "1": None, "1-2": None}
+    assert scripted_chrome.software == {"1-2"}
 
 
 def started_chrome(monkeypatch: pytest.MonkeyPatch, directory: Path, renderer: str | None) -> wpt_chrome.Chrome:

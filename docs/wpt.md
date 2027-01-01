@@ -98,7 +98,7 @@ The suite has a harness of its own, and its files stay as they are. [`khronos.ht
 - **Each check of a test is a subtest**, named by its number, such as `check 17`, with what the suite says of it as the message of one that fails. Chrome's results name no subtest that passes, but they hold how many ran, so a Page that makes one check fewer differs.
 - A check that the suite skips is `PRECONDITION_FAILED`, with the reason as its message.
 - A test that makes more than 10,000 checks ends in an error that says so, which keeps its results small.
-- Each test has the long timeout, since drawing without a GPU is slow on a busy machine.
+- Each test has the long timeout, since drawing without a GPU is slow on a busy machine. It needs media if its own markup has a video.
 
 Chrome's results for them are recorded with the whole of Chrome on WARP, Windows' own software renderer, by `--use-angle=d3d11-warp`, so that they hold nothing of the recording machine's GPU. A recording asks each such Chrome what WebGL calls its renderer before its first test, and ends if that is not WARP. The `webgl/` tests of web-platform-tests run with the others, on the machine's GPU.
 

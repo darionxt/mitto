@@ -75,8 +75,9 @@ _LEFT_OUT = frozenset({"xml/xslt/resources/large_CDATA.xml"})
 """Files of the chosen directories that the copy leaves out, by their paths from the root: each is far larger than the
 rest and serves only a reftest, which the harness never runs. `large_CDATA.xml`, 11.8 MB, is `large-cdata.html`'s."""
 
-_BASELINE = re.compile(r"-expected\.(?:txt|png|wav)$")
-"""Chromium's baselines, which sit beside the tests in its tree."""
+_BASELINE = re.compile(r"-expected\.(?:txt|png)$")
+"""Chromium's baselines, which sit beside the tests in its tree. The one sound that is named so is no baseline, but what a
+test of Web Audio compares its own with."""
 
 _TEXT = (".html", ".htm", ".js", ".mjs", ".xhtml", ".xht", ".svg", ".py", ".headers", ".json", ".css", ".xml", ".asis")
 _ABSOLUTE = re.compile(r"""["'(=\s,`}]/((?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]+/?)""")

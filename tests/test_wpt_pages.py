@@ -37,7 +37,7 @@ _SUITE = {
         </script>""",
     "endless.html": """<!DOCTYPE html><script>
         const harness = window.parent.webglTestHarness;
-        for (let n = 0; n < 10002; n++) harness.reportResults(location.pathname, true, "");
+        for (;;) harness.reportResults(location.pathname, true, "");
         </script>""",
 }
 """Two tests that report as those of Khronos' suite do."""

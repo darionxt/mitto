@@ -18,18 +18,19 @@ const MOST_CHECKS = 10000;
 
 setup({ explicit_done: true });
 let checks = 0;
-let ended = false;
+let finished = false;
 
 // What the suite's js-test-pre.js looks for in the window that holds a test's frame. A check's number is its name, since
 // its message can hold what the test read.
 window.webglTestHarness = {
   reportResults(path, success, message, skipped) {
-    if (ended) return;
+    if (finished) return;
     checks += 1;
     if (checks > MOST_CHECKS) {
-      ended = true;
-      reportError(new Error(`${path} makes more than ${MOST_CHECKS} checks`));
-      return;
+      const error = new Error(`${path} makes more than ${MOST_CHECKS} checks`);
+      if (checks === MOST_CHECKS + 1) reportError(error);
+      // Each time, as the test's loop may catch it: the page ends only once the frame's script does.
+      throw error;
     }
     test(() => {
       assert_implements_optional(!skipped, message);
@@ -37,9 +38,8 @@ window.webglTestHarness = {
     }, `check ${checks}`);
   },
   notifyFinished() {
-    if (ended) return;
-    ended = true;
-    done();
+    finished = true;
+    if (checks <= MOST_CHECKS) done();
   },
 };
 

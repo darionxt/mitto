@@ -643,9 +643,9 @@ def record(
     in_windows = {test: seconds for test, seconds in left.items() if test not in driving and test not in in_software}
     with WptServer() as server:
         with contextlib.ExitStack() as stack:
-            # One tells the display, even if no test is for a window.
+            # One tells the display, even if none of these tests is for a window.
             count = min(windows, max(1, len(in_windows)))
-            given = None if in_windows else display
+            given = None if in_windows or in_software else display
             open_windows = [stack.enter_context(_Window(executable, directory, index, given)) for index in range(count)]
             version = open_windows[0].chrome.version
             seen, size = open_windows[0].chrome.probe()

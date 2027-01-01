@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from tools.wpt.copying import closure
+from tools.wpt.needs import shows_media
 from tools.wpt.parts import KHRONOS
 from tools.wpt.tests import ListedTest
 
@@ -75,9 +76,14 @@ def copy_suite(checkout: Path, destination: Path) -> list[ListedTest]:
     shutil.copyfile(checkout / _LICENCE_IN_CHECKOUT, destination / "LICENSE.txt")
     # A renderer without a GPU is slow on a busy machine, so each has the long timeout.
     return [
-        ListedTest(f"{KHRONOS}{path}?webglVersion={version}", long=True, needs=[])
+        ListedTest(f"{KHRONOS}{path}?webglVersion={version}", long=True, needs=_needs(source / path))
         for path, version in sorted(chosen.items())
     ]
+
+
+def _needs(test: Path) -> list[str]:
+    """What a test needs, by its own markup alone: the suite's scripts have helpers for a video that each test includes."""
+    return ["media"] if shows_media(test.read_text(encoding="utf-8")) else []
 
 
 def _is_chosen(path: str) -> bool:

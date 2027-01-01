@@ -10,7 +10,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-__all__ = ["CLIPBOARD", "LEFT_OUT", "TESTDRIVER", "needs_of"]
+__all__ = ["CLIPBOARD", "LEFT_OUT", "TESTDRIVER", "needs_of", "shows_media"]
 
 TESTDRIVER = "testdriver"
 """What a test needs when it drives the browser through testdriver.js: its input, which the runner performs."""
@@ -139,9 +139,9 @@ def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, 
     whole = "\n".join(parts)
     testdriver = testdriver or _TESTDRIVER_SCRIPT in scripts or source in _OPENS_DRIVING_PAGES
     found = [TESTDRIVER] if testdriver else []
-    markup = _SCRIPT_ELEMENT.sub("", text) if source.endswith(_MARKUP) else ""
+    shown = source.endswith(_MARKUP) and shows_media(text)
     for need, pattern in _SCANNED.items():
-        if pattern.search(whole) or (need == "media" and _MEDIA_ELEMENT.search(markup)):
+        if pattern.search(whole) or (need == "media" and shown):
             found.append(need)
     if testdriver:
         found += _asked_of_the_browser(text, query)
@@ -150,6 +150,11 @@ def needs_of(root: Path, source: str, scripts: Sequence[str], testdriver: bool, 
         if source in _DIFFERS_WITHOUT_A_WINDOW:
             found.append(_WINDOW)
     return found
+
+
+def shows_media(markup: str) -> bool:
+    """Whether a page has a media element in its own markup, and not only in what its scripts write."""
+    return _MEDIA_ELEMENT.search(_SCRIPT_ELEMENT.sub("", markup)) is not None
 
 
 def _asked_of_the_browser(text: str, query: str) -> list[str]:
