@@ -6,6 +6,8 @@
 
 #include "mitto/webcrypto/algorithm_implementation.h"
 
+#include "base/notreached.h"
+#include "crypto/evp.h"
 #include "mitto/webcrypto/key_handle.h"
 #include "mitto/webcrypto/status.h"
 
@@ -87,8 +89,22 @@ Status AlgorithmImplementation::ExportKey(WebCryptoKeyFormat format,
 Status AlgorithmImplementation::SerializeKeyForClone(
     const WebCryptoKey& key,
     std::vector<uint8_t>* key_data) const {
-  *key_data = GetSymmetricKeyData(key);
-  return Status::Success();
+  switch (key.GetType()) {
+    case kWebCryptoKeyTypeSecret:
+      *key_data = GetSymmetricKeyData(key);
+      return Status::Success();
+
+    case kWebCryptoKeyTypePublic: {
+      *key_data = crypto::evp::PublicKeyToBytes(GetEVP_PKEY(key));
+      return Status::Success();
+    }
+
+    case kWebCryptoKeyTypePrivate: {
+      *key_data = crypto::evp::PrivateKeyToBytes(GetEVP_PKEY(key));
+      return Status::Success();
+    }
+  }
+  NOTREACHED();
 }
 
 Status AlgorithmImplementation::DeserializeKeyForClone(

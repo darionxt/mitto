@@ -130,6 +130,29 @@ void CompleteWithKeyOrError(const Status& status,
 // However it may also be destroyed on the crypto thread if the origin thread
 // has vanished (which can happen for worker threads).
 
+struct GenerateKeyState {
+  GenerateKeyState(const WebCryptoAlgorithm& algorithm,
+                   bool extractable,
+                   WebCryptoKeyUsageMask usages,
+                   const WebCryptoResult& result,
+                   scoped_refptr<base::SingleThreadTaskRunner> task_runner)
+      : origin_thread(std::move(task_runner)),
+        result(result),
+        algorithm(algorithm),
+        extractable(extractable),
+        usages(usages) {}
+
+  const scoped_refptr<base::SingleThreadTaskRunner> origin_thread;
+  Status status;
+  WebCryptoResult result;
+
+  const WebCryptoAlgorithm algorithm;
+  const bool extractable;
+  const WebCryptoKeyUsageMask usages;
+
+  GenerateKeyResult generate_key_result;
+};
+
 struct DeriveBitsState {
   DeriveBitsState(const WebCryptoAlgorithm& algorithm,
                   const WebCryptoKey& base_key,
@@ -192,6 +215,31 @@ struct DeriveKeyState {
 // * The methods named Do*() run on the crypto thread.
 // * The methods named Do*Reply() run on the origin thread, and hand the result
 //   to Complete*() once the page that asked runs tasks.
+
+void CompleteGenerateKey(std::unique_ptr<GenerateKeyState> state) {
+  if (state->status.IsError()) {
+    CompleteWithError(state->status, &state->result);
+  } else {
+    state->generate_key_result.Complete(&state->result);
+  }
+}
+
+void DoGenerateKeyReply(std::unique_ptr<GenerateKeyState> state) {
+  WebCryptoResult result = state->result;
+  result.RunReply(base::BindOnce(CompleteGenerateKey, std::move(state)));
+}
+
+void DoGenerateKey(std::unique_ptr<GenerateKeyState> passed_state) {
+  GenerateKeyState* const state = passed_state.get();
+  if (state->result.Cancelled()) {
+    return;
+  }
+  state->status =
+      webcrypto::GenerateKey(state->algorithm, state->extractable,
+                             state->usages, &state->generate_key_result);
+  state->origin_thread->PostTask(
+      FROM_HERE, base::BindOnce(DoGenerateKeyReply, std::move(passed_state)));
+}
 
 void CompleteDeriveBits(std::unique_ptr<DeriveBitsState> state) {
   CompleteWithBufferOrError(state->status, state->derived_bytes,
@@ -284,12 +332,26 @@ void WebCryptoImpl::Digest(const WebCryptoAlgorithm& algorithm,
 }
 
 // static
-void WebCryptoImpl::GenerateKey(const WebCryptoAlgorithm& algorithm,
-                                bool extractable,
-                                WebCryptoKeyUsageMask usages,
-                                WebCryptoResult result) {
+void WebCryptoImpl::GenerateKey(
+    const WebCryptoAlgorithm& algorithm,
+    bool extractable,
+    WebCryptoKeyUsageMask usages,
+    WebCryptoResult result,
+    scoped_refptr<base::SingleThreadTaskRunner> task_runner) {
   DCHECK(!algorithm.IsNull());
   if (result.Cancelled()) {
+    return;
+  }
+
+  const WebCryptoAlgorithmId id = algorithm.Id();
+  if (id == kWebCryptoAlgorithmIdRsaOaep || id == kWebCryptoAlgorithmIdRsaPss ||
+      id == kWebCryptoAlgorithmIdRsaSsaPkcs1v1_5) {
+    auto state = std::make_unique<GenerateKeyState>(
+        algorithm, extractable, usages, result, std::move(task_runner));
+    if (!CryptoThreadPool::PostTask(
+            FROM_HERE, base::BindOnce(DoGenerateKey, std::move(state)))) {
+      CompleteWithThreadPoolError(&result);
+    }
     return;
   }
 

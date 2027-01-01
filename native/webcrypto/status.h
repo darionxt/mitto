@@ -51,6 +51,10 @@ class Status {
   // extra details.
   static Status OperationError();
 
+  // Constructs a status representing a generic data error. It contains no
+  // extra details.
+  static Status DataError();
+
   // ------------------------------------
   // Errors when importing a JWK formatted key
   // ------------------------------------
@@ -141,6 +145,11 @@ class Status {
   // 192-bit AES keys are valid, however unsupported (http://crbug.com/533699)
   static Status ErrorAes192BitUnsupported();
 
+  // The wrong key was used for the operation. For instance, a public key was
+  // used to verify a RsaSsaPkcs1v1_5 signature, or tried exporting a private
+  // key using spki format.
+  static Status ErrorUnexpectedKeyType();
+
   // When doing an AES-CBC encryption/decryption, the "iv" parameter was not 16
   // bytes.
   static Status ErrorIncorrectSizeAesCbcIv();
@@ -186,6 +195,13 @@ class Status {
   // multiple of 8 bytes, as required by RFC 3394.
   static Status ErrorInvalidAesKwDataLength();
 
+  // The "publicExponent" used to generate a key was invalid or unsupported.
+  // Only values of 3 and 65537 are allowed.
+  static Status ErrorGenerateKeyPublicExponent();
+
+  // The modulus length was unsupported when generating an RSA key pair.
+  static Status ErrorGenerateRsaUnsupportedModulus();
+
   // An unextractable key was used by an operation which exports the key data.
   static Status ErrorKeyNotExtractable();
 
@@ -209,6 +225,36 @@ class Status {
   // No usages were specified when generating/importing a secret or private key.
   static Status ErrorCreateKeyEmptyUsages();
 
+  // An EC key imported using SPKI/PKCS8 format had the wrong curve specified in
+  // the key.
+  static Status ErrorImportedEcKeyIncorrectCurve();
+
+  // The "crv" member for a JWK did not match the expectations from importKey()
+  static Status ErrorJwkIncorrectCrv();
+
+  // The EC key failed validation (coordinates don't lie on curve, out of range,
+  // etc.)
+  static Status ErrorEcKeyInvalid();
+
+  // The octet string |member_name| was expected to be |expected_length| bytes
+  // long, but was instead |actual_length| bytes long.
+  static Status JwkOctetStringWrongLength(std::string_view member_name,
+                                          size_t expected_length,
+                                          size_t actual_length);
+
+  // The public key given for ECDH key derivation was not an EC public key.
+  static Status ErrorEcdhPublicKeyWrongType();
+
+  // The public key's algorithm was not ECDH.
+  static Status ErrorEcdhPublicKeyWrongAlgorithm();
+
+  // The public and private keys given to ECDH key derivation were not for the
+  // same named curve.
+  static Status ErrorEcdhCurveMismatch();
+
+  // The requested bit length for ECDH key derivation was too large.
+  static Status ErrorEcdhLengthTooBig(unsigned int max_length_bits);
+
   // The requested length for HKDF was too large.
   static Status ErrorHkdfLengthTooLong();
 
@@ -230,6 +276,26 @@ class Status {
   // Tried importing a key with extractable=true for one of the *KDF
   // algorithms.
   static Status ErrorImportExtractableKdfKey();
+
+  // The key data buffer provided for importKey() is an incorrect length for
+  // Ed25519.
+  static Status ErrorImportEd25519KeyLength();
+
+  // The algorithm given for X25519 key derivation was not X25519.
+  static Status ErrorX25519WrongAlgorithm();
+
+  // The public key given for X25519 key derivation was not a public key.
+  static Status ErrorX25519PublicKeyWrongType();
+
+  // The public key's algorithm was not X25519.
+  static Status ErrorX25519PublicKeyWrongAlgorithm();
+
+  // The requested length for X25519 was too large.
+  static Status ErrorX25519LengthTooLong();
+
+  // The key data buffer provided for importKey() is an incorrect length for
+  // X25519.
+  static Status ErrorImportX25519KeyLength();
 
   // When doing an ChaCha20-Poly1305 encryption/decryption, the "iv" parameter
   // was not 12  bytes.

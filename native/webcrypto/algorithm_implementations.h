@@ -23,8 +23,15 @@ std::unique_ptr<AlgorithmImplementation> CreateAesGcmImplementation();
 std::unique_ptr<AlgorithmImplementation> CreateAesKwImplementation();
 std::unique_ptr<AlgorithmImplementation> CreateChaCha20Poly1305Implementation();
 std::unique_ptr<AlgorithmImplementation> CreateHmacImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateRsaSsaImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateRsaOaepImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateRsaPssImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateEcdsaImplementation();
+std::unique_ptr<AlgorithmImplementation> CreateEcdhImplementation();
 std::unique_ptr<AlgorithmImplementation> CreateHkdfImplementation();
 std::unique_ptr<AlgorithmImplementation> CreatePbkdf2Implementation();
+std::unique_ptr<AlgorithmImplementation> CreateEd25519Implementation();
+std::unique_ptr<AlgorithmImplementation> CreateX25519Implementation();
 
 }  // namespace mitto::webcrypto
 

@@ -23,6 +23,10 @@ class GenerateKeyResult {
 
     // The result is a secret key, accessible through secret_key()
     TYPE_SECRET_KEY,
+
+    // The result is a public/private key pair, accessible through public_key()
+    // and private_key()
+    TYPE_PUBLIC_PRIVATE_KEY_PAIR
   };
 
   // Initializes a "null" instance.
@@ -31,10 +35,14 @@ class GenerateKeyResult {
   Type type() const;
 
   const WebCryptoKey& secret_key() const;
+  const WebCryptoKey& public_key() const;
+  const WebCryptoKey& private_key() const;
 
   void AssignSecretKey(const WebCryptoKey& key);
+  void AssignKeyPair(const WebCryptoKey& public_key,
+                     const WebCryptoKey& private_key);
 
-  // Sends the key to the DOM's result. Should not be called for "null"
+  // Sends the key(s) to the DOM's result. Should not be called for "null"
   // results.
   void Complete(WebCryptoResult* out) const;
 
@@ -42,6 +50,8 @@ class GenerateKeyResult {
   Type type_;
 
   WebCryptoKey secret_key_;
+  WebCryptoKey public_key_;
+  WebCryptoKey private_key_;
 };
 
 }  // namespace mitto::webcrypto

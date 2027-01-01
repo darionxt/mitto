@@ -36,6 +36,10 @@ Status Status::OperationError() {
   return Status(kWebCryptoErrorTypeOperation, "");
 }
 
+Status Status::DataError() {
+  return Status(kWebCryptoErrorTypeData, "");
+}
+
 Status Status::ErrorJwkNotDictionary() {
   return Status(kWebCryptoErrorTypeData,
                 "JWK input could not be parsed to a JSON dictionary");
@@ -159,6 +163,11 @@ Status Status::ErrorAes192BitUnsupported() {
                 "192-bit AES keys are not supported");
 }
 
+Status Status::ErrorUnexpectedKeyType() {
+  return Status(kWebCryptoErrorTypeInvalidAccess,
+                "The key is not of the expected type");
+}
+
 Status Status::ErrorIncorrectSizeAesCbcIv() {
   return Status(kWebCryptoErrorTypeOperation,
                 "The \"iv\" has an unexpected length -- must be 16 bytes");
@@ -177,6 +186,31 @@ Status Status::ErrorInvalidAesCtrCounterLength() {
 Status Status::ErrorAesCtrInputTooLongCounterRepeated() {
   return Status(kWebCryptoErrorTypeData,
                 "The input is too large for the counter length.");
+}
+
+Status Status::ErrorImportEd25519KeyLength() {
+  return Status(kWebCryptoErrorTypeData, "Ed25519 key data must be 256 bits");
+}
+
+Status Status::ErrorX25519WrongAlgorithm() {
+  return Status(kWebCryptoErrorTypeInvalidAccess,
+                "The algorithm for X25519 key derivation must be X25519");
+}
+
+Status Status::ErrorX25519PublicKeyWrongType() {
+  return Status(
+      kWebCryptoErrorTypeInvalidAccess,
+      "The public parameter for X25519 key derivation is not a public key");
+}
+
+Status Status::ErrorX25519PublicKeyWrongAlgorithm() {
+  return Status(
+      kWebCryptoErrorTypeInvalidAccess,
+      "The public parameter for X25519 key derivation must be for X25519");
+}
+
+Status Status::ErrorImportX25519KeyLength() {
+  return Status(kWebCryptoErrorTypeData, "X25519 key data must be 256 bits");
 }
 
 Status Status::ErrorDataTooLarge() {
@@ -211,6 +245,17 @@ Status Status::ErrorInvalidAesKwDataLength() {
   return Status(kWebCryptoErrorTypeData,
                 "The AES-KW input data length is invalid: not a multiple of 8 "
                 "bytes");
+}
+
+Status Status::ErrorGenerateKeyPublicExponent() {
+  return Status(kWebCryptoErrorTypeOperation,
+                "The \"publicExponent\" must be either 3 or 65537");
+}
+
+Status Status::ErrorGenerateRsaUnsupportedModulus() {
+  return Status(kWebCryptoErrorTypeOperation,
+                "The modulus length must be a multiple of 8 bits and >= 256 "
+                "and <= 8192");
 }
 
 Status Status::ErrorKeyNotExtractable() {
@@ -248,6 +293,59 @@ Status Status::ErrorCreateKeyEmptyUsages() {
                 "Usages cannot be empty when creating a key.");
 }
 
+Status Status::ErrorImportedEcKeyIncorrectCurve() {
+  return Status(
+      kWebCryptoErrorTypeData,
+      "The imported EC key specifies a different curve than requested");
+}
+
+Status Status::ErrorJwkIncorrectCrv() {
+  return Status(
+      kWebCryptoErrorTypeData,
+      "The JWK's \"crv\" member specifies a different curve than requested");
+}
+
+Status Status::ErrorEcKeyInvalid() {
+  return Status(kWebCryptoErrorTypeData, "The imported EC key is invalid");
+}
+
+Status Status::JwkOctetStringWrongLength(std::string_view member_name,
+                                         size_t expected_length,
+                                         size_t actual_length) {
+  return Status(
+      kWebCryptoErrorTypeData,
+      base::StringPrintf("The JWK's \"%.*s\" member defines an octet string of "
+                         "length %zu bytes but should be %zu",
+                         base::checked_cast<int>(member_name.size()),
+                         member_name.data(), actual_length, expected_length));
+}
+
+Status Status::ErrorEcdhPublicKeyWrongType() {
+  return Status(
+      kWebCryptoErrorTypeInvalidAccess,
+      "The public parameter for ECDH key derivation is not a public EC key");
+}
+
+Status Status::ErrorEcdhPublicKeyWrongAlgorithm() {
+  return Status(
+      kWebCryptoErrorTypeInvalidAccess,
+      "The public parameter for ECDH key derivation must be for ECDH");
+}
+
+Status Status::ErrorEcdhCurveMismatch() {
+  return Status(kWebCryptoErrorTypeInvalidAccess,
+                "The public parameter for ECDH key derivation is for a "
+                "different named curve");
+}
+
+Status Status::ErrorEcdhLengthTooBig(unsigned int max_length_bits) {
+  return Status(kWebCryptoErrorTypeOperation,
+                base::StringPrintf(
+                    "Length specified for ECDH key derivation is too large. "
+                    "Maximum allowed is %u bits",
+                    max_length_bits));
+}
+
 Status Status::ErrorHkdfLengthTooLong() {
   return Status(kWebCryptoErrorTypeOperation,
                 "The length provided for HKDF is too large.");
@@ -282,6 +380,11 @@ Status Status::ErrorPbkdf2Iterations0() {
 Status Status::ErrorImportExtractableKdfKey() {
   return Status(kWebCryptoErrorTypeSyntax,
                 "KDF keys must set extractable=false");
+}
+
+Status Status::ErrorX25519LengthTooLong() {
+  return Status(kWebCryptoErrorTypeOperation,
+                "The length provided for X25519 is too large.");
 }
 
 Status Status::ErrorIncorrectSizeChaCha20Poly1305Iv() {
