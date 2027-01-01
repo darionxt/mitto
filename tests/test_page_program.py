@@ -2881,6 +2881,23 @@ def test_permission_queries_settle_in_order_behind_those_that_the_session_answer
     assert session.close() == 0
 
 
+def test_what_a_permission_query_left_runs_before_the_query_behind_it_settles(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    script = (
+        b"window.log = []; const ask = (name) => navigator.permissions.query({name});"
+        b" Promise.all([ask('loopback-network').then(() => log.push('first')).then(() => log.push('left')),"
+        b" ask('geolocation').then(() => log.push('second'))]).then(() => log.join())"
+    )
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    assert session.receive() == (_GET_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, _READS))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, _DOCUMENT + struct.pack("<QB", 1, 0))
+
+    assert session.evaluated() == (1, False, '"first,left,second"')
+    assert session.close() == 0
+
+
 def test_a_permission_status_hears_a_refusal_right_behind_the_answer_that_made_it(session: _Session) -> None:
     session.start()
     _loaded(session, _SECURE_URL)
@@ -2899,43 +2916,47 @@ def test_a_permission_status_hears_a_refusal_right_behind_the_answer_that_made_i
     assert session.close() == 0
 
 
-def test_a_permission_status_listens_as_the_document_that_its_window_has_once_it_is_made(session: _Session) -> None:
+@pytest.mark.parametrize("withheld", [False, True])
+def test_a_permission_status_listens_as_the_document_that_its_window_has_once_it_is_made(
+    session: _Session, withheld: bool
+) -> None:
     session.start()
     _loaded(session, _SECURE_URL)
-    # The frame's initial about:blank gives its window to the srcdoc document, and the answer comes after that.
+    url = "https://www.example.test/frame"
+    # The frame's initial about:blank gives its window to the document of its origin, and the answer comes after that.
     script = (
-        b"const frame = document.createElement('iframe'); frame.srcdoc = 'a frame';"
-        b" const load = new Promise((done) => { frame.onload = done; }); document.body.append(frame);"
-        b" const { permissions } = frame.contentWindow.navigator;"
-        b" window.asked = permissions.query({name: 'loopback-network'});"
-        b" load.then(() => frame.contentWindow.navigator.permissions === permissions)"
-    )
-    holds = (
-        b"asked.then((status) => { window.heard = new Promise((done) => {"
-        b" status.onchange = () => done('heard ' + status.state); }); return status.state; })"
+        f"const frame = document.createElement('iframe'); frame.src = '{url}';"
+        " window.load = new Promise((done) => { frame.onload = done; }); document.body.append(frame);"
+        " const { permissions } = frame.contentWindow.navigator;"
+        " window.heard = permissions.query({name: 'loopback-network'}).then((status) => new Promise((done) => {"
+        " const first = status.state; status.onchange = () => done(first + ', then ' + status.state); }));"
+        " window.keeps = () => frame.contentWindow.navigator.permissions === permissions; 1"
     )
 
-    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
-    questions: list[bytes] = []
-    while (message := session.receive())[0] != _EVALUATED:
-        if message[0] == _GET_LOCAL_NETWORK_PERMISSIONS:
-            questions.append(message[1])
-    [question] = questions
-    blank, number = struct.unpack("<QQ", question[:16])
-    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", blank, number, 0))
-    asked, payload = session.receive()
-    document, second = struct.unpack("<QQ", payload[:16])
-    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", document, second, 0))
-    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + holds)
-    before = session.evaluated()
-    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", document, 0, _LOOPBACK_NETWORK_REFUSED))
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
+    said: dict[int, bytes] = {}
+    while not {_REQUEST, _GET_LOCAL_NETWORK_PERMISSIONS, _EVALUATED} <= said.keys():
+        message_type, payload = session.receive()
+        said[message_type] = payload
+    number = struct.unpack_from("<Q", said[_REQUEST], 8)[0]
+    blank = struct.unpack_from("<Q", said[_GET_LOCAL_NETWORK_PERMISSIONS])[0]
+    headers = "Permissions-Policy: loopback-network=()\n" if withheld else ""
+    _respond(session, number, url, "text/html", headers=headers, navigation=True)
+    _body(session, number, b"a frame")
+    _end(session, number)
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"load.then(keeps)")
+    assert _next(session, _EVALUATED) == struct.pack("<QB", 2, 0) + b"true"
+
+    # The document that came asks too, as the other one's observer is none of its own.
+    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", blank, 1, 0))
+    document, question, _ = struct.unpack("<QQB", _next(session, _GET_LOCAL_NETWORK_PERMISSIONS))
+    session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", document, question, 0))
+    if not withheld:
+        session.send(_LOCAL_NETWORK_PERMISSIONS, struct.pack("<QQB", document, 0, _LOOPBACK_NETWORK_REFUSED))
     session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"heard")
 
-    assert message[1] == struct.pack("<QB", 1, 0) + b"true"
-    assert asked == _GET_LOCAL_NETWORK_PERMISSIONS
-    assert (document != blank, second) == (True, 2)
-    assert before == (2, False, '"prompt"')
-    assert session.evaluated() == (3, False, '"heard denied"')
+    assert (document != blank, question) == (True, 2)
+    assert session.evaluated() == (3, False, '"prompt, then denied"')
     assert session.close() == 0
 
 

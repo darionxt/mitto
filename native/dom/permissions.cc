@@ -46,6 +46,7 @@
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-cppgc.h"
+#include "v8/include/v8-microtask-queue.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-traced-handle.h"
 
@@ -782,7 +783,8 @@ void Permissions::OnLocalNetworkPermissions(
   // remembers, which a later query finds out.
   refusals_ = refusals;
   for (const Kind kind : kLocalNetworkKinds) {
-    if (!IsRefused(kind, refusals)) {
+    // Or the policy of a document that came after the query was answered.
+    if (!IsRefused(kind, refusals) && StateOf(kind, context) != u"denied") {
       continue;
     }
     for (size_t i = 0; i < listeners_.size(); ++i) {
@@ -804,7 +806,9 @@ void Permissions::OnLocalNetworkPermissions(
     }
   }
   // TaskComplete(): the answer's own task resolves the promise, so that the
-  // page hears a change that comes right behind the answer as one.
+  // page hears a change that comes right behind the answer as one. The queries
+  // that waited for it have answers of their own in Chrome, whose tasks each
+  // run what the one before left.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   while (!pending_.empty() && pending_[0]->question() == 0) {
@@ -814,6 +818,8 @@ void Permissions::OnLocalNetworkPermissions(
     v8::Local<v8::Context> realm;
     if (resolver->GetCreationContext(isolate).ToLocal(&realm)) {
       const v8::Context::Scope context_scope(realm);
+      const v8::MicrotasksScope microtasks_scope(
+          realm, v8::MicrotasksScope::kRunMicrotasks);
       std::ignore = resolver->Resolve(
           realm,
           NewStatus(isolate, context, query->listener(), query->state()));

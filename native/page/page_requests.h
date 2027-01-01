@@ -488,6 +488,7 @@ class PageRequests {
   // of the Performance Timeline.
   static void SetResource(Open& open, const PageRequest& request);
   // AskForLocalNetworkOf() for `request`, which has just gone to the Session.
+  // Upstream: services/network/cors/cors_url_loader.cc
   void AskForLocalNetworkAsItStarts(ExecutionContext& context,
                                     const PageRequest& request);
   // StoragePartitionImpl::OnLocalNetworkAccessPermissionRequired(): a request
