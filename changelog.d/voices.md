@@ -1,0 +1,1 @@
+- A Page, whose API stays private, lists the 22 voices of Chrome on an English Windows in `speechSynthesis.getVoices()`, which gave none, and fires `voiceschanged` ([runtime.md](docs/runtime.md#voices)). Nothing speaks.

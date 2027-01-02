@@ -583,6 +583,7 @@ A Page is a tab's top-level page that a Session opened, so its window and docume
 | `performance.eventCounts` | Each type of event that Chrome counts, in the order Chrome's map of them gives them, with how many of them the user's input has given the window, none before the first ([The Performance Timeline](#the-performance-timeline)) |
 | `navigator.gpu.wgslLanguageFeatures` | The 13 WGSL language features that Chrome 157 gives every page, in its order |
 | `navigator.gpu.getPreferredCanvasFormat()`, `navigator.xr.isSessionSupported()` | `bgra8unorm`, which Chrome prefers on every Windows, and `true` for `inline`. No Machine has a headset, so an immersive mode gives `false`, or Chrome's `SecurityError` where the permissions policy withholds `xr-spatial-tracking`. As in Chrome, a page that asks is not kept in the back/forward cache |
+| `speechSynthesis.getVoices()` | None at first, and the 22 voices of Chrome on an English Windows once `voiceschanged` has come, as [Voices](#voices) says |
 | `Notification.maxActions`, `MediaSource.canConstructInDedicatedWorker`, `PerformanceObserver.supportedEntryTypes`, `PressureObserver.knownSources`, `PushManager.supportedContentEncodings` | `2`, `true`, the entry types of a window that the Page's features allow, `["cpu"]` and `["aes128gcm", "aesgcm"]`, each array the same on every read |
 
 `mitto::NewPageContext()` makes such a context, and the Page program makes one for about:blank and one for each document that its Session loads. The window's timers, animation frame callbacks, `queueMicrotask()`, `performance`, `fetch()` and `matchMedia()` have their behaviour, as [the event loop](#the-event-loop), [Animation frames](#animation-frames), [fetch()](#fetch) and [Media queries](#media-queries) say.
@@ -595,6 +596,15 @@ A Page is a tab's top-level page that a Session opened, so its window and docume
 - **Two zones of one time zone** have the same `lastModified`, whatever the clocks of each showed: Windows knows no region. In March 2008 `America/Ciudad_Juarez` has that of `America/Denver`, where summer time had begun some weeks earlier, and in 1975 `Asia/Singapore` that of `Asia/Manila`, whose clocks were half an hour ahead.
 - **Where the table comes from.** GitHub's Windows Server 2025 gave each change of its time zones from 1970 to 2037 on 2027-01-02. 134 of the 142 that ICU names have Windows' offset at noon of each day of those years and a minute before and after each change. [`tests/test_page_last_modified.py`](../tests/test_page_last_modified.py) opens pages in seven zones, and `native/test/dom/windows_time_zone_test.cc` asks for changes to the minute.
 - **Known Gaps.** In the other eight, ICU's rules are not Windows' in some years: an hour or more apart for 46 days of 2026 and for some weeks of each year from 2012 to 2019 in Morocco, for most of 2020 in Volgograd, for the winter of 2018 in the Turks and Caicos Islands, for some weeks of 2010 and 2014 in Egypt, from 2035 in Greenland and on the West Bank, and around single changes of 2004 in Cuiabá and 2011 in Samoa. A Windows that has not had its updates of time zones, or has newer ones, can differ from the one that was asked, and so can one before Windows 11.
+
+#### Voices
+
+The first look at a window's `speechSynthesis` asks for the voices, as in Chrome. `getVoices()` gives none until a task has brought them and fired `voiceschanged`, and then 22, in a new array each time with the same voices in it. They are Microsoft's David, Mark and Zira, which Windows has for the locale `en-US` of every Persona, and the 19 of Chrome's own speech engine, which speak over the network and so are not `localService`. The first is the `default`. Each frame asks for its own. [`speech_synthesis.cc`](../native/dom/speech_synthesis.cc) has the table: Chrome 159 gave it on GitHub's Windows Server 2022, Windows Server 2025 and Windows 11 on 2027-01-02, and Chrome 157's source has the same 19. [`tests/test_page_voices.py`](../tests/test_page_voices.py) compares a page's and a frame's with it.
+
+Known Gaps:
+
+- The first page of a whole browser gets Chrome's 19 voices and then all 22 some milliseconds later, as Chrome loads those of Windows once a page asks, and with a new profile it may have those of Windows alone for a while. A Page gets what every later page of a browser gets.
+- Nothing speaks: `speak()`, `cancel()`, `pause()` and `resume()` do nothing, and no `SpeechSynthesisUtterance` gets an event.
 
 ### Loading a document
 
@@ -1007,6 +1017,7 @@ Known Gaps:
 | `EventCounts` | Every member, as [the Performance Timeline](#the-performance-timeline) says |
 | `WGSLLanguageFeatures` | Every member, over what [a top-level page reads](#what-a-top-level-page-reads) |
 | `GPU`, `XRSystem` | `getPreferredCanvasFormat()` and `isSessionSupported()` alone, as [a top-level page reads](#what-a-top-level-page-reads) them. An adapter and a session are Known Gaps |
+| `SpeechSynthesis`, `SpeechSynthesisVoice` | `getVoices()` and `voiceschanged` of the first, and every member of the second, as [Voices](#voices) says |
 | `RTCRtpSender`, `RTCRtpReceiver` | Their static `getCapabilities()` alone, as [Media types](#media-types) says |
 | `PerformanceObserver`, `PerformanceObserverEntryList` | Every member, as [the Performance Timeline](#the-performance-timeline) says |
 | `Notification`, `PressureObserver`, `PushManager`, `MediaSource`, `MediaRecorder` | Their static attributes alone, `isTypeSupported()` of the last two, as [Media types](#media-types) says, and `Notification`'s `permission`, `requestPermission()` and constructor, as [The members pages call most](#the-members-pages-call-most) says. A Known Gap makes their objects, whose other constructors and members are Known Gaps |

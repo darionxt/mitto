@@ -134,6 +134,9 @@
 "chrome/browser/predictors":{
 "network_hints_handler_impl.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
+"chrome/browser/resources/network_speech_synthesis/mv3":{
+"manifest.json":[]
+},
 "chrome/browser/sharing/sms":{
 "sms_remote_fetcher_ui_controller.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]]
 },
@@ -481,6 +484,9 @@
 },
 "content/browser/sms":{
 "webotp_service.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
+},
+"content/browser/speech":{
+"speech_synthesis_impl.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "content/browser/web_contents":{
 "web_contents_impl.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
@@ -4432,6 +4438,10 @@
 "third_party/blink/renderer/modules/screen_orientation":{
 "lock_orientation_callback.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "screen_orientation.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+},
+"third_party/blink/renderer/modules/speech":{
+"speech_synthesis.cc":[["69563e15","Copyright (C) 2013 Apple Inc. All rights reserved."]],
+"speech_synthesis_voice.h":[["69563e15","Copyright (C) 2013 Apple Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/modules/storage":{
 "cached_storage_area.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],

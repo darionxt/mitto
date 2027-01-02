@@ -1356,6 +1356,8 @@ source_set("dom") {
     "snap_event.h",
     "snapped_query_scroll_snapshot.cc",
     "snapped_query_scroll_snapshot.h",
+    "speech_synthesis.cc",
+    "speech_synthesis.h",
     "static_range.cc",
     "static_range.h",
     "step_range.cc",
