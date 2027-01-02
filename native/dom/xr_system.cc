@@ -34,8 +34,7 @@ v8::Local<v8::Promise> XRSystem::IsSessionSupported(
         "The navigator.xr object is no longer associated with a document.");
     return v8::Local<v8::Promise>();
   }
-  // XRSystem::DisableBackForwardCache() registers kWebXR, sticky.
-  window.DidUseBackForwardCacheBlocker();
+  window.DidAskXrSystem();
   const bool is_inline = mode == u"inline";
   if (!is_inline && !window.GetDocument().IsFeatureEnabledOrReport(
                         "xr-spatial-tracking", /*message=*/"")) {

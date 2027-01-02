@@ -2,6 +2,7 @@
 // Copyright 2025 The Chromium Authors
 // Copyright 2026 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -507,6 +508,7 @@ mitto::MediaCapabilities* Navigator::MediaCapabilities() {
   return media_capabilities_.Get();
 }
 
+// Upstream: third_party/blink/renderer/modules/xr/xr_system.cc
 XRSystem* Navigator::Xr() {
   if (!window_->HasContext()) {
     return nullptr;

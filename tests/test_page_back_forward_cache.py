@@ -1386,6 +1386,40 @@ def test_a_credential_request_keeps_a_page_out(
         assert page.evaluate("window.marker ?? null") == (1 if kept else None)
 
 
+@pytest.mark.parametrize(
+    ("ask", "kept"),
+    [
+        ("navigator.xr", True),
+        ("navigator.xr.isSessionSupported('inline')", False),
+        # A mode that the policy of the response withholds counts, one that is none reaches no XRSystem.
+        ("navigator.xr.isSessionSupported('immersive-vr')", False),
+        ("navigator.xr.isSessionSupported('INLINE')", True),
+        # A removed frame takes its question with it.
+        ("document.body.append(frame); frame.contentWindow.navigator.xr.isSessionSupported('inline')", True),
+    ],
+    ids=["reads", "inline", "withheld", "no-mode", "frame-gone"],
+)
+def test_a_question_about_webxr_keeps_a_page_out_once_it_has_frozen(
+    session: mitto.Session, server: RecordingServer, ask: str, kept: bool
+) -> None:
+    policy = [("Permissions-Policy", "xr-spatial-tracking=()")]
+    first = server.page("/a", "<title>A</title>" + _LOGGING, policy)
+    server.page("/b", "<title>B</title>")
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "document.addEventListener('freeze', () => { sessionStorage.froze = 1; });"
+            f" const frame = document.createElement('iframe'); (async () => {{ {ask}; }})()"
+            ".catch(() => {}).then(() => { frame.remove(); window.marker = 1; })"
+        )
+        page.evaluate("location.href = '/b'; 0")
+        _next_document(page)
+        assert page.evaluate("[sessionStorage.hide, sessionStorage.froze]") == ["true,", "1"]
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=kept)
+        assert page.evaluate("window.marker ?? null") == (1 if kept else None)
+
+
 _CELL = "const cell = new Int32Array(new WebAssembly.Memory({initial: 1, maximum: 1, shared: true}).buffer);"
 
 
