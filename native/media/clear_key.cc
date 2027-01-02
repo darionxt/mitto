@@ -8,6 +8,7 @@
 
 #include <algorithm>
 
+#include "base/strings/string_util.h"
 #include "mitto/media/mime_util.h"
 #include "mitto/media/type_checks.h"
 #include "mitto/media/video_codecs.h"
@@ -74,7 +75,10 @@ bool IsSupportedCapability(const KeySystemCapability& capability,
   const bool has_codecs_of_key_systems =
       is_video ? mime_type == "video/webm" || mime_type == "video/mp4"
                : mime_type == "audio/webm" || mime_type == "audio/mp4";
-  if (!has_codecs_of_key_systems) {
+  // Without a key system a codec may have what is no ASCII, where the parser
+  // does not look at it.
+  if (!has_codecs_of_key_systems ||
+      !base::IsStringASCII(capability.type.codec)) {
     return false;
   }
   const std::vector<std::string> codecs =
@@ -96,8 +100,12 @@ bool IsSupportedCapability(const KeySystemCapability& capability,
 KeySystemConfiguration::KeySystemConfiguration() = default;
 KeySystemConfiguration::KeySystemConfiguration(const KeySystemConfiguration&) =
     default;
+KeySystemConfiguration::KeySystemConfiguration(KeySystemConfiguration&&) =
+    default;
 KeySystemConfiguration& KeySystemConfiguration::operator=(
     const KeySystemConfiguration&) = default;
+KeySystemConfiguration& KeySystemConfiguration::operator=(
+    KeySystemConfiguration&&) = default;
 KeySystemConfiguration::~KeySystemConfiguration() = default;
 
 std::optional<KeySystemConfiguration> SelectClearKeyConfiguration(

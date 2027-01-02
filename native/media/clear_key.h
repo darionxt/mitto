@@ -43,7 +43,9 @@ struct KeySystemCapability {
 struct KeySystemConfiguration {
   KeySystemConfiguration();
   KeySystemConfiguration(const KeySystemConfiguration&);
+  KeySystemConfiguration(KeySystemConfiguration&&);
   KeySystemConfiguration& operator=(const KeySystemConfiguration&);
+  KeySystemConfiguration& operator=(KeySystemConfiguration&&);
   ~KeySystemConfiguration();
 
   // Empty if the page named none.

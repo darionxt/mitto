@@ -38,7 +38,8 @@
     ...[
       'audio/webm; codecs="opus"', 'audio/webm; codecs="vorbis"', 'audio/mp4; codecs="opus"', 'audio/mp4; codecs="flac"', 'audio/mp4; codecs="fLaC"',
       'audio/mp4; codecs="mp4a.40.2"', 'audio/mp4; codecs="mp4a.40.5"', 'audio/mp4; codecs="mp4a.40.42"', 'audio/mp4; codecs="mp4a.67"', 'audio/mp4; codecs="mp4a.69"',
-      'audio/mp4; codecs="mp4a.6B"', 'audio/mp4; codecs="mp3"', 'audio/mp4; codecs="iamf.000.000.Opus"', 'audio/mp4; codecs="ac-3"', 'audio/x-m4a; codecs="mp4a.40.2"',
+      'audio/mp4; codecs="mp4a.6B"', 'audio/mp4; codecs="mp3"', 'audio/mp4; codecs="iamf.000.000.Opus"',
+      'audio/mp4; codecs="iamf.000.000.Opus.x"', 'audio/mp4; codecs="iamf.000.000.Opus.\u00e9"', 'audio/mp4; codecs="ac-3"', 'audio/x-m4a; codecs="mp4a.40.2"',
       'audio/mpeg', 'audio/mpeg; codecs="mp3"', 'audio/aac', 'audio/flac', 'audio/wav; codecs="1"', 'audio/ogg; codecs="opus"', 'application/ogg; codecs="opus"',
     ].flatMap((contentType) => ['file', 'media-source'].map((type) => ({...withKeySystem({audio: {contentType}}), type}))),
   ];
