@@ -407,6 +407,12 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   void DidUseBackForwardCacheBlocker() {
     used_back_forward_cache_blocker_ = true;
   }
+  // Whether a script asked the context's XRSystem something, which keeps the
+  // document out of the back/forward cache too, but is not sticky: the browser
+  // finds it only once the page has frozen, as Blink's
+  // XRSystem::DisableBackForwardCache() registers kWebXR.
+  bool AskedXrSystem() const { return asked_xr_system_; }
+  void DidAskXrSystem() { asked_xr_system_ = true; }
   // A task posted to the context waits while the back/forward cache keeps its
   // window frozen, as a task queue of Blink's frozen frame does, and is held
   // here. TakeHeldTasks() empties it for the window that comes back, which
@@ -448,6 +454,7 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // another document commits in the frame.
   void ResetBackForwardCacheBlockers() {
     used_back_forward_cache_blocker_ = false;
+    asked_xr_system_ = false;
     received_no_store_for_script_request_ = false;
   }
   // The timer of an AbortSignal.timeout(), which counts among the context's
@@ -659,6 +666,8 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   bool received_no_store_for_script_request_ = false;
   std::vector<HeldTask> held_tasks_;
   bool used_back_forward_cache_blocker_ = false;
+  // Whether AskedXrSystem().
+  bool asked_xr_system_ = false;
   raw_ptr<DOMTimerCoordinator> timers_ = nullptr;
   raw_ptr<Fetcher> fetcher_ = nullptr;
   raw_ptr<WindowTasks> tasks_ = nullptr;

@@ -2,6 +2,7 @@
 // Copyright 2025 The Chromium Authors
 // Copyright 2026 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -50,6 +51,7 @@
 #include "mitto/dom/url_search_params.h"
 #include "mitto/dom/user_activation.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/xr_system.h"
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
 #include "v8/include/v8-array-buffer.h"
@@ -264,6 +266,7 @@ void Navigator::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(credentials_);
   visitor->Trace(user_activation_);
   visitor->Trace(scheduling_);
+  visitor->Trace(xr_);
 }
 
 uint64_t Navigator::HardwareConcurrency() const {
@@ -503,6 +506,17 @@ mitto::MediaCapabilities* Navigator::MediaCapabilities() {
     media_capabilities_ = mitto::MediaCapabilities::Create();
   }
   return media_capabilities_.Get();
+}
+
+// Upstream: third_party/blink/renderer/modules/xr/xr_system.cc
+XRSystem* Navigator::Xr() {
+  if (!window_->HasContext()) {
+    return nullptr;
+  }
+  if (!xr_) {
+    xr_ = bindings::MakeGarbageCollected<XRSystem>();
+  }
+  return xr_.Get();
 }
 
 // Upstream: content/browser/cpu_performance/cpu_performance.cc

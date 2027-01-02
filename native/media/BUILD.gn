@@ -22,6 +22,8 @@ source_set("media") {
     "video_codec_string_parsers.cc",
     "video_codec_string_parsers.h",
     "video_codecs.h",
+    "webrtc_capabilities.cc",
+    "webrtc_capabilities.h",
     "webrtc_codecs.cc",
     "webrtc_codecs.h",
     "webrtc_info.cc",

@@ -502,6 +502,7 @@ class TypeMapper:
                 TypeKind.INTEGER,
                 TypeKind.CALLBACK_INTERFACE,
                 TypeKind.OBJECT,
+                TypeKind.DICTIONARY,
             )
             or (kind is TypeKind.BUFFER_SOURCE and idl_type.name in _VIEW_TYPES)
             or self._is_union_of_classes(idl_type)
@@ -541,7 +542,8 @@ class TypeMapper:
             return "v8::Local<v8::Object>"
         if kind is TypeKind.DICTIONARY:
             # The class makes the object, with the members that it has, in the order of Blink's ToV8 of the dictionary:
-            # the inherited ones first, each dictionary's in order of their names.
+            # the inherited ones first, each dictionary's in order of their names. Empty for null, as RTCRtpSender's
+            # getCapabilities() gives it.
             return "v8::Local<v8::Object>"
         if kind is TypeKind.BUFFER_SOURCE and idl_type.name in _VIEW_TYPES:
             # The view, which the class makes or took, as Blink returns a NotShared<T>, and empty for null, as
@@ -636,7 +638,7 @@ class TypeMapper:
             if idl_type.nullable:
                 return f"ToV8NullableString(isolate, {expression})"
             return f"ToV8String(isolate, {expression})"
-        if kind is TypeKind.BUFFER_SOURCE and idl_type.nullable:
+        if kind in (TypeKind.BUFFER_SOURCE, TypeKind.DICTIONARY) and idl_type.nullable:
             return f"ToV8NullableObject(isolate, {expression})"
         if kind in (
             TypeKind.PROMISE,

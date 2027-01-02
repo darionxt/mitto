@@ -9,14 +9,18 @@ were asked of one size and of a file alone. Those with a GPU are of Chrome 157 o
 that has one, as no Windows computer with one was asked: of the sizes that a Windows GPU decodes too, and without what
 the Mac's GPU encodes, since a Machine does not say what its own does.
 
-The smallest and the largest frame that a GPU decodes are not the Mac's. native/test/media holds them as Chromium's source
-has them for Windows. That xHE-AAC, "mp4a.40.42", came with Windows 11 22H2 is Chromium's source alone too: the same
-Chrome lacked it on Windows Server 2022.
+The smallest and the largest frame that a GPU decodes are not the Mac's. native/test/media holds them, the smallest as
+Chromium's source has them for Windows and the largest as docs/persona.md, "The GPU", has them. That xHE-AAC,
+"mp4a.40.42", came with Windows 11 22H2 is Chromium's source alone: the same Chrome lacked it on Windows Server 2022.
 
 "odd" holds what tests/media_capabilities_cases.js gave in Chrome 157 on macOS without a GPU, and the lines that its
 console got, "policy" the same of tests/encrypted_media_policy_cases.js, "frames" that of
 tests/media_capabilities_frames_cases.js, and "keySystems" that of tests/key_system_cases.js. "clearKey" holds what
 tests/clear_key_cases.js gave in the same Chrome, without a GPU and with the Mac's, and its console's lines.
+
+Chrome 159 on GitHub's Windows Server 2022, Windows Server 2025 and Windows 11 gave the same for three of these scripts,
+"odd", "keySystems" and "clearKey", with two exceptions: Windows Server 2022 lacked xHE-AAC, and Chrome 159 refuses a call's
+hdrMetadataType, colorGamut and transferFunction, which Chrome 157 takes.
 """
 
 import json
@@ -43,10 +47,9 @@ _XHE_AAC = "mp4a.40.42"
 
 _WITHOUT_DECODERS: tuple[GpuVendor, int, str] = ("Intel", 0x0166, "Intel(R) HD Graphics 4000")
 _WITH_DECODERS: tuple[GpuVendor, int, str] = ("NVIDIA", 0x2F04, "NVIDIA GeForce RTX 5070")
-# What the shorter and the longer side of a frame may be for such a GPU, by Chromium's source and by what a Page takes for
-# the largest size.
-_SHORTER_SIDE = range(144, 2160 + 1)
-_LONGER_SIDE = range(144, 4096 + 1)
+# What a side of a frame may be for such a GPU, whatever the codec. H.264 has the smallest of the largest frames, and HEVC
+# the largest of the smallest.
+_SIDE = range(144, 4096 + 1)
 
 # The size of a case that was asked of one alone.
 _SIZE_OF_ONE = {"file": (1920, 1080), "webrtc": (1280, 720), "record": (1280, 720)}
@@ -115,7 +118,7 @@ def _questions(*, with_gpu: bool) -> Iterator[tuple[list[Any], list[str]]]:
         method, kind = asked.split()
         sizes = _CASES["sizes"]["webrtc" if kind == "webrtc" else "file"]
         if with_gpu:
-            sizes = [size for size in sizes if min(size) in _SHORTER_SIDE and max(size) in _LONGER_SIDE]
+            sizes = [size for size in sizes if min(size) in _SIDE and max(size) in _SIDE]
         for content_type, more, answers in cases:
             recorded = [answers] * 4 if isinstance(answers, str) else answers
             if content_type.startswith("audio/"):
@@ -161,7 +164,7 @@ def test_hevc_of_a_size_that_the_gpu_leaves_is_smooth_and_unsupported(server: Re
     # Chrome takes "supported" back in a page once the GPU has refused the size, and forgets "smooth". A worker does not
     # ask the GPU, and keeps its yes.
     hevc = 'video/mp4; codecs="hvc1.1.6.L120.90"'
-    questions = [_file(hevc, 16384, 16384), _file(hevc, 1920, 1080)]
+    questions = [_file(hevc, 16384, 16384), _file(hevc, 8192, 8192)]
 
     in_page, in_worker = _answers(server, _machine("19.0.0", _WITH_DECODERS), questions)
 
@@ -225,30 +228,36 @@ def test_scripts_get_chrome_s_answers_and_console(server: RecordingServer, name:
     assert console == recorded["console"]
 
 
-def test_encrypted_dolby_vision_is_left_to_the_key_system(server: RecordingServer) -> None:
-    # Chromium's source alone has this, for its build for Windows: the one for macOS, which gave the other cases, has no
-    # Dolby Vision. What shows it is the error, as no key system that a Page has plays such a video.
-    video = _file('video/mp4; codecs="dvh1.05.06"', 1280, 720)[1]
-    questions = [
-        ["decodingInfo", video],
-        ["decodingInfo", video | {"keySystemConfiguration": {"keySystem": ""}}],
-        ["decodingInfo", video | {"keySystemConfiguration": {"keySystem": "org.example.none"}}],
-    ]
+@pytest.mark.parametrize(
+    ("codec", "asks_key_system"),
+    [
+        *((codec, True) for codec in ("dvh1.05.06", "dvhe.05.06", "dvh1.08.06", "dvhe.08.06")),
+        *((codec, False) for codec in ("dva1.09.05", "dvav.09.05", "dav1.10.06", "hvc1.1.6.L93.B0")),
+    ],
+)
+def test_which_encrypted_dolby_vision_is_left_to_the_key_system(
+    server: RecordingServer, codec: str, asks_key_system: bool
+) -> None:
+    # A page gets what Chrome 159 gave on GitHub's Windows: the Chrome for macOS, which gave the other cases, has no Dolby
+    # Vision. What shows it is the error, as neither ClearKey nor an unknown key system plays such a video.
+    video = _file(f'video/mp4; codecs="{codec}"', 1280, 720)[1]
+    key_systems = ["", "org.w3.clearkey", "org.example.none"]
+    questions = [["decodingInfo", video | {"keySystemConfiguration": {"keySystem": name}}] for name in key_systems]
 
-    in_page, in_worker = _answers(server, _machine("19.0.0", _WITHOUT_DECODERS), questions)
+    in_page, in_worker = _answers(server, _machine("19.0.0", _WITHOUT_DECODERS), [["decodingInfo", video], *questions])
 
     failed = "Failed to execute 'decodingInfo' on 'MediaCapabilities':"
     no_name = f"TypeError: {failed} The key system String is not valid."
     no_worker = f"InvalidStateError: {failed} Encrypted Media decoding info not available in Worker context."
-    assert in_page == ["000", no_name, "000"]
-    assert in_worker == ["000", no_worker, no_worker]
+    assert in_page == ["000", no_name if asks_key_system else "000", "000", "000"]
+    assert in_worker == ["000", *[no_worker if asks_key_system else "000"] * 3]
 
 
 @pytest.mark.parametrize(
     "name", ["com.microsoft.playready.recommendation", "com.microsoft.playready.recommendation.3000"]
 )
 def test_playready_warns_a_page(server: RecordingServer, name: str) -> None:
-    # Chromium's source alone has this, for its build for Windows.
+    # Chrome 159 wrote this on GitHub's Windows, where it asked for H.264. The Chrome for macOS has no PlayReady.
     video = _file('video/webm; codecs="vp8"', 1280, 720)[1] | {"keySystemConfiguration": {"keySystem": name}}
     with (
         mitto.Session(machine=_machine("19.0.0", _WITHOUT_DECODERS)) as session,

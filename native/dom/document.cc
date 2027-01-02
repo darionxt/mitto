@@ -229,6 +229,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/dom/windows_time_zone.h"
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
@@ -242,7 +243,6 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
-#include "third_party/icu/source/i18n/unicode/gregocal.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/third_party/mozilla/url_parse.h"
@@ -787,21 +787,18 @@ Element* Document::ScrollingElementNoLayout() const {
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
-// in local time, which for a Page is that of its time zone, ICU's default, in
-// the Gregorian calendar whatever the locale.
+// in local time by base::Time::LocalExplode(), which on Windows goes by
+// Windows' own rules of the time zone. It gives zeros for a time that Windows
+// does not have.
 std::u16string Document::LastModified() const {
-  const base::Time time = last_modified_.value_or(base::Time::Now());
-  UErrorCode status = U_ZERO_ERROR;
-  icu::GregorianCalendar calendar(status);
-  calendar.setTime(time.InMillisecondsFSinceUnixEpoch(), status);
-  const auto field = [&](UCalendarDateFields name) {
-    return calendar.get(name, status);
-  };
-  const std::string text = base::StringPrintf(
-      "%02d/%02d/%04d %02d:%02d:%02d", field(UCAL_MONTH) + 1, field(UCAL_DATE),
-      field(UCAL_YEAR), field(UCAL_HOUR_OF_DAY), field(UCAL_MINUTE),
-      field(UCAL_SECOND));
-  return U_SUCCESS(status) ? base::ASCIIToUTF16(text) : std::u16string();
+  base::Time::Exploded exploded = {};
+  if (const std::optional<base::Time> local_time =
+          ToWindowsLocalTime(last_modified_.value_or(base::Time::Now()))) {
+    local_time->UTCExplode(&exploded);
+  }
+  return base::ASCIIToUTF16(base::StringPrintf(
+      "%02d/%02d/%04d %02d:%02d:%02d", exploded.month, exploded.day_of_month,
+      exploded.year, exploded.hour, exploded.minute, exploded.second));
 }
 
 mitto::CustomElementRegistry* Document::CustomElementRegistry() const {

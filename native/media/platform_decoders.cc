@@ -43,10 +43,9 @@ int GetMinLength(VideoCodecProfile profile, bool is_nvidia) {
   return 64;
 }
 
-// Chrome asks the driver for the largest frame, which a Machine does not say.
-// Every GPU that decodes a codec decodes it at 4K, and many go beyond.
-constexpr int kMaxLongSide = 4096;
-constexpr int kMaxShortSide = 2160;
+// The largest frame of H.264 on every GPU before NVIDIA's RTX 50 series, which
+// a Page cannot tell from those before it.
+constexpr PlatformDecoders::FrameSize kMaxH264Frame = {4096, 4096};
 
 }  // namespace
 
@@ -97,7 +96,28 @@ PlatformDecoders PlatformDecoders::Of(const PageStart& start) {
   if (decodes("av1-main")) {
     decoders.gpu_profiles.Put(VideoCodecProfile::kAV1Main);
   }
-  decoders.is_nvidia = start.gpu.vendor == "Google Inc. (NVIDIA)";
+
+  // GetResolutionsForGUID() asks the driver for the largest frame, which a
+  // Machine does not say. It follows from the GPU's maker and from what else
+  // the GPU decodes, for each that mitto knows but one: docs/persona.md, "The
+  // GPU", has the sources.
+  const std::string& vendor = start.gpu.vendor;
+  decoders.is_nvidia = vendor == "Google Inc. (NVIDIA)";
+  const bool is_intel = vendor == "Google Inc. (Intel)";
+  if (is_intel && decodes("av1-main")) {
+    decoders.max_frame = {16384, 16384};
+  } else if (is_intel || (decoders.is_nvidia && decodes("hevc-main-10"))) {
+    decoders.max_frame = {8192, 8192};
+  } else if (decoders.is_nvidia) {
+    decoders.max_frame = {1920, 1080};
+  } else if (vendor == "Google Inc. (AMD)" && decodes("vp9-profile-0")) {
+    decoders.max_frame = {8192, 4352};
+  }
+  decoders.max_main_10_frame = decoders.max_frame;
+  // Skylake.
+  if (is_intel && !decodes("vp9-profile-0")) {
+    decoders.max_main_10_frame = {4096, 4096};
+  }
   return decoders;
 }
 
@@ -105,9 +125,21 @@ bool PlatformDecoders::GpuDecodes(VideoCodecProfile profile,
                                   int width,
                                   int height) const {
   const int min_length = GetMinLength(profile, is_nvidia);
+  const FrameSize max_frame_of_profile = GetMaxFrame(profile);
   const auto [short_side, long_side] = std::minmax(width, height);
   return gpu_profiles.Has(profile) && short_side >= min_length &&
-         short_side <= kMaxShortSide && long_side <= kMaxLongSide;
+         short_side <= max_frame_of_profile.height &&
+         long_side <= max_frame_of_profile.width;
+}
+
+PlatformDecoders::FrameSize PlatformDecoders::GetMaxFrame(
+    VideoCodecProfile profile) const {
+  if (profile >= VideoCodecProfile::kH264Baseline &&
+      profile <= VideoCodecProfile::kH264MultiviewHigh) {
+    return kMaxH264Frame;
+  }
+  return profile == VideoCodecProfile::kHEVCMain10 ? max_main_10_frame
+                                                   : max_frame;
 }
 
 }  // namespace mitto::media
