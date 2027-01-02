@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/media/mime_util.h"
 #include "mitto/media/type_checks.h"
 #include "mitto/media/video_codecs.h"
@@ -82,7 +83,7 @@ bool IsSupportedCapability(const KeySystemCapability& capability,
     return false;
   }
   const std::vector<std::string> codecs =
-      SplitCodecs(PrintableAscii(capability.type.codec));
+      SplitCodecs(base::UTF16ToASCII(capability.type.codec));
   return IsSupportedMediaFormat(mime_type, codecs, decoders) ==
              SupportsType::kSupported &&
          std::ranges::all_of(
