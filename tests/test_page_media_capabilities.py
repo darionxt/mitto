@@ -17,6 +17,10 @@ Chromium's source has them for Windows and the largest as docs/persona.md, "The 
 console got, "policy" the same of tests/encrypted_media_policy_cases.js, "frames" that of
 tests/media_capabilities_frames_cases.js, and "keySystems" that of tests/key_system_cases.js. "clearKey" holds what
 tests/clear_key_cases.js gave in the same Chrome, without a GPU and with the Mac's, and its console's lines.
+
+Chrome 159 on GitHub's Windows Server 2022, Windows Server 2025 and Windows 11 gave the same for three of these scripts,
+"odd", "keySystems" and "clearKey", with two exceptions: Windows Server 2022 lacked xHE-AAC, and Chrome 159 refuses a call's
+hdrMetadataType, colorGamut and transferFunction, which Chrome 157 takes.
 """
 
 import json
@@ -224,30 +228,36 @@ def test_scripts_get_chrome_s_answers_and_console(server: RecordingServer, name:
     assert console == recorded["console"]
 
 
-def test_encrypted_dolby_vision_is_left_to_the_key_system(server: RecordingServer) -> None:
-    # Chromium's source alone has this, for its build for Windows: the one for macOS, which gave the other cases, has no
-    # Dolby Vision. What shows it is the error, as no key system that a Page has plays such a video.
-    video = _file('video/mp4; codecs="dvh1.05.06"', 1280, 720)[1]
-    questions = [
-        ["decodingInfo", video],
-        ["decodingInfo", video | {"keySystemConfiguration": {"keySystem": ""}}],
-        ["decodingInfo", video | {"keySystemConfiguration": {"keySystem": "org.example.none"}}],
-    ]
+@pytest.mark.parametrize(
+    ("codec", "asks_key_system"),
+    [
+        *((codec, True) for codec in ("dvh1.05.06", "dvhe.05.06", "dvh1.08.06", "dvhe.08.06")),
+        *((codec, False) for codec in ("dva1.09.05", "dvav.09.05", "dav1.10.06", "hvc1.1.6.L93.B0")),
+    ],
+)
+def test_which_encrypted_dolby_vision_is_left_to_the_key_system(
+    server: RecordingServer, codec: str, asks_key_system: bool
+) -> None:
+    # A page gets what Chrome 159 gave on GitHub's Windows: the Chrome for macOS, which gave the other cases, has no Dolby
+    # Vision. What shows it is the error, as neither ClearKey nor an unknown key system plays such a video.
+    video = _file(f'video/mp4; codecs="{codec}"', 1280, 720)[1]
+    key_systems = ["", "org.w3.clearkey", "org.example.none"]
+    questions = [["decodingInfo", video | {"keySystemConfiguration": {"keySystem": name}}] for name in key_systems]
 
-    in_page, in_worker = _answers(server, _machine("19.0.0", _WITHOUT_DECODERS), questions)
+    in_page, in_worker = _answers(server, _machine("19.0.0", _WITHOUT_DECODERS), [["decodingInfo", video], *questions])
 
     failed = "Failed to execute 'decodingInfo' on 'MediaCapabilities':"
     no_name = f"TypeError: {failed} The key system String is not valid."
     no_worker = f"InvalidStateError: {failed} Encrypted Media decoding info not available in Worker context."
-    assert in_page == ["000", no_name, "000"]
-    assert in_worker == ["000", no_worker, no_worker]
+    assert in_page == ["000", no_name if asks_key_system else "000", "000", "000"]
+    assert in_worker == ["000", *[no_worker if asks_key_system else "000"] * 3]
 
 
 @pytest.mark.parametrize(
     "name", ["com.microsoft.playready.recommendation", "com.microsoft.playready.recommendation.3000"]
 )
 def test_playready_warns_a_page(server: RecordingServer, name: str) -> None:
-    # Chromium's source alone has this, for its build for Windows.
+    # Chrome 159 wrote this on GitHub's Windows, where it asked for H.264. The Chrome for macOS has no PlayReady.
     video = _file('video/webm; codecs="vp8"', 1280, 720)[1] | {"keySystemConfiguration": {"keySystem": name}}
     with (
         mitto.Session(machine=_machine("19.0.0", _WITHOUT_DECODERS)) as session,
