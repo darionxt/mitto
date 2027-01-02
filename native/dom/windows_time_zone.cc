@@ -1,7 +1,9 @@
 #include "mitto/dom/windows_time_zone.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -289,20 +291,30 @@ int GetYear(base::Time time) {
   return exploded.year;
 }
 
+// When a month from 1 to 13 of `year` begins, in days since 1601 did. Not
+// through base::Time::FromUTCExploded(), which on macOS has no year before
+// 1902.
+int GetFirstDayOfMonth(int year, int month) {
+  constexpr auto kDaysBefore = std::to_array<int>(
+      {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365});
+  const bool is_leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+  const int years = year - 1601;
+  return years * 365 + years / 4 - years / 100 + years / 400 +
+         kDaysBefore[month - 1] + (is_leap && month > 2 ? 1 : 0);
+}
+
 // When `change` comes in `year`, by the clock before it, as if that were UTC.
 base::Time GetTimeOfChange(const Change& change, int year) {
-  base::Time::Exploded exploded = {
-      .year = year, .month = change.month, .day_of_month = 1};
-  base::Time month;
-  CHECK(base::Time::FromUTCExploded(exploded, &month));
-  month.UTCExplode(&exploded);
-  const int day = (change.weekday - exploded.day_of_week + 7) % 7;
-  base::Time time = month + base::Days(day + 7 * (change.week - 1));
-  time.UTCExplode(&exploded);
-  if (exploded.month != change.month) {
-    time -= base::Days(7);
+  const int month = GetFirstDayOfMonth(year, change.month);
+  // 1601 began on a Monday.
+  const int weekday = (month + 1) % 7;
+  int day = month + (change.weekday - weekday + 7) % 7 + 7 * (change.week - 1);
+  if (day >= GetFirstDayOfMonth(year, change.month + 1)) {
+    day -= 7;
   }
-  return time + base::Minutes(change.minute == 1439 ? 1440 : change.minute);
+  return base::Time::FromDeltaSinceWindowsEpoch(
+      base::Days(day) +
+      base::Minutes(change.minute == 1439 ? 1440 : change.minute));
 }
 
 base::TimeDelta GetIcuOffset(const icu::TimeZone& zone, base::Time time) {
@@ -314,9 +326,13 @@ base::TimeDelta GetIcuOffset(const icu::TimeZone& zone, base::Time time) {
   return U_SUCCESS(status) ? base::Milliseconds(raw + dst) : base::TimeDelta();
 }
 
-}  // namespace
+// Whether the year is one of a SYSTEMTIME, 1601 to 30827.
+bool IsInYearsOfWindows(base::Time time) {
+  const base::TimeDelta since_1601 = time.ToDeltaSinceWindowsEpoch();
+  return !since_1601.is_negative() && since_1601 < base::Days(10674942);
+}
 
-base::TimeDelta GetWindowsUtcOffset(base::Time time) {
+base::TimeDelta GetUtcOffset(base::Time time) {
   const std::unique_ptr<icu::TimeZone> zone(icu::TimeZone::createDefault());
   icu::UnicodeString id;
   icu::UnicodeString windows_id;
@@ -351,6 +367,17 @@ base::TimeDelta GetWindowsUtcOffset(base::Time time) {
       time >= GetTimeOfChange(changes.first, year) - offset &&
       time < GetTimeOfChange(changes.second, year) - offset_between;
   return is_between ? offset_between : offset;
+}
+
+}  // namespace
+
+std::optional<base::Time> ToWindowsLocalTime(base::Time time) {
+  if (!IsInYearsOfWindows(time)) {
+    return std::nullopt;
+  }
+  const base::Time local_time = time + GetUtcOffset(time);
+  return IsInYearsOfWindows(local_time) ? std::optional(local_time)
+                                        : std::nullopt;
 }
 
 }  // namespace mitto

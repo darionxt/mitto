@@ -24,6 +24,9 @@ _CASES = {
         "Sun, 06 Apr 1980 07:00:00 GMT": "04/06/1980 03:00:00",
         "Tue, 20 Mar 2007 12:00:00 GMT": "03/20/2007 08:00:00",
         "Wed, 01 Jul 2026 08:09:10 GMT": "07/01/2026 04:09:10",
+        # Long ago, and after the last year that Windows has. No Windows was asked for these two.
+        "Sun, 01 Jan 1899 12:00:00 GMT": "01/01/1899 07:00:00",
+        "Sat, 01 Jan 32000 12:00:00 GMT": "00/00/0000 00:00:00",
     },
     # One time zone of Windows with Denver, which changed its clocks some weeks before Ciudad Juarez in 2008.
     "America/Denver": {"Thu, 20 Mar 2008 12:00:00 GMT": "03/20/2008 06:00:00"},

@@ -1,2 +1,3 @@
 - A Page, whose API stays private, gives `document.lastModified` by Windows' rules of its Machine's time zone, as Chrome on Windows does. They differ from a `Date`'s for many dates before 2007 ([runtime.md](docs/runtime.md#windows-time-zones)).
+- It takes the largest video frame that `decodingInfo()` calls `powerEfficient`, or `supported` for HEVC, from the GPU's maker and formats, where it stopped at 4096 by 2160 on each ([persona.md](docs/persona.md#the-gpu)).
 - It also gives Chrome's answers for `RTCRtpSender.getCapabilities()` and `RTCRtpReceiver.getCapabilities()`, which were `null`, `navigator.gpu.getPreferredCanvasFormat()`, which was `r8unorm`, and `navigator.xr.isSessionSupported()`, which was `false` for `inline` ([runtime.md](docs/runtime.md#media-types)).

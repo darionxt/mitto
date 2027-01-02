@@ -788,13 +788,13 @@ Element* Document::ScrollingElementNoLayout() const {
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
 // in local time by base::Time::LocalExplode(), which on Windows goes by
-// Windows' own rules of the time zone. It gives zeros for what comes before
-// Windows' first time.
+// Windows' own rules of the time zone. It gives zeros for a time that Windows
+// does not have.
 std::u16string Document::LastModified() const {
-  const base::Time time = last_modified_.value_or(base::Time::Now());
   base::Time::Exploded exploded = {};
-  if (time.ToDeltaSinceWindowsEpoch() >= base::TimeDelta()) {
-    (time + GetWindowsUtcOffset(time)).UTCExplode(&exploded);
+  if (const std::optional<base::Time> local_time =
+          ToWindowsLocalTime(last_modified_.value_or(base::Time::Now()))) {
+    local_time->UTCExplode(&exploded);
   }
   return base::ASCIIToUTF16(base::StringPrintf(
       "%02d/%02d/%04d %02d:%02d:%02d", exploded.month, exploded.day_of_month,

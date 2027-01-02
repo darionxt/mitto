@@ -1,6 +1,7 @@
 #include "mitto/dom/windows_time_zone.h"
 
 #include <memory>
+#include <optional>
 
 #include "base/time/time.h"
 #include "mitto/test/unit_test.h"
@@ -25,12 +26,15 @@ class ScopedTimeZone {
   std::unique_ptr<icu::TimeZone> before_;
 };
 
-// In minutes, at `utc`, such as "1980-04-06T07:00Z".
+// How many minutes the local time is from UTC at `utc`, such as
+// "1980-04-06T07:00Z".
 int OffsetAt(const char* time_zone, const char* utc) {
   const ScopedTimeZone scoped(time_zone);
   base::Time time;
   EXPECT_TRUE(base::Time::FromUTCString(utc, &time));
-  return GetWindowsUtcOffset(time).InMinutes();
+  const std::optional<base::Time> local_time = ToWindowsLocalTime(time);
+  EXPECT_TRUE(local_time.has_value());
+  return local_time ? (*local_time - time).InMinutes() : 0;
 }
 
 // Each as Windows Server 2025 gave it.
@@ -108,6 +112,44 @@ TEST(WindowsTimeZoneTest, RulesOfTheirOwnYear) {
   EXPECT_EQ(-180, OffsetAt("America/Sao_Paulo", "2020-01-10T12:00Z"));
   EXPECT_EQ(-660, OffsetAt("Pacific/Apia", "2005-01-01T12:00Z"));
   EXPECT_EQ(780, OffsetAt("Pacific/Apia", "2012-07-01T12:00Z"));
+}
+
+// Years that no Windows was asked about, by the pair of changes that it takes
+// for every year of Germany. They are beyond what base::Time has on some
+// systems.
+TEST(WindowsTimeZoneTest, YearsFarAway) {
+  EXPECT_EQ(60, OffsetAt("Europe/Berlin", "1899-03-26T00:59Z"));
+  EXPECT_EQ(120, OffsetAt("Europe/Berlin", "1899-03-26T01:00Z"));
+  EXPECT_EQ(120, OffsetAt("Europe/Berlin", "1900-10-28T00:59Z"));
+  EXPECT_EQ(60, OffsetAt("Europe/Berlin", "1900-10-28T01:00Z"));
+  EXPECT_EQ(60, OffsetAt("Europe/Berlin", "2400-03-26T00:59Z"));
+  EXPECT_EQ(120, OffsetAt("Europe/Berlin", "2400-03-26T01:00Z"));
+}
+
+// A SYSTEMTIME has the years 1601 to 30827, in UTC and in local time.
+TEST(WindowsTimeZoneTest, YearsOfWindows) {
+  struct {
+    const char* time_zone;
+    // Since 1601 began, in UTC.
+    base::TimeDelta time;
+    bool has_local_time;
+  } const kCases[] = {
+      {"America/New_York", base::Microseconds(-1), false},
+      {"America/New_York", base::Minutes(299), false},
+      {"America/New_York", base::Minutes(300), true},
+      {"Europe/Berlin", base::TimeDelta(), true},
+      {"America/New_York", base::Days(10674942) - base::Microseconds(1), true},
+      {"America/New_York", base::Days(10674942), false},
+      {"Europe/Berlin", base::Days(10674942) - base::Minutes(61), true},
+      {"Europe/Berlin", base::Days(10674942) - base::Minutes(60), false},
+      {"Europe/Berlin", base::TimeDelta::Max(), false},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(test.time_zone);
+    const ScopedTimeZone scoped(test.time_zone);
+    const base::Time time = base::Time::FromDeltaSinceWindowsEpoch(test.time);
+    EXPECT_EQ(test.has_local_time, ToWindowsLocalTime(time).has_value());
+  }
 }
 
 // A zone that no time zone of Windows stands for keeps ICU's offset.
