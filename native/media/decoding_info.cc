@@ -188,7 +188,17 @@ CapabilitiesInfo GetDecodingInfo(const DecodingQuery& query,
                            .smooth = true,
                            .power_efficient = true,
                            .asks_browser = query.video.has_value()};
-  if (!query.video || !asks_gpu) {
+  if (!query.video) {
+    return info;
+  }
+  // VideoDecodePerfHistory::AssessStats(), of a video that no one has played
+  // yet: Chrome decrypts it in software, the one way that ClearKey has, and
+  // does not ask the GPU.
+  if (query.is_encrypted) {
+    info.power_efficient = false;
+    return info;
+  }
+  if (!asks_gpu) {
     return info;
   }
   const VideoStream& stream = *query.video;

@@ -2362,6 +2362,12 @@ mitto_bindings_interfaces = [
     implemented = [ "enumerateDevices" ]
   },
   {
+    name = "MediaKeySystemAccess"
+    file = "media_key_system_access"
+    made_by_known_gaps = true
+    missing = [ "createMediaKeys" ]
+  },
+  {
     name = "MediaRecorder"
     file = "media_recorder"
     made_by_known_gaps = true

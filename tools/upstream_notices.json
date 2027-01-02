@@ -542,6 +542,8 @@
 "media/base":{
 "audio_codecs.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "audio_codecs_unittest.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"eme_constants.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
+"eme_constants.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "key_systems_impl.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "limits.h":[["0a940c1a","Copyright 2011 The Chromium Authors"]],
 "media_types.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
@@ -4287,6 +4289,7 @@
 },
 "third_party/blink/renderer/modules/encryptedmedia":{
 "encrypted_media_utils.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"media_key_system_access.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "media_key_system_access_initializer_base.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "third_party/blink/renderer/modules/eventsource":{
@@ -4774,6 +4777,7 @@
 "worker_main_script_loader.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/media":{
+"key_system_config_selector.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "web_encrypted_media_client_impl.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/network":{

@@ -473,7 +473,8 @@ std::optional<AudioType> ParseAudioCodecString(std::string_view mime_type,
       (parsed->is_ambiguous && !allow_ambiguous_matches)) {
     return std::nullopt;
   }
-  return AudioType{.xhe_aac = parsed->codec == Codec::kMPEG4XHEAAC};
+  return AudioType{.xhe_aac = parsed->codec == Codec::kMPEG4XHEAAC,
+                   .mp3 = parsed->codec == Codec::kMP3};
 }
 
 bool IsAacOrMp3CodecString(std::string_view codec_id) {

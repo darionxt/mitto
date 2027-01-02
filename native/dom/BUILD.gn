@@ -914,6 +914,8 @@ source_set("dom") {
     "media_device_info.h",
     "media_devices.cc",
     "media_devices.h",
+    "media_key_system_access.cc",
+    "media_key_system_access.h",
     "media_list.cc",
     "media_list.h",
     "media_query_list.cc",

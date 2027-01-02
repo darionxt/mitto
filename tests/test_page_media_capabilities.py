@@ -15,7 +15,8 @@ Chrome lacked it on Windows Server 2022.
 
 "odd" holds what tests/media_capabilities_cases.js gave in Chrome 157 on macOS without a GPU, and the lines that its
 console got, "policy" the same of tests/encrypted_media_policy_cases.js, "frames" that of
-tests/media_capabilities_frames_cases.js, and "keySystems" that of tests/key_system_cases.js.
+tests/media_capabilities_frames_cases.js, and "keySystems" that of tests/key_system_cases.js. "clearKey" holds what
+tests/clear_key_cases.js gave in the same Chrome, without a GPU and with the Mac's, and its console's lines.
 """
 
 import json
@@ -37,6 +38,7 @@ _ODD_CASES = (_TESTS / "media_capabilities_cases.js").read_text("utf-8")
 _POLICY_CASES = (_TESTS / "encrypted_media_policy_cases.js").read_text("utf-8")
 _FRAMES_CASES = (_TESTS / "media_capabilities_frames_cases.js").read_text("utf-8")
 _KEY_SYSTEM_CASES = (_TESTS / "key_system_cases.js").read_text("utf-8")
+_CLEAR_KEY_CASES = (_TESTS / "clear_key_cases.js").read_text("utf-8")
 _XHE_AAC = "mp4a.40.42"
 
 _WITHOUT_DECODERS: tuple[GpuVendor, int, str] = ("Intel", 0x0166, "Intel(R) HD Graphics 4000")
@@ -262,6 +264,61 @@ def test_playready_warns_a_page(server: RecordingServer, name: str) -> None:
         "may cause application instability or playback errors.\n\nBefore generating a request, setServerCertificate() must "
         "be called with a valid server certificate. Otherwise, generateRequest() could fail."
     ]
+
+
+@pytest.mark.parametrize("gpu", [_WITHOUT_DECODERS, _WITH_DECODERS], ids=["no-decoders", "decoders"])
+def test_clear_key_gives_the_access_that_chrome_gives(server: RecordingServer, gpu: tuple[GpuVendor, int, str]) -> None:
+    recorded = _CASES["clearKey"]
+    with (
+        mitto.Session(machine=_machine("19.0.0", gpu)) as session,
+        session._open_page(server.page("/", "<title>t</title>"), timeout=TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        given = page.evaluate(_CLEAR_KEY_CASES, timeout=TIMEOUT_SECONDS)
+        console = _console(page)
+
+    # A row has the answer with a GPU after the one without where the two differ.
+    answer = -1 if gpu is _WITH_DECODERS else 1
+    differences = [
+        (is_, row)
+        for is_, row in zip(given["answers"], recorded["answers"], strict=True)
+        if is_ != [row[0], *row[answer]]
+    ]
+    assert differences == []
+    assert given["access"] == recorded["access"]
+    assert console == recorded["console"]
+
+
+def test_clear_key_s_access_is_of_the_frame_that_was_asked(server: RecordingServer) -> None:
+    # Both by Blink's source: the promise's ScriptState makes the one, and getConfiguration()'s receiver the other.
+    script = """
+        (async () => {
+          const iframe = document.createElement('iframe');
+          const loaded = new Promise((resolve) => iframe.addEventListener('load', resolve, {once: true}));
+          iframe.srcdoc = '<title>t</title>';
+          document.documentElement.append(iframe);
+          await loaded;
+          const other = iframe.contentWindow;
+          const question = {
+            type: 'file',
+            audio: {contentType: 'audio/webm; codecs="opus"'},
+            keySystemConfiguration: {keySystem: 'org.w3.clearkey'},
+          };
+          const {decodingInfo} = MediaCapabilities.prototype;
+          const {keySystemAccess} = await decodingInfo.call(other.navigator.mediaCapabilities, question);
+          const configuration = MediaKeySystemAccess.prototype.getConfiguration.call(keySystemAccess);
+          return [
+            keySystemAccess instanceof other.MediaKeySystemAccess,
+            configuration instanceof other.Object,
+            configuration.audioCapabilities instanceof other.Array,
+            configuration.audioCapabilities[0] instanceof other.Object,
+          ];
+        })()
+    """
+    with (
+        mitto.Session(machine=_machine("19.0.0", _WITHOUT_DECODERS)) as session,
+        session._open_page(server.page("/", "<title>t</title>"), timeout=TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [True] * 4
 
 
 def _console(page: Page) -> list[str]:

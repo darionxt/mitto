@@ -24,12 +24,15 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_context_data.h"
+#include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_media_capabilities.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/media_key_system_access.h"
 #include "mitto/dom/parsed_content_type.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/media/clear_key.h"
 #include "mitto/media/decoding_info.h"
 #include "mitto/media/platform_decoders.h"
 #include "mitto/media/webrtc_info.h"
@@ -239,19 +242,33 @@ void WarnOfKeySystem(
 enum class Method { kDecodingInfo, kWebrtcDecodingInfo, kWebrtcEncodingInfo };
 
 // `info` as the MediaCapabilitiesDecodingInfo of the current realm, which has
-// the key system's access too, or for encodingInfo() as its
+// the key system's `access` too, null without one, or for encodingInfo() as its
 // MediaCapabilitiesInfo.
 v8::Local<v8::Object> InfoObject(v8::Isolate* isolate,
                                  const media::CapabilitiesInfo& info,
-                                 Method method) {
+                                 Method method,
+                                 MediaKeySystemAccess* access = nullptr) {
   std::vector<std::pair<std::string_view, v8::Local<v8::Value>>> members = {
       {"powerEfficient", v8::Boolean::New(isolate, info.power_efficient)},
       {"smooth", v8::Boolean::New(isolate, info.smooth)},
       {"supported", v8::Boolean::New(isolate, info.supported)}};
   if (method != Method::kWebrtcEncodingInfo) {
-    members.emplace_back("keySystemAccess", v8::Null(isolate));
+    members.emplace_back("keySystemAccess", bindings::ToV8(isolate, access));
   }
   return PlainObject(isolate, members);
+}
+
+// Resolves `resolver` with `info` at once, or from a task of its own where
+// Chrome asks its browser first.
+void ResolveWith(v8::Isolate* isolate,
+                 v8::Local<v8::Promise::Resolver> resolver,
+                 v8::Local<v8::Object> info,
+                 bool asks_browser) {
+  if (asks_browser) {
+    ResolveFromTask(isolate, resolver, info);
+  } else {
+    std::ignore = resolver->Resolve(isolate->GetCurrentContext(), info);
+  }
 }
 
 // A promise of the receiver's realm that resolves with `info`: at once, or from
@@ -271,12 +288,8 @@ v8::Local<v8::Promise> ResolvedWith(v8::Isolate* isolate,
       !ExecutionContext::OfReceiver().HasContext()) {
     return resolver->GetPromise();
   }
-  const v8::Local<v8::Object> value = InfoObject(isolate, info, method);
-  if (info.asks_browser) {
-    ResolveFromTask(isolate, resolver, value);
-  } else {
-    std::ignore = resolver->Resolve(context, value);
-  }
+  ResolveWith(isolate, resolver, InfoObject(isolate, info, method),
+              info.asks_browser);
   return resolver->GetPromise();
 }
 
@@ -324,12 +337,60 @@ bool ThrowIfNoKeySystem(
   return false;
 }
 
+// What it asks of the key system for the stream of `content_type`, of which
+// `track` says more. ConvertCapabilities() reads a type with more than the
+// codecs parameter as one without, but no such type comes here.
+media::KeySystemCapability GetCapability(
+    const std::u16string& content_type,
+    const std::optional<bindings::KeySystemTrackConfiguration>& track) {
+  media::KeySystemCapability capability = {.content_type = content_type,
+                                           .type = GetStreamType(content_type)};
+  if (track) {
+    capability.robustness = track->robustness;
+    capability.encryption_scheme =
+        track->encryption_scheme.value_or(std::nullopt);
+  }
+  return capability;
+}
+
+// The access to the key system of `configuration`, or null if Chrome does not
+// have that system, or not for the streams.
+MediaKeySystemAccess* FindKeySystem(
+    const bindings::MediaDecodingConfiguration& configuration,
+    const media::PlatformDecoders& decoders) {
+  const bindings::MediaCapabilitiesKeySystemConfiguration& key_system =
+      *configuration.key_system_configuration;
+  if (key_system.key_system != media::kClearKeyKeySystem) {
+    return nullptr;
+  }
+  media::KeySystemConfiguration candidate;
+  candidate.init_data_type = key_system.init_data_type;
+  candidate.distinctive_identifier = key_system.distinctive_identifier;
+  candidate.persistent_state = key_system.persistent_state;
+  candidate.session_types = key_system.session_types.value_or(
+      std::vector<std::u16string>({u"temporary"}));
+  if (configuration.audio) {
+    candidate.audio =
+        GetCapability(*configuration.audio->content_type, key_system.audio);
+  }
+  if (configuration.video) {
+    candidate.video =
+        GetCapability(*configuration.video->content_type, key_system.video);
+  }
+  std::optional<media::KeySystemConfiguration> selected =
+      media::SelectClearKeyConfiguration(candidate, decoders);
+  return selected ? MediaKeySystemAccess::Create(*key_system.key_system,
+                                                 *std::move(selected))
+                  : nullptr;
+}
+
 }  // namespace
 
 struct MediaCapabilities::WaitingAnswers {
   struct Answer {
     v8::Global<v8::Promise::Resolver> resolver;
     v8::Global<v8::Object> info;
+    bool asks_browser = false;
   };
 
   // WebEncryptedMediaClientImpl::OnKeySystemsUpdated(), in the frame's context.
@@ -346,8 +407,8 @@ struct MediaCapabilities::WaitingAnswers {
         return;
       }
       const v8::HandleScope handle_scope(isolate);
-      std::ignore = answer.resolver.Get(isolate)->Resolve(
-          isolate->GetCurrentContext(), answer.info.Get(isolate));
+      ResolveWith(isolate, answer.resolver.Get(isolate),
+                  answer.info.Get(isolate), answer.asks_browser);
     }
   }
 
@@ -419,7 +480,13 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
       return v8::Local<v8::Promise>();
     }
     WarnOfKeySystem(context, configuration);
-    return AnswerWithoutKeySystem(isolate);
+    MediaKeySystemAccess* const access = FindKeySystem(configuration, decoders);
+    return AnswerOfKeySystem(
+        isolate,
+        access ? media::GetDecodingInfo(query, decoders,
+                                        /*asks_gpu=*/context.IsWindow())
+               : media::CapabilitiesInfo(),
+        access);
   }
   return ResolvedWith(isolate,
                       media::GetDecodingInfo(query, decoders,
@@ -427,8 +494,10 @@ v8::Local<v8::Promise> MediaCapabilities::DecodingInfo(
                       Method::kDecodingInfo);
 }
 
-v8::Local<v8::Promise> MediaCapabilities::AnswerWithoutKeySystem(
-    v8::Isolate* isolate) {
+v8::Local<v8::Promise> MediaCapabilities::AnswerOfKeySystem(
+    v8::Isolate* isolate,
+    const media::CapabilitiesInfo& info,
+    MediaKeySystemAccess* access) {
   const v8::Local<v8::Context> context =
       bindings::ReceiverRealmScope::CreationContext(isolate);
   const v8::Context::Scope receiver_scope(context);
@@ -436,8 +505,8 @@ v8::Local<v8::Promise> MediaCapabilities::AnswerWithoutKeySystem(
   if (!v8::Promise::Resolver::New(context).ToLocal(&resolver)) {
     return v8::Local<v8::Promise>();
   }
-  const v8::Local<v8::Object> info =
-      InfoObject(isolate, media::CapabilitiesInfo(), Method::kDecodingInfo);
+  const v8::Local<v8::Object> value =
+      InfoObject(isolate, info, Method::kDecodingInfo, access);
   if (!asked_for_key_systems_) {
     asked_for_key_systems_ = true;
     auto waiting = std::make_unique<WaitingAnswers>();
@@ -449,9 +518,10 @@ v8::Local<v8::Promise> MediaCapabilities::AnswerWithoutKeySystem(
   if (waiting_answers_) {
     waiting_answers_->answers.push_back(
         {.resolver = v8::Global<v8::Promise::Resolver>(isolate, resolver),
-         .info = v8::Global<v8::Object>(isolate, info)});
+         .info = v8::Global<v8::Object>(isolate, value),
+         .asks_browser = info.asks_browser});
   } else {
-    std::ignore = resolver->Resolve(context, info);
+    ResolveWith(isolate, resolver, value, info.asks_browser);
   }
   return resolver->GetPromise();
 }
