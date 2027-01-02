@@ -4019,6 +4019,18 @@ mitto_bindings_interfaces = [
     file = "snap_event"
   },
   {
+    name = "SpeechSynthesis"
+    file = "speech_synthesis"
+
+    # Speaking, and the handler of voiceschanged, which the bindings run.
+    implemented = [ "getVoices" ]
+  },
+  {
+    name = "SpeechSynthesisVoice"
+    file = "speech_synthesis_voice"
+    header = "speech_synthesis"
+  },
+  {
     name = "Storage"
     file = "storage"
   },
@@ -4394,6 +4406,7 @@ mitto_bindings_interfaces = [
       "event",
       "scheduler",
       "cookieStore",
+      "speechSynthesis",
       "localStorage",
       "sessionStorage",
       "structuredClone",

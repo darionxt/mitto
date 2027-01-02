@@ -153,6 +153,7 @@ class ResizeObserverController;
 class Scheduler;
 class Screen;
 class Selection;
+class SpeechSynthesis;
 class StyleMedia;
 class TrustedTypePolicyFactory;
 class Viewport;
@@ -456,6 +457,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::CookieStore* GetCookieStoreIfExists() const {
     return cookie_store_.Get();
   }
+  // The window's voices, made the first time, which asks for them.
+  mitto::SpeechSynthesis* SpeechSynthesis();
   // trustedTypes: the policy factory of this global, made the first time, as
   // Blink's keeps one for its execution context.
   TrustedTypePolicyFactory* TrustedTypes();
@@ -821,6 +824,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;
+  cppgc::Member<mitto::SpeechSynthesis> speech_synthesis_;
   cppgc::Member<mitto::CacheStorage> caches_;
   cppgc::Member<TrustedTypePolicyFactory> trusted_types_;
   cppgc::Member<IDBFactory> indexed_db_;

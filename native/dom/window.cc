@@ -128,6 +128,7 @@
 #include "mitto/dom/screen.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selection.h"
+#include "mitto/dom/speech_synthesis.h"
 #include "mitto/dom/storage.h"
 #include "mitto/dom/storage_key.h"
 #include "mitto/dom/style_media.h"
@@ -489,6 +490,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(crypto_);
   visitor->Trace(scheduler_);
   visitor->Trace(cookie_store_);
+  visitor->Trace(speech_synthesis_);
   visitor->Trace(caches_);
   visitor->Trace(trusted_types_);
   visitor->Trace(indexed_db_);
@@ -928,6 +930,15 @@ mitto::CookieStore* Window::CookieStore() {
     cookie_store_ = bindings::MakeGarbageCollected<mitto::CookieStore>(this);
   }
   return cookie_store_.Get();
+}
+
+// SpeechSynthesis::speechSynthesis(): the window's supplement.
+mitto::SpeechSynthesis* Window::SpeechSynthesis() {
+  if (!speech_synthesis_) {
+    speech_synthesis_ =
+        bindings::MakeGarbageCollected<mitto::SpeechSynthesis>(this);
+  }
+  return speech_synthesis_.Get();
 }
 
 TrustedTypePolicyFactory* Window::TrustedTypes() {
