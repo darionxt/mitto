@@ -4,6 +4,8 @@
 // Copyright (c) 2023 The WebRTC project authors. All Rights Reserved.
 // Copyright 2015 The WebRTC project authors. All Rights Reserved.
 // Copyright (c) 2016 The WebRTC project authors. All Rights Reserved.
+// Copyright (c) 2018 The WebRTC project authors. All Rights Reserved.
+// Copyright (c) 2015 The WebRTC project authors. All Rights Reserved.
 // Use of this source code is governed by a BSD-style license that can be found
 // in the file third_party/webrtc/LICENSE of Chromium's source tree. An
 // additional intellectual property rights grant can be found in the file
@@ -21,8 +23,11 @@
 //
 // Upstream: third_party/webrtc/api/rtp_parameters.h
 // Upstream: third_party/webrtc/api/video_codecs/h265_profile_tier_level.cc
+// Upstream: third_party/webrtc/api/video_codecs/sdp_video_format.cc
 // Upstream: third_party/webrtc/media/engine/internal_decoder_factory.cc
 // Upstream: third_party/webrtc/media/engine/internal_encoder_factory.cc
+// Upstream: third_party/webrtc/modules/video_coding/codecs/h264/h264.cc
+// Upstream: third_party/webrtc/modules/video_coding/codecs/vp9/vp9.cc
 // Upstream: third_party/webrtc/pc/rtp_parameters_conversion.cc
 // Upstream: third_party/webrtc/media/engine/webrtc_video_engine.cc
 // Upstream: third_party/webrtc/media/engine/webrtc_voice_engine.cc

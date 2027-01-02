@@ -1387,32 +1387,33 @@ def test_a_credential_request_keeps_a_page_out(
 
 
 @pytest.mark.parametrize(
-    ("ask", "kept"),
+    ("ask", "answer", "kept"),
     [
-        ("navigator.xr", True),
-        ("navigator.xr.isSessionSupported('inline')", False),
+        ("navigator.xr", "[object XRSystem]", True),
+        ("navigator.xr.isSessionSupported('inline')", "true", False),
         # A mode that the policy of the response withholds counts, one that is none reaches no XRSystem.
-        ("navigator.xr.isSessionSupported('immersive-vr')", False),
-        ("navigator.xr.isSessionSupported('INLINE')", True),
+        ("navigator.xr.isSessionSupported('immersive-vr')", "SecurityError", False),
+        ("navigator.xr.isSessionSupported('INLINE')", "TypeError", True),
         # A removed frame takes its question with it.
-        ("document.body.append(frame); frame.contentWindow.navigator.xr.isSessionSupported('inline')", True),
+        ("document.body.appendChild(frame).contentWindow.navigator.xr.isSessionSupported('inline')", "true", True),
     ],
     ids=["reads", "inline", "withheld", "no-mode", "frame-gone"],
 )
 def test_a_question_about_webxr_keeps_a_page_out_once_it_has_frozen(
-    session: mitto.Session, server: RecordingServer, ask: str, kept: bool
+    session: mitto.Session, server: RecordingServer, ask: str, answer: str, kept: bool
 ) -> None:
     policy = [("Permissions-Policy", "xr-spatial-tracking=()")]
     first = server.page("/a", "<title>A</title>" + _LOGGING, policy)
     server.page("/b", "<title>B</title>")
 
     with _open_page(session, first) as page:
-        page.evaluate(
-            "document.addEventListener('freeze', () => { sessionStorage.froze = 1; });"
-            f" const frame = document.createElement('iframe'); (async () => {{ {ask}; }})()"
-            ".catch(() => {}).then(() => { frame.remove(); window.marker = 1; })"
+        page.evaluate("document.addEventListener('freeze', () => { sessionStorage.froze = 1; }); 0")
+        asked = (
+            "const frame = document.createElement('iframe');"
+            f" (async () => String(await {ask}))().catch(error => error.name).finally(() => frame.remove())"
         )
-        page.evaluate("location.href = '/b'; 0")
+        assert page.evaluate(asked) == answer
+        page.evaluate("window.marker = 1; location.href = '/b'; 0")
         _next_document(page)
         assert page.evaluate("[sessionStorage.hide, sessionStorage.froze]") == ["true,", "1"]
         page.evaluate("history.back()")
