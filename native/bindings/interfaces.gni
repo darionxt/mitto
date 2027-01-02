@@ -1276,6 +1276,12 @@ mitto_bindings_interfaces = [
     file = "form_data_event"
   },
   {
+    name = "GPU"
+    file = "gpu"
+    made_by_known_gaps = true
+    implemented = [ "getPreferredCanvasFormat" ]
+  },
+  {
     name = "Geolocation"
     file = "geolocation"
   },
@@ -1468,6 +1474,15 @@ mitto_bindings_interfaces = [
   {
     name = "XPathResult"
     file = "xpath_result"
+  },
+  {
+    name = "XRSystem"
+    file = "xr_system"
+    made_by_known_gaps = true
+
+    # Starting a session, and the handler of the event for a headset that comes
+    # or goes, which the bindings run.
+    implemented = [ "isSessionSupported" ]
   },
   {
     name = "XSLTProcessor"
@@ -2854,6 +2869,20 @@ mitto_bindings_interfaces = [
       "value",
       "indexed getter",
     ]
+  },
+  {
+    name = "RTCRtpReceiver"
+    file = "rtc_rtp_receiver"
+    header = "rtc_rtp_capabilities"
+    made_by_known_gaps = true
+    implemented = [ "getCapabilities" ]
+  },
+  {
+    name = "RTCRtpSender"
+    file = "rtc_rtp_sender"
+    header = "rtc_rtp_capabilities"
+    made_by_known_gaps = true
+    implemented = [ "getCapabilities" ]
   },
   {
     name = "Range"

@@ -1,0 +1,2 @@
+- A Page, whose API stays private, gives `document.lastModified` by Windows' rules of its Machine's time zone, as Chrome on Windows does. They differ from a `Date`'s for many dates before 2007 ([runtime.md](docs/runtime.md#windows-time-zones)).
+- It also gives Chrome's answers for `RTCRtpSender.getCapabilities()` and `RTCRtpReceiver.getCapabilities()`, which were `null`, `navigator.gpu.getPreferredCanvasFormat()`, which was `r8unorm`, and `navigator.xr.isSessionSupported()`, which was `false` for `inline` ([runtime.md](docs/runtime.md#media-types)).

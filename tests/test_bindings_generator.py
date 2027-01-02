@@ -3664,6 +3664,17 @@ def test_a_nullable_view_attribute_gives_null_for_an_empty_handle() -> None:
     assert "info.GetReturnValue().Set(ToV8NullableObject(isolate, impl->View()));" in source
 
 
+def test_a_nullable_dictionary_gives_null_for_an_empty_handle() -> None:
+    # RTCRtpSender's getCapabilities(), which is null for a kind that it does not know.
+    types = TypeMapper(frozenset(), frozenset())
+    capabilities = IdlType(TypeKind.DICTIONARY, "RTCRtpCapabilities")
+    nullable = IdlType(TypeKind.DICTIONARY, "RTCRtpCapabilities", nullable=True)
+
+    assert types.return_type(nullable, "x") == "v8::Local<v8::Object>"
+    assert types.to_v8(nullable, "value") == "ToV8NullableObject(isolate, value)"
+    assert types.to_v8(capabilities, "value") == "value"
+
+
 def test_a_promise_attribute_that_is_a_known_gap_has_no_signature() -> None:
     # So that its getter rejects for a receiver of another kind, as Chrome's "get ready" of FontFaceSet does.
     promise = IdlType(TypeKind.PROMISE, "Promise", members=(UNDEFINED,))
