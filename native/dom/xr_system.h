@@ -22,9 +22,6 @@ namespace mitto {
 
 class XRSystem final : public EventTarget {
  public:
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
-
   XRSystem();
   ~XRSystem() override;
 

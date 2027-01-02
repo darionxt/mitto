@@ -29,6 +29,10 @@
   const {navigator: goneNavigator, RTCRtpSender: GoneSender} = gone.contentWindow;
   const {gpu: goneGpu, xr: goneXr} = goneNavigator;
   gone.remove();
+  // The getter of one window called for the navigator of another is what makes that one's XRSystem.
+  const borrowed = await frameWith("xr-spatial-tracking 'none'");
+  const {get: xrOf} = Object.getOwnPropertyDescriptor(Navigator.prototype, 'xr');
+  const borrowedXr = xrOf.call(borrowed.contentWindow.navigator);
 
   const order = [];
   const both = [navigator.xr.isSessionSupported('immersive-vr').then(() => order.push('immersive-vr')),
@@ -49,7 +53,9 @@
     order,
     inWorker,
     withheld: await sessions(withheld.contentWindow.navigator.xr),
-    gone: [await settled(goneXr.isSessionSupported('inline')), goneGpu.getPreferredCanvasFormat(),
+    borrowed: [borrowedXr === borrowed.contentWindow.navigator.xr, borrowedXr instanceof borrowed.contentWindow.XRSystem,
+               ...await sessions(borrowedXr)],
+    gone: [await settled(goneXr.isSessionSupported('inline')), goneNavigator.xr, goneGpu.getPreferredCanvasFormat(),
            attempt(() => GoneSender.getCapabilities('audio'))],
   };
 })()

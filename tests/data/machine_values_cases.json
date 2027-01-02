@@ -149,13 +149,25 @@
       "TypeError: Failed to execute 'isSessionSupported' on 'XRSystem': The provided value 'INLINE' is not a valid enum value of type XRSessionMode.",
       "TypeError: Failed to execute 'isSessionSupported' on 'XRSystem': The provided value 'undefined' is not a valid enum value of type XRSessionMode."
     ],
+    "borrowed": [
+      true,
+      true,
+      true,
+      "SecurityError: Failed to execute 'isSessionSupported' on 'XRSystem': Access to the feature \"xr\" is disallowed by permissions policy.",
+      "SecurityError: Failed to execute 'isSessionSupported' on 'XRSystem': Access to the feature \"xr\" is disallowed by permissions policy.",
+      "TypeError: Failed to execute 'isSessionSupported' on 'XRSystem': The provided value 'INLINE' is not a valid enum value of type XRSessionMode.",
+      "TypeError: Failed to execute 'isSessionSupported' on 'XRSystem': The provided value 'undefined' is not a valid enum value of type XRSessionMode."
+    ],
     "gone": [
       "InvalidStateError: Failed to execute 'isSessionSupported' on 'XRSystem': The navigator.xr object is no longer associated with a document.",
+      null,
       "bgra8unorm",
       null
     ]
   },
   "console": [
+    "Permissions policy violation: xr-spatial-tracking is not allowed in this document.",
+    "Permissions policy violation: xr-spatial-tracking is not allowed in this document.",
     "Permissions policy violation: xr-spatial-tracking is not allowed in this document.",
     "Permissions policy violation: xr-spatial-tracking is not allowed in this document."
   ],

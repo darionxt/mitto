@@ -1478,7 +1478,6 @@ mitto_bindings_interfaces = [
   {
     name = "XRSystem"
     file = "xr_system"
-    made_by_known_gaps = true
 
     # Starting a session, and the handler of the event for a headset that comes
     # or goes, which the bindings run.
@@ -2552,6 +2551,7 @@ mitto_bindings_interfaces = [
       "globalPrivacyControl",
       "userActivation",
       "scheduling",
+      "xr",
     ]
   },
   {

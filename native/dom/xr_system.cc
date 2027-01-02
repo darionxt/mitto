@@ -6,7 +6,6 @@
 
 #include <tuple>
 
-#include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_xr_system.h"
 #include "mitto/dom/document.h"
@@ -17,13 +16,6 @@
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
-
-// static
-bindings::ScriptWrappable* XRSystem::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<XRSystem>(
-      info, bindings::V8XRSystem::kWrapperTypeInfo);
-}
 
 XRSystem::XRSystem() = default;
 XRSystem::~XRSystem() = default;

@@ -141,6 +141,7 @@ class StorageBucketManager;
 class StorageManager;
 class UserActivation;
 class Window;
+class XRSystem;
 
 class Navigator final : public bindings::ScriptWrappable {
  public:
@@ -221,6 +222,9 @@ class Navigator final : public bindings::ScriptWrappable {
   mitto::MediaDevices* MediaDevices();
   // [SameObject], made the first time a page asks.
   mitto::MediaCapabilities* MediaCapabilities();
+  // XRSystem::xr(): [SameObject], made the first time a page asks, and null
+  // once the window's frame is gone.
+  XRSystem* Xr();
   // NavigatorCPUPerformance: Chrome's tier of the processors, from their
   // number, as content::cpu_performance gives it for an AMD or Intel CPU of
   // none of the models it singles out.
@@ -274,6 +278,7 @@ class Navigator final : public bindings::ScriptWrappable {
   cppgc::Member<CredentialsContainer> credentials_;
   cppgc::Member<mitto::UserActivation> user_activation_;
   cppgc::Member<mitto::Scheduling> scheduling_;
+  cppgc::Member<XRSystem> xr_;
 };
 
 }  // namespace mitto
