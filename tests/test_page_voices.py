@@ -72,7 +72,8 @@ def test_each_list_is_a_new_array_of_the_same_voices(page: Page) -> None:
             speechSynthesis.getVoices().length, String(other[0]),
         ];
     })()"""
-    assert page.evaluate(script) == [True, False, True, False, len(_VOICES), "[object SpeechSynthesisVoice]"]
+    answer = page.evaluate(script, timeout=TIMEOUT_SECONDS)
+    assert answer == [True, False, True, False, len(_VOICES), "[object SpeechSynthesisVoice]"]
 
 
 def test_a_removed_frame_keeps_its_voices_and_gets_none_anew(page: Page) -> None:
@@ -88,4 +89,4 @@ def test_a_removed_frame_keeps_its_voices_and_gets_none_anew(page: Page) -> None
         await new Promise((resolve) => setTimeout(resolve, 200));
         return [before, pending, late].map((synthesis) => synthesis && synthesis.getVoices().length);
     })()"""
-    assert page.evaluate(script) == [len(_VOICES), 0, 0]
+    assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [len(_VOICES), 0, 0]
