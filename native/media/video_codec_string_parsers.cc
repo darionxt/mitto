@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 
@@ -31,6 +32,35 @@ bool IsTransferID(int transfer) {
 
 bool IsMatrixID(int matrix) {
   return matrix >= 0 && matrix <= 11 && matrix != 3 && matrix != 10;
+}
+
+// The colors that the fields of a codec string name from the one at `first`
+// on: its primaries, its transfer function and its matrix. Those that it
+// leaves out are BT.709's.
+VideoColorSpace ColorSpaceOf(base::span<const int> values, size_t first) {
+  VideoColorSpace color_space;
+  if (values.size() > first) {
+    color_space.primaries = values[first];
+  }
+  if (values.size() > first + 1) {
+    color_space.transfer = values[first + 1];
+  }
+  if (values.size() > first + 2) {
+    color_space.matrix = values[first + 2];
+  }
+  return color_space;
+}
+
+bool IsDolbyVisionAVCCodecId(std::string_view codec_id) {
+  return codec_id.starts_with("dva1.") || codec_id.starts_with("dvav.");
+}
+
+bool IsDolbyVisionHEVCCodecId(std::string_view codec_id) {
+  return codec_id.starts_with("dvh1.") || codec_id.starts_with("dvhe.");
+}
+
+bool IsDolbyVisionAV1CodecId(std::string_view codec_id) {
+  return codec_id.starts_with("dav1.");
 }
 
 }  // namespace
@@ -123,6 +153,7 @@ std::optional<VideoType> ParseNewStyleVp9CodecID(std::string_view codec_id) {
   if (values.size() > 7 && values[7] > 1) {
     return std::nullopt;
   }
+  result.color_space = ColorSpaceOf(base::span(values), 4);
   return result;
 }
 
@@ -268,6 +299,7 @@ std::optional<VideoType> ParseAv1CodecId(std::string_view codec_id) {
   if (values.size() > 9 && (fields[9].size() != 1 || values[9] > 1)) {
     return std::nullopt;
   }
+  result.color_space = ColorSpaceOf(base::span(values), 6);
   return result;
 }
 
@@ -479,6 +511,70 @@ std::optional<VideoType> ParseHEVCCodecId(std::string_view codec_id) {
   return VideoType{.codec = VideoCodec::kHEVC,
                    .profile = profile,
                    .level = general_level_idc};
+}
+
+std::optional<VideoType> ParseDolbyVisionCodecId(std::string_view codec_id) {
+  if (!IsDolbyVisionAVCCodecId(codec_id) &&
+      !IsDolbyVisionHEVCCodecId(codec_id) &&
+      !IsDolbyVisionAV1CodecId(codec_id)) {
+    return std::nullopt;
+  }
+
+  constexpr size_t kMaxDvCodecIdLength = 5     // FOURCC string
+                                         + 1   // delimiting period
+                                         + 2   // profile id as 2 digit string
+                                         + 1   // delimiting period
+                                         + 2;  // level id as 2 digit string.
+  if (codec_id.size() > kMaxDvCodecIdLength) {
+    return std::nullopt;
+  }
+
+  const std::vector<std::string_view> elem = base::SplitStringPiece(
+      codec_id, ".", base::TRIM_WHITESPACE, base::SPLIT_WANT_ALL);
+  if (elem.size() != 3) {
+    return std::nullopt;
+  }
+
+  // Profile string should be two digits.
+  unsigned profile_id = 0;
+  if (elem[1].size() != 2 || !base::StringToUint(elem[1], &profile_id)) {
+    return std::nullopt;
+  }
+
+  // Only profiles 0, 5, 7, 8, 9, 10 and 20 are valid. Profile 0 and 9 are
+  // encoded based on AVC, profile 5, 7, 8 and 20 are based on HEVC, profile 10
+  // is based on AV1.
+  switch (profile_id) {
+    case 0:
+    case 9:
+      if (!IsDolbyVisionAVCCodecId(codec_id)) {
+        return std::nullopt;
+      }
+      break;
+    case 5:
+    case 7:
+    case 8:
+    case 20:
+      if (!IsDolbyVisionHEVCCodecId(codec_id)) {
+        return std::nullopt;
+      }
+      break;
+    case 10:
+      if (!IsDolbyVisionAV1CodecId(codec_id)) {
+        return std::nullopt;
+      }
+      break;
+    default:
+      return std::nullopt;
+  }
+
+  // Level string should be two digits.
+  unsigned level_id = 0;
+  if (elem[2].size() != 2 || !base::StringToUint(elem[2], &level_id) ||
+      level_id > 13 || level_id < 1) {
+    return std::nullopt;
+  }
+  return VideoType{.codec = VideoCodec::kDolbyVision, .level = level_id};
 }
 
 }  // namespace mitto::media

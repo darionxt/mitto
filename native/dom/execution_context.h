@@ -304,6 +304,9 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // getHighEntropyValues() give them, which a window's console is told of if
   // not.
   virtual bool AllowsHighEntropyValues() = 0;
+  // Whether its permissions policy lets it use encrypted media, which a
+  // window's console is told of if not.
+  virtual bool AllowsEncryptedMedia() = 0;
   // Whether its permissions policy, for a worker that of the document that it
   // is under, lets it ask for the permission of Local Network Access for
   // `space`, local or loopback.

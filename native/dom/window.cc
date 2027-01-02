@@ -1361,6 +1361,10 @@ bool Window::AllowsHighEntropyValues() {
       "document.");
 }
 
+bool Window::AllowsEncryptedMedia() {
+  return GetDocument().IsFeatureEnabledOrReport("encrypted-media");
+}
+
 size_t Window::OriginChangesToTop() const {
   size_t changes = 0;
   url::Origin origin = GetSecurityOrigin();

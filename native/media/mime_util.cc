@@ -38,9 +38,10 @@ enum class Codec {
   kVP8,
   kVP9,
   kAV1,
+  kDolbyVision,
 };
 
-using CodecSet = base::EnumSet<Codec, Codec::kPCM, Codec::kAV1>;
+using CodecSet = base::EnumSet<Codec, Codec::kPCM, Codec::kDolbyVision>;
 
 // A map from codec string to Codec.
 constexpr auto kStringToCodecMap =
@@ -102,7 +103,8 @@ constexpr CodecSet kMp4AudioCodecs = base::Union(
 // See ParseVp9CodecID() for details.
 constexpr CodecSet kMp4Codecs =
     base::Union(kMp4AudioCodecs,
-                CodecSet{Codec::kVP9, Codec::kH264, Codec::kHEVC, Codec::kAV1});
+                CodecSet{Codec::kVP9, Codec::kH264, Codec::kHEVC, Codec::kAV1,
+                         Codec::kDolbyVision});
 constexpr CodecSet kMkvAudioCodecs =
     base::Union(kAac,
                 CodecSet{Codec::kPCM, Codec::kFLAC, Codec::kMP3, Codec::kOpus,
@@ -110,7 +112,7 @@ constexpr CodecSet kMkvAudioCodecs =
 constexpr CodecSet kMkvCodecs =
     base::Union(kMkvAudioCodecs,
                 CodecSet{Codec::kVP8, Codec::kVP9, Codec::kH264, Codec::kHEVC,
-                         Codec::kAV1});
+                         Codec::kAV1, Codec::kDolbyVision});
 constexpr CodecSet kHlsCodecs = {Codec::kH264, Codec::kMP3, Codec::kMPEG4AAC};
 constexpr CodecSet kImplicitCodec = {};
 
@@ -304,6 +306,9 @@ std::optional<ParsedCodec> ParseCodec(std::string_view mime_type,
   if (std::optional<VideoType> video = ParseHEVCCodecId(codec_id)) {
     return ParsedCodec{.codec = Codec::kHEVC, .video = video};
   }
+  if (std::optional<VideoType> video = ParseDolbyVisionCodecId(codec_id)) {
+    return ParsedCodec{.codec = Codec::kDolbyVision, .video = video};
+  }
 
   // Chrome hands this parser a C string, which ends at a null character.
   if (IsIamfCodecId(codec_id.substr(0, codec_id.find('\0')))) {
@@ -337,6 +342,20 @@ std::optional<std::vector<ParsedCodec>> ParseCodecs(
   return results;
 }
 
+// The same of one string of a type's, or of none for an empty one: then the
+// codec that the type implies, or nothing for one that implies none.
+std::optional<ParsedCodec> ParseOneCodec(std::string_view mime_type,
+                                         std::string_view codec_id) {
+  if (!codec_id.empty()) {
+    const std::string codec(codec_id);
+    const std::optional<std::vector<ParsedCodec>> parsed =
+        ParseCodecs(mime_type, base::span_from_ref(codec));
+    return parsed ? std::optional(parsed->front()) : std::nullopt;
+  }
+  const std::optional<Codec> implied = DefaultCodec(mime_type);
+  return implied ? std::optional(ParsedCodec{.codec = *implied}) : std::nullopt;
+}
+
 // IsCodecSupported(), with what AreSupportedCodecs() guesses for an ambiguous
 // string: H.264's baseline profile and VP9's profile 0.
 SupportsType IsCodecSupported(const ParsedCodec& parsed,
@@ -360,9 +379,12 @@ SupportsType IsCodecSupported(const ParsedCodec& parsed,
                               : SupportsType::kNotSupported;
 
     case Codec::kHEVC:
-      return decoders.hevc_profiles.Has(parsed.video->profile)
+      return decoders.gpu_profiles.Has(parsed.video->profile)
                  ? SupportsType::kSupported
                  : SupportsType::kNotSupported;
+
+    case Codec::kDolbyVision:
+      return SupportsType::kNotSupported;
 
     case Codec::kH264:
       switch (parsed.video->profile) {
@@ -434,14 +456,24 @@ SupportsType IsSupportedMediaFormat(std::string_view mime_type,
 }
 
 std::optional<VideoType> ParseVideoCodecString(std::string_view mime_type,
-                                               std::string_view codec_id) {
-  const std::string codec(codec_id);
-  const std::optional<std::vector<ParsedCodec>> parsed =
-      ParseCodecs(mime_type, base::span_from_ref(codec));
-  if (!parsed || parsed->front().is_ambiguous) {
+                                               std::string_view codec_id,
+                                               bool allow_ambiguous_matches) {
+  const std::optional<ParsedCodec> parsed = ParseOneCodec(mime_type, codec_id);
+  if (!parsed || (parsed->is_ambiguous && !allow_ambiguous_matches)) {
     return std::nullopt;
   }
-  return parsed->front().video;
+  return parsed->video;
+}
+
+std::optional<AudioType> ParseAudioCodecString(std::string_view mime_type,
+                                               std::string_view codec_id,
+                                               bool allow_ambiguous_matches) {
+  const std::optional<ParsedCodec> parsed = ParseOneCodec(mime_type, codec_id);
+  if (!parsed || parsed->video ||
+      (parsed->is_ambiguous && !allow_ambiguous_matches)) {
+    return std::nullopt;
+  }
+  return AudioType{.xhe_aac = parsed->codec == Codec::kMPEG4XHEAAC};
 }
 
 bool IsAacOrMp3CodecString(std::string_view codec_id) {

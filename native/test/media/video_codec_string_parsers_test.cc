@@ -3,9 +3,9 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The cases of media/base's video_codec_string_parsers_unittest.cc, without
-// those of Dolby Vision's strings and without what a string says of its colors,
-// its chroma subsampling and its bit depth, which the parsers here check and do
-// not keep, and H.264's profiles, which that file has no cases of.
+// what a string says of Dolby Vision's profile, its chroma subsampling and its
+// bit depth, which the parsers here check and do not keep, and H.264's
+// profiles, which that file has no cases of.
 //
 // Upstream: media/base/video_codec_string_parsers_unittest.cc
 
@@ -31,6 +31,11 @@ VideoCodecProfile ProfileOf(const std::optional<VideoType>& result) {
   return result ? result->profile : VideoCodecProfile::kUnknown;
 }
 
+// The colors that it names, or none for none.
+VideoColorSpace ColorSpaceOf(const std::optional<VideoType>& result) {
+  return result ? result->color_space : VideoColorSpace{0, 0, 0};
+}
+
 }  // namespace
 
 TEST(ParseVP9CodecId, NewStyleVP9CodecIDs) {
@@ -50,6 +55,10 @@ TEST(ParseVP9CodecId, NewStyleVP9CodecIDs) {
   EXPECT_EQ(VideoCodec::kVP9, result->codec);
   EXPECT_EQ(VideoCodecProfile::kVP9Profile0, result->profile);
   EXPECT_EQ(10u, result->level);
+  // TransferID not specified by string, should default to 709.
+  EXPECT_EQ(VideoColorSpace::kTransferBT709, result->color_space.transfer);
+  EXPECT_EQ(VideoColorSpace(), result->color_space);
+  EXPECT_TRUE(result->color_space.IsSpecified());
 
   // Verify profile's 1, 2, and 3 parse correctly.
   EXPECT_EQ(VideoCodecProfile::kVP9Profile1,
@@ -102,10 +111,12 @@ TEST(ParseVP9CodecId, NewStyleVP9CodecIDs) {
   EXPECT_FALSE(ParseNewStyleVp9CodecID("vp09.02.10.10.04"));
 
   // Verify a few color profiles.
-  // BT709
-  EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.10.00.01"));
-  // BT2020
-  EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.10.00.09"));
+  EXPECT_EQ(
+      VideoColorSpace::kPrimariesBT709,
+      ColorSpaceOf(ParseNewStyleVp9CodecID("vp09.02.10.10.00.01")).primaries);
+  EXPECT_EQ(
+      VideoColorSpace::kPrimariesBT2020,
+      ColorSpaceOf(ParseNewStyleVp9CodecID("vp09.02.10.10.00.09")).primaries);
   // 0 is invalid.
   EXPECT_FALSE(ParseNewStyleVp9CodecID("vp09.02.10.10.00.00"));
   // 23 - 255 are reserved.
@@ -116,7 +127,8 @@ TEST(ParseVP9CodecId, NewStyleVP9CodecIDs) {
     const std::string codec_string =
         base::StringPrintf("vp09.02.10.10.00.01.%02d", eotf);
     SCOPED_TRACE(codec_string);
-    EXPECT_TRUE(ParseNewStyleVp9CodecID(codec_string));
+    EXPECT_EQ(eotf,
+              ColorSpaceOf(ParseNewStyleVp9CodecID(codec_string)).transfer);
   }
 
   // Verify 0 and 3 are reserved EOTF values.
@@ -124,9 +136,16 @@ TEST(ParseVP9CodecId, NewStyleVP9CodecIDs) {
   EXPECT_FALSE(ParseNewStyleVp9CodecID("vp09.02.10.08.00.01.03"));
 
   // Verify a few matrix coefficients.
-  EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.10.00.01.01.00"));
-  EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.10.00.01.01.01"));
-  EXPECT_TRUE(ParseNewStyleVp9CodecID("vp09.02.10.10.00.01.01.11"));
+  for (int matrix : {0, 1, 11}) {
+    const std::string codec_string =
+        base::StringPrintf("vp09.02.10.10.00.01.01.%02d", matrix);
+    SCOPED_TRACE(codec_string);
+    EXPECT_EQ(matrix,
+              ColorSpaceOf(ParseNewStyleVp9CodecID(codec_string)).matrix);
+  }
+  // Not upstream's: one that is unspecified leaves the whole so.
+  EXPECT_FALSE(ColorSpaceOf(ParseNewStyleVp9CodecID("vp09.02.10.10.00.02.01"))
+                   .IsSpecified());
   // Values 12 - 255 reserved.
   EXPECT_FALSE(ParseNewStyleVp9CodecID("vp09.02.10.10.00.01.01.12"));
 
@@ -529,6 +548,42 @@ TEST(ParseAVCCodecId, ProfilesConstraintsAndLevels) {
         "avc1.12001E", "avc1.42011E", "avc1.42021E"}) {
     SCOPED_TRACE(codec_id);
     EXPECT_FALSE(ParseAVCCodecId(codec_id));
+  }
+}
+
+TEST(ParseDolbyVisionCodecIdTest, InvalidDolbyVisionCodecIds) {
+  // Codec dvav/dva1 should only contain profile 0, and 9, which upstream's
+  // cases leave out, dvhe/dvh1 profiles 5, 7, 8 and 20, and dav1 profile 10.
+  for (const char* codec_id :
+       {"dvav.00.07", "dva1.00.07", "dvav.09.07", "dvhe.05.07", "dvh1.05.07",
+        "dvhe.07.07", "dvhe.08.07", "dvh1.20.07", "dav1.10.07"}) {
+    SCOPED_TRACE(codec_id);
+    const std::optional<VideoType> result = ParseDolbyVisionCodecId(codec_id);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(VideoCodec::kDolbyVision, result->codec);
+    EXPECT_EQ(7u, result->level);
+  }
+  for (const char* codec_id :
+       {"dvav.04.07", "dva1.04.07", "dvav.05.07", "dva1.05.07", "dvav.07.07",
+        "dva1.07.07", "dvhe.00.07", "dvh1.00.07", "dav1.05.07", "dav1.07.07",
+        // Profiles 1, 2, 3, 4 and 6 are deprecated.
+        "dvav.01.07", "dvhe.02.07", "dvhe.03.07", "dvhe.04.07", "dvhe.06.07",
+        // Level should be two digit number and in the range [01, 13].
+        "dvhe.05.00", "dvhe.05.14", "dvhe.05.20", "dvhe.05.99",
+        // Valid codec string is <FourCC>.<two digits profile>.<two digits
+        // level>.
+        "dvhe", "dvhe.", "dvhe..", "dvhe...", "dvhe....", "dvhe.5", "dvhe.5.",
+        "dvhe.5..", "dvhe.5...", "dvhe.5.7", "dvhe.5.7.", "dvhe.5.7..",
+        "dvhe.5.7...", "dvhe.05.7", "dvhe.05.007", "dvhe..5"}) {
+    SCOPED_TRACE(codec_id);
+    EXPECT_FALSE(ParseDolbyVisionCodecId(codec_id));
+  }
+  for (const uint32_t level : {1, 9, 10, 13}) {
+    const std::string codec_id = base::StringPrintf("dvhe.05.%02d", level);
+    SCOPED_TRACE(codec_id);
+    const std::optional<VideoType> result = ParseDolbyVisionCodecId(codec_id);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(level, result->level);
   }
 }
 

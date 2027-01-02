@@ -181,6 +181,8 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
     // What its creator's permissions policy passes on to it of
     // ch-ua-high-entropy-values.
     bool allows_high_entropy_values = true;
+    // The same of encrypted-media.
+    bool allows_encrypted_media = true;
     // Whether the permissions policy of the document that it is under lets its
     // requests ask for the permissions of Local Network Access, which Chrome's
     // browser asks for in that document's name.

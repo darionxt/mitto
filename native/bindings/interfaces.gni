@@ -2350,6 +2350,10 @@ mitto_bindings_interfaces = [
     file = "media_device_info"
   },
   {
+    name = "MediaCapabilities"
+    file = "media_capabilities"
+  },
+  {
     name = "MediaDevices"
     file = "media_devices"
 
@@ -2519,6 +2523,7 @@ mitto_bindings_interfaces = [
       "cpuPerformance",
       "keyboard",
       "mediaDevices",
+      "mediaCapabilities",
       "credentials",
       "sendBeacon",
       "registerProtocolHandler",
@@ -4400,6 +4405,7 @@ mitto_bindings_interfaces = [
       "deviceMemory",
       "userAgentData",
       "permissions",
+      "mediaCapabilities",
       "storage",
       "locks",
       "storageBuckets",

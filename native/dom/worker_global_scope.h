@@ -140,6 +140,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   std::u16string Origin() const override;
   bool IsSecureContextForBindings() const override;
   bool AllowsHighEntropyValues() override;
+  bool AllowsEncryptedMedia() override;
   bool AllowsLocalNetwork(network::IPAddressSpace space) override;
   // WindowOrWorkerGlobalScope::crossOriginIsolated().
   bool CrossOriginIsolated() const { return CrossOriginIsolatedCapability(); }
@@ -244,6 +245,9 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   void SetAllowsHighEntropyValues(bool allows) {
     allows_high_entropy_values_ = allows;
   }
+  void SetAllowsEncryptedMedia(bool allows) {
+    allows_encrypted_media_ = allows;
+  }
   void SetAllowsLocalNetwork(bool local_network, bool loopback_network) {
     allows_local_network_ = local_network;
     allows_loopback_network_ = loopback_network;
@@ -296,6 +300,7 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   url::Origin agent_cluster_origin_;
   std::string storage_key_;
   bool allows_high_entropy_values_ = true;
+  bool allows_encrypted_media_ = true;
   bool allows_local_network_ = true;
   bool allows_loopback_network_ = true;
   bool closing_ = false;

@@ -432,7 +432,7 @@ Everything else that WebGL gives is the same for each GPU of the table. The GPU 
 
 Chrome's list of driver bugs takes away what some drivers offer: it uses no decoder on the 0x0166 at all, no HEVC on Haswell and no VP9 on Skylake.
 
-A page reads the HEVC columns in [the types of media that it asks for](runtime.md#media-types), as Chrome decodes HEVC on the GPU alone.
+A page reads the HEVC columns in [the types of media that it asks for](runtime.md#media-types), as Chrome decodes HEVC on the GPU alone, and every column in the `powerEfficient` of `decodingInfo()`.
 
 A caller can claim any other GPU of the three vendors by giving all three values. mitto then cannot know its samples or its formats, so a page reads 8 samples, as on most GPUs, and H.264 alone.
 
@@ -750,7 +750,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | `Date`, and `Intl`'s time zone | The time zone | As the Machine holds it |
 | `Intl`'s locale | The Persona's locale | The first language of the Persona's `Accept-Language` |
 | The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Text is as wide as in those fonts, but for [Known Gaps](runtime.md#fonts-and-text), and `document.fonts.check()` goes by them too |
-| WebGL's vendor, renderer, vertex uniform vectors and samples, and the video formats that `decodingInfo()` calls power-efficient | The GPU | [As above](#the-gpu). A Page starts with them, and nothing reads them yet: [runtime.md](runtime.md#the-members-pages-call-most) says what does in M10 |
+| WebGL's vendor, renderer, vertex uniform vectors and samples, and the video formats that `decodingInfo()` calls power-efficient | The GPU | [As above](#the-gpu). A Page starts with them. [The types of media](runtime.md#media-types) that it plays follow the formats, and [runtime.md](runtime.md#the-members-pages-call-most) says what reads the rest in M10 |
 | The sample rate, the period and the channels of an `AudioContext` | The sound output | As the Machine holds them, and nothing reads them yet. Without `audio_output` they say nothing |
 
 A Page gets these values, the network's too, in [its start message](runtime.md#the-messages), and its `navigator`, `screen` and window give them ([runtime.md](runtime.md#the-window)). `matchMedia()` reads them too ([runtime.md](runtime.md#media-queries)). [The Normal Form of a Script Fingerprint](capture.md#the-normal-form-of-a-script-fingerprint) hides each value of the machine as `<machine>`, with a check of its form in real Chrome's recordings and in what a Machine gives, as on the wire, and [its Parity Checks](parity.md#the-machines-values) hold each such value of a Page to the Page's Machine.

@@ -7,6 +7,8 @@ source_set("media") {
   sources = [
     "content_type.cc",
     "content_type.h",
+    "decoding_info.cc",
+    "decoding_info.h",
     "media_element_type_check.cc",
     "media_recorder_type_check.cc",
     "media_source_type_check.cc",
@@ -18,6 +20,10 @@ source_set("media") {
     "video_codec_string_parsers.cc",
     "video_codec_string_parsers.h",
     "video_codecs.h",
+    "webrtc_codecs.cc",
+    "webrtc_codecs.h",
+    "webrtc_info.cc",
+    "webrtc_info.h",
   ]
   public_deps = [ "//base" ]
   deps = [

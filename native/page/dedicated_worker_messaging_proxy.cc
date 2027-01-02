@@ -229,6 +229,16 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
           ? static_cast<Window&>(context).GetDocument().IsFeatureEnabled(
                 "ch-ua-high-entropy-values")
           : context.AllowsHighEntropyValues();
+  // One of default self as well, but for a worker whose creator, itself a
+  // worker, is of another origin than the policy, as one of a data: URL is.
+  params_.allows_encrypted_media =
+      context.IsWindow()
+          ? static_cast<Window&>(context).GetDocument().IsFeatureEnabled(
+                "encrypted-media")
+          : context.AllowsEncryptedMedia() &&
+                context.GetSecurityOrigin().IsSameOriginWith(
+                    static_cast<const WorkerGlobalScope&>(context)
+                        .OutsideOrigin());
   params_.allows_local_network =
       context.AllowsLocalNetwork(network::IPAddressSpace::kLocal);
   params_.allows_loopback_network =
