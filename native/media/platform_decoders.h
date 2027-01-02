@@ -35,17 +35,30 @@ using VideoCodecProfiles = base::EnumSet<VideoCodecProfile,
                                          VideoCodecProfile::kAV1Pro>;
 
 struct PlatformDecoders {
+  // The size of a frame that is no higher than wide. A GPU takes it turned by
+  // 90 degrees too.
+  struct FrameSize {
+    int width;
+    int height;
+  };
+
   // Those of the Machine that `start` speaks of, by its version of Windows and
   // what its GPU decodes.
   static PlatformDecoders Of(const PageStart& start);
 
   // Whether the GPU decodes `profile` in frames of `width` by `height`.
   bool GpuDecodes(VideoCodecProfile profile, int width, int height) const;
+  // The largest frame that the GPU decodes of `profile`, if it does at all.
+  FrameSize GetMaxFrame(VideoCodecProfile profile) const;
 
   // Windows' decoder of xHE-AAC.
   bool xhe_aac = false;
   // What the GPU decodes.
   VideoCodecProfiles gpu_profiles;
+  // The largest frame of HEVC Main 10, and of every other profile but those of
+  // H.264.
+  FrameSize max_main_10_frame = {4096, 4096};
+  FrameSize max_frame = {4096, 4096};
   // Whether NVIDIA made it, whose GPUs leave small frames of some codecs to
   // the processor.
   bool is_nvidia = false;

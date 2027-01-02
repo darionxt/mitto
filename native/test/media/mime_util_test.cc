@@ -15,8 +15,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "base/containers/span.h"
+#include "base/containers/to_vector.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "mitto/media/platform_decoders.h"
 #include "mitto/media/video_codecs.h"
 #include "mitto/page_messages.h"
@@ -348,7 +353,7 @@ TEST(PlatformDecodersTest, Vp9ByWindows) {
   }
 }
 
-TEST(PlatformDecodersTest, SizesOfFrames) {
+TEST(PlatformDecodersTest, SmallestFrames) {
   using enum VideoCodecProfile;
   // By the makers of GPUs, the smallest frame of each codec.
   const struct {
@@ -376,13 +381,58 @@ TEST(PlatformDecodersTest, SizesOfFrames) {
     EXPECT_TRUE(decoders.GpuDecodes(expected.profile, least, least));
     EXPECT_FALSE(decoders.GpuDecodes(expected.profile, least - 1, 1080));
     EXPECT_FALSE(decoders.GpuDecodes(expected.profile, 1920, least - 1));
-    // Up to 4K, on either side.
-    EXPECT_TRUE(decoders.GpuDecodes(expected.profile, 4096, 2160));
-    EXPECT_TRUE(decoders.GpuDecodes(expected.profile, 2160, 4096));
-    EXPECT_FALSE(decoders.GpuDecodes(expected.profile, 4097, 2160));
-    EXPECT_FALSE(decoders.GpuDecodes(expected.profile, 4096, 2161));
     // A profile that it does not decode at all.
     EXPECT_FALSE(decoders.GpuDecodes(kVP9Profile1, 1920, 1080));
+  }
+}
+
+TEST(PlatformDecodersTest, LargestFrames) {
+  using enum VideoCodecProfile;
+  using FrameSize = PlatformDecoders::FrameSize;
+  // What each GPU decodes is a beginning of this list.
+  const std::string kVideoFormats[] = {"h264", "hevc-main", "hevc-main-10",
+                                       "vp9-profile-0", "av1-main"};
+  // The largest frame of HEVC Main, which is VP9's and AV1's too, and that of
+  // Main 10.
+  const struct {
+    const char* gpu;
+    const char* vendor;
+    size_t formats;
+    FrameSize main;
+    FrameSize main_10;
+  } kCases[] = {
+      {"Skylake", "Google Inc. (Intel)", 3, {8192, 8192}, {4096, 4096}},
+      {"Kaby Lake", "Google Inc. (Intel)", 4, {8192, 8192}, {8192, 8192}},
+      {"Alder Lake", "Google Inc. (Intel)", 5, {16384, 16384}, {16384, 16384}},
+      {"GT 710", "Google Inc. (NVIDIA)", 2, {1920, 1080}, {}},
+      {"RTX 3060", "Google Inc. (NVIDIA)", 5, {8192, 8192}, {8192, 8192}},
+      {"RX 580", "Google Inc. (AMD)", 3, {4096, 4096}, {4096, 4096}},
+      {"Cezanne", "Google Inc. (AMD)", 4, {8192, 4352}, {8192, 4352}},
+      {"RX 6600", "Google Inc. (AMD)", 5, {8192, 4352}, {8192, 4352}},
+  };
+  for (const auto& expected : kCases) {
+    PageStart start;
+    start.gpu.vendor = expected.vendor;
+    start.gpu.video_formats =
+        base::ToVector(base::span(kVideoFormats).first(expected.formats));
+    const PlatformDecoders decoders = PlatformDecoders::Of(start);
+    const std::pair<VideoCodecProfile, FrameSize> frames[] = {
+        {kH264Main, {4096, 4096}},       {kHEVCMain, expected.main},
+        {kHEVCMain10, expected.main_10}, {kVP9Profile0, expected.main},
+        {kAV1Main, expected.main},
+    };
+    for (const auto& [profile, frame] :
+         base::span(frames).first(expected.formats)) {
+      SCOPED_TRACE(
+          base::StrCat({expected.gpu, ", ",
+                        base::NumberToString(static_cast<int>(profile))}));
+      const auto [width, height] = frame;
+      EXPECT_TRUE(decoders.GpuDecodes(profile, width, height));
+      EXPECT_FALSE(decoders.GpuDecodes(profile, width + 1, height));
+      EXPECT_FALSE(decoders.GpuDecodes(profile, width, height + 1));
+      // Turned by 90 degrees.
+      EXPECT_TRUE(decoders.GpuDecodes(profile, height, width));
+    }
   }
 }
 

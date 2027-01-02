@@ -432,7 +432,20 @@ Everything else that WebGL gives is the same for each GPU of the table. The GPU 
 
 Chrome's list of driver bugs takes away what some drivers offer: it uses no decoder on the 0x0166 at all, no HEVC on Haswell and no VP9 on Skylake.
 
-A page reads the HEVC columns in [the types of media that it asks for](runtime.md#media-types), as Chrome decodes HEVC on the GPU alone, and every column in the `powerEfficient` of `decodingInfo()`.
+A page reads the HEVC columns in [the types of media that it asks for](runtime.md#media-types), as Chrome decodes HEVC on the GPU alone, every column in the `powerEfficient` of `decodingInfo()`, and those of H.264 and HEVC in what `RTCRtpReceiver.getCapabilities()` lists.
+
+Chrome also asks the driver for the largest frame of each format. A Machine does not hold it. A Page works it out from the vendor and the formats, in [`platform_decoders.cc`](../native/media/platform_decoders.cc), as width by height and the other way round:
+
+| GPUs | HEVC, VP9 and AV1 |
+| --- | --- |
+| Intel's with AV1, so Tiger Lake and later | 16384 by 16384 |
+| Intel's others | 8192 by 8192, and 4096 by 4096 for HEVC Main 10 on Skylake |
+| NVIDIA's with HEVC Main 10 | 8192 by 8192 |
+| NVIDIA's GT 710 | 1920 by 1080 |
+| AMD's with VP9 | 8192 by 4352 |
+| AMD's RX 580 | 4096 by 4096 |
+
+For H.264 it is 4096 by 4096 on each of them. Two kinds of GPU are larger or smaller than this: NVIDIA's RTX 50 series takes H.264 up to 8192 by 8192, and AMD's Picasso the others up to 4096 by 4096 alone. Their vendor and formats do not tell them from others.
 
 A caller can claim any other GPU of the three vendors by giving all three values. mitto then cannot know its samples or its formats, so a page reads 8 samples, as on most GPUs, and H.264 alone.
 
@@ -443,6 +456,15 @@ Where the values come from, all read on 2027-01-01:
 - **The drivers' names** were checked against the renderers that real browsers sent to [Web3D Survey](https://web3dsurvey.com/webgl2). Four of them differ from the GPU's name in shops: 0x0152 is `Intel(R) HD Graphics`, 0x0A16 `Intel(R) HD Graphics Family`, 0x15D8 `AMD Radeon(TM) Vega 8 Graphics` and 0x67DF `Radeon RX 580 Series`. The site states no licence, and no table of it was taken over.
 - **The samples** were checked against the reports of [D3d12infoDB](https://d3d12infodb.boolka.dev/), which hold what drivers said of each format. That site states no licence either, and no table of it was taken over. They are Direct3D 12's answers, and ANGLE asks Direct3D 11. Of the 12 device IDs with 16 samples, 0x1912, 0x5912 and 0x5917 have reports of their own, and the other nine take the value of a GPU of the same generation. 0x3185 is the least certain. The driver decides as well: Intel's drivers of version 31 gave its later GPUs 16 samples too, and those of version 32 give them 8, which is what they have here.
 - **The video formats** are those of the tables that [Intel](https://github.com/intel/media-driver), [AMD](https://github.com/GPUOpen-LibrariesAndSDKs/AMF/wiki/GPU%20and%20APU%20HW%20Features%20and%20Support) and [NVIDIA](https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new) publish. Intel's is of its driver for Linux, and Chrome asks the one for Windows. So where a maker's table has no row, has two that differ, or speaks of Linux alone, the row rests on what Windows' drivers said to [DXVA Checker](https://bluesky-soft.com/en/dxvac/deviceInfo/decoder/): Ivy Bridge, Haswell, HEVC Main 10 on Skylake, VP9 profile 2 on Gemini Lake, the GT 710, VP9 profile 2 on the GTX 1050 Ti, the RX 580, Picasso and Renoir. The RTX 5070 takes the formats of the 5070 Ti.
+
+The largest frames were read on 2027-01-02:
+
+- **Chromium's tests** come first, as they asked Windows' drivers. [The change that lists the sizes](https://chromium-review.googlesource.com/c/chromium/src/+/6312674) names an RX 580 with 4096 by 4096, an RX 6600 and an integrated Radeon with 8192 by 4352, and Intel's UHD 750, DG1 and A380 with 16384 by 16384. [A later one](https://chromium-review.googlesource.com/c/chromium/src/+/6561941) is for old GPUs of NVIDIA that stop at 1920 by 1080.
+- **Intel's** [table](https://github.com/intel/media-driver/blob/master/docs/media_features.md) has those of Skylake to Ice Lake and of H.264. It gives Tiger Lake to Raptor Lake 8192 by 8192 on Linux, where Chromium's tests and [Intel's guide](https://www.intel.com/content/www/us/en/docs/onevpl/developer-reference-media-intel-hardware/1-1/details.html) have 16384.
+- **NVIDIA's** are in [its guide to the decoder](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvdec-video-decoder-api-prog-guide/index.html).
+- **AMD's** wiki says 4K and 8K. The exact sizes, and those of Picasso, Renoir and Cezanne, are in the lists of Linux's driver, [`soc15.c`](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/soc15.c) and its neighbours.
+- **DXVA Checker** has HEVC on the GT 710 and HEVC Main 10 on Skylake.
+- **What `chrome://gpu` said on Windows**, in reports of bugs, agrees: 16384 by 16384 on [a Tiger Lake](https://github.com/Scirra/Construct-bugs/issues/8626), 8192 by 8192 on [a UHD Graphics 620](https://github.com/brave/brave-browser/issues/63072) and [an RTX 3080](https://github.com/brave/brave-browser/issues/31528), 8192 by 4320, which Chromium's list had before 4352, on [a Radeon 780M](https://github.com/webgpu/webgpu-samples/issues/339), and 4096 by 4096 for H.264 on all four.
 
 ### The noise on `rtt` and `downlink`
 
